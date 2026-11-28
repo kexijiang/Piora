@@ -1,7 +1,7 @@
 {
   "name": "@piora/desktop",
   "productName": "Piora",
-  "version": "0.5.11-beta.36",
+  "version": "0.5.11-beta.37",
   "desktopName": "Piora",
   "private": true,
   "description": "Secure Electron desktop shell for Piora",
