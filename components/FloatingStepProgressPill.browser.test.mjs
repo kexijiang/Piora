@@ -250,6 +250,7 @@ createRoot(document.getElementById('root')).render(<App />);`,
     await standalonePill.waitFor({ state: "visible" });
     await standaloneHost.getByTestId("step-progress-dismiss").click();
     await standalonePill.waitFor({ state: "detached" });
+    await page.mouse.move(0, 0);
 
     await page.evaluate(() => {
       window.setStandalone({
@@ -262,7 +263,7 @@ createRoot(document.getElementById('root')).render(<App />);`,
     });
     await standalonePill.waitFor({ state: "visible" });
     // Pin before the steps settle so auto-dismiss cannot race with opening the popover.
-    await standalonePill.locator("button").first().click();
+    await standalonePill.getByRole("button", { name: /Step C/ }).click();
     const popover = standaloneHost.getByTestId("step-progress-popover");
     await popover.waitFor({ state: "visible" });
     await page.evaluate(() => {
