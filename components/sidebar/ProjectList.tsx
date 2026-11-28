@@ -238,7 +238,7 @@ function ProjectContextMenu({
   const inputRef = useRef<HTMLInputElement>(null);
   const [editing, setEditing] = useState(false);
   const [alias, setAlias] = useState(displayLabel);
-  useSidebarMenuPosition(menuRef, anchor);
+  const menuPosition = useSidebarMenuPosition(menuRef, anchor);
 
   useEffect(() => {
     focusFirstSidebarMenuItem(menuRef.current);
@@ -277,7 +277,7 @@ function ProjectContextMenu({
   };
 
   return (
-    <div ref={menuRef} className={menuStyles.menu} role="menu" aria-label={t("sidebar.projectMenuFor", { project: displayLabel })} onKeyDown={navigateSidebarMenu}>
+    <div ref={menuRef} className={menuStyles.menu} style={menuPosition} role="menu" aria-label={t("sidebar.projectMenuFor", { project: displayLabel })} onKeyDown={navigateSidebarMenu}>
       <SidebarMenuItem icon="pushpin" label={t(isPinned ? "sidebar.unpinProject" : "sidebar.pinProject")} onClick={() => run(onTogglePinned)} />
       {editing ? (
         <input

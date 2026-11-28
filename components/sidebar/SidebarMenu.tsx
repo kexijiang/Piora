@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, type ComponentProps, type KeyboardEvent, type RefObject } from "react";
+import { useLayoutEffect, useState, type ComponentProps, type KeyboardEvent, type RefObject } from "react";
 import { AliIcon, type AliIconName } from "../AliIcon";
 import styles from "./SidebarMenu.module.css";
 
@@ -8,12 +8,14 @@ export const MENU_VIEWPORT_INSET = 8;
 const enabledItems = '[role^="menuitem"]:not(:disabled)';
 
 export function useSidebarMenuPosition(menu: RefObject<HTMLDivElement | null>, { x, y }: { x: number; y: number }) {
+  const [position, setPosition] = useState({ left: x, top: y });
   useLayoutEffect(() => {
     const element = menu.current;
     if (!element) return;
     const place = () => {
-      element.style.left = `${Math.max(MENU_VIEWPORT_INSET, Math.min(x, window.innerWidth - element.offsetWidth - MENU_VIEWPORT_INSET))}px`;
-      element.style.top = `${Math.max(MENU_VIEWPORT_INSET, Math.min(y, window.innerHeight - element.offsetHeight - MENU_VIEWPORT_INSET))}px`;
+      const left = Math.max(MENU_VIEWPORT_INSET, Math.min(x, window.innerWidth - element.offsetWidth - MENU_VIEWPORT_INSET));
+      const top = Math.max(MENU_VIEWPORT_INSET, Math.min(y, window.innerHeight - element.offsetHeight - MENU_VIEWPORT_INSET));
+      setPosition((previous) => previous.left === left && previous.top === top ? previous : { left, top });
     };
     place();
     const observer = new ResizeObserver(place);
@@ -24,6 +26,7 @@ export function useSidebarMenuPosition(menu: RefObject<HTMLDivElement | null>, {
       window.removeEventListener("resize", place);
     };
   }, [menu, x, y]);
+  return position;
 }
 
 export function focusFirstSidebarMenuItem(menu: HTMLDivElement | null) {

@@ -130,7 +130,8 @@ export function ConversationSearchDialog({ sessions, flags, hasProject, onClose,
     result,
   })) : [], [response.results, showMessages, trimmedQuery]);
 
-  const displayedSessions = showChats ? (trimmedQuery ? response.sessionMatches ?? titleMatches : recentSessions) : [];
+  const displayedSessions = useMemo(() => showChats ? (trimmedQuery ? response.sessionMatches ?? titleMatches : recentSessions) : [],
+    [recentSessions, response.sessionMatches, showChats, titleMatches, trimmedQuery]);
   const rowIds = useMemo(() => [
     ...quickActions.map((item) => item.id),
     ...displayedSessions.map((session) => `session:${session.id}`),

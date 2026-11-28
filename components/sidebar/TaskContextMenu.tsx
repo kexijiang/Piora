@@ -45,7 +45,7 @@ export function TaskContextMenu(props: Props) {
   const canMove = !props.running && props.moveTargets.length > 0;
   const showProjects = moveOpen && canMove;
 
-  useSidebarMenuPosition(menuRef, props.anchor);
+  const menuPosition = useSidebarMenuPosition(menuRef, props.anchor);
   useEffect(() => {
     returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     focusFirstSidebarMenuItem(menuRef.current);
@@ -77,7 +77,7 @@ export function TaskContextMenu(props: Props) {
       window.removeEventListener("resize", place);
       menu.removeEventListener("scroll", place);
     };
-  }, [showProjects, props.anchor.x, props.anchor.y]);
+  }, [showProjects, menuPosition]);
 
   const closeMenu = props.onClose;
   useEffect(() => {
@@ -149,7 +149,7 @@ export function TaskContextMenu(props: Props) {
 
   return createPortal(
     <>
-      <div ref={menuRef} className={styles.menu} role="menu" aria-label={t("sidebar.taskMenu")} onKeyDown={handleMenuNavigation}>
+      <div ref={menuRef} className={styles.menu} style={menuPosition} role="menu" aria-label={t("sidebar.taskMenu")} onKeyDown={handleMenuNavigation}>
         <SidebarMenuItem icon="pencil" label={t("sidebar.rename")} disabled={moving} onPointerEnter={closeProjects} onClick={() => run(props.onRename)} />
         <SidebarMenuItem icon="pushpin" label={t(props.pinned ? "sidebar.unpinTask" : "sidebar.pinTask")} disabled={moving} onPointerEnter={closeProjects} onClick={() => run(props.onPin)} />
         <SidebarMenuItem icon="eye" label={t("sidebar.markUnread")} disabled={moving || props.unread} onPointerEnter={closeProjects} onClick={() => run(props.onMarkUnread)} />
