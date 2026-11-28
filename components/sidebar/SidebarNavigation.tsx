@@ -44,6 +44,17 @@ export function SidebarNavigation(props: Props) {
           >
             <AliIcon name="setting" size={15} />
           </button>
+          {onOpenConversationSearch && (
+            <button
+              type="button"
+              className={styles.iconButton}
+              onClick={onOpenConversationSearch}
+              title={t("sidebar.searchChats")}
+              aria-label={t("sidebar.searchChats")}
+            >
+              <AliIcon name="search" size={16} />
+            </button>
+          )}
         </div>
       </div>
 
@@ -64,10 +75,6 @@ export function SidebarNavigation(props: Props) {
         >
           <AliIcon name="compose" size={16} />
           <span>{t("sidebar.newChat")}</span>
-        </button>
-        <button type="button" className={styles.navButton} onClick={onOpenConversationSearch}>
-          <AliIcon name="search" size={15} />
-          <span>{t("sidebar.searchChats")}</span>
         </button>
       </nav>
 

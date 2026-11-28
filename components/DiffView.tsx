@@ -164,7 +164,7 @@ export function DiffView({
         if (remaining <= 0) return null;
         const displayPath = filePath ?? bestPath(file);
         return (
-          <section key={`${displayPath}-${fileIndex}`}>
+          <section key={`${displayPath}-${fileIndex}`} className={styles.file} data-diff-file-status={file.status}>
             {showFileHeader ? <div className={styles.fileHeader}>
               <span className={styles.filePath} title={displayPath}>{displayPath || t("diff.unknownFile")}</span>
               <span className={styles.fileStatus}>{t(`diff.status.${file.status}`)}</span>
@@ -303,7 +303,7 @@ function UnifiedLines({
   highlight: boolean;
   inlineDiffMap: Map<DiffLine, InlineDiffSegment[]>;
 }) {
-  return <>{lines.map((line, index) => (
+  return <div className={styles.unifiedLines}>{lines.map((line, index) => (
     <UnifiedLine
       key={index}
       line={line}
@@ -314,7 +314,7 @@ function UnifiedLines({
       highlight={highlight}
       segments={inlineDiffMap.get(line)}
     />
-  ))}</>;
+  ))}</div>;
 }
 
 const UnifiedLine = memo(function UnifiedLine({
@@ -337,8 +337,8 @@ const UnifiedLine = memo(function UnifiedLine({
   const marker = line.kind === "added" ? "+" : line.kind === "removed" ? "−" : line.kind === "meta" ? "\\" : " ";
   return (
     <div className={`${styles.line} ${styles[line.kind]}`} data-diff-line={position} data-revealed={revealed || undefined}>
-      <span className={styles.lineNumber}>{line.oldLine ?? ""}</span>
-      <span className={styles.lineNumber}>{line.newLine ?? ""}</span>
+      <span className={`${styles.lineNumber} ${styles.oldNumber}`}>{line.oldLine ?? ""}</span>
+      <span className={`${styles.lineNumber} ${styles.newNumber}`}>{line.newLine ?? ""}</span>
       <span className={styles.marker}>{marker}</span>
       <Code
         text={line.text}

@@ -213,7 +213,13 @@ return <I18nProvider><main className='session-sidebar-content' style={{width:320
       await page.waitForFunction(() => window.events.restored === 1);
       const previousRequests = await page.evaluate(() => { window.roomName = "Updated group"; return window.roomRequests; });
       await page.waitForFunction(count => window.roomRequests > count, previousRequests, { timeout: 8000 });
-      await page.locator('#rooms [class*="addButton"]').click();
+      const roomCreate = page.locator('#rooms').getByRole("button", { name: /^(New group|新建群聊)$/ });
+      const roomSection = page.locator('#rooms > section');
+      const headerHeight = await roomToggle.locator("..").evaluate(element => element.getBoundingClientRect().height);
+      assert.equal(await roomSection.evaluate(element => element.getBoundingClientRect().height), headerHeight, "a collapsed group section adds no blank space below its heading");
+      await roomToggle.hover();
+      assert.ok(await roomCreate.evaluate(element => getComputedStyle(element.parentElement).pointerEvents === "auto"));
+      await roomCreate.click();
       await page.getByRole("dialog").waitFor();
       assert.equal(await roomToggle.getAttribute("aria-expanded"), "false");
       await page.keyboard.press("Escape");

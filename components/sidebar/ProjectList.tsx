@@ -13,14 +13,11 @@ import { applySessionOrder } from "./sidebar-utils";
 import { RunningSessionIndicator, UnreadSessionIndicator } from "./TaskRow";
 import { TaskList } from "./TaskList";
 import type { SessionMoveTarget } from "./TaskContextMenu";
-
-function displayCwd(cwd: string, homeDir?: string): string {
-  return homeDir && cwd.startsWith(homeDir) ? "~" + cwd.slice(homeDir.length) : cwd;
-}
+import { focusFirstSidebarMenuItem, navigateSidebarMenu, SidebarMenuItem, useSidebarMenuPosition } from "./SidebarMenu";
+import menuStyles from "./SidebarMenu.module.css";
 
 export function ProjectSessionGroup({
   group,
-  homeDir,
   isSelectedProject,
   isCollapsed,
   selectedSessionId,
@@ -53,7 +50,6 @@ export function ProjectSessionGroup({
   onReorderSessions,
 }: {
   group: SessionProjectGroupData;
-  homeDir: string;
   isSelectedProject: boolean;
   isCollapsed: boolean;
   selectedSessionId: string | null;
@@ -191,10 +187,8 @@ export function ProjectSessionGroup({
       {menuAnchor && createPortal(
         <ProjectContextMenu
           anchor={menuAnchor}
-          group={group}
+          projectRoot={group.projectRoot}
           displayLabel={displayLabel}
-          homeDir={homeDir}
-          runningCount={runningCount}
           isPinned={isPinned}
           onTogglePinned={onTogglePinned}
           notificationsMuted={notificationsMuted}
@@ -214,10 +208,8 @@ export function ProjectSessionGroup({
 
 function ProjectContextMenu({
   anchor,
-  group,
+  projectRoot,
   displayLabel,
-  homeDir,
-  runningCount,
   isPinned,
   onTogglePinned,
   notificationsMuted,
@@ -229,10 +221,8 @@ function ProjectContextMenu({
   onClose,
 }: {
   anchor: { x: number; y: number };
-  group: SessionProjectGroupData;
+  projectRoot: string;
   displayLabel: string;
-  homeDir: string;
-  runningCount: number;
   isPinned: boolean;
   onTogglePinned: () => void;
   notificationsMuted: boolean;
@@ -243,146 +233,91 @@ function ProjectContextMenu({
   onChangeModels: () => void;
   onClose: () => void;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const menuRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [editing, setEditing] = useState(false);
   const [alias, setAlias] = useState(displayLabel);
-  const [metadata, setMetadata] = useState<{ repository?: string; branch?: string } | null>(null);
+  useSidebarMenuPosition(menuRef, anchor);
 
   useEffect(() => {
-    const closeOnPointer = (event: MouseEvent) => {
+    focusFirstSidebarMenuItem(menuRef.current);
+  }, []);
+
+  useEffect(() => {
+    if (editing) inputRef.current?.select();
+  }, [editing]);
+
+  useEffect(() => {
+    const closeOnPointer = (event: PointerEvent) => {
       if (!menuRef.current?.contains(event.target as Node)) onClose();
     };
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key !== "Escape" || event.isComposing) return;
+      event.stopPropagation();
+      event.preventDefault();
+      onClose();
     };
-    document.addEventListener("mousedown", closeOnPointer);
-    document.addEventListener("keydown", closeOnEscape);
+    document.addEventListener("pointerdown", closeOnPointer);
+    document.addEventListener("keydown", closeOnEscape, true);
     return () => {
-      document.removeEventListener("mousedown", closeOnPointer);
-      document.removeEventListener("keydown", closeOnEscape);
+      document.removeEventListener("pointerdown", closeOnPointer);
+      document.removeEventListener("keydown", closeOnEscape, true);
     };
   }, [onClose]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetch(`/api/project-info?cwd=${encodeURIComponent(group.preferredCwd)}`, { signal: controller.signal })
-      .then(async (response) => response.ok ? response.json() as Promise<{ repository?: string; branch?: string }> : null)
-      .then((value) => { if (value) setMetadata(value); })
-      .catch(() => {});
-    return () => controller.abort();
-  }, [group.preferredCwd, group.projectRoot]);
 
   const commitAlias = () => {
     onRenameProject(alias);
     setEditing(false);
   };
-  const left = Math.max(8, Math.min(anchor.x, window.innerWidth - 330));
-  const top = Math.max(8, Math.min(anchor.y, window.innerHeight - 380));
+
+  const run = (action: () => void) => {
+    onClose();
+    action();
+  };
 
   return (
-    <div ref={menuRef} className={styles.projectMenu} role="menu" aria-label={t("sidebar.projectMenuFor", { project: displayLabel })} style={{ left, top }}>
-      <div className={styles.projectMenuHeader}>
-        <AliIcon name="folder" size={16} />
-        <span className={styles.ellipsis} style={{ flex: 1 }}>{displayLabel}</span>
-        <button
-          type="button"
-          className={styles.iconButton}
-          onClick={() => { onTogglePinned(); onClose(); }}
-          title={isPinned ? t("sidebar.unpinProject") : t("sidebar.pinProject")}
-          aria-label={isPinned ? t("sidebar.unpinProject") : t("sidebar.pinProject")}
-        >
-          <AliIcon name="pushpin" size={14} style={{ color: isPinned ? "var(--accent)" : undefined }} />
-        </button>
-      </div>
-      <div className={`${styles.menuItem} ${styles.menuItemMuted}`}>
-        <AliIcon name="message" size={14} />
-        <span>{t("sidebar.projectTaskSummary", { count: group.sessions.length, running: runningCount })}</span>
-      </div>
-      <button type="button" className={styles.menuItem} role="menuitem" onClick={onChangeModels}><AliIcon name="setting" size={14} /><span>{locale === "zh-CN" ? "批量切换会话模型…" : "Change models for all sessions…"}</span></button>
-      <button
-        type="button"
-        className={styles.menuItem}
-        role="menuitemcheckbox"
-        aria-checked={notificationsMuted}
-        title={t("sidebar.projectNotificationsDescription")}
-        onClick={() => { onToggleNotifications(); onClose(); }}
-      >
-        <AliIcon name="notification" size={14} style={{ opacity: notificationsMuted ? 0.45 : 1 }} />
-        <span>{t(notificationsMuted ? "sidebar.enableProjectNotifications" : "sidebar.disableProjectNotifications")}</span>
-      </button>
-      <div className={styles.menuDivider} />
-      {metadata?.repository && (
-        <div className={styles.menuItem} title={metadata.repository}>
-          <AliIcon name="code" size={14} />
-          <span className={styles.ellipsis}>{metadata.repository}</span>
-        </div>
-      )}
-      <div className={styles.menuItem} title={group.projectRoot}>
-        <AliIcon name="folder" size={14} />
-        <span className={styles.ellipsis}>{displayCwd(group.projectRoot, homeDir)}</span>
-      </div>
-      {metadata?.branch && (
-        <div className={`${styles.menuItem} ${styles.menuItemMuted}`} title={metadata.branch}>
-          <AliIcon name="branches" size={14} />
-          <span className={styles.ellipsis}>{metadata.branch}</span>
-        </div>
-      )}
-      <div className={styles.menuDivider} />
+    <div ref={menuRef} className={menuStyles.menu} role="menu" aria-label={t("sidebar.projectMenuFor", { project: displayLabel })} onKeyDown={navigateSidebarMenu}>
+      <SidebarMenuItem icon="pushpin" label={t(isPinned ? "sidebar.unpinProject" : "sidebar.pinProject")} onClick={() => run(onTogglePinned)} />
       {editing ? (
-        <div style={{ padding: "3px 5px 5px" }}>
-          <input
-            ref={inputRef}
-            className={styles.menuRenameInput}
-            value={alias}
-            onChange={(event) => setAlias(event.target.value)}
-            onBlur={commitAlias}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") commitAlias();
-              if (event.key === "Escape") { setEditing(false); setAlias(displayLabel); }
-            }}
-            aria-label={t("sidebar.projectName")}
-            autoFocus
-          />
-        </div>
+        <input
+          ref={inputRef}
+          className={menuStyles.renameInput}
+          value={alias}
+          onChange={(event) => setAlias(event.target.value)}
+          onBlur={commitAlias}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              commitAlias();
+              focusFirstSidebarMenuItem(menuRef.current);
+            }
+          }}
+          aria-label={t("sidebar.projectName")}
+          autoFocus
+        />
       ) : (
-        <button type="button" className={styles.menuItem} role="menuitem" onClick={() => { setEditing(true); setTimeout(() => inputRef.current?.select(), 0); }}>
-          <AliIcon name="setting" size={14} />
-          <span>{t("sidebar.editProject")}</span>
-        </button>
+        <SidebarMenuItem icon="pencil" label={t("sidebar.editProject")} onClick={() => setEditing(true)} />
       )}
-      <button
-        type="button"
-        className={styles.menuItem}
-        role="menuitem"
+      <div role="separator" className={menuStyles.separator} />
+      <SidebarMenuItem icon="setting" label={t("sidebar.changeProjectModels")} onClick={onChangeModels} />
+      <SidebarMenuItem
+        icon="notification"
+        label={t(notificationsMuted ? "sidebar.enableProjectNotifications" : "sidebar.disableProjectNotifications")}
+        title={t("sidebar.projectNotificationsDescription")}
+        onClick={() => run(onToggleNotifications)}
+      />
+      <div role="separator" className={menuStyles.separator} />
+      <SidebarMenuItem
+        icon="folder-open"
+        label={t("sidebar.openProjectInExplorer")}
         disabled={!window.piDesktop?.openPath}
-        onClick={() => {
-          const openPath = window.piDesktop?.openPath;
-          if (!openPath) return;
-          onClose();
-          void openPath(group.projectRoot);
-        }}
-        title={group.projectRoot}
-      >
-        <AliIcon name="folder-open" size={14} />
-        <span>{t("sidebar.openProjectInExplorer")}</span>
-      </button>
-      <button type="button" className={styles.menuItem} role="menuitem" onClick={() => { onNewSession(); onClose(); }}>
-        <AliIcon name="compose" size={14} />
-        <span>{t("sidebar.newChat")}</span>
-      </button>
-      <button
-        type="button"
-        className={styles.menuItem}
-        role="menuitem"
-        onClick={() => { onRemoveProject(); onClose(); }}
-        title={t("sidebar.removeProjectDescription")}
-        style={{ color: "#ef4444" }}
-      >
-        <AliIcon name="delete" size={14} />
-        <span>{t("sidebar.removeProject")}</span>
-      </button>
+        title={projectRoot}
+        onClick={() => run(() => { void window.piDesktop?.openPath?.(projectRoot); })}
+      />
+      <SidebarMenuItem icon="compose" label={t("sidebar.newChat")} onClick={() => run(onNewSession)} />
+      <div role="separator" className={menuStyles.separator} />
+      <SidebarMenuItem icon="close" label={t("sidebar.removeProject")} title={t("sidebar.removeProjectDescription")} onClick={() => run(onRemoveProject)} />
     </div>
   );
 }

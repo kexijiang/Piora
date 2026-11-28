@@ -2206,6 +2206,7 @@ export function AppShell() {
       selectedRoomId={selectedRoom?.id ?? null}
       onSelectSession={handleSelectSession}
       onSelectSearchResult={handleSelectSearchResult}
+      onOpenSearchFile={handleOpenFile}
       onSelectRoom={handleSelectRoom}
       onNewSession={handleNewSession}
       onRequestNewSession={handleRequestNewSession}

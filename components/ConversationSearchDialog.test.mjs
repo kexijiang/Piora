@@ -9,12 +9,15 @@ test("unified search combines recent chats, message matches, and settings in a c
   ]);
   assert.match(source, /filterSettingsSearchItems/);
   assert.match(source, /conversationSearch\.groupRecent/);
+  assert.match(source, /conversationSearch\.groupActions/);
   assert.match(source, /conversationSearch\.groupMessages/);
   assert.match(source, /conversationSearch\.groupSettings/);
   assert.match(source, /onOpenSettings\(item\.section, item\.id\)/);
   assert.match(source, /event\.key === "ArrowDown"/);
   assert.match(source, /event\.key === "Enter"/);
-  assert.match(styles, /width: min\(590px, 100%\)/);
+  assert.match(source, /aria-pressed=\{category === item\}/);
+  assert.match(styles, /width: min\(680px, 100%\)/);
+  assert.match(styles, /place-items: center;/);
   const backdrop = styles.match(/\.backdrop\s*\{([^}]+)\}/)?.[1];
   const dialog = styles.match(/\.dialog\s*\{([^}]+)\}/)?.[1];
   assert.ok(backdrop, "search backdrop styles must exist");

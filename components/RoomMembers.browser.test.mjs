@@ -58,6 +58,7 @@ createRoot(document.getElementById("root")).render(<App/>);`);
       return route.fulfill({ contentType: "text/html", body: `<!doctype html><html><meta charset="utf-8"><style>${css}</style><div id="root"></div><script src="/bundle.js"></script></html>` });
     });
     await page.goto("https://room-members.test/");
+    await page.getByRole("button", { name: "群聊", exact: true }).hover();
     await page.getByRole("button", { name: "新建群聊", exact: true }).click();
     assert.equal(await page.getByRole("button", { name: /自由群聊/ }).getAttribute("aria-pressed"), "true");
     assert.equal(await page.getByRole("combobox").count(), 0);

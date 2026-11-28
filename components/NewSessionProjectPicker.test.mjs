@@ -176,11 +176,12 @@ test("conversation chrome and rooms share the configured background", () => {
   assert.match(sidebarCss, /\.chatSection \{[\s\S]*?background: transparent/);
 });
 
-test("pinned sessions use a passive badge and the dead brand search action is gone", () => {
+test("pinned sessions use a passive badge and brand search opens the search dialog", () => {
   assert.match(taskRow, /title=\{t\("sidebar\.pinned"\)\}/);
   assert.match(taskRow, /name="pushpin"/);
   assert.doesNotMatch(taskRow, /data-pinned-actions/);
   const brandActions = navigation.match(/<div className=\{styles\.brandActions\}>([\s\S]*?)<\/div>/)?.[1] ?? "";
-  assert.doesNotMatch(brandActions, /name="search"/);
+  assert.match(brandActions, /onClick=\{onOpenConversationSearch\}[\s\S]*?name="search"/);
+  assert.doesNotMatch(navigation.match(/<nav[\s\S]*?<\/nav>/)?.[0] ?? "", /name="search"/);
   assert.match(brandActions, /name="setting"/);
 });

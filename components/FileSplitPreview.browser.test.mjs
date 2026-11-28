@@ -121,13 +121,20 @@ test("Markdown opens in preview, respects explicit modes and keeps split scrolli
       assert.equal(await page.locator(".markdown-file-preview").count(), 0, `explicit ${mode} overrides the Markdown default`);
       if (mode === 'source') {
         await page.locator('.file-source-line-content').first().waitFor();
+        await page.evaluate(() => {
+          document.documentElement.style.setProperty('--ui-font-family', 'Georgia');
+          document.documentElement.style.setProperty('--ui-font-weight', '700');
+        });
         const metrics = await page.locator('.file-source-line').first().evaluate(row => {
           const content = getComputedStyle(row.querySelector('.file-source-line-content'));
           const number = getComputedStyle(row.querySelector('.react-syntax-highlighter-line-number'));
-          return { code: parseFloat(content.fontSize), number: parseFloat(number.fontSize), line: parseFloat(content.lineHeight), numberLine: parseFloat(number.lineHeight) };
+          return { code: parseFloat(content.fontSize), number: parseFloat(number.fontSize), line: parseFloat(content.lineHeight), numberLine: parseFloat(number.lineHeight), font: content.fontFamily, gutterFont: number.fontFamily, weight: content.fontWeight };
         });
         assert.ok(metrics.code >= 15 && metrics.number >= 13);
         assert.equal(metrics.line, metrics.numberLine);
+        assert.match(metrics.font, /Consolas|Cascadia|JetBrains/);
+        assert.equal(metrics.font, metrics.gutterFont);
+        assert.equal(metrics.weight, "400");
       }
     }
     assert.deepEqual(errors, []);

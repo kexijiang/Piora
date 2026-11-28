@@ -37,12 +37,11 @@ function createTemporarySessionId(): string {
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
 }
 
-export const SessionSidebar = memo(forwardRef<SessionSidebarHandle, Props>(function SessionSidebar({ selectedSession, selectedSessionId, selectedSubagent, onOpenSubagent, selectedRoomId, onSelectSession, onSelectSearchResult, onSelectRoom, onNewSession, onRequestNewSession, initialSessionId, initialRoomId, skipInitialProjectSelection, onInitialRestoreDone, onInitialRoomRestoreDone, refreshKey, onSessionDeleted, selectedCwd: selectedCwdProp, onCwdChange, onOpenSettings, activeProjectRoot }, ref) {
+export const SessionSidebar = memo(forwardRef<SessionSidebarHandle, Props>(function SessionSidebar({ selectedSession, selectedSessionId, selectedSubagent, onOpenSubagent, selectedRoomId, onSelectSession, onSelectSearchResult, onOpenSearchFile, onSelectRoom, onNewSession, onRequestNewSession, initialSessionId, initialRoomId, skipInitialProjectSelection, onInitialRestoreDone, onInitialRoomRestoreDone, refreshKey, onSessionDeleted, selectedCwd: selectedCwdProp, onCwdChange, onOpenSettings, activeProjectRoot }, ref) {
   const { t } = useI18n();
   const [sessionFlags, setSessionFlags] = useState<SessionFlags>({});
   const primaryActionRef = useRef<HTMLButtonElement>(null);
   const [selectedCwd, setSelectedCwd] = useState<string | null>(null);
-  const [homeDir, setHomeDir] = useState<string>("");
   const [deletedSessionToast, setDeletedSessionToast] = useState<{ session: SessionInfo; key: number } | null>(null);
   const [archivedSessionToast, setArchivedSessionToast] = useState<SessionInfo | null>(null);
   const [conversationSearchOpen, setConversationSearchOpen] = useState(false);
@@ -113,12 +112,6 @@ export const SessionSidebar = memo(forwardRef<SessionSidebarHandle, Props>(funct
       .catch(() => { /* Flags are optional; the task list remains usable. */ });
     return () => { cancelled = true; };
   }, [refreshKey]);
-
-  useEffect(() => {
-    fetch("/api/home").then((r) => r.json()).then((d: { home?: string }) => {
-      if (d.home) setHomeDir(d.home);
-    }).catch(() => {});
-  }, []);
 
   useEffect(() => {
     if (!archivedSessionToast) return;
@@ -556,7 +549,7 @@ export const SessionSidebar = memo(forwardRef<SessionSidebarHandle, Props>(funct
         collapsedProjectKeys={collapsedProjectKeys}
         setCollapsedProjectKeys={setCollapsedProjectKeys}
         selectedSessionId={selectedSessionId} runningSessionIds={runningSessionIds} unreadSessionIds={unreadSessionIds}
-        moveTargets={sessionMoveTargets} setSelectedCwd={setSelectedCwd} homeDir={homeDir}
+        moveTargets={sessionMoveTargets} setSelectedCwd={setSelectedCwd}
         handleSelectSessionFromList={handleSelectSessionFromList} handleNewSessionInProject={handleNewSessionInProject}
         loadSessions={loadSessions} handleSessionDeletedWithUndo={handleSessionDeletedWithUndo}
         sessionFlags={sessionFlags} patchSessionFlag={patchSessionFlag}
@@ -604,6 +597,14 @@ export const SessionSidebar = memo(forwardRef<SessionSidebarHandle, Props>(funct
         }}
         onSelectSession={onSelectSession}
         onOpenSettings={(key, itemId) => onOpenSettings?.(key, itemId)}
+        onNewChat={() => {
+          if (onRequestNewSession) onRequestNewSession();
+          else if (selectedCwd) handleNewSessionInProject(selectedCwd);
+          else void handleDefaultCwd();
+        }}
+        onOpenProject={handleCustomPathClick}
+        workspaceCwd={activeProjectRoot ? selectedCwd ?? activeProjectRoot : null}
+        onOpenFile={onOpenSearchFile}
       />
     ) : null}
     </>

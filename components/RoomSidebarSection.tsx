@@ -184,14 +184,16 @@ export function RoomSidebarSection({ sessions, selectedSessionId, selectedRoomId
     return loading ? <p className={styles.loading} role="status">{t("roomUx.loadingGroups")}</p> : <button type="button" className={styles.empty} onClick={openCreate}>{t("roomUx.noGroups")}<AliIcon name="plus" size={13} /></button>;
   };
 
-  return <section className={styles.section} aria-label={t("roomUx.groups")}>
-    <div className={`${sidebarStyles.sectionLabel} ${styles.heading}`}>
-      <button type="button" className={styles.headingToggle} onClick={toggle} aria-expanded={!collapsed}>
-        <span>{t("roomUx.groups")}</span><AliIcon name="chevron-right" size={11} style={{ transform: collapsed ? undefined : "rotate(90deg)" }} />
+  return <section className={sidebarStyles.chatSection} aria-label={t("roomUx.groups")}>
+    <div className={`${sidebarStyles.sectionLabel} ${sidebarStyles.projectsHeader}`}>
+      <button type="button" className={sidebarStyles.projectsHeaderToggle} onClick={toggle} aria-expanded={!collapsed}>
+        <span>{t("roomUx.groups")}</span><AliIcon name="chevron-right" size={11} className={collapsed ? undefined : sidebarStyles.projectsHeaderChevronOpen} />
       </button>
-      <button type="button" className={styles.addButton} onClick={openCreate} aria-label={t("roomUx.create")} title={t("roomUx.create")}><AliIcon name="plus" size={16} /></button>
+      <div className={sidebarStyles.sectionLabelActions}>
+        <button type="button" className={sidebarStyles.rowAction} onClick={openCreate} aria-label={t("roomUx.create")} title={t("roomUx.create")}><AliIcon name="plus" size={12} /></button>
+      </div>
     </div>
-    {!collapsed && <div className={styles.list}>
+    {!collapsed && <div className={`${sidebarStyles.chatSessionList} ${styles.list}`}>
       {ordered.map((room) => {
         const summary = room.summary; const attention = ["waiting_user", "interrupted", "failed"].includes(summary?.phase ?? "");
         let unread = false;

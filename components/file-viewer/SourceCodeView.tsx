@@ -3,14 +3,15 @@
 import type { CSSProperties } from "react";
 import type { SyntaxHighlighterProps } from "react-syntax-highlighter";
 import renderSyntaxNode from "react-syntax-highlighter/dist/esm/create-element";
-import vs from "react-syntax-highlighter/dist/esm/styles/prism/vs";
-import vscDarkPlus from "react-syntax-highlighter/dist/esm/styles/prism/vsc-dark-plus";
+import { intellijDarkDiffTheme, intellijLightDiffTheme } from "@/lib/diff-syntax-theme";
 import { LazySyntaxHighlighter as SyntaxHighlighter } from "../LazySyntaxHighlighter";
 import type { SelectedLineRange } from "./shared";
 
 const FILE_CODE_STYLE: CSSProperties = {
-  fontFamily: "var(--font-mono)",
+  fontFamily: "var(--font-code-family)",
   fontSize: "var(--code-font-size)",
+  fontWeight: 400,
+  fontVariantLigatures: "none",
   lineHeight: "var(--editor-code-line-height)",
 };
 
@@ -20,9 +21,8 @@ const FILE_LINE_NUMBER_STYLE: CSSProperties = {
   padding: "0 10px",
   textAlign: "right",
   color: "var(--text-muted)",
-  background: "var(--file-panel-surface-panel, var(--bg-panel))",
-  borderRight: "1px solid var(--border)",
-  fontFamily: "var(--font-mono)",
+  borderInlineEnd: "1px solid var(--border-soft)",
+  fontFamily: "inherit",
   fontSize: "var(--code-line-number-font-size)",
   fontStyle: "normal",
   fontVariantNumeric: "tabular-nums",
@@ -122,6 +122,7 @@ function SourceCodeRenderer({ rows, stylesheet, useInlineStyles, wrapLines, high
           style={{
             flex: "1 1 auto",
             minWidth: 0,
+            paddingInline: "10px 16px",
             overflowWrap: wrapLines ? "anywhere" : "normal",
             whiteSpace: wrapLines ? "pre-wrap" : "pre",
           }}
@@ -155,7 +156,7 @@ export function FileSourceView({
     <SyntaxHighlighter
       className={wrapLines ? "file-source-view is-wrapped" : "file-source-view"}
       language={language === "text" ? "plaintext" : language}
-      style={isDark ? vscDarkPlus : vs}
+      style={isDark ? intellijDarkDiffTheme : intellijLightDiffTheme}
       showLineNumbers
       lineNumberStyle={{ ...FILE_LINE_NUMBER_STYLE }}
       customStyle={{
@@ -171,7 +172,9 @@ export function FileSourceView({
       }}
       codeTagProps={{
         style: {
-          fontFamily: "var(--font-mono)",
+          fontFamily: "inherit",
+          fontSize: "inherit",
+          lineHeight: "inherit",
           overflowWrap: wrapLines ? "anywhere" : "normal",
         },
       }}
