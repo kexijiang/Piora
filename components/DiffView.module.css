@@ -131,7 +131,7 @@
   display: grid;
   min-height: var(--diff-line-height);
   line-height: var(--diff-line-height);
-  background: var(--diff-line-background, var(--bg));
+  background: var(--diff-line-background, var(--diff-code-surface, var(--bg)));
   content-visibility: auto;
   contain-intrinsic-block-size: var(--diff-line-height);
 }
@@ -202,6 +202,21 @@
 :global(html[data-app-background-active="true"]) .root {
   background: color-mix(in srgb, var(--surface) 96%, var(--bg));
 }
+
+.root[data-file-appearance="true"] {
+  --diff-code-font-size: var(--code-font-size);
+  --diff-line-height: var(--editor-code-line-height);
+  --diff-number-width: calc(var(--file-code-gutter-width) - var(--diff-marker-width));
+  --diff-code-surface: var(--file-panel-surface, var(--bg));
+  min-height: 100%;
+  background: var(--diff-code-surface);
+}
+
+.root[data-file-appearance="true"] .line { --diff-number-columns: var(--diff-number-width); }
+.root[data-file-appearance="true"] .line .oldNumber,
+.root[data-file-appearance="true"] .line.removed .newNumber { display: none; }
+.root[data-file-appearance="true"] .line .newNumber,
+.root[data-file-appearance="true"] .line.removed .oldNumber { display: block; }
 
 .meta { color: var(--text-dim); font-style: italic; }
 

@@ -22,6 +22,48 @@ const baseTokenReset: CSSProperties = {
   hyphens: "none",
 };
 
+const fileComment = { color: "var(--file-code-comment)", fontStyle: "italic" } as const;
+const fileKeyword = { color: "var(--file-code-keyword)" };
+const fileString = { color: "var(--file-code-string)" };
+const fileNumber = { color: "var(--file-code-number)" };
+const fileType = { color: "var(--file-code-type)" };
+const fileFunction = { color: "var(--file-code-function)" };
+const fileProperty = { color: "var(--file-code-property)" };
+const fileTag = { color: "var(--file-code-tag)" };
+
+// Prism and CodeMirror use the same palette on file surfaces.
+export const fileCodeSyntaxTheme: PrismTheme = {
+  'pre[class*="language-"]': { ...baseTokenReset, color: "var(--text)" },
+  'code[class*="language-"]': { ...baseTokenReset, color: "var(--text)" },
+  comment: fileComment,
+  prolog: fileComment,
+  doctype: fileComment,
+  cdata: fileComment,
+  keyword: fileKeyword,
+  atrule: fileKeyword,
+  string: fileString,
+  char: fileString,
+  regex: fileString,
+  "attr-value": fileString,
+  number: fileNumber,
+  boolean: fileNumber,
+  unit: fileNumber,
+  namespace: fileType,
+  "class-name": fileType,
+  "maybe-class-name": fileType,
+  function: fileFunction,
+  builtin: fileFunction,
+  property: fileProperty,
+  "attr-name": fileProperty,
+  constant: fileProperty,
+  tag: fileTag,
+  title: fileTag,
+  entity: fileString,
+  url: { color: "var(--file-code-link)", textDecoration: "underline" },
+  bold: { fontWeight: 700 },
+  italic: { fontStyle: "italic" },
+};
+
 /** JetBrains IntelliJ Light inspired palette for calm, crisp daytime reading. */
 export const intellijLightDiffTheme: PrismTheme = {
   'pre[class*="language-"]': { ...baseTokenReset, color: "#1e222a" },

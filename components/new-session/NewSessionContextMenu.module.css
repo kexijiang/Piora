@@ -10,18 +10,6 @@
   background: color-mix(in srgb, var(--surface-muted) 72%, var(--bg-hover));
 }
 
-.localContext {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 6px;
-  padding-inline: 5px 10px;
-  border-inline-end: 1px solid var(--border);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  white-space: nowrap;
-}
-
 .projectTrigger,
 .moreTrigger {
   position: relative;

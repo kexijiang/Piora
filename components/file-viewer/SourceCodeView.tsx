@@ -3,7 +3,7 @@
 import type { CSSProperties } from "react";
 import type { SyntaxHighlighterProps } from "react-syntax-highlighter";
 import renderSyntaxNode from "react-syntax-highlighter/dist/esm/create-element";
-import { intellijDarkDiffTheme, intellijLightDiffTheme } from "@/lib/diff-syntax-theme";
+import { fileCodeSyntaxTheme } from "@/lib/diff-syntax-theme";
 import { LazySyntaxHighlighter as SyntaxHighlighter } from "../LazySyntaxHighlighter";
 import type { SelectedLineRange } from "./shared";
 
@@ -16,8 +16,8 @@ const FILE_CODE_STYLE: CSSProperties = {
 };
 
 const FILE_LINE_NUMBER_STYLE: CSSProperties = {
-  width: "max(48px, calc(var(--text-xs) + 37px))",
-  minWidth: "max(48px, calc(var(--text-xs) + 37px))",
+  width: "var(--file-code-gutter-width)",
+  minWidth: "var(--file-code-gutter-width)",
   padding: "0 10px",
   textAlign: "right",
   color: "var(--text-muted)",
@@ -142,13 +142,11 @@ function SourceCodeRenderer({ rows, stylesheet, useInlineStyles, wrapLines, high
 export function FileSourceView({
   content,
   language,
-  isDark,
   wrapLines,
   highlightedLine,
 }: {
   content: string;
   language: string;
-  isDark: boolean;
   wrapLines: boolean;
   highlightedLine?: number;
 }) {
@@ -156,7 +154,7 @@ export function FileSourceView({
     <SyntaxHighlighter
       className={wrapLines ? "file-source-view is-wrapped" : "file-source-view"}
       language={language === "text" ? "plaintext" : language}
-      style={isDark ? intellijDarkDiffTheme : intellijLightDiffTheme}
+      style={fileCodeSyntaxTheme}
       showLineNumbers
       lineNumberStyle={{ ...FILE_LINE_NUMBER_STYLE }}
       customStyle={{

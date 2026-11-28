@@ -144,6 +144,11 @@ test("run file changes settle after Stop, open exact diffs, and reset per run", 
     assert.match(await summaryButton.textContent(), /\+2.*−2/);
     assert.equal(await summaryButton.getAttribute("aria-expanded"), "true");
     await detail.getByText("new line", { exact: true }).waitFor();
+    const lineNumbers = await detail.locator("[data-diff-line]").evaluateAll(lines => lines.map(line =>
+      [...line.querySelectorAll('[class*="lineNumber"]')]
+        .filter(number => getComputedStyle(number).display !== "none")
+        .map(number => number.textContent)));
+    assert.deepEqual(lineNumbers, [["1"], ["1"], ["2"]], "current-run diffs use one line number for each old or new row");
     assert.equal(await changed.getAttribute("aria-current"), "true");
     await summaryButton.click();
     await detail.waitFor({ state: "hidden" });

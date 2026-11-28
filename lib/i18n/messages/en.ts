@@ -2028,7 +2028,6 @@ export const enLocale: LocalePlugin = {
     "newSession.ariaLabel": "Start a new task",
     "newSession.eyebrow": "New task",
     "newSession.title": brandText("What should Piora work on next?"),
-    "newSession.localComputer": "Local",
     "newSession.chooseProject": "Choose project",
     "newSession.changeProject": "Change project (current: {project})",
     "newSession.projectless": "Work without a project",

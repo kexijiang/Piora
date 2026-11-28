@@ -607,7 +607,9 @@ createRoot(document.getElementById("root")).render(<App/>);`);
         assert.ok(Math.abs(center(heading) - center(surface)) < 1 && Math.abs(center(surface) - center(panel)) < 1,
           locale + ": the heading and composer share the center of the chat pane");
       };
-      await projectBar.getByText(locale === "zh-CN" ? "本机" : "Local", { exact: true }).waitFor();
+      await projectTrigger.waitFor();
+      assert.equal(await projectBar.locator(":scope > *").count(), 1, "the project bar starts with the folder picker alone");
+      assert.equal(await projectTrigger.locator("svg").count(), 1, "the project picker shows only its folder icon");
       for (const width of [900, 320]) {
         await launcher.evaluate((section, width) => {
           section.style.width = width + "px";

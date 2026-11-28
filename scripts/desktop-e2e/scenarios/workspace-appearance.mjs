@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -18,7 +18,7 @@ const appearanceCode = [
 export const workspaceAppearance = {
   id: "workspace-appearance",
   scope: "real Electron sidebar, search, file and review panels using a separate profile, on-disk conversations and a Git fixture",
-  coverage: ["project picker and keyboard focus", "session context and project flyout", "rename and hover pin", "compact project menu", "group heading and create action", "search categories and file navigation", "unified diff width and code fonts"],
+  coverage: ["project picker and keyboard focus", "session context and project flyout", "rename and hover pin", "compact project menu", "group heading and create action", "search categories and file navigation", "current-run and file code parity", "unified diff width and code fonts"],
   limits: ["provider requests", "independent installer execution and in-place upgrade"],
   async prepare({ directory, paths, report }) {
     const source = join(directory, "preview-alpha");
@@ -45,6 +45,26 @@ export const workspaceAppearance = {
       await writeFile(join(sessionDirectory, `${timestamp.replaceAll(":", "-")}_${id}.jsonl`), entries.map(JSON.stringify).join("\n") + "\n");
       ids.push(id);
     }
+    const runDirectory = join(paths.agent, "piora", "prompt-file-changes");
+    await mkdir(runDirectory, { recursive: true });
+    const sessionId = ids[0];
+    const fileLines = appearanceCode.trimEnd().split("\n");
+    const patch = [
+      "--- a/appearance.ts", "+++ b/appearance.ts",
+      `@@ -1,${fileLines.length} +1,${fileLines.length} @@`,
+      "-const color = 0x0001;", `+${fileLines[0]}`,
+      ...fileLines.slice(1).map(line => ` ${line}`),
+    ].join("\n") + "\n";
+    const runKey = createHash("sha256").update(sessionId).digest("hex");
+    const finishedAt = Date.now();
+    await writeFile(join(runDirectory, `${runKey}.json`), JSON.stringify({
+      sessionId, runId: randomUUID(), cwd: source, startedAt: finishedAt - 100,
+      finishedAt, status: "complete", partial: false,
+      files: [{
+        path: join(source, "appearance.ts"), kind: "modified", additions: 1, deletions: 1,
+        patchRevision: createHash("sha256").update(patch).digest("hex"), patch,
+      }],
+    }));
     fixtures.set(directory, { source, destination, ids });
     report.fixture = { source, destination, ids, model: "not used" };
   },
@@ -76,11 +96,17 @@ export const workspaceAppearance = {
 
     await step("choose-project-in-launcher", async () => {
       const bar = page.locator("[data-new-session-project-bar]");
-      await bar.getByText(exact("Local", "本机")).waitFor();
-      await bar.getByRole("button", { name: exact("Choose project", "选择项目") }).click();
+      const projectPicker = bar.getByRole("button", { name: exact("Choose project", "选择项目") });
+      await projectPicker.waitFor();
+      assert.equal(await bar.locator(":scope > *").count(), 1, "the project picker is the only element in the empty project bar");
+      assert.equal(await projectPicker.locator("svg").count(), 1, "the project picker shows only the folder icon");
+      await projectPicker.click();
       await page.locator('[data-session-context="projects"]').getByRole("option", { name: "preview-alpha" }).click();
-      await bar.getByRole("button", { name: /preview-alpha/ }).waitFor();
+      const selectedProject = bar.getByRole("button", { name: /preview-alpha/ });
+      await selectedProject.waitFor();
       await bar.getByRole("button", { name: exact("More project settings", "更多项目设置") }).waitFor();
+      assert.equal(await bar.locator(":scope > *").count(), 2, "only the selected project and settings remain in the bar");
+      assert.equal(await selectedProject.locator("svg").count(), 1, "the selected project shows only the folder icon");
       assert.equal(await page.locator('[data-composer-variant="launcher"] textarea').evaluate(input => input === document.activeElement), true);
       await capture("project-picker");
     });
@@ -169,6 +195,36 @@ export const workspaceAppearance = {
       const style = await page.locator(".piora-file-code-editor .cm-content").evaluate(element => getComputedStyle(element).fontFamily);
       assert.match(style, /Consolas|Cascadia|JetBrains/);
       await capture("file-code");
+    });
+
+    await step("match-run-change-and-file-code", async () => {
+      const filePanel = page.locator("#file-panel");
+      const editorKeyword = filePanel.locator(".cm-line").filter({ hasText: "0x1234" }).getByText("const", { exact: true });
+      const editorColor = await editorKeyword.evaluate(token => getComputedStyle(token).color);
+      await filePanel.getByRole("button", { name: exact("Source", "源代码") }).click();
+      const source = filePanel.locator('.file-source-line[data-line-number="1"] .file-source-line-content');
+      const readAppearance = async line => {
+        const keyword = line.getByText("const", { exact: true });
+        await keyword.waitFor();
+        const typography = await line.evaluate(element => {
+          const { fontFamily, fontSize, fontWeight, lineHeight } = getComputedStyle(element);
+          return { fontFamily, fontSize, fontWeight, lineHeight };
+        });
+        return { ...typography, keyword: await keyword.evaluate(token => getComputedStyle(token).color) };
+      };
+      const sourceAppearance = await readAppearance(source);
+      assert.equal(sourceAppearance.keyword, editorColor, "file source and editor use the same keyword color");
+      await capture("file-source");
+
+      const summary = page.locator("[data-run-changes-summary]");
+      await summary.getByRole("button", { name: /1 file changed|已更改 1 个文件/ }).click();
+      const runChanges = filePanel.locator("[data-run-file-diff]");
+      await runChanges.getByRole("button", { name: exact("Unified", "合并视图") }).click();
+      const changedLine = runChanges.locator("[data-diff-line]").filter({ hasText: "0x1234" });
+      assert.deepEqual(await readAppearance(changedLine.locator("code")), sourceAppearance);
+      assert.equal(await changedLine.locator('[class*="lineNumber"]:visible').count(), 1);
+      assert.equal(await runChanges.getByText("0x0001", { exact: true }).isVisible(), true);
+      await capture("run-changes-code");
     });
 
     await step("verify-unified-review-code", async () => {

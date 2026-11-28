@@ -8,7 +8,7 @@ import { buildInlineDiffMapForFiles, segmentsToChangedRanges, type InlineDiffRan
 import { parseUnifiedDiff, type DiffFile, type DiffLine, type Hunk } from "@/lib/diff-parse";
 import { DIFF_PROGRESSIVE_THRESHOLD, DIFF_RENDER_BATCH, getDiffRenderWindow, getNextDiffRenderCount } from "@/lib/diff-progressive";
 import { resolvePrismTokenStyle, splitTextByChangedRanges, type SyntaxHastNode } from "@/lib/diff-syntax-overlay";
-import { intellijDarkDiffTheme, intellijLightDiffTheme } from "@/lib/diff-syntax-theme";
+import { fileCodeSyntaxTheme, intellijDarkDiffTheme, intellijLightDiffTheme } from "@/lib/diff-syntax-theme";
 import { AliIcon } from "./AliIcon";
 import { LazySyntaxHighlighter as SyntaxHighlighter } from "./LazySyntaxHighlighter";
 import styles from "./DiffView.module.css";
@@ -20,6 +20,7 @@ export interface DiffViewProps {
   language?: string;
   mode?: "unified" | "split";
   wrap?: boolean;
+  fileAppearance?: boolean;
   contextLines?: number;
   collapsed?: boolean;
   showFileHeader?: boolean;
@@ -31,6 +32,8 @@ export interface DiffViewProps {
   /** One-based row in the parsed patch, including removed rows. */
   revealDiffLine?: { line: number; key: number } | null;
 }
+
+type SyntaxTheme = NonNullable<SyntaxHighlighterProps["style"]>;
 
 const RENDERED_HIGHLIGHT_LIMIT = 1_200;
 const MAX_HIGHLIGHT_LINE_LENGTH = 2_000;
@@ -68,6 +71,7 @@ export function DiffView({
   language,
   mode = "unified",
   wrap = false,
+  fileAppearance = false,
   contextLines = 3,
   collapsed = false,
   showFileHeader = true,
@@ -79,6 +83,8 @@ export function DiffView({
   revealDiffLine,
 }: DiffViewProps) {
   const { t } = useI18n();
+  const { isDark } = useTheme();
+  const syntaxTheme = fileAppearance ? fileCodeSyntaxTheme : (isDark ? intellijDarkDiffTheme : intellijLightDiffTheme);
   const parsed = useMemo(() => parseUnifiedDiff(patch), [patch]);
   // Compute intra-line word diffs once per parsed patch under a shared budget so
   // progressive render slicing or parent re-renders never invalidate the cache.
@@ -159,6 +165,7 @@ export function DiffView({
       className={`${styles.root}${className ? ` ${className}` : ""}`}
       data-context-lines={contextLines}
       data-wrap={wrap ? "true" : undefined}
+      data-file-appearance={fileAppearance || undefined}
     >
       {parsed.files.map((file, fileIndex) => {
         if (remaining <= 0) return null;
@@ -226,6 +233,7 @@ export function DiffView({
                       wrap={wrap}
                       language={language ?? languageFor(displayPath)}
                       highlight={highlightVisibleLines}
+                      syntaxTheme={syntaxTheme}
                       inlineDiffMap={inlineDiffMap}
                     />
                   )}
@@ -249,6 +257,7 @@ function HunkBody({
   wrap,
   language,
   highlight,
+  syntaxTheme,
   inlineDiffMap,
 }: {
   lines: DiffLine[];
@@ -258,6 +267,7 @@ function HunkBody({
   wrap: boolean;
   language: string;
   highlight: boolean;
+  syntaxTheme: SyntaxTheme;
   inlineDiffMap: Map<DiffLine, InlineDiffSegment[]>;
 }) {
   if (mode === "split") {
@@ -269,6 +279,7 @@ function HunkBody({
         wrap={wrap}
         language={language}
         highlight={highlight}
+        syntaxTheme={syntaxTheme}
         inlineDiffMap={inlineDiffMap}
       />
     );
@@ -281,6 +292,7 @@ function HunkBody({
       wrap={wrap}
       language={language}
       highlight={highlight}
+      syntaxTheme={syntaxTheme}
       inlineDiffMap={inlineDiffMap}
     />
   );
@@ -293,6 +305,7 @@ function UnifiedLines({
   wrap,
   language,
   highlight,
+  syntaxTheme,
   inlineDiffMap,
 }: {
   lines: DiffLine[];
@@ -301,6 +314,7 @@ function UnifiedLines({
   wrap: boolean;
   language: string;
   highlight: boolean;
+  syntaxTheme: SyntaxTheme;
   inlineDiffMap: Map<DiffLine, InlineDiffSegment[]>;
 }) {
   return <div className={styles.unifiedLines}>{lines.map((line, index) => (
@@ -312,6 +326,7 @@ function UnifiedLines({
       wrap={wrap}
       language={language}
       highlight={highlight}
+      syntaxTheme={syntaxTheme}
       segments={inlineDiffMap.get(line)}
     />
   ))}</div>;
@@ -324,6 +339,7 @@ const UnifiedLine = memo(function UnifiedLine({
   wrap,
   language,
   highlight,
+  syntaxTheme,
   segments,
 }: {
   line: DiffLine;
@@ -332,6 +348,7 @@ const UnifiedLine = memo(function UnifiedLine({
   wrap: boolean;
   language: string;
   highlight: boolean;
+  syntaxTheme: SyntaxTheme;
   segments?: InlineDiffSegment[];
 }) {
   const marker = line.kind === "added" ? "+" : line.kind === "removed" ? "−" : line.kind === "meta" ? "\\" : " ";
@@ -346,6 +363,7 @@ const UnifiedLine = memo(function UnifiedLine({
         segments={segments}
         language={language}
         highlight={highlight}
+        syntaxTheme={syntaxTheme}
         wrap={wrap}
         className={styles.code}
       />
@@ -360,6 +378,7 @@ function SplitLines({
   wrap,
   language,
   highlight,
+  syntaxTheme,
   inlineDiffMap,
 }: {
   lines: DiffLine[];
@@ -368,6 +387,7 @@ function SplitLines({
   wrap: boolean;
   language: string;
   highlight: boolean;
+  syntaxTheme: SyntaxTheme;
   inlineDiffMap: Map<DiffLine, InlineDiffSegment[]>;
 }) {
   const rows = pairLines(lines);
@@ -382,6 +402,7 @@ function SplitLines({
       wrap={wrap}
       language={language}
       highlight={highlight}
+      syntaxTheme={syntaxTheme}
       segments={row.left ? inlineDiffMap.get(row.left) : undefined}
     />,
     <SplitCell
@@ -393,6 +414,7 @@ function SplitLines({
       wrap={wrap}
       language={language}
       highlight={highlight}
+      syntaxTheme={syntaxTheme}
       segments={row.right ? inlineDiffMap.get(row.right) : undefined}
     />,
   ])}</div>;
@@ -406,6 +428,7 @@ const SplitCell = memo(function SplitCell({
   wrap,
   language,
   highlight,
+  syntaxTheme,
   segments,
 }: {
   line: DiffLine | null;
@@ -415,6 +438,7 @@ const SplitCell = memo(function SplitCell({
   wrap: boolean;
   language: string;
   highlight: boolean;
+  syntaxTheme: SyntaxTheme;
   segments?: InlineDiffSegment[];
 }) {
   if (!line) return <div className={`${styles.splitCell} ${styles.empty}`}><span className={styles.lineNumber} /><span /><span /></div>;
@@ -430,6 +454,7 @@ const SplitCell = memo(function SplitCell({
         segments={segments}
         language={language}
         highlight={highlight}
+        syntaxTheme={syntaxTheme}
         wrap={wrap}
         className={styles.splitCode}
       />
@@ -479,6 +504,7 @@ function Code({
   highlight,
   wrap,
   className,
+  syntaxTheme,
 }: {
   text: string;
   kind: DiffLine["kind"];
@@ -487,9 +513,8 @@ function Code({
   highlight: boolean;
   wrap: boolean;
   className: string;
+  syntaxTheme: SyntaxTheme;
 }) {
-  const { isDark } = useTheme();
-  const theme = isDark ? intellijDarkDiffTheme : intellijLightDiffTheme;
   const changedRanges = useMemo(
     () => (segments?.length ? segmentsToChangedRanges(segments) : undefined),
     [segments],
@@ -519,7 +544,7 @@ function Code({
     <code className={className}>
       <SyntaxHighlighter
         language={language}
-        style={theme}
+        style={syntaxTheme}
         PreTag="span"
         CodeTag="span"
         wrapLongLines={wrap}
