@@ -178,10 +178,6 @@ export function NewSessionContextMenu({
 
   return (
     <div ref={controls} className={styles.controls} data-new-session-project-bar>
-      <span className={styles.localContext}>
-        <AliIcon name="desktop" size={15} />
-        {t("newSession.localComputer")}
-      </span>
       <button
         ref={projectTrigger}
         type="button"
@@ -197,7 +193,6 @@ export function NewSessionContextMenu({
       >
         <AliIcon name="folder" size={15} />
         <span>{projectName ?? t("newSession.chooseProject")}</span>
-        <AliIcon name="chevron-down" size={11} />
       </button>
       {project && (
         <button

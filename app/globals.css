@@ -154,6 +154,17 @@
   --code-font-size: max(15px, 1.071429rem);
   --code-line-number-font-size: max(13px, 0.928571rem);
   --editor-code-line-height: calc(var(--code-font-size) * 1.65);
+  --file-code-gutter-width: max(48px, calc(var(--text-xs) + 37px));
+  --file-code-comment: #718096;
+  --file-code-keyword: #8b49ae;
+  --file-code-string: #207b47;
+  --file-code-number: #2068ad;
+  --file-code-type: #ad6a17;
+  --file-code-function: #1d68aa;
+  --file-code-property: #8c442b;
+  --file-code-tag: #a34a51;
+  --file-code-link: #266bbb;
+  --file-code-invalid: #cd3f4c;
   --chat-font-size: var(--ui-font-size);
   --chat-line-height: calc(var(--chat-font-size) * 1.65);
 }
@@ -189,6 +200,16 @@ html[data-ui-font="consolas"] {
 html.dark {
   color-scheme: dark;
   --chat-inline-code-color: #c4b5fd;
+  --file-code-comment: #8592a4;
+  --file-code-keyword: #c792ea;
+  --file-code-string: #a5d992;
+  --file-code-number: #85b8ef;
+  --file-code-type: #e9be79;
+  --file-code-function: #82c9f2;
+  --file-code-property: #e8a478;
+  --file-code-tag: #f28b93;
+  --file-code-link: #8dbbfa;
+  --file-code-invalid: #fa7777;
   --bg: #111113;
   --bg-panel: #18181b;
   --bg-hover: #1f1f23;

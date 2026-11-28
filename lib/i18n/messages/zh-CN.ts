@@ -2028,7 +2028,6 @@ export const zhCNLocale: LocalePlugin = {
     "newSession.ariaLabel": "开始新任务",
     "newSession.eyebrow": "新任务",
     "newSession.title": brandText("接下来想让 Piora 做什么？"),
-    "newSession.localComputer": "本机",
     "newSession.chooseProject": "选择项目",
     "newSession.changeProject": "更改项目（当前：{project}）",
     "newSession.projectless": "不关联项目",

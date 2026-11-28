@@ -9,7 +9,6 @@ import {
   useMemo,
   useId,
 } from "react";
-import { useTheme } from "@/hooks/useTheme";
 import { getFileViewerKind, isMarkdownPath } from "@/lib/file-types";
 import { getFileDirectory, getFileName, getRelativeFilePath } from "@/lib/file-paths";
 import { normalizeDisplayMath } from "@/lib/markdown";
@@ -135,7 +134,6 @@ function TextFileViewer({
   onLocateFile,
 }: FileViewerProps & { onLocateFile: (path: string) => void }) {
   const updateBlockerId = useId();
-  const { isDark } = useTheme();
   const { t } = useI18n();
   const [data, setData] = useState<FileData | null>(null);
   const [gitDiff, setGitDiff] = useState<GitFileDiffResponse | null>(null);
@@ -928,14 +926,13 @@ function TextFileViewer({
             compactSplitSide === "edit" ? renderEditor() : renderPreview(true)
           )
         ) : effectiveDisplayMode === "diff" && hasGitDiff ? (
-          <DiffView patch={gitDiff.patch!} revealDiffLine={diffReveal} />
+          <DiffView patch={gitDiff.patch!} revealDiffLine={diffReveal} fileAppearance />
         ) : (isHtml || isMarkdown) && effectiveDisplayMode === "preview" ? (
           renderPreview()
         ) : (
           <FileSourceView
             content={content}
             language={language}
-            isDark={isDark}
             wrapLines={wrapLines}
             highlightedLine={sourceHighlight === changeReveal ? sourceHighlight?.line : undefined}
           />

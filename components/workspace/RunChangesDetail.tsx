@@ -277,6 +277,7 @@ export function RunChangesDetail({
             filePath={file.path}
             mode={mode}
             wrap={wrap}
+            fileAppearance
             showFileHeader={false}
             revealDiffLine={revealDiffLine}
             onOpenFile={(targetPath, line) => onOpenFile(targetPath, name, { line })}
