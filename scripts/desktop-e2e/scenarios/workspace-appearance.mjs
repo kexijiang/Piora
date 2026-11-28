@@ -133,7 +133,7 @@ export const workspaceAppearance = {
       await projectMenuButton.click();
       const menu = page.getByRole("menu", { name: exact("Project menu for preview-alpha", "preview-alpha 的项目菜单") });
       await menu.waitFor();
-      assert.equal(await menu.getByRole("menuitem").count(), 7);
+      assert.equal(await menu.locator('[role^="menuitem"]').count(), 7);
       assert.doesNotMatch(await menu.innerText(), /preview-alpha|\bmain\b/);
       await capture("project-menu");
       await page.keyboard.press("Escape");

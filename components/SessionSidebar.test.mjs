@@ -7,6 +7,7 @@ const taskRowSource = await readFile(new URL("./sidebar/TaskRow.tsx", import.met
 const taskStatusSource = await readFile(new URL("../hooks/useTaskStatus.ts", import.meta.url), "utf8");
 const globalStyles = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
 const sidebarStyles = await readFile(new URL("./SessionSidebar.module.css", import.meta.url), "utf8");
+const menuStyles = await readFile(new URL("./sidebar/SidebarMenu.module.css", import.meta.url), "utf8");
 const splitSources = await Promise.all([
   "ProjectList.tsx", "SidebarNavigation.tsx", "SidebarProjectArea.tsx",
   "SidebarChatArea.tsx",
@@ -82,7 +83,8 @@ test("delegates session selection while running and waits for the prepared selec
 test("hover actions overlay a fixed-height session row without reflow", () => {
   assert.match(sessionItemSource, /position:\s*"relative"/);
   assert.match(sessionItemSource, /position:\s*"absolute"/);
-  assert.match(sessionItemSource, /opacity:\s*hovered \? 1 : 0/);
+  assert.match(sessionItemSource, /const actionsVisible = hovered && !menuAnchor && !renaming/);
+  assert.match(sessionItemSource, /opacity:\s*actionsVisible \? 1 : 0/);
   assert.doesNotMatch(sessionItemSource, /data-pinned-actions/);
   assert.match(source, /className=\{`sidebar-project-scroll \$\{styles\.projectScroll\}`\}/);
 });
@@ -131,21 +133,21 @@ test("keeps empty projects and lets stale renamed paths be removed from the list
   assert.match(source, /sidebar\.removeProjectDescription/);
 });
 
-test("matches the Codex project rail with real pin, metadata, edit, and new-chat actions", () => {
+test("keeps actionable project controls in a compact menu", () => {
   assert.match(source, /styles\.brandRow/);
   assert.match(source, /styles\.primaryNav/);
   assert.match(source, /pinnedProjectGroups\.map/);
   assert.match(source, /function ProjectContextMenu/);
-  assert.match(source, /\/api\/project-info\?cwd=/);
-  assert.match(source, /sidebar\.projectTaskSummary/);
-  assert.match(source, /onTogglePinned/);
-  assert.match(source, /onRenameProject/);
-  assert.match(source, /onNewSession/);
-  assert.match(source, /sidebar\.openProjectInExplorer/);
-  assert.match(source, /disabled=\{!window\.piDesktop\?\.openPath\}/);
-  assert.match(source, /void openPath\(group\.projectRoot\)/);
+  const menu = splitSources[0].slice(splitSources[0].indexOf("function ProjectContextMenu"));
+  assert.doesNotMatch(menu, /\/api\/project-info|sidebar\.projectTaskSummary|metadata\?\./);
+  assert.match(menu, /onClick=\{\(\) => run\(onTogglePinned\)\}/);
+  assert.match(menu, /onRenameProject\(alias\)/);
+  assert.match(menu, /onClick=\{\(\) => run\(onNewSession\)\}/);
+  assert.match(menu, /sidebar\.openProjectInExplorer/);
+  assert.match(menu, /disabled=\{!window\.piDesktop\?\.openPath\}/);
+  assert.match(menu, /void window\.piDesktop\?\.openPath\?\.\(projectRoot\)/);
   assert.match(source, /sidebar\.newSessionTitle[\s\S]{0,180}<AliIcon name="square-pen" size=\{16\} strokeWidth=\{1\.5\}/);
-  assert.match(sidebarStyles, /button\.menuItem:disabled\s*\{[^}]*cursor:\s*default;[^}]*opacity:\s*0\.45/s);
+  assert.match(menuStyles, /\.item:disabled\s*\{[^}]*opacity:\s*\.5;[^}]*cursor:\s*default/s);
   assert.match(source, /styles\.pinnedUnpin/);
   assert.match(source, /togglePinnedProject\(group\.projectRoot\)/);
 });

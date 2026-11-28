@@ -304,6 +304,8 @@ function ProjectContextMenu({
       <SidebarMenuItem
         icon="notification"
         label={t(notificationsMuted ? "sidebar.enableProjectNotifications" : "sidebar.disableProjectNotifications")}
+        role="menuitemcheckbox"
+        aria-checked={notificationsMuted}
         title={t("sidebar.projectNotificationsDescription")}
         onClick={() => run(onToggleNotifications)}
       />
