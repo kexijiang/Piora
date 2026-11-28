@@ -172,9 +172,14 @@ export const workspaceAppearance = {
     });
 
     await step("verify-unified-review-code", async () => {
-      await page.keyboard.press("Control+Shift+G");
-      await page.locator('#file-panel').getByRole("button").filter({ hasText: "appearance.ts" }).first().click();
-      const added = page.locator('[data-diff-file-status="added"] [data-diff-line]');
+      const gitToolsName = exact("Git tools", "Git 工具");
+      await page.getByRole("button", { name: gitToolsName }).click();
+      await page.getByRole("dialog", { name: gitToolsName })
+        .getByRole("button", { name: exact("Open changes panel", "展开更改面板") }).click();
+      const review = page.locator("#workspace-review");
+      await review.getByRole("treeitem").filter({ hasText: "appearance.ts" }).click();
+      await review.getByRole("button", { name: exact("Unified", "统一") }).click();
+      const added = review.locator('[data-diff-file-status="added"] [data-diff-line]');
       await added.first().waitFor();
       const lines = await added.evaluateAll(elements => elements.map(element => ({
         width: element.getBoundingClientRect().width,
