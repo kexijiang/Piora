@@ -177,7 +177,11 @@ export function NewSessionContextMenu({
   const searchBranchesLabel = t("newSession.searchBranches", { project: projectName ?? "" });
 
   return (
-    <div ref={controls} className={styles.controls}>
+    <div ref={controls} className={styles.controls} data-new-session-project-bar>
+      <span className={styles.localContext}>
+        <AliIcon name="desktop" size={15} />
+        {t("newSession.localComputer")}
+      </span>
       <button
         ref={projectTrigger}
         type="button"
@@ -193,7 +197,7 @@ export function NewSessionContextMenu({
       >
         <AliIcon name="folder" size={15} />
         <span>{projectName ?? t("newSession.chooseProject")}</span>
-        <AliIcon name="chevron-down" size={12} />
+        <AliIcon name="chevron-down" size={11} />
       </button>
       {project && (
         <button
@@ -209,7 +213,7 @@ export function NewSessionContextMenu({
           disabled={disabled}
           onClick={() => openPanel("git")}
         >
-          <AliIcon name="ellipsis" size={17} />
+          <AliIcon name="ellipsis" size={16} />
         </button>
       )}
       {panel && position && createPortal(

@@ -1,0 +1,84 @@
+.menu {
+  position: fixed;
+  z-index: 10000;
+  width: min(220px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  padding: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-surface);
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: var(--shadow-popover);
+  overscroll-behavior: contain;
+}
+
+.submenu {
+  z-index: 10001;
+  width: min(212px, calc(100vw - 16px));
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 31px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-sm);
+  line-height: 1.35;
+  text-align: start;
+  cursor: pointer;
+}
+
+.item > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item:hover:not(:disabled),
+.item[aria-expanded="true"],
+.item:focus-visible {
+  background: var(--bg-hover);
+}
+
+.item:focus-visible { outline-offset: -2px; }
+.item:disabled { opacity: .5; cursor: default; }
+.item[data-danger="true"] { color: var(--status-failed); }
+.item[data-danger="true"]:hover:not(:disabled) { background: color-mix(in srgb, var(--status-failed) 8%, var(--bg)); }
+.tiltedPin { transform: rotate(42deg); }
+.chevron { color: var(--text-dim); }
+
+.separator {
+  height: 1px;
+  margin: 4px;
+  background: var(--border-soft);
+}
+
+.error {
+  margin: 4px 8px;
+  color: var(--status-failed);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.renameInput {
+  width: calc(100% - 8px);
+  min-height: 31px;
+  margin: 2px 4px;
+  padding: 4px 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+}

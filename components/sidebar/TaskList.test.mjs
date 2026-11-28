@@ -5,8 +5,8 @@ import { flattenTaskWindow, indexTaskTree } from "../../lib/sidebar-tree-window.
 
 const listSource = await readFile(new URL("./TaskList.tsx", import.meta.url), "utf8");
 const rowSource = await readFile(new URL("./TaskRow.tsx", import.meta.url), "utf8");
-const rowStyles = await readFile(new URL("./TaskRow.module.css", import.meta.url), "utf8");
 const menuSource = await readFile(new URL("./TaskContextMenu.tsx", import.meta.url), "utf8");
+const renameDialog = await readFile(new URL("./TaskRenameDialog.tsx", import.meta.url), "utf8");
 const sidebarSource = [
   await readFile(new URL("../SessionSidebar.tsx", import.meta.url), "utf8"),
   await readFile(new URL("./SidebarFooter.tsx", import.meta.url), "utf8"),
@@ -28,16 +28,18 @@ test("provides the complete task context menu", () => {
   for (const key of ["pinTask", "markUnread", "moveTask", "moveTaskTo", "rename", "archiveTask", "duplicateTask", "copySessionPath", "revealSession", "delete"]) {
     assert.match(menuSource, new RegExp(`sidebar\\.${key}`));
   }
-  assert.match(rowSource, /onContextMenu=/);
+  assert.match(listSource, /onContextMenu=/);
   assert.match(menuSource, /props\.moveTargets\.map/);
-  assert.match(menuSource, /disabled=\{props\.running \|\| props\.moveTargets\.length === 0\}/);
+  assert.match(menuSource, /!props\.running && props\.moveTargets\.length > 0/);
+  assert.match(menuSource, /icon="folder-input"[\s\S]*?aria-haspopup="menu"/);
 });
 
 test("shows a passive pinned badge while keeping row actions hover-only", () => {
   assert.match(rowSource, /title=\{t\("sidebar\.pinned"\)\}/);
-  assert.match(rowSource, /opacity: hovered \? 1 : 0/);
+  assert.match(rowSource, /opacity: actionsVisible \? 1 : 0/);
   assert.doesNotMatch(rowSource, /data-pinned-actions/);
-  assert.doesNotMatch(rowSource, /handleTogglePinned/);
+  assert.match(rowSource, /<RowActionButton\s+label=\{t\(pinned \? "sidebar\.unpinTask" : "sidebar\.pinTask"\)\}\s+icon="pushpin"\s+active=\{pinned\}/);
+  assert.doesNotMatch(rowSource, /<RowActionButton[^>]+sidebar\.rename/);
 });
 
 test("memoizes task rows with stable tree-item callbacks", () => {
@@ -47,26 +49,22 @@ test("memoizes task rows with stable tree-item callbacks", () => {
   assert.match(listSource, /onTogglePinned=\{handleTogglePinned\}/);
 });
 
-test("keeps AI title optimization inside the Codex-style rename editor", () => {
-  assert.match(rowSource, /readSessionTitlePrompt/);
-  assert.match(rowSource, /apply: false/);
-  assert.match(rowSource, /currentTitle: renameValue\.trim\(\) \|\| title/);
-  assert.match(rowSource, /styles\.renameEditor/);
-  assert.match(rowSource, /styles\.renameAiButton/);
-  assert.match(rowSource, /optimizingTitle \? "close" : "sparkles"/);
-  assert.doesNotMatch(rowSource, /name=\{optimizingTitle \? "reload" : "robot"\}/);
-  assert.match(rowSource, /if \(name === title\) \{ setRenaming\(false\); return; \}/);
-  assert.ok(rowSource.indexOf("className={styles.renameInput}") < rowSource.indexOf("styles.renameAiButton"));
-  assert.match(rowStyles, /\.renameEditor:focus-within/);
-  assert.match(rowStyles, /var\(--text-muted\) 52%/);
-  assert.doesNotMatch(rowStyles, /\.renameEditor[^}]*border:[^;]*var\(--accent\)/s);
-  assert.match(rowStyles, /\.renameAiButtonLoading/);
+test("opens a modal rename dialog with explicit save and AI title suggestions", () => {
+  assert.match(rowSource, /<TaskRenameDialog sessionId=\{session\.id\} title=\{title\}/);
+  assert.match(renameDialog, /dialog\.showModal\(\)/);
+  assert.match(renameDialog, /const \[name, setName\] = useState\(title\)/);
+  assert.match(renameDialog, /readSessionTitlePrompt/);
+  assert.match(renameDialog, /apply: false/);
+  assert.match(renameDialog, /currentTitle: name\.trim\(\) \|\| title/);
+  assert.match(renameDialog, /if \(next === title\) \{ onClose\(\); return; \}/);
+  assert.match(renameDialog, /method: "PATCH"/);
+  assert.doesNotMatch(renameDialog, /onBlur=/);
 });
 
 test("allows title generation to be cancelled and chooses its model in settings", () => {
-  assert.match(rowSource, /titleOptimizationAbortRef\.current\?\.abort\(\)/);
-  assert.match(rowSource, /signal: controller\.signal/);
-  assert.match(rowSource, /optimizingTitle \? "close" : "sparkles"/);
+  assert.match(renameDialog, /optimization\.current\?\.abort\(\)/);
+  assert.match(renameDialog, /signal: controller\.signal/);
+  assert.match(renameDialog, /optimizing \? "close" : "sparkles"/);
   assert.match(promptsSettingsSource, /settings\.sessionTitleModelTitle/);
   assert.match(promptsSettingsSource, /writeSessionTitleModel/);
   assert.match(appShellSource, /readSessionTitleModel\(window\.localStorage\)/);

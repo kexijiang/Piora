@@ -38,7 +38,7 @@ test("file change arrows navigate real editors, drafts, folds, independent tabs,
       "two.md": { content: "# Title\n\nchanged\n\nlast", language: "markdown", patch: "--- a/two.md\n+++ b/two.md\n@@ -3 +3 @@\n-old\n+changed" },
       "clean.txt": { content: "one\ntwo\nthree\nfour\nfive", language: "text" },
       "large.txt": { content: largeLines.join("\n"), language: "text", patch: largePatch },
-      "deleted.txt": { patch: "--- a/deleted.txt\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-deleted first\n-deleted last", status: "deleted" },
+      "deleted.txt": { patch: "--- a/deleted.txt\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-deleted first\n-deleted last " + "with a long line ".repeat(20), status: "deleted" },
     };
     const css = (await Promise.all(["app/globals.css", "components/FileEditor.module.css", "components/DiffView.module.css", "components/FileCodeEditor.css", "components/EditorSearch.css"].map(file => readFile(path.join(repo, file), "utf8")))).join("\n").replace(/:global\(([^)]+)\)/g, "$1").replace(/^@(?:import|source) .*$/gm, "");
     browser = await chromium.launch({ channel: process.platform === "win32" ? "msedge" : "chromium", headless: true });
@@ -179,6 +179,21 @@ test("file change arrows navigate real editors, drafts, folds, independent tabs,
     await next(file("deleted.txt")).click();
     await file("deleted.txt").locator('[data-diff-line="1"][data-revealed="true"]').waitFor();
     assert.equal(await file("deleted.txt").locator(".cm-content").count(), 0);
+    const deletedGeometry = await file("deleted.txt").locator('[data-diff-file-status="deleted"]').evaluate(section => {
+      const rows = [...section.querySelectorAll("[data-diff-line]")];
+      return {
+        paneWidth: section.getBoundingClientRect().width,
+        rows: rows.map(row => ({
+          width: row.getBoundingClientRect().width,
+          background: getComputedStyle(row).backgroundColor,
+          visibleNumbers: [...row.querySelectorAll(".lineNumber")].filter(element => getComputedStyle(element).display !== "none").length,
+        })),
+      };
+    });
+    const [shortLine, longLine] = deletedGeometry.rows;
+    assert.ok(longLine.width > deletedGeometry.paneWidth, "long code stays horizontally scrollable");
+    assert.deepEqual(shortLine, longLine, "adjacent diff lines use one full-width change background and a single gutter for deleted files");
+    assert.equal(shortLine.visibleNumbers, 1);
     await page.evaluate(() => window.setLocale("en"));
     await file("deleted.txt").getByRole("button", { name: "Previous change", exact: true }).waitFor();
     assert.deepEqual(writes, [], "change navigation never saves the file");

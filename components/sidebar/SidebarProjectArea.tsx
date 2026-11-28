@@ -20,7 +20,7 @@ interface Props {
   setCollapsedProjectKeys: Dispatch<SetStateAction<Set<string>>>;
   selectedSessionId: string | null; runningSessionIds: Set<string>; unreadSessionIds: Set<string>;
   moveTargets: SessionMoveTarget[];
-  setSelectedCwd: Dispatch<SetStateAction<string | null>>; homeDir: string;
+  setSelectedCwd: Dispatch<SetStateAction<string | null>>;
   handleSelectSessionFromList: (session: SessionInfo) => void; handleNewSessionInProject: (cwd: string) => void;
   loadSessions: (showLoading?: boolean) => Promise<void>; handleSessionDeletedWithUndo: (session: SessionInfo) => void;
   sessionFlags: SessionFlags;
@@ -45,7 +45,7 @@ interface ProjectDragState {
 
 export function SidebarProjectArea(props: Props) {
   const { t } = useI18n();
-  const { loading, error, handleDefaultCwd, handleCustomPathClick, projectGroups, selectedProject, collapsedProjectKeys, setCollapsedProjectKeys, selectedSessionId, runningSessionIds, unreadSessionIds, moveTargets, setSelectedCwd, homeDir, handleSelectSessionFromList, handleNewSessionInProject, loadSessions, handleSessionDeletedWithUndo, sessionFlags, patchSessionFlag, duplicateSession, markSessionUnread, moveSession, pinnedProjectRoots, projectAliases, mutedProjectRoots, toggleProjectMuted, togglePinnedProject, renameProject, removeProject, onReorderProjects, sessionOrder, onReorderSessions } = props;
+  const { loading, error, handleDefaultCwd, handleCustomPathClick, projectGroups, selectedProject, collapsedProjectKeys, setCollapsedProjectKeys, selectedSessionId, runningSessionIds, unreadSessionIds, moveTargets, setSelectedCwd, handleSelectSessionFromList, handleNewSessionInProject, loadSessions, handleSessionDeletedWithUndo, sessionFlags, patchSessionFlag, duplicateSession, markSessionUnread, moveSession, pinnedProjectRoots, projectAliases, mutedProjectRoots, toggleProjectMuted, togglePinnedProject, renameProject, removeProject, onReorderProjects, sessionOrder, onReorderSessions } = props;
   const { collapsed, toggle } = useSectionDisclosure("projects");
   const projectScrollRef = useRef<HTMLDivElement>(null);
   const candidateRef = useRef<{ pointerId: number; root: string; x: number; y: number; moved: boolean } | null>(null);
@@ -213,7 +213,6 @@ export function SidebarProjectArea(props: Props) {
           <ProjectSessionGroup
             key={group.key}
             group={group}
-            homeDir={homeDir}
             isSelectedProject={selectedProject === group.projectRoot}
             isCollapsed={collapsedProjectKeys.has(group.key)}
             selectedSessionId={selectedSessionId}

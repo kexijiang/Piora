@@ -582,31 +582,43 @@ createRoot(document.getElementById("root")).render(<App/>);`);
 
       // Exercise the approved launcher layout with the real production components.
       // Only API data is synthetic; all mode, project, template and send actions use UI.
-      const disabledLauncher = page.locator("#launcher");
+      const launcher = page.locator("#launcher");
+      const topbar = launcher.locator(".chat-composer-topbar");
+      const projectBar = topbar.locator("[data-new-session-project-bar]");
+      const projectTrigger = projectBar.locator('[class*="projectTrigger"]');
+      const assertProjectBarLayout = async () => {
+        const { bar, controls, surface, heading, panel } = await launcher.evaluate(panel => {
+          const strip = panel.querySelector("[data-new-session-project-bar]");
+          const box = element => element.getBoundingClientRect().toJSON();
+          return {
+            bar: box(strip), controls: [...strip.children].map(box),
+            surface: box(panel.querySelector(".chat-composer-surface")),
+            heading: box(panel.querySelector("h1")), panel: box(panel),
+          };
+        });
+        const inset = bar.left - surface.left;
+        assert.ok(inset >= 4 && inset <= 16 && Math.abs(inset - (surface.right - bar.right)) < 1,
+          locale + ": the project bar spans the composer with equal insets");
+        assert.ok(surface.top - bar.bottom >= 0 && surface.top - bar.bottom <= 6, "the bar sits just above the input");
+        assert.ok(controls[0].left - bar.left < 16 && controls.every((box, index) =>
+          box.left >= bar.left && box.right <= bar.right && Math.abs(box.top + box.height / 2 - (bar.top + bar.height / 2)) < 1
+          && (index === 0 || box.left >= controls[index - 1].right - 1)), "project controls stay left aligned in a single row without overlap");
+        const center = box => box.x + box.width / 2;
+        assert.ok(Math.abs(center(heading) - center(surface)) < 1 && Math.abs(center(surface) - center(panel)) < 1,
+          locale + ": the heading and composer share the center of the chat pane");
+      };
+      await projectBar.getByText(locale === "zh-CN" ? "本机" : "Local", { exact: true }).waitFor();
       for (const width of [900, 320]) {
-        await disabledLauncher.evaluate((section, width) => {
+        await launcher.evaluate((section, width) => {
           section.style.width = width + "px";
           section.style.setProperty("--chat-column-width", "100%");
         }, width);
         await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-        const disabledContext = await disabledLauncher.locator(".chat-composer-topbar").evaluate(topbar => {
-          const rect = topbar.getBoundingClientRect();
-          const rowStarts = new Map();
-          for (const control of topbar.querySelector(".chat-composer-context").children) {
-            const box = control.getBoundingClientRect();
-            const row = Math.round(box.top + box.height / 2);
-            rowStarts.set(row, Math.min(rowStarts.get(row) ?? Infinity, box.left));
-          }
-          return { count: topbar.querySelectorAll("button").length,
-            hasPrompt: Boolean(topbar.querySelector('[class*="SystemPromptSelector"][aria-haspopup="listbox"]')),
-            left: rect.left, rowStarts: [...rowStarts.values()] };
-        });
-        assert.equal(await disabledLauncher.getByTestId("workflow-mode-toggle").count(), 0, "disabled laboratory features hide the mode controls");
-        assert.equal(disabledContext.count, 1, "the project picker is the only control above the launcher input");
-        assert.equal(disabledContext.hasPrompt, false, "the system prompt no longer occupies the project row");
-        assert.ok(disabledContext.rowStarts.length > 0 && disabledContext.rowStarts.every(left => Math.abs(left - disabledContext.left) < 1),
-          `${locale}/${width}: the project picker stays left when laboratory modes are disabled`);
-        const disabledFooterPromptOrder = await disabledLauncher.locator(".chat-composer-footer").evaluate(footer => {
+        assert.equal(await launcher.getByTestId("workflow-mode-toggle").count(), 0, "disabled laboratory features hide the mode controls");
+        assert.equal(await topbar.locator("button").count(), 1, "the project picker is the only control above the launcher input");
+        assert.equal(await topbar.locator('[class*="SystemPromptSelector"]').count(), 0, "the system prompt stays out of the project bar");
+        await assertProjectBarLayout();
+        const disabledFooterPromptOrder = await launcher.locator(".chat-composer-footer").evaluate(footer => {
           const prompt = footer.querySelector('[class*="SystemPromptSelector"][aria-haspopup="listbox"]');
           const optimize = footer.querySelector(".prompt-optimize-button");
           return Boolean(prompt && optimize && prompt.compareDocumentPosition(optimize) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -616,9 +628,6 @@ createRoot(document.getElementById("root")).render(<App/>);`);
       laboratoryEnabled = true;
       approvalEnabled = true;
       await page.reload();
-      const launcher = page.locator("#launcher");
-      const topbar = launcher.locator(".chat-composer-topbar");
-      const projectTrigger = launcher.locator('[class*="projectTrigger"]');
       const templateTrigger = launcher.locator('.chat-composer-footer [class*="SystemPromptSelector"][aria-haspopup="listbox"]');
       const addTrigger = launcher.getByTestId("composer-add-trigger");
       await addTrigger.waitFor();
@@ -642,18 +651,6 @@ createRoot(document.getElementById("root")).render(<App/>);`);
       const settleLayout = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       const capture = process.env.PIORA_COMPOSER_SCREENSHOTS ? path.join(repo, ".verification", "launcher-composer-ux") : null;
       if (capture) await mkdir(capture, { recursive: true });
-      const assertProjectLeftAligned = async () => {
-        const row = await topbar.boundingBox();
-        const project = await projectTrigger.boundingBox();
-        const surface = await launcher.locator(".chat-composer-surface").boundingBox();
-        const heading = await launcher.getByRole("heading", { level: 1 }).boundingBox();
-        const panel = await launcher.boundingBox();
-        assert.ok(Math.abs(project.x - row.x) < 1 && Math.abs(row.x - surface.x) < 1,
-          locale + ": the project picker is aligned with the composer");
-        const center = box => box.x + box.width / 2;
-        assert.ok(Math.abs(center(heading) - center(surface)) < 1 && Math.abs(center(surface) - center(panel)) < 1,
-          locale + ": the heading and composer share the center of the chat pane");
-      };
       const assertFooterWorkflowOrder = async (composer, hasFooterPrompt = false) => {
         const order = await composer.locator(".chat-composer-footer").evaluate(footer => {
           const permission = footer.querySelector("[data-permission-trigger]");
@@ -670,7 +667,7 @@ createRoot(document.getElementById("root")).render(<App/>);`);
           await launcher.evaluate((section, width) => { section.style.width = width + "px"; section.style.setProperty("--chat-column-width", "100%"); }, width);
           await page.evaluate(fontSize => { document.documentElement.style.fontSize = fontSize + "px"; }, fontSize);
           await settleLayout();
-          await assertProjectLeftAligned();
+          await assertProjectBarLayout();
           await addTrigger.click();
           assert.equal(await launcher.getByTestId("composer-add-plan-mode").getAttribute("aria-checked"), "false");
           await launcher.getByTestId("composer-add-plan-mode").click();
@@ -718,16 +715,9 @@ createRoot(document.getElementById("root")).render(<App/>);`);
       await page.waitForFunction(() => document.activeElement === document.querySelector("#launcher textarea"));
       assert.equal(await launcher.locator("textarea").evaluate(element => document.activeElement === element), true, "choosing a project still returns focus to the input");
       assert.equal(await projectPopup.count(), 0);
-      const selectedContext = await topbar.evaluate(element => {
-        const boxes = [...element.querySelectorAll('.chat-composer-context button')]
-          .map(control => { const box = control.getBoundingClientRect(); return { center: box.top + box.height / 2, left: box.left, right: box.right }; });
-        return { boxes, width: element.clientWidth, overflow: element.scrollWidth - element.clientWidth };
-      });
-      assert.equal(selectedContext.boxes.length, 2, "a selected project shows only the project picker and more settings");
-      assert.ok(Math.abs(selectedContext.boxes[0].center - selectedContext.boxes[1].center) < 1);
-      await assertProjectLeftAligned();
+      assert.equal(await topbar.locator("button").count(), 2, "a selected project shows the project picker and more settings");
+      await assertProjectBarLayout();
       await assertFooterWorkflowOrder(launcher, true);
-      assert.ok(selectedContext.overflow <= 1, "long selected context fits the launcher");
       if (capture) {
         for (const dark of [false, true]) {
           await page.evaluate(dark => document.documentElement.classList.toggle("dark", dark), dark);
@@ -735,6 +725,15 @@ createRoot(document.getElementById("root")).render(<App/>);`);
         }
         await page.evaluate(() => document.documentElement.classList.remove("dark"));
       }
+      await launcher.evaluate(section => { section.style.width = "320px"; });
+      await page.evaluate(() => { document.documentElement.style.fontSize = "20px"; });
+      await settleLayout();
+      await assertProjectBarLayout();
+      assert.ok(await projectTrigger.locator("span").evaluate(label => label.scrollWidth > label.clientWidth),
+        "the long project label truncates in a narrow composer at large text size");
+      assert.equal(await projectTrigger.getAttribute("title"), "/workspace/a-very-long-project-name-for-layout-checks");
+      await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
+      await launcher.evaluate(section => { section.style.width = "900px"; });
       await projectTrigger.click();
       await projectPopup.getByRole("button", { name: locale === "zh-CN" ? "不关联项目" : "Work without a project" }).click();
       assert.equal(await topbar.locator("button").count(), 1, "projectless mode removes the Git controls");

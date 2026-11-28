@@ -1774,11 +1774,12 @@ select:focus-visible,
 }
 
 [data-composer-variant="launcher"] .chat-composer-topbar {
-  margin-bottom: 6px;
+  margin-bottom: 4px;
   padding: 0;
 }
 
 [data-composer-variant="launcher"] .chat-composer-context {
+  flex: 1;
   padding: 0;
 }
 

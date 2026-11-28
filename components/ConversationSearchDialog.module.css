@@ -3,16 +3,16 @@
   z-index: 1700;
   inset: 0;
   display: grid;
-  place-items: start center;
-  padding: min(17vh, 150px) 18px 24px;
+  place-items: center;
+  padding: 18px;
   /* Keep the backdrop unfiltered so the dialog can sample the page itself. */
   background: var(--search-overlay-scrim);
 }
 
 .dialog {
   display: flex;
-  width: min(590px, 100%);
-  max-height: min(650px, 72vh);
+  width: min(680px, 100%);
+  max-height: min(620px, calc(100dvh - 36px));
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--border-soft);
@@ -27,7 +27,8 @@
 
 .searchBox {
   display: flex;
-  min-height: 54px;
+  flex: 0 0 auto;
+  min-height: 52px;
   align-items: center;
   gap: 10px;
   padding: 0 15px;
@@ -52,6 +53,7 @@
 }
 
 .searchBox input::placeholder { color: var(--text-dim); }
+.searchBox input:focus-visible { outline: none; }
 
 .searchBox kbd {
   min-width: 30px;
@@ -68,6 +70,7 @@
 
 .filters {
   display: flex;
+  flex: 0 0 auto;
   gap: 7px;
   padding: 8px 12px 2px;
 }
@@ -92,17 +95,17 @@
 }
 
 .results {
-  min-height: 150px;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 6px 8px 9px;
   scrollbar-gutter: stable;
 }
 
-.results section + section { margin-top: 3px; }
+.results section + section { margin-top: 6px; }
 
 .groupLabel {
-  padding: 7px 9px 4px;
+  padding: 6px 9px 3px;
   color: var(--text-dim);
   font-size: var(--text-xs);
   font-weight: 560;
@@ -111,8 +114,8 @@
 .row {
   display: grid;
   width: 100%;
-  min-height: 38px;
-  grid-template-columns: 24px minmax(0, 1fr) auto;
+  min-height: 35px;
+  grid-template-columns: 19px minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
   padding: 6px 9px;
@@ -133,16 +136,10 @@
 
 .rowIcon {
   display: grid;
-  width: 24px;
-  height: 24px;
+  width: 19px;
+  height: 21px;
   place-items: center;
-  border-radius: var(--radius-control);
-  background: color-mix(in srgb, var(--bg-hover) 74%, transparent);
   color: var(--text-muted);
-}
-
-.chatRowIcon {
-  background: transparent;
 }
 
 .rowCopy {
@@ -181,16 +178,39 @@
 
 .footer {
   display: flex;
-  min-height: 31px;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  min-height: 42px;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 5px 14px;
+  gap: 5px 10px;
+  padding: 6px 10px;
   border-top: 1px solid color-mix(in srgb, var(--border) 68%, transparent);
   background: var(--floating-section);
   color: var(--text-dim);
-  font-size: calc(var(--text-xs) * .84);
+  font-size: var(--text-xs);
 }
+
+.categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.categories button {
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.categories button:hover { background: var(--bg-hover); }
+.categories button[aria-pressed="true"] { background: var(--bg-selected); color: var(--text); }
+.status { margin-inline-start: auto; }
+.error { margin: 6px 12px; color: var(--status-failed); font-size: var(--text-xs); overflow-wrap: anywhere; }
 
 .empty {
   display: flex;
@@ -204,9 +224,9 @@
 
 @media (max-width: 720px) {
   .backdrop { padding: 10px; }
-  .dialog { max-height: calc(100vh - 20px); border-radius: var(--radius-panel); }
+  .dialog { max-height: calc(100dvh - 20px); }
   .rowMeta { display: none; }
-  .row { grid-template-columns: 24px minmax(0, 1fr); }
+  .row { grid-template-columns: 19px minmax(0, 1fr); }
   .filters select { max-width: none; flex: 1; }
   .searchBox kbd { display: none; }
 }

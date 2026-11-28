@@ -127,6 +127,7 @@ for (const locale of ["en", "zh-CN"]) {
       await alert.waitFor({ state: "detached" });
 
       state.mode = "network"; await refresh(); await alert.waitFor();
+      await section.locator("button[aria-expanded]").first().hover();
       await section.getByRole("button", { name: locale === "en" ? "New group" : "新建群聊", exact: true }).click();
       const dialog = page.getByRole("dialog");
       assert.equal(await dialog.getByRole("alert").count(), 0, "list failures must not become creation errors");

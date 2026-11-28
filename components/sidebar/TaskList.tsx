@@ -280,6 +280,8 @@ export function SessionTreeItem({ row, scope, dragState, onPointerDown, onPointe
   onClickCapture: (sessionId: string, event: ReactMouseEvent<HTMLElement>) => void;
 }) {
   const { session, depth, collapsed, hasChildren } = row;
+  const [menuAnchor, setMenuAnchor] = useState<{ x: number; y: number } | null>(null);
+  const closeMenu = useCallback(() => setMenuAnchor(null), []);
   const flag = props.flags[session.id] ?? {};
   const { onSelectSession: selectSession, onFlagChange: changeFlag, onDuplicate: duplicateSession } = props;
   const handleSelectSession = useCallback(() => selectSession(session), [session, selectSession]);
@@ -304,7 +306,21 @@ export function SessionTreeItem({ row, scope, dragState, onPointerDown, onPointe
       aria-level={depth + 1}
       aria-selected={session.id === props.selectedSessionId}
       aria-expanded={hasChildren ? !collapsed : undefined}
-      onKeyDown={onKeyDown}
+      onKeyDown={(event) => {
+        if (event.target === event.currentTarget && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) {
+          event.preventDefault();
+          const rect = event.currentTarget.getBoundingClientRect();
+          setMenuAnchor({ x: rect.left + 20, y: rect.bottom });
+          return;
+        }
+        onKeyDown(event);
+      }}
+      onContextMenu={(event) => {
+        if (!event.currentTarget.contains(event.target as Node)) return;
+        event.preventDefault();
+        event.currentTarget.focus({ preventScroll: true });
+        setMenuAnchor({ x: event.clientX, y: event.clientY });
+      }}
       data-session-drag-scope={scope}
       onPointerDown={(event) => onPointerDown(session, scope, event)}
       onPointerMove={onPointerMove}
@@ -319,7 +335,9 @@ export function SessionTreeItem({ row, scope, dragState, onPointerDown, onPointe
           isSelected={session.id === props.selectedSessionId}
           isRunning={props.runningSessionIds.has(session.id)}
           isUnread={props.unreadSessionIds.has(session.id)}
-          moveTargets={props.moveTargets.filter((target) => target.projectRoot !== session.projectRoot)}
+          moveTargets={props.moveTargets.filter((target) => target.projectRoot !== (session.projectRoot ?? session.cwd))}
+          menuAnchor={menuAnchor}
+          onCloseMenu={closeMenu}
           onClick={handleSelectSession}
           onRenamed={props.onRenamed}
           onDeleted={props.onSessionDeleted}

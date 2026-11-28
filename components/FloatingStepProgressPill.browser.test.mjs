@@ -253,6 +253,20 @@ createRoot(document.getElementById('root')).render(<App />);`,
 
     await page.evaluate(() => {
       window.setStandalone({
+        running: true,
+        steps: [
+          { id: "a", label: "Step A", status: "completed" },
+          { id: "c", label: "Step C", status: "in_progress" },
+        ],
+      });
+    });
+    await standalonePill.waitFor({ state: "visible" });
+    // Pin before the steps settle so auto-dismiss cannot race with opening the popover.
+    await standalonePill.locator("button").first().click();
+    const popover = standaloneHost.getByTestId("step-progress-popover");
+    await popover.waitFor({ state: "visible" });
+    await page.evaluate(() => {
+      window.setStandalone({
         running: false,
         steps: [
           { id: "a", label: "Step A", status: "completed" },
@@ -260,11 +274,7 @@ createRoot(document.getElementById('root')).render(<App />);`,
         ],
       });
     });
-    await standalonePill.waitFor({ state: "visible" });
-    // Pin open so auto-dismiss pauses while inspecting the popover, then dismiss from popover button.
-    await standalonePill.locator("button").first().click();
-    const popover = standaloneHost.getByTestId("step-progress-popover");
-    await popover.waitFor({ state: "visible" });
+    await page.mouse.move(0, 0);
     await page.waitForTimeout(260);
     assert.equal(await popover.count(), 1, "pinned open popover pauses auto-dismiss");
     await standaloneHost.getByTestId("step-progress-popover-dismiss").click();

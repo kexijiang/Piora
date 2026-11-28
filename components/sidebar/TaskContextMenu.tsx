@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { useI18n } from "@/hooks/useI18n";
 import type { SessionInfo } from "@/lib/types";
-import { AliIcon } from "../AliIcon";
+import { focusFirstSidebarMenuItem, MENU_VIEWPORT_INSET, navigateSidebarMenu, SidebarMenuItem, useSidebarMenuPosition } from "./SidebarMenu";
+import styles from "./SidebarMenu.module.css";
 
 export interface SessionMoveTarget {
   cwd: string;
@@ -32,123 +33,168 @@ interface Props {
 
 export function TaskContextMenu(props: Props) {
   const { t } = useI18n();
+  const projectMenuId = useId();
   const menuRef = useRef<HTMLDivElement>(null);
+  const projectMenuRef = useRef<HTMLDivElement>(null);
+  const projectButton = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const movePending = useRef(false);
   const [moveOpen, setMoveOpen] = useState(false);
-  const [movingTo, setMovingTo] = useState<string | null>(null);
+  const [moving, setMoving] = useState(false);
   const [moveError, setMoveError] = useState<string | null>(null);
+  const canMove = !props.running && props.moveTargets.length > 0;
+  const showProjects = moveOpen && canMove;
 
+  const menuPosition = useSidebarMenuPosition(menuRef, props.anchor);
   useEffect(() => {
-    const close = (event: MouseEvent) => {
-      if (!menuRef.current?.contains(event.target as Node)) props.onClose();
+    returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    focusFirstSidebarMenuItem(menuRef.current);
+  }, []);
+
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    const trigger = projectButton.current;
+    const submenu = projectMenuRef.current;
+    if (!showProjects || !menu || !trigger || !submenu) return;
+    const place = () => {
+      const bounds = menu.getBoundingClientRect();
+      const right = bounds.right + 4;
+      const left = bounds.left - submenu.offsetWidth - 4;
+      const maxLeft = window.innerWidth - submenu.offsetWidth - MENU_VIEWPORT_INSET;
+      const x = right <= maxLeft ? right : left >= MENU_VIEWPORT_INSET ? left : maxLeft;
+      const y = Math.min(trigger.getBoundingClientRect().top - 4, window.innerHeight - submenu.offsetHeight - MENU_VIEWPORT_INSET);
+      submenu.style.left = `${Math.max(MENU_VIEWPORT_INSET, x)}px`;
+      submenu.style.top = `${Math.max(MENU_VIEWPORT_INSET, y)}px`;
     };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") props.onClose();
-    };
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", escape);
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(submenu);
+    observer.observe(menu);
+    window.addEventListener("resize", place);
+    menu.addEventListener("scroll", place);
     return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", escape);
+      observer.disconnect();
+      window.removeEventListener("resize", place);
+      menu.removeEventListener("scroll", place);
     };
-  }, [props]);
+  }, [showProjects, menuPosition]);
+
+  const closeMenu = props.onClose;
+  useEffect(() => {
+    const dismissOutside = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!movePending.current && !menuRef.current?.contains(target) && !projectMenuRef.current?.contains(target)) closeMenu();
+    };
+    const escape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (movePending.current) return;
+      if (showProjects) {
+        setMoveOpen(false);
+        projectButton.current?.focus();
+      } else {
+        closeMenu();
+        returnFocus.current?.focus({ preventScroll: true });
+      }
+    };
+    document.addEventListener("pointerdown", dismissOutside);
+    document.addEventListener("keydown", escape, true);
+    return () => {
+      document.removeEventListener("pointerdown", dismissOutside);
+      document.removeEventListener("keydown", escape, true);
+    };
+  }, [closeMenu, showProjects]);
+
+  const openProjects = (focus = false) => {
+    if (!canMove || movePending.current) return;
+    setMoveOpen(true);
+    if (focus) requestAnimationFrame(() => focusFirstSidebarMenuItem(projectMenuRef.current));
+  };
+
+  const closeProjects = () => {
+    if (!movePending.current) setMoveOpen(false);
+  };
+
+  const handleMenuNavigation = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "ArrowRight" && event.target === projectButton.current && canMove) {
+      event.preventDefault();
+      openProjects(true);
+    } else {
+      navigateSidebarMenu(event);
+    }
+  };
 
   const run = (action: () => unknown | Promise<unknown>) => {
-    props.onClose();
+    if (movePending.current) return;
+    closeMenu();
     void action();
   };
+
   const moveSession = async (target: SessionMoveTarget) => {
-    setMovingTo(target.projectRoot);
+    if (!canMove || movePending.current) return;
+    movePending.current = true;
+    setMoving(true);
     setMoveError(null);
     try {
       await props.onMove(target);
-      props.onClose();
-    } catch (error) {
-      setMoveError(error instanceof Error ? error.message : String(error));
-      setMovingTo(null);
+      closeMenu();
+    } catch (reason) {
+      setMoveError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      movePending.current = false;
+      setMoving(false);
     }
   };
-  const menuWidth = 230;
-  const left = Math.min(props.anchor.x, window.innerWidth - menuWidth - 8);
-  const top = Math.min(props.anchor.y, window.innerHeight - (moveOpen ? 470 : 370));
 
   return createPortal(
-    <div
-      ref={menuRef}
-      role="menu"
-      aria-label={t("sidebar.taskMenu")}
-      style={{
-        position: "fixed", left: Math.max(8, left), top: Math.max(8, top), zIndex: 10000,
-        width: menuWidth, padding: 5, border: "1px solid var(--border)",
-        borderRadius: "var(--radius-control)", background: "var(--bg-panel)", boxShadow: "var(--shadow-popover)",
-      }}
-    >
-      <MenuItem icon="pushpin" label={props.pinned ? t("sidebar.unpinTask") : t("sidebar.pinTask")} onClick={() => run(props.onPin)} />
-      <MenuItem icon="message" label={t("sidebar.markUnread")} disabled={props.unread} onClick={() => run(props.onMarkUnread)} />
-      <MenuItem
-        icon="folder-open"
-        label={t("sidebar.moveTask")}
-        disabled={props.running || props.moveTargets.length === 0}
-        onClick={() => { setMoveOpen((open) => !open); setMoveError(null); }}
-      />
-      {moveOpen ? (
-        <div style={{ margin: "2px 3px 5px", padding: 4, borderRadius: "var(--radius-control)", background: "var(--bg-hover)" }}>
-          <div style={{ padding: "3px 6px 5px", color: "var(--text-dim)", fontSize: "var(--text-xs)" }}>
-            {t("sidebar.moveTaskTo")}
-          </div>
+    <>
+      <div ref={menuRef} className={styles.menu} style={menuPosition} role="menu" aria-label={t("sidebar.taskMenu")} onKeyDown={handleMenuNavigation}>
+        <SidebarMenuItem icon="pencil" label={t("sidebar.rename")} disabled={moving} onPointerEnter={closeProjects} onClick={() => run(props.onRename)} />
+        <SidebarMenuItem icon="pushpin" label={t(props.pinned ? "sidebar.unpinTask" : "sidebar.pinTask")} disabled={moving} onPointerEnter={closeProjects} onClick={() => run(props.onPin)} />
+        <SidebarMenuItem icon="eye" label={t("sidebar.markUnread")} disabled={moving || props.unread} onPointerEnter={closeProjects} onClick={() => run(props.onMarkUnread)} />
+        <SidebarMenuItem
+          ref={projectButton}
+          icon="folder-input"
+          label={t("sidebar.moveTask")}
+          disabled={!canMove || moving}
+          aria-haspopup="menu"
+          aria-controls={showProjects ? projectMenuId : undefined}
+          aria-expanded={showProjects}
+          onPointerEnter={(event) => { if (event.pointerType === "mouse") openProjects(); }}
+          onClick={() => openProjects(true)}
+        />
+        <div role="separator" className={styles.separator} />
+        <SidebarMenuItem icon="copy" label={t("sidebar.duplicateTask")} disabled={moving} onPointerEnter={closeProjects} onClick={() => run(props.onDuplicate)} />
+        <SidebarMenuItem icon="link" label={t("sidebar.copySessionPath")} disabled={moving} onPointerEnter={closeProjects} onClick={() => run(() => navigator.clipboard.writeText(props.session.path))} />
+        <SidebarMenuItem icon="file-search" label={t("sidebar.revealSession")} disabled={moving || !window.piDesktop?.revealPath} onPointerEnter={closeProjects} onClick={() => run(() => window.piDesktop?.revealPath?.(props.session.path))} />
+        <div role="separator" className={styles.separator} />
+        <SidebarMenuItem icon="archive" label={t(props.archived ? "sidebar.unarchiveTask" : "sidebar.archiveTask")} disabled={moving} onPointerEnter={closeProjects} onClick={() => run(props.onArchive)} />
+        <SidebarMenuItem icon="delete" label={t("sidebar.delete")} disabled={moving} danger onPointerEnter={closeProjects} onClick={() => run(props.onDelete)} />
+      </div>
+      {showProjects && (
+        <div
+          ref={projectMenuRef}
+          id={projectMenuId}
+          className={`${styles.menu} ${styles.submenu}`}
+          role="menu"
+          aria-label={t("sidebar.moveTaskTo")}
+          aria-busy={moving}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowLeft" && !movePending.current) {
+              event.preventDefault();
+              closeProjects();
+              projectButton.current?.focus();
+            } else navigateSidebarMenu(event);
+          }}
+        >
           {props.moveTargets.map((target) => (
-            <MenuItem
-              key={target.projectRoot}
-              icon="folder"
-              label={target.label}
-              disabled={movingTo !== null}
-              onClick={() => { void moveSession(target); }}
-            />
+            <SidebarMenuItem key={target.projectRoot} icon="folder" label={target.label} title={target.cwd} disabled={moving} onClick={() => { void moveSession(target); }} />
           ))}
-          {moveError ? <div role="alert" style={{ padding: "5px 6px 3px", color: "var(--status-failed)", fontSize: "var(--text-xs)", lineHeight: 1.35 }}>{moveError}</div> : null}
+          {moveError && <p role="alert" className={styles.error}>{moveError}</p>}
         </div>
-      ) : null}
-      <MenuItem icon="edit" label={t("sidebar.rename")} onClick={() => run(props.onRename)} />
-      <MenuItem icon="archive" label={props.archived ? t("sidebar.unarchiveTask") : t("sidebar.archiveTask")} onClick={() => run(props.onArchive)} />
-      <MenuItem icon="copy" label={t("sidebar.duplicateTask")} onClick={() => run(props.onDuplicate)} />
-      <MenuItem icon="copy" label={t("sidebar.copySessionPath")} onClick={() => run(() => navigator.clipboard.writeText(props.session.path))} />
-      <MenuItem
-        icon="folder-open"
-        label={t("sidebar.revealSession")}
-        disabled={!window.piDesktop?.revealPath}
-        onClick={() => run(() => window.piDesktop?.revealPath?.(props.session.path))}
-      />
-      <div style={{ height: 1, background: "var(--border)", margin: "4px 3px" }} />
-      <MenuItem icon="delete" label={t("sidebar.delete")} danger onClick={() => run(props.onDelete)} />
-    </div>,
+      )}
+    </>,
     document.body,
-  );
-}
-
-function MenuItem({ icon, label, onClick, danger, disabled }: {
-  icon: "pushpin" | "edit" | "folder" | "copy" | "folder-open" | "delete" | "message" | "archive";
-  label: string;
-  onClick: () => void;
-  danger?: boolean;
-  disabled?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      role="menuitem"
-      disabled={disabled}
-      onClick={onClick}
-      style={{
-        width: "100%", display: "flex", alignItems: "center", gap: 9,
-        minHeight: 31, padding: "5px 8px", border: 0, borderRadius: "var(--radius-control)",
-        background: "transparent", color: danger ? "var(--status-failed)" : "var(--text)",
-        cursor: disabled ? "default" : "pointer", opacity: disabled ? 0.45 : 1,
-        fontSize: "var(--text-sm)", textAlign: "left",
-      }}
-      onMouseEnter={(event) => { if (!disabled) event.currentTarget.style.background = "var(--bg-hover)"; }}
-      onMouseLeave={(event) => { event.currentTarget.style.background = "transparent"; }}
-    >
-      <AliIcon name={icon} size={14} />
-      <span>{label}</span>
-    </button>
   );
 }
