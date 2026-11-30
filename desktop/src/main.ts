@@ -86,6 +86,7 @@ import { StandaloneServer, type ServerExit } from "./server-supervisor.js";
 import { fitBoundsToVisibleDisplays } from "./window-bounds.js";
 import { protectTransparentCompanion } from "./transparent-companion.js";
 import { guardCompanionWindow } from "./companion-window-guard.js";
+import { companionPanelSizeOptions, trackCompanionPanelSize } from "./companion-panel-size.js";
 import { companionDragLeavesArea, companionMovementArea, isCompanionInsideArea, nativeCompanionPoint, validCompanionRectangle } from "./companion-motion.js";
 import {
   DesktopUpdateController,
@@ -152,8 +153,6 @@ const COMPANION_COMPACT_WIDTH = 156;
 const COMPANION_COMPACT_HEIGHT = 184;
 const COMPANION_BUBBLE_WIDTH = 300;
 const COMPANION_BUBBLE_HEIGHT = 128;
-const COMPANION_PANEL_WIDTH = 430;
-const COMPANION_PANEL_HEIGHT = 680;
 const MAX_NOTIFICATION_TASK_TITLE_LENGTH = 80;
 const MAX_NOTIFICATION_SESSION_ID_LENGTH = 512;
 const MAX_RENDERER_CONSOLE_MESSAGE_LENGTH = 8_192;
@@ -2184,12 +2183,9 @@ function createCompanionBubbleWindow(url: URL, log: Logger): BrowserWindow {
 
 function createCompanionPanelWindow(url: URL, log: Logger, initialTool?: "clipboard"): BrowserWindow {
   companionPanelKeepVisibleUntilClose = false;
-  const display = screen.getPrimaryDisplay().workArea;
+  const userDataDirectory = app.getPath("userData");
   const window = new BrowserWindow({
-    width: COMPANION_PANEL_WIDTH,
-    height: Math.min(COMPANION_PANEL_HEIGHT, display.height - 40),
-    minWidth: 390,
-    minHeight: 520,
+    ...companionPanelSizeOptions(userDataDirectory, screen.getPrimaryDisplay().workArea, log),
     focusable: true,
     show: false,
     title: brandText("Piora 随身舱"),
@@ -2202,6 +2198,7 @@ function createCompanionPanelWindow(url: URL, log: Logger, initialTool?: "clipbo
       devTools: !app.isPackaged,
     },
   });
+  trackCompanionPanelSize(window, userDataDirectory, log);
   installRendererDiagnostics(window, "Companion", log);
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event, requestedUrl) => { if (!isAllowedAppUrl(requestedUrl, url.origin)) event.preventDefault(); });
@@ -2231,10 +2228,14 @@ function createCompanionPanelWindow(url: URL, log: Logger, initialTool?: "clipbo
 
 function revealCompanionPanel(window: BrowserWindow): void {
   if (window.isDestroyed() || quitRequested || shutdownComplete) return;
-  if (window.isMinimized()) window.restore();
+  const minimized = window.isMinimized();
+  const reopening = minimized || !window.isVisible();
+  if (minimized) window.restore();
+  if (reopening) {
+    if (window.isFullScreen()) window.setFullScreen(false);
+    if (window.isMaximized()) window.unmaximize();
+  }
   companionPanelKeepVisibleUntilClose = true;
-  if (window.isFullScreen()) window.setFullScreen(false);
-  window.maximize();
   window.show();
   window.focus();
 }
