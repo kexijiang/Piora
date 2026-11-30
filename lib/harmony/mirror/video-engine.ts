@@ -2,7 +2,17 @@ import { VideoPacketReader, VIDEO_CONFIG, VIDEO_FRAME, parseVideoConfiguration, 
 import type { MirrorStatistics, MirrorWorkerEvent } from "./messages";
 import { HarmonyRequestError } from "../request-error";
 
-type Attempt = { id: number; abort: AbortController; reader?: ReadableStreamDefaultReader<Uint8Array>; watchdog?: ReturnType<typeof setTimeout>; failure?: Error; received: number; submitted: number; decoded: number };
+type Attempt = {
+  id: number;
+  abort: AbortController;
+  reader?: ReadableStreamDefaultReader<Uint8Array>;
+  watchdog?: ReturnType<typeof setTimeout>;
+  failure?: Error;
+  received: number;
+  submitted: number;
+  decoded: number;
+  keyframePresented: boolean;
+};
 class VideoRequestError extends HarmonyRequestError {
   constructor(readonly value: unknown, status: number) { super(value, status); }
 }
@@ -26,7 +36,7 @@ export class MirrorVideoEngine {
   private needsKey = true;
   private software = false;
   private decoderPreference: MirrorStatistics["decoder"] = "unspecified";
-  private submitted = new Map<number, number>();
+  private submitted = new Map<number, { receivedAt: number; key: boolean }>();
   private requestAt = -Infinity;
   private requestPending = false;
   private revision = 0;
@@ -111,9 +121,9 @@ export class MirrorVideoEngine {
     let failures = 0;
     while (!this.lifetime.signal.aborted) {
       this.reconnectRequested = false;
-      const attempt: Attempt = { id: ++this.nextAttempt, abort: new AbortController(), received: 0, submitted: 0, decoded: 0 };
+      const attempt: Attempt = { id: ++this.nextAttempt, abort: new AbortController(), received: 0, submitted: 0, decoded: 0, keyframePresented: false };
       this.attempt = attempt;
-      this.status(this.revision ? "recovering" : "connecting");
+      this.status(this.revision || failures ? "recovering" : "connecting");
       this.watch(attempt, 30000);
       try {
         const response = await fetch(`/api/harmony/video?serial=${encodeURIComponent(this.serial)}`, {
@@ -151,7 +161,7 @@ export class MirrorVideoEngine {
         if (!this.lifetime.signal.aborted) throw attempt.failure ?? new Error("Video connection interrupted");
       } catch (error) {
         if (this.lifetime.signal.aborted) break;
-        if (error instanceof VideoRequestError && (error.controlStatus === "recovering" || error.nativeVideoUnavailable)) {
+        if (error instanceof VideoRequestError && (error.needsReleaseConfirmation || error.nativeVideoUnavailable)) {
           // A persistent device/ABI failure needs recovery, not transport retries.
           this.status("error", error.message, error.value);
           return;
@@ -194,16 +204,22 @@ export class MirrorVideoEngine {
     this.decoder = new VideoDecoder({
       output: frame => {
         if (!this.current(attempt) || epoch !== this.decoderEpoch) { frame.close(); return; }
-        const receivedAt = this.submitted.get(frame.timestamp);
+        const submission = this.submitted.get(frame.timestamp);
         this.submitted.delete(frame.timestamp);
         // A reset invalidates every queued output even when a codec delivers it late.
-        if (receivedAt === undefined) { frame.close(); return; }
-        attempt.decoded++; this.decoded++; this.watch(attempt);
+        if (!submission) { frame.close(); return; }
+        this.decoded++;
+        if (!attempt.keyframePresented && !submission.key) { this.dropped++; frame.close(); return; }
+        attempt.decoded++; this.watch(attempt);
         // Live frames already arrive at capture cadence. A second RAF queue
         // merges distinct new frames with encoder repeats and adds a vsync of
         // latency. Submit immediately; Chromium owns canvas compositing.
-        try { this.present(frame, receivedAt, epoch); }
-        catch (error) { this.abortAttempt(error instanceof Error ? error : new Error(String(error))); }
+        try {
+          this.present(frame, submission.receivedAt, epoch);
+          attempt.keyframePresented = true;
+        } catch (error) {
+          this.abortAttempt(error instanceof Error ? error : new Error(String(error)));
+        }
       },
       error: error => {
         if (!this.current(attempt) || epoch !== this.decoderEpoch) return;
@@ -223,18 +239,18 @@ export class MirrorVideoEngine {
     this.received++;
     const decoder = this.decoder;
     if (!decoder || decoder.state !== "configured") return;
-    const oldest = this.submitted.values().next().value as number | undefined;
+    const oldest = this.submitted.values().next().value;
     // A network chunk may contain several healthy frames. A four-frame cap
     // resets the GOP before the decoder gets a turn even with < 40 ms backlog.
     // Bound elapsed age first; retain a hard capacity for malformed/burst input.
-    if (decoder.decodeQueueSize > 12 || this.submitted.size > 12 || oldest !== undefined && performance.now() - oldest > 80) {
+    if (decoder.decodeQueueSize > 12 || this.submitted.size > 12 || oldest !== undefined && performance.now() - oldest.receivedAt > 80) {
       this.dropped += this.submitted.size; this.submitted.clear();
       decoder.reset(); decoder.configure(this.decoderConfig!); this.needsKey = true;
       this.requestKeyframe(attempt);
     }
     if (this.needsKey && !key) { this.dropped++; this.requestKeyframe(attempt); return; }
     const data = payload.subarray(9);
-    this.submitted.set(timestamp, performance.now());
+    this.submitted.set(timestamp, { receivedAt: performance.now(), key });
     attempt.submitted++;
     decoder.decode(new EncodedVideoChunk({ type: key ? "key" : "delta", timestamp, data: key ? avcKeyframe(this.config, data) : annexB(data) }));
     this.needsKey = false;
