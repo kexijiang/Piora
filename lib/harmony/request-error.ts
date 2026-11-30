@@ -5,13 +5,14 @@ export class HarmonyRequestError extends Error {
   private readonly missingVideoSymbol?: string;
   readonly code?: string;
   readonly controlStatus?: "stopping" | "recovering";
+  readonly needsReleaseConfirmation: boolean;
   readonly signatureRejected: boolean;
   readonly deviceErrorCode?: string;
   private readonly ownedByAnotherInstance: boolean;
   private readonly reason?: string;
 
   constructor(value: unknown, status: number) {
-    const error = value && typeof value === "object" ? value as { code?: unknown; message?: unknown; details?: { state?: unknown; reason?: unknown; deviceErrorCode?: unknown; ownerPid?: unknown; library?: unknown; missingSymbol?: unknown } } : undefined;
+    const error = value && typeof value === "object" ? value as { code?: unknown; message?: unknown; retryable?: unknown; details?: { state?: unknown; reason?: unknown; deviceErrorCode?: unknown; ownerPid?: unknown; library?: unknown; missingSymbol?: unknown } } : undefined;
     super(typeof value === "string" ? value : typeof error?.message === "string" ? error.message : `Request failed (${status})`);
     this.code = typeof error?.code === "string" ? error.code : undefined;
     this.reason = typeof error?.details?.reason === "string" ? error.details.reason : undefined;
@@ -25,6 +26,7 @@ export class HarmonyRequestError extends Error {
     if (error?.code === "DEVICE_BUSY" && (error.details?.state === "stopping" || error.details?.state === "recovering")) {
       this.controlStatus = error.details.state;
     }
+    this.needsReleaseConfirmation = this.controlStatus === "recovering" && error?.retryable !== true;
   }
 
   messageFor(chinese: boolean): string {
@@ -137,9 +139,12 @@ export class HarmonyRequestError extends Error {
     if (this.controlStatus === "stopping") return chinese
       ? "设备正在停止操作，请等待清理完成后重试。"
       : "Device operations are stopping. Wait for cleanup to finish, then try again.";
-    if (this.controlStatus === "recovering") return chinese
+    if (this.needsReleaseConfirmation) return chinese
       ? "上次设备操作的清理尚未确认，请在投屏窗口点击“检查并恢复设备”。"
       : "Cleanup from the previous operation is unconfirmed. Choose Check and recover device in the mirror window.";
+    if (this.controlStatus === "recovering") return chinese
+      ? "正在清理上次设备操作，完成后会自动重连投屏。"
+      : "Cleaning up the previous device operation. The mirror will reconnect automatically when cleanup finishes.";
     if (this.ownedByAnotherInstance) return chinese
       ? "设备正在被另一个 Piora 实例使用。请先在该实例中结束设备操作，再重试。"
       : "Another Piora instance is using this device. End device operations in that instance, then retry.";

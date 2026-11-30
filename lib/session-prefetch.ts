@@ -1,4 +1,4 @@
-import type { SessionInfo } from "./types";
+import type { AgentMessage, SessionInfo } from "./types";
 import { chatHistoryUrl, isSessionChatHistory, readChatHistorySnapshot, type ChatHistorySnapshot, type SessionData } from "./chat-history-client";
 
 const PREFETCH_TTL_MS = 30_000;
@@ -24,7 +24,21 @@ interface PrefetchEntry {
 const prefetchedSessions = new Map<string, PrefetchEntry>();
 let activePrefetch: PrefetchEntry | null = null;
 let cachedPrefetchBytes = 0;
-const recentSessions = new Map<string, ChatHistorySnapshot>();
+export interface SessionSwitchView {
+  data: SessionData | null;
+  leafId: string | null;
+  messages: AgentMessage[];
+  entryIds: string[];
+  streamingMessage: Partial<AgentMessage> | null;
+}
+
+interface RecentSession {
+  snapshot: ChatHistorySnapshot | null;
+  view?: SessionSwitchView;
+  byteLength: number;
+}
+
+const recentSessions = new Map<string, RecentSession>();
 let recentSessionBytes = 0;
 
 function removePrefetch(entry: PrefetchEntry, abort = false): void {
@@ -61,7 +75,7 @@ function createPrefetch(
   }
   const createdAt = Date.now();
   const controller = new AbortController();
-  const retained = recentSessions.get(session.id);
+  const retained = recentSessions.get(session.id)?.snapshot;
   const entry: PrefetchEntry = {
     sessionId: session.id,
     modified: session.modified,
@@ -191,7 +205,11 @@ export function invalidatePrefetchedSession(sessionId: string): void {
 }
 
 export function peekSessionHistory(session: Pick<SessionInfo, "id" | "modified">): SessionData | null {
-  return recentSessions.get(session.id)?.data ?? peekPrefetchedSession(session);
+  return recentSessions.get(session.id)?.snapshot?.data ?? peekPrefetchedSession(session);
+}
+
+export function peekSessionSwitchView(sessionId: string): SessionSwitchView | undefined {
+  return recentSessions.get(sessionId)?.view;
 }
 
 function removeRecentSession(sessionId: string): void {
@@ -204,10 +222,34 @@ function removeRecentSession(sessionId: string): void {
 export function retainSessionHistory(sessionId: string, snapshot: ChatHistorySnapshot): void {
   const prefetch = prefetchedSessions.get(sessionId);
   if (prefetch?.snapshot === snapshot) removePrefetch(prefetch);
+  retainRecentSession(sessionId, { snapshot, byteLength: snapshot.byteLength });
+}
+
+export function retainSessionSwitchView(sessionId: string, view: SessionSwitchView): void {
+  const snapshot = recentSessions.get(sessionId)?.snapshot ?? null;
+  // A branch change or deletion can invalidate the base while the view is still mounted.
+  if ((snapshot?.data ?? null) !== view.data || (view.data?.leafId ?? null) !== view.leafId) return;
+  const saved = snapshot?.data.context.messages ?? [];
+  const savedIds = snapshot?.data.context.entryIds ?? [];
+  const additionalMessages = view.messages.filter((message, index) => message !== saved[index]);
+  if (!view.streamingMessage && view.messages.length === saved.length && !additionalMessages.length
+    && view.entryIds.length === savedIds.length && view.entryIds.every((id, index) => id === savedIds[index])) {
+    if (snapshot) retainRecentSession(sessionId, { snapshot, byteLength: snapshot.byteLength });
+    else removeRecentSession(sessionId);
+    return;
+  }
+  // The view shares its existing messages with the retained HTTP snapshot.
+  const additionalBytes = new Blob([JSON.stringify([additionalMessages, view.streamingMessage])]).size
+    + (view.messages.length + view.entryIds.length) * 8;
+  const byteLength = (snapshot?.byteLength ?? 0) + additionalBytes;
+  if (byteLength <= MAX_RECENT_SESSION_BYTES) retainRecentSession(sessionId, { snapshot, view, byteLength });
+}
+
+function retainRecentSession(sessionId: string, entry: RecentSession): void {
   removeRecentSession(sessionId);
-  if (snapshot.byteLength > MAX_RECENT_SESSION_BYTES) return;
-  recentSessions.set(sessionId, snapshot);
-  recentSessionBytes += snapshot.byteLength;
+  if (entry.byteLength > MAX_RECENT_SESSION_BYTES) return;
+  recentSessions.set(sessionId, entry);
+  recentSessionBytes += entry.byteLength;
   while (recentSessions.size > MAX_RECENT_SESSION_COUNT || recentSessionBytes > MAX_RECENT_SESSION_BYTES) {
     removeRecentSession(recentSessions.keys().next().value!);
   }

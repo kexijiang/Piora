@@ -505,7 +505,11 @@ function sessionMountHarness(response) {
     session: { id: "session-a" }, initialSessionData: null, initiallyRunning: false, sessionLoadAttempt: 0, response,
     useEffect: callback => { h.cleanup = callback(); }, cancelPendingSessionPrefetch() {},
     connectEvents: async sid => h.calls.push(["connect", sid]),
-    loadSession: async sid => { h.calls.push(["load", sid]); return h.env.response; },
+    loadSession: async (sid, _showLoading, _includeState, _session, observeRuntime) => {
+      h.calls.push(["load", sid]);
+      observeRuntime?.(h.env.response);
+      return h.env.response;
+    },
   });
   const js = ts.transpileModule(mount, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
   new Function("env", `with(env) { ${js}; }`)(h.env);
@@ -1163,6 +1167,7 @@ function sessionLoadHarness(overrides = {}) {
     useCallback: callback => callback, AbortController, AbortSignal, URLSearchParams,
     acceptToolPermission: value => { env.permission = value; },
     sessionLoadAbortRef: { current: null }, sessionIdRef: { current: "session" }, promptRunIdRef: { current: 0 },
+    liveHistoryRevisionRef: { current: 0 }, initialSessionView: undefined, eventSourceRef: { current: null },
     failedPromptErrorsRef: { current: new Map() },
     translateRef: { current: key => key }, invalidatePrefetchedSession() {}, cancelPendingSessionPrefetch() {}, forgetSessionHistory() {}, retainSessionHistory() {},
     isSessionChatHistory, readChatHistorySnapshot,
