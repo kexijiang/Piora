@@ -2,9 +2,9 @@
 
 > Deterministically generated from the committed npm lockfile. Do not edit by hand; run `npm run licenses:generate`.
 
-Lockfile SHA-256: `a2a11c3c80cd5f0810e901b5a341d8e0b146c285653661b59da893581c25440b`
+Lockfile SHA-256: `b3030979dae7c83bb9b68d3b5673bbfca6e6b52096b1034d3280d32342cff81d`
 
-Unique locked packages: **1273**. Runtime packages: **773**. Build/development-only packages: **500**.
+Unique locked packages: **1274**. Runtime packages: **774**. Build/development-only packages: **500**.
 
 This source inventory records lockfile package-declared license labels plus exact version-scoped reviewed declarations before reviewed postinstall replacements. The packaged application additionally contains a build-derived SBOM, the final package-copy inventory, every published LICENSE/LICENCE/COPYING/NOTICE file, and version-scoped reviewed upstream fallbacks when a compiled npm package omits its required license text. A runtime package marked `UNDECLARED` fails generation.
 
@@ -23,6 +23,7 @@ Every locked package declares a license.
 | `@aws-sdk/credential-provider-http` | `3.972.74` | Apache-2.0 | No |
 | `@aws-sdk/credential-provider-ini` | `3.973.17` | Apache-2.0 | No |
 | `@aws-sdk/credential-provider-login` | `3.972.79` | Apache-2.0 | No |
+| `@aws-sdk/credential-provider-node` | `3.972.82` | Apache-2.0 | No |
 | `@aws-sdk/credential-provider-node` | `3.972.84` | Apache-2.0 | No |
 | `@aws-sdk/credential-provider-process` | `3.972.72` | Apache-2.0 | No |
 | `@aws-sdk/credential-provider-sso` | `3.973.16` | Apache-2.0 | No |
@@ -75,16 +76,16 @@ Every locked package declares a license.
 | `@codemirror/state` | `6.7.6` | MIT | No |
 | `@codemirror/streamparser` | `6.0.0` | MIT | No |
 | `@codemirror/view` | `6.43.15` | MIT | No |
-| `@earendil-works/pi-agent-core` | `1.5.2` | MIT | No |
-| `@earendil-works/pi-ai` | `1.5.2` | MIT | No |
-| `@earendil-works/pi-codemode` | `1.5.2` | MIT | No |
-| `@earendil-works/pi-coding-agent` | `1.5.2` | MIT | No |
-| `@earendil-works/pi-mcp` | `1.5.2` | MIT | No |
-| `@earendil-works/pi-schema` | `1.5.2` | MIT | No |
-| `@earendil-works/pi-telemetry` | `1.5.2` | MIT | No |
-| `@earendil-works/pi-tui` | `1.5.2` | MIT | No |
+| `@earendil-works/pi-agent-core` | `1.7.0` | MIT | No |
+| `@earendil-works/pi-ai` | `1.7.0` | MIT | No |
+| `@earendil-works/pi-codemode` | `1.7.0` | MIT | No |
+| `@earendil-works/pi-coding-agent` | `1.7.0` | MIT | No |
+| `@earendil-works/pi-mcp` | `1.7.0` | MIT | No |
+| `@earendil-works/pi-schema` | `1.7.0` | MIT | No |
+| `@earendil-works/pi-telemetry` | `1.7.0` | MIT | No |
+| `@earendil-works/pi-tui` | `1.7.0` | MIT | No |
 | `@emnapi/runtime` | `1.11.3` | MIT | Yes |
-| `@google/genai` | `2.21.0` | Apache-2.0 | No |
+| `@google/genai` | `3.6.1` | Apache-2.0 | No |
 | `@grpc/grpc-js` | `1.14.7` | Apache-2.0 | No |
 | `@grpc/proto-loader` | `0.8.1` | Apache-2.0 | No |
 | `@hono/node-server` | `2.1.8` | MIT | No |
@@ -612,7 +613,7 @@ Every locked package declares a license.
 | `object-inspect` | `1.13.4` | MIT | No |
 | `on-finished` | `2.4.1` | MIT | No |
 | `once` | `1.4.0` | ISC | No |
-| `openai` | `7.19.0` | Apache-2.0 | No |
+| `openai` | `7.59.0` | Apache-2.0 | No |
 | `opencc-js` | `1.4.2` | MIT AND Apache-2.0 | No |
 | `option` | `0.2.4` | BSD-2-Clause | No |
 | `p-retry` | `4.6.2` | MIT | No |
