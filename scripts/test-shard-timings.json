@@ -1,5 +1,5 @@
 {
-  "source": "CI #1138 (42779318001), Windows; observed tests over 3s plus 500ms file overhead; unknown files default to 500ms",
+  "source": "Windows CI 42779318001 plus the wallpaper and mirror resize observations from 46327782307",
   "files": {
     "lib/app-shell-navigation-browser.test.mjs": 3750,
     "lib/appearance-settings-browser.test.mjs": 26783,
@@ -12,6 +12,7 @@
     "lib/chat-command-flow.browser.test.mjs": 8764,
     "lib/chat-layout-browser.test.mjs": 13763,
     "lib/chat-rendering-browser.test.mjs": 9404,
+    "lib/character-wallpaper-browser.test.mjs": 146000,
     "lib/chat-send-scroll-browser.test.mjs": 10800,
     "lib/clipboard-archive.test.mjs": 11925,
     "lib/clipboard-database.test.mjs": 12287,
@@ -108,6 +109,7 @@
     "components/FileChangeNavigation.browser.test.mjs": 14282,
     "components/FileSplitPreview.browser.test.mjs": 6851,
     "components/HarmonyMirror.browser.test.mjs": 33071,
+    "components/HarmonyMirror.resize.browser.test.mjs": 54600,
     "components/HarmonyPanel.browser.test.mjs": 16195,
     "components/HarmonyStorageSettings.browser.test.mjs": 7929,
     "components/MermaidBlock.browser.test.mjs": 21318,

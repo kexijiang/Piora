@@ -22,14 +22,23 @@ if (shardOptions.length) {
 // An empty partition must not cause Node to discover and rerun the whole suite.
 if (!files.length) process.exit(0);
 
+const { PIORA_TEST_TIMINGS_FILE: timingFile, ...testEnvironment } = process.env;
+const reporterOptions = timingFile ? [
+  "--test-reporter=tap",
+  "--test-reporter-destination=stdout",
+  `--test-reporter=${new URL("./test-file-timing-reporter.mjs", import.meta.url).href}`,
+  `--test-reporter-destination=${timingFile}`,
+] : [];
+
 // Node only interprets test-runner options before the first file pattern.
 // npm appends forwarded flags, so keep them ahead of the complete suite here.
 const child = spawn(process.execPath, [
   "--test",
   "--test-concurrency=1",
+  ...reporterOptions,
   ...options.filter(option => !option.startsWith("--test-shard=")),
   ...files,
-], { stdio: "inherit", windowsHide: true });
+], { stdio: "inherit", windowsHide: true, env: testEnvironment });
 
 child.once("error", error => {
   console.error(error);
