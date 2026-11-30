@@ -12,7 +12,7 @@ import { createSharedCommandStreamChannel } from "@/lib/shared-command-stream";
 import { savePendingPrompt, dismissPendingPrompt, readPendingPrompts, mergePendingPrompts, replaceFailedPromptMessage, confirmPendingPrompts, type PendingPrompt } from "@/lib/prompt-recovery";
 
 import { useState, useCallback, useRef, useEffect, useLayoutEffect, useMemo, useReducer } from "react";
-import { cancelPendingSessionPrefetch, forgetSessionHistory, invalidatePrefetchedSession, peekSessionHistory, retainSessionHistory, takePrefetchedSession } from "@/lib/session-prefetch";
+import { cancelPendingSessionPrefetch, forgetSessionHistory, invalidatePrefetchedSession, peekSessionHistory, peekSessionSwitchView, retainSessionHistory, takePrefetchedSession } from "@/lib/session-prefetch";
 import { chatHistoryUrl, isSessionChatHistory, readChatHistorySnapshot, restoreChatHistory, type SessionData } from "@/lib/chat-history-client";
 import type {
   AgentMessage,
@@ -57,6 +57,7 @@ import {
 } from "@/lib/session-capabilities";
 import { runModelChange } from "@/lib/model-change-coordinator";
 import { useLiveOutputAutoScrollPreference } from "@/hooks/useLiveOutputAutoScrollPreference";
+import { useRetainSessionSwitchView } from "@/hooks/useRetainSessionSwitchView";
 import { CHAT_DISCLOSURE_TOGGLE_EVENT, getContentScrollMetrics, getLiveTailScrollLimit, scrollLiveTailWheel } from "@/lib/chat-scroll";
 import { followChatBottom } from "@/lib/chat-bottom-follow";
 import type {
@@ -73,6 +74,8 @@ interface StreamingState {
 
 type StreamAction =
   | { type: "start" }
+  | { type: "resume" }
+  | { type: "clear_preview"; message: Partial<AgentMessage> }
   | { type: "update"; message: Partial<AgentMessage> }
   | { type: "end" }
   | { type: "reset" };
@@ -81,6 +84,10 @@ function streamReducer(state: StreamingState, action: StreamAction): StreamingSt
   switch (action.type) {
     case "start":
       return { isStreaming: true, streamingMessage: null };
+    case "resume":
+      return { ...state, isStreaming: true };
+    case "clear_preview":
+      return state.streamingMessage === action.message ? { ...state, streamingMessage: null } : state;
     case "update":
       return { isStreaming: true, streamingMessage: action.message };
     case "end":
@@ -133,6 +140,13 @@ type AgentStateResponse = {
   lastPromptFailed?: boolean;
   lastPromptErrorSummary?: string;
   lastRunInterruption?: RunInterruptionInfo | null;
+};
+
+type ChatRuntimeResponse = {
+  running: boolean;
+  state?: AgentStateResponse;
+  workflowSnapshot?: WorkflowSnapshot | null;
+  workflowStateStatus?: WorkflowStateStatus;
 };
 
 export interface PendingInput { id: string; commandId?: string; text: string; kind: "steer" | "followUp" }
@@ -456,11 +470,12 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const isNew = session === null && newSessionCwd !== null;
   const { enabled: liveOutputAutoScrollEnabled } = useLiveOutputAutoScrollPreference();
 
-  // Paint the last history immediately while the selected session catches up.
+  // Preserve the last visible turn while the selected session catches up.
+  const [initialSessionView] = useState(() => session ? peekSessionSwitchView(session.id) : undefined);
   const [initialSessionData] = useState<SessionData | null>(() => (
-    session ? peekSessionHistory(session) : null
+    initialSessionView ? initialSessionView.data : session ? peekSessionHistory(session) : null
   ));
-  const initiallyRunning = Boolean(opts.initialRunning);
+  const initiallyRunning = Boolean(opts.initialRunning || initialSessionView?.streamingMessage);
 
   const [data, setData] = useState<SessionData | null>(initialSessionData);
   const [loading, setLoading] = useState(Boolean(session) && initialSessionData === null);
@@ -477,14 +492,17 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     setSessionLoadAttempt(attempt => attempt + 1);
   }, [session]);
   const [activeLeafId, setActiveLeafId] = useState<string | null>(initialSessionData?.leafId ?? null);
-  const [messages, setMessages] = useState<AgentMessage[]>(initialSessionData?.context.messages ?? []);
+  const [messages, setMessages] = useState<AgentMessage[]>(initialSessionView?.messages ?? initialSessionData?.context.messages ?? []);
   const [deletingMessage, setDeletingMessage] = useState(false);
   const messageMutationRef = useRef(false);
   const historyRevisionRef = useRef(0);
+  const liveHistoryRevisionRef = useRef(0);
   const editedBranchRef = useRef<{ sid: string; target: string; previousLeaf: string | null } | null>(null);
-  const [entryIds, setEntryIds] = useState<string[]>(initialSessionData?.context.entryIds ?? []);
+  const [entryIds, setEntryIds] = useState<string[]>(initialSessionView?.entryIds ?? initialSessionData?.context.entryIds ?? []);
   const [modelChanges, setModelChanges] = useState<ModelChangeNotice[]>(initialSessionData?.context.modelChanges ?? []);
-  const [streamState, dispatch] = useReducer(streamReducer, { isStreaming: initiallyRunning, streamingMessage: null });
+  const [streamState, dispatch] = useReducer(streamReducer, {
+    isStreaming: initiallyRunning, streamingMessage: initialSessionView?.streamingMessage ?? null,
+  });
   const [agentRunning, setAgentRunning] = useState(initiallyRunning);
   const [replyHistorySettling, setReplyHistorySettling] = useState(false);
   const [liveOutputFollowPaused, setLiveOutputFollowPaused] = useState(false);
@@ -557,6 +575,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
 
   const eventSourceRef = useRef<EventSource | null>(null);
   const sessionIdRef = useRef<string | null>(session?.id ?? null);
+  useRetainSessionSwitchView(sessionIdRef, { data, leafId: activeLeafId, messages, entryIds, streamingMessage: streamState.streamingMessage });
   const applyInlineWorkflow = useCallback((
     sid: string,
     snapshot?: WorkflowSnapshot | null,
@@ -755,6 +774,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     showLoading = false,
     includeState = false,
     initialSession: Pick<SessionInfo, "id" | "modified"> | null = null,
+    observeInitialRuntime?: (state: ChatRuntimeResponse) => void,
   ) => {
     sessionLoadAbortRef.current?.abort();
     if (!initialSession) invalidatePrefetchedSession(sid);
@@ -776,61 +796,99 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     const fetchState = () => fetch(`/api/sessions/${encodeURIComponent(sid)}/state?view=chat`, {
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
       cache: "no-store",
-    }).then(async response => response.ok ? await response.json() as {
-      running: boolean;
-      state?: AgentStateResponse;
-      workflowSnapshot?: WorkflowSnapshot | null;
-      workflowStateStatus?: WorkflowStateStatus;
-    } : null)
+    }).then(async response => response.ok ? await response.json() as ChatRuntimeResponse : null)
       .catch(() => null);
+    const restorePromptBinding = (binding: SessionSystemPromptBinding | null) => {
+      setSystemPromptBinding(binding);
+      const restored = selectionFromSystemPromptBinding(binding);
+      systemPromptSelectionRef.current = restored;
+      setSystemPromptSelection(restored);
+    };
+    const applyRuntimeState = (response: ChatRuntimeResponse) => {
+      const liveState = response.state;
+      applyInlineWorkflow(sid, response.workflowSnapshot, response.workflowStateStatus);
+      if (!liveState) {
+        if (!response.running) setQueuedMessages({ steering: [], followUp: [] });
+        return;
+      }
+      if (liveState.subagentsRunning) {
+        backgroundSubagentsRef.current = true;
+        setBackgroundSubagents(true);
+      }
+      if (liveState.stats && statsSequence === statsRefreshSequence.current) setSessionStatsOverride(liveState.stats);
+      if (liveState.contextUsage !== undefined) setContextUsage(liveState.contextUsage ?? null);
+      if (liveState.systemPrompt !== undefined) setSystemPrompt(liveState.systemPrompt ?? null);
+      if (liveState.promptBudget !== undefined) setPromptBudget(liveState.promptBudget ?? null);
+      if (liveState.systemPromptBinding !== undefined) restorePromptBinding(liveState.systemPromptBinding);
+      if (liveState.thinkingLevel !== undefined) setThinkingLevel((liveState.thinkingLevel as ThinkingLevelOption) ?? "auto");
+      if (liveState.extensionStatuses !== undefined) setExtensionStatuses(liveState.extensionStatuses ?? []);
+      if (liveState.extensionWidgets !== undefined) setExtensionWidgets(liveState.extensionWidgets ?? []);
+      if (liveState.queuedMessages !== undefined) setQueuedMessages(normalizeQueuedMessages(liveState.queuedMessages));
+      if (liveState.capabilities !== undefined) setCapabilities(liveState.capabilities);
+      if (liveState.toolPermission !== undefined) acceptToolPermission(liveState.toolPermission);
+      if (liveState.lastRunInterruption) setRunInterruption(liveState.lastRunInterruption);
+    };
     try {
       if (showLoading) setLoading(true);
-      // Start both reads at the same time. Cold history can paint while the
-      // runtime lookup is pending, and cached history is already on screen.
-      const stateRequest = initialSession && includeState ? fetchState() : null;
-      let history = initialSession ? await wait(takePrefetchedSession(initialSession)) : null;
-      if (controller.signal.aborted) return null;
-      if (!history) {
-        const res = await wait(fetch(chatHistoryUrl(sid), {
-          signal: controller.signal,
-        }));
-        if (res.status === 404) {
-          forgetSessionHistory(sid);
-          const recovered = mergePendingPrompts([], [], await wait(readPendingPrompts(sid)));
-          if (controller.signal.aborted || sessionIdRef.current !== sid || promptRunIdRef.current !== runId) return null;
-          setModelChanges([]);
-          setData(null);
-          setActiveLeafId(null);
-          setMessages(recovered.messages);
-          setEntryIds(recovered.entryIds);
-          if (initialSession) setError(recovered.messages.length ? null : translateRef.current("chat.sessionSwitchFailed"));
-          return null;
+      // A running session can resume its stream as soon as state is known.
+      const initialRuntime: { state?: AgentStateResponse } = {};
+      const stateRequest = initialSession && includeState ? fetchState().then(response => {
+        if (response && !controller.signal.aborted && sessionIdRef.current === sid && promptRunIdRef.current === runId) {
+          initialRuntime.state = response.state;
+          applyRuntimeState(response);
+          observeInitialRuntime?.(response);
         }
-        if (!res.ok) throw await sessionResponseError(res);
-        history = await wait(readChatHistorySnapshot(res, controller.signal));
+        return response;
+      }) : null;
+      let historyRevision = liveHistoryRevisionRef.current;
+      let history = initialSession ? await wait(takePrefetchedSession(initialSession)) : null;
+      let d: SessionData;
+      let recovered: Awaited<ReturnType<typeof restoreChatHistory>>;
+      for (;;) {
+        if (controller.signal.aborted) return null;
+        if (!history) {
+          const res = await wait(fetch(chatHistoryUrl(sid), { signal: controller.signal }));
+          if (res.status === 404) {
+            forgetSessionHistory(sid);
+            const recovered = mergePendingPrompts([], [], await wait(readPendingPrompts(sid)));
+            if (controller.signal.aborted || sessionIdRef.current !== sid || promptRunIdRef.current !== runId) return null;
+            setModelChanges([]);
+            setData(null);
+            setActiveLeafId(null);
+            setMessages(recovered.messages);
+            setEntryIds(recovered.entryIds);
+            if (initialSession) setError(recovered.messages.length ? null : translateRef.current("chat.sessionSwitchFailed"));
+            return null;
+          }
+          if (!res.ok) throw await sessionResponseError(res);
+          history = await wait(readChatHistorySnapshot(res, controller.signal));
+        }
+        if (controller.signal.aborted || sessionIdRef.current !== sid || promptRunIdRef.current !== runId) return null;
+        d = history.data;
+        if (!isSessionChatHistory(d, sid)) throw new Error(translateRef.current("chat.sessionSwitchFailed"));
+        const editedBranch = editedBranchRef.current;
+        if (editedBranch?.sid === sid && d.leafId === editedBranch.previousLeaf) {
+          const response = await wait(fetch(chatHistoryUrl(sid, { leafId: editedBranch.target }), { signal: controller.signal }));
+          if (!response.ok) throw await sessionResponseError(response);
+          const branch = await wait(response.json());
+          d = { ...d, context: branch.context, leafId: editedBranch.target, persistedPromptIds: branch.persistedPromptIds };
+        } else if (editedBranch?.sid === sid && editedBranchRef.current === editedBranch) {
+          editedBranchRef.current = null;
+        }
+        recovered = await wait(restoreChatHistory(sid, d, controller.signal));
+        if (controller.signal.aborted || sessionIdRef.current !== sid || promptRunIdRef.current !== runId) return null;
+        if (!initialSession || historyRevision === liveHistoryRevisionRef.current) break;
+        // The response may predate a completed live message. Re-read the
+        // authoritative transcript instead of replacing the newer rows.
+        historyRevision = liveHistoryRevisionRef.current;
+        history = null;
       }
-      if (controller.signal.aborted || sessionIdRef.current !== sid || promptRunIdRef.current !== runId) return null;
-      let d = history.data;
-      if (!isSessionChatHistory(d, sid)) {
-        throw new Error(translateRef.current("chat.sessionSwitchFailed"));
-      }
-      const editedBranch = editedBranchRef.current;
-      if (editedBranch?.sid === sid && d.leafId === editedBranch.previousLeaf) {
-        const response = await wait(fetch(chatHistoryUrl(sid, { leafId: editedBranch.target }), { signal: controller.signal }));
-        if (!response.ok) throw await sessionResponseError(response);
-        const branch = await wait(response.json());
-        d = { ...d, context: branch.context, leafId: editedBranch.target, persistedPromptIds: branch.persistedPromptIds };
-      } else if (editedBranch?.sid === sid && editedBranchRef.current === editedBranch) {
-        editedBranchRef.current = null;
-      }
-      const recovered = await wait(restoreChatHistory(sid, d, controller.signal));
-      if (controller.signal.aborted || sessionIdRef.current !== sid || promptRunIdRef.current !== runId) return null;
       if (d === history.data) retainSessionHistory(sid, history);
-      nestedCallsStore.reset();
+      if (!initialSession) nestedCallsStore.reset();
       setData(d);
       applyInlineWorkflow(sid, d.workflowSnapshot, d.workflowStateStatus);
       setModelChanges(d.context.modelChanges ?? []);
-      if (statsSequence === statsRefreshSequence.current) setSessionStatsOverride(d.stats ?? null);
+      if (!initialRuntime.state?.stats && statsSequence === statsRefreshSequence.current) setSessionStatsOverride(d.stats ?? null);
       setActiveLeafId(d.leafId);
       const preservedFailures = failedPromptErrorsRef.current;
       for (const confirmedId of recovered.confirmedIds) preservedFailures.delete(confirmedId);
@@ -847,14 +905,16 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         };
       }));
       setEntryIds(recovered.entryIds);
+      const preview = initialSessionView?.streamingMessage;
+      const previewTimestamp = preview?.timestamp;
+      if (preview && previewTimestamp !== undefined && recovered.messages.some(message =>
+        message.role === "assistant" && message.timestamp !== undefined && message.timestamp >= previewTimestamp
+      )) dispatch({ type: "clear_preview", message: preview });
       void confirmPendingPrompts(recovered.confirmedIds).catch(console.error);
-      setSystemPromptBinding(d.systemPromptBinding ?? null);
-      const restoredSystemPromptSelection = selectionFromSystemPromptBinding(d.systemPromptBinding ?? null);
-      systemPromptSelectionRef.current = restoredSystemPromptSelection;
-      setSystemPromptSelection(restoredSystemPromptSelection);
-      setCurrentModelOverride(null);
+      if (initialRuntime.state?.systemPromptBinding === undefined) restorePromptBinding(d.systemPromptBinding ?? null);
+      if (!initialSession || !eventSourceRef.current) setCurrentModelOverride(null);
       setError(null);
-      if (d.context.thinkingLevel && d.context.thinkingLevel !== "off") {
+      if (initialRuntime.state?.thinkingLevel === undefined && d.context.thinkingLevel && d.context.thinkingLevel !== "off") {
         setThinkingLevel(d.context.thinkingLevel as ThinkingLevelOption);
       }
 
@@ -867,33 +927,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         if (!agentState) return null;
         if (controller.signal.aborted || sessionIdRef.current !== sid || promptRunIdRef.current !== runId) return null;
 
-        const liveState = agentState.state;
-        applyInlineWorkflow(sid, agentState.workflowSnapshot, agentState.workflowStateStatus);
-        if (liveState) {
-          if (liveState.subagentsRunning) {
-            backgroundSubagentsRef.current = true;
-            setBackgroundSubagents(true);
-          }
-          if (liveState.stats && statsSequence === statsRefreshSequence.current) setSessionStatsOverride(liveState.stats);
-          if (liveState.contextUsage !== undefined) setContextUsage(liveState.contextUsage ?? null);
-          if (liveState.systemPrompt !== undefined) setSystemPrompt(liveState.systemPrompt ?? null);
-          if (liveState.promptBudget !== undefined) setPromptBudget(liveState.promptBudget ?? null);
-          if (liveState.systemPromptBinding !== undefined) {
-            setSystemPromptBinding(liveState.systemPromptBinding ?? null);
-            const restoredSelection = selectionFromSystemPromptBinding(liveState.systemPromptBinding ?? null);
-            systemPromptSelectionRef.current = restoredSelection;
-            setSystemPromptSelection(restoredSelection);
-          }
-          if (liveState.thinkingLevel !== undefined) setThinkingLevel((liveState.thinkingLevel as ThinkingLevelOption) ?? "auto");
-          if (liveState.extensionStatuses !== undefined) setExtensionStatuses(liveState.extensionStatuses ?? []);
-          if (liveState.extensionWidgets !== undefined) setExtensionWidgets(liveState.extensionWidgets ?? []);
-          if (liveState.queuedMessages !== undefined) setQueuedMessages(normalizeQueuedMessages(liveState.queuedMessages));
-          if (liveState.capabilities !== undefined) setCapabilities(liveState.capabilities);
-          if (liveState.toolPermission !== undefined) acceptToolPermission(liveState.toolPermission);
-          if (liveState.lastRunInterruption) setRunInterruption(liveState.lastRunInterruption);
-        } else if (!agentState.running) {
-          setQueuedMessages({ steering: [], followUp: [] });
-        }
+        if (!stateRequest) applyRuntimeState(agentState);
         return agentState;
       } catch (e) {
         if (controller.signal.aborted) return null;
@@ -913,7 +947,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         setLoading(false);
       }
     }
-  }, [nestedCallsStore, acceptToolPermission, applyInlineWorkflow]);
+  }, [nestedCallsStore, acceptToolPermission, applyInlineWorkflow, initialSessionView]);
 
   const loadContext = useCallback(async (sid: string, leafId: string | null) => {
     forgetSessionHistory(sid);
@@ -1648,6 +1682,9 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       setStatusClock(null);
     }
     switch (event.type) {
+      case "connected":
+        if (agentRunningRef.current) liveHistoryRevisionRef.current += 1;
+        break;
       case "prompt_started":
         if (typeof event.sessionId === "string" && typeof event.runId === "string" && typeof event.timestamp === "number") {
           onPromptStarted?.(event.sessionId, event.runId, event.timestamp);
@@ -1772,6 +1809,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         // appending it again would duplicate it.
         if (!agentRunningRef.current) break;
         const completed = event.message as AgentMessage | undefined;
+        if (completed) liveHistoryRevisionRef.current += 1;
         if (completed?.role === "toolResult") nestedCallsStore.finish(completed.toolCallId);
         if (completed?.role === "assistant" && completed.stopReason === "error") {
           suppressCompletionNotificationRef.current = true;
@@ -1925,7 +1963,10 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       case "entry_appended": {
         if (!agentRunningRef.current) break;
         const appended = extractAppendedCustomMessage(event.entry);
-        if (appended) setMessages((prev) => [...prev, appended]);
+        if (appended) {
+          liveHistoryRevisionRef.current += 1;
+          setMessages((prev) => [...prev, appended]);
+        }
         break;
       }
     }
@@ -3189,7 +3230,31 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     let disposed = false;
     if (session) {
       sessionIdRef.current = session.id;
-      loadSession(session.id, initialSessionData === null || sessionLoadAttempt > 0, true, session).then((agentState) => {
+      const observeRuntime = ({ running, state }: ChatRuntimeResponse) => {
+        if (disposed || !running || !state) return;
+        setIsCompacting(Boolean(state.isCompacting));
+        setCompactionStartedAt(state.isCompacting ? state.compactionStartedAt ?? null : null);
+        if (state.runtime !== "idle") restoreStatusClock(state);
+        if (state.isStreaming || state.isPromptRunning || state.runtime === "running" || state.runtime === "stopping") {
+          agentRunningRef.current = true;
+          setAgentRunning(true);
+          setAgentPhase(state.runtime === "stopping" ? { kind: "stopping" }
+            : state.activeTools?.length ? { kind: "running_tools", tools: state.activeTools }
+              : state.statusPhaseKind === "agent" ? null
+                : state.isStreaming ? { kind: "waiting_model" } : { kind: "running_command" });
+          dispatch({ type: "resume" });
+          if (!eventSourceRef.current) void connectEvents(session.id);
+          if (!state.isStreaming && state.isPromptRunning) void waitForPromptSettlement(session.id);
+        } else if (state.isCompacting && !eventSourceRef.current) {
+          void connectEvents(session.id);
+        }
+        if (state.isBashRunning) {
+          bashRunningRef.current = true;
+          setBashRunning(true);
+          void waitForBashSettlement(session.id);
+        }
+      };
+      loadSession(session.id, initialSessionData === null || sessionLoadAttempt > 0, true, session, observeRuntime).then((agentState) => {
         if (disposed) return;
         setSessionHydrating(false);
         const liveRuntime = agentState?.state;
@@ -3197,47 +3262,6 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           agentRunningRef.current = false;
           setAgentRunning(false);
           dispatch({ type: "end" });
-        }
-        if (agentState?.running) {
-          if (agentState.state && agentState.state.runtime !== "idle") restoreStatusClock(agentState.state);
-          if (agentState.state?.isCompacting) void connectEvents(session.id);
-          if (agentState.state?.isStreaming || agentState.state?.isPromptRunning || agentState.state?.runtime === "running" || agentState.state?.runtime === "stopping") {
-            agentRunningRef.current = true;
-            setAgentRunning(true);
-            setAgentPhase(agentState.state.runtime === "stopping" ? { kind: "stopping" }
-              : agentState.state.activeTools?.length ? { kind: "running_tools", tools: agentState.state.activeTools }
-                : agentState.state.statusPhaseKind === "agent" ? null
-                  : agentState.state.isStreaming ? { kind: "waiting_model" } : { kind: "running_command" });
-            dispatch({ type: "start" });
-            if (!agentState.state.isCompacting) void connectEvents(session.id);
-            if (!agentState.state.isStreaming && agentState.state.isPromptRunning) {
-              void waitForPromptSettlement(session.id);
-            }
-          }
-          if (agentState.state?.isBashRunning) {
-            bashRunningRef.current = true;
-            setBashRunning(true);
-            void waitForBashSettlement(session.id);
-          }
-        }
-        if (agentState?.state) {
-          if (agentState.state.isCompacting !== undefined) setIsCompacting(agentState.state.isCompacting);
-          setCompactionStartedAt(agentState.state.isCompacting ? agentState.state.compactionStartedAt ?? null : null);
-          if (agentState.state.contextUsage !== undefined) setContextUsage(agentState.state.contextUsage ?? null);
-          if (agentState.state.systemPrompt !== undefined) setSystemPrompt(agentState.state.systemPrompt ?? null);
-          if (agentState.state.promptBudget !== undefined) setPromptBudget(agentState.state.promptBudget ?? null);
-          if (agentState.state.systemPromptBinding !== undefined) {
-            setSystemPromptBinding(agentState.state.systemPromptBinding ?? null);
-            const restoredSelection = selectionFromSystemPromptBinding(agentState.state.systemPromptBinding ?? null);
-            systemPromptSelectionRef.current = restoredSelection;
-            setSystemPromptSelection(restoredSelection);
-          }
-          if (agentState.state.thinkingLevel !== undefined) setThinkingLevel((agentState.state.thinkingLevel as ThinkingLevelOption) ?? "auto");
-          if (agentState.state.extensionStatuses !== undefined) setExtensionStatuses(agentState.state.extensionStatuses ?? []);
-          if (agentState.state.extensionWidgets !== undefined) setExtensionWidgets(agentState.state.extensionWidgets ?? []);
-          if (agentState.state.queuedMessages !== undefined) setQueuedMessages(normalizeQueuedMessages(agentState.state.queuedMessages));
-          if (agentState.state.capabilities !== undefined) setCapabilities(agentState.state.capabilities);
-          if (agentState.state.toolPermission !== undefined) acceptToolPermission(agentState.state.toolPermission);
         }
       });
     } else if (newSessionCwd) {
