@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { CollaborationRoom } from "@/lib/room-types";
 import type { TeamAgentRole } from "@/lib/team-types";
 import type { SessionInfo } from "@/lib/types";
@@ -209,7 +210,7 @@ export function RoomSidebarSection({ sessions, selectedSessionId, selectedRoomId
       })}
       {renderListStatus()}
     </div>}
-    {open ? <div className={styles.backdrop} onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setOpen(false); }}>
+    {open ? createPortal(<div className={styles.backdrop} onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setOpen(false); }}>
       <section ref={dialogRef} className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="room-create-title">
         <header className={styles.dialogHeader}><div><h2 id="room-create-title">{t("roomUx.create")}</h2><p>{t("roomUx.createHint")}</p></div><button type="button" className={styles.closeButton} aria-label={t("roomUx.close")} disabled={busy} onClick={() => setOpen(false)}><AliIcon name="close" size={20} /></button></header>
         <div className={styles.dialogBody}>
@@ -231,7 +232,7 @@ export function RoomSidebarSection({ sessions, selectedSessionId, selectedRoomId
         </div>
         <footer className={styles.dialogActions}><span><AliIcon name="setting" size={17} />{t("roomUx.inheritModel")}</span><button type="button" disabled={busy} onClick={() => setOpen(false)}>{t("roomUx.cancel")}</button><button type="button" className={styles.primary} disabled={busy || !validAgents || (reuse && !selectedIds.length)} onClick={() => void create()}>{t(busy ? "roomUx.creating" : error ? "roomUx.retryCreate" : "roomUx.createGroup")}</button></footer>
       </section>
-    </div> : null}
+    </div>, document.body) : null}
     {picker ? <DirectoryPicker onCancel={() => setPicker(false)} onSelect={(path) => { edit(); setCwd(path); if (!name.trim()) setName(`${basename(path)} 协作群`); setPicker(false); }} /> : null}
   </section>;
 }

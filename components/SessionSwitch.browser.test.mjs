@@ -128,7 +128,9 @@ function App(){const[selectedSession,setSelectedSession]=useState(sessions.a),[s
         if(id==="broken"&&broken)return route.fulfill({status:503,json:{error:"fixture offline"}});
         const etag = id === "a" ? '"history-a"' : null;
         if (etag && request.headers()["if-none-match"] === etag) return route.fulfill({ status: 304, headers: { etag } });
-        const reply=id==="long"?longReply:Array.from({length:24},(_,i)=>"ANSWER_"+(id==="b"?backgroundReply:id)+" · paragraph "+i).join("\n\n");
+        const regularReply = Array.from({length:24},(_,i)=>"ANSWER_"+(id==="b"?backgroundReply:id)+" · paragraph "+i).join("\n\n");
+        const codeProbe = ["\n\nFont check `inline-size-check`", "```text", "fenced-size-check", "```"].join("\n");
+        const reply = id === "long" ? longReply : id === "a" ? regularReply + codeProbe : regularReply;
         const now=Date.now(),messages=[{role:"user",content:"QUESTION_"+id,timestamp:now-5000},{role:"assistant",content:[{type:"thinking",thinking:"THINKING_"+id},{type:"text",text:reply}],timestamp:now-4000}];
         return route.fulfill({headers:etag?{etag,"cache-control":"private, no-cache"}:{},json:{sessionId:id,info:{id,cwd:"C:/"+id,modified:"server-"+id},context:{messages,entryIds:[id+"-user",id+"-assistant"],model:{provider:"fixture",modelId:"fixture-model"},thinkingLevel:"auto"},tree:[],leafId:id+"-assistant",persistedPromptIds:[]}});
       }
@@ -163,6 +165,19 @@ function App(){const[selectedSession,setSelectedSession]=useState(sessions.a),[s
     checkpoint = "initial history";
     await page.goto(origin);
     await lastReply("a").waitFor();
+    const aReply = page.locator('[data-chat-entry-id="a-assistant"] .markdown-body');
+    await aReply.locator(".markdown-code-action").waitFor({ state: "attached" });
+    const codeSizes = await aReply.evaluate(element => {
+      document.documentElement.style.setProperty("--chat-font-size", "19px");
+      document.documentElement.style.setProperty("--code-font-size", "11px");
+      const inline = element.querySelector(".markdown-inline-code");
+      const fenced = element.querySelector(".markdown-code-block pre code");
+      const sizes = [inline.closest("p"), inline, fenced].map(item => getComputedStyle(item).fontSize);
+      document.documentElement.style.removeProperty("--chat-font-size");
+      document.documentElement.style.removeProperty("--code-font-size");
+      return sizes;
+    });
+    assert.deepEqual(codeSizes, ["19px", "19px", "19px"], "inline and highlighted code follow the Markdown body font size");
     await composer.fill("DRAFT_A_PRESERVED");
     await page.evaluate(() => {
       window.switchFrames = [];

@@ -4338,11 +4338,15 @@ pre, code {
   padding: 0.08em 0.35em;
   color: var(--chat-inline-code-color);
   font-family: var(--font-code-family);
-  font-size: 0.9em;
+  font-size: inherit;
   box-shadow: none;
 }
 .markdown-body a .markdown-inline-code {
   color: inherit;
+}
+.markdown-body .markdown-code-block pre,
+.markdown-body .markdown-code-block pre code {
+  font-size: inherit;
 }
 .markdown-body mark {
   color: var(--chat-highlight-color, var(--accent));

@@ -2,11 +2,23 @@ export interface PredictionSettings {
   enabled: boolean;
   model: { provider: string; modelId: string } | null;
   timeoutMs: number;
+  maxCharacters: number;
+  prompt: string;
 }
 
-export const defaultPredictionSettings = (): PredictionSettings => ({ enabled: false, model: null, timeoutMs: 30_000 });
+export const DEFAULT_PREDICTION_MAX_CHARACTERS = 50;
+export const MAX_PREDICTION_CHARACTERS = 1_000;
+export const MAX_PREDICTION_PROMPT_LENGTH = 1_000;
+export const defaultPredictionSettings = (): PredictionSettings => ({
+  enabled: false,
+  model: null,
+  timeoutMs: 30_000,
+  maxCharacters: DEFAULT_PREDICTION_MAX_CHARACTERS,
+  prompt: "",
+});
 const SETTINGS_KEY = "piora-input-prediction-v2";
 const SETTINGS_EVENT = "piora:input-prediction";
+const characterSegmenter = new Intl.Segmenter();
 
 export function validatePredictionSettings(value: unknown): PredictionSettings {
   const input = value as Partial<PredictionSettings> | null;
@@ -19,7 +31,14 @@ export function validatePredictionSettings(value: unknown): PredictionSettings {
     || typeof model.modelId !== "string" || !model.modelId.trim() || model.modelId.length > 256)) {
     throw new Error("Invalid prediction model");
   }
-  return { enabled: input.enabled, model: model ?? null, timeoutMs: input.timeoutMs! };
+  const { maxCharacters = DEFAULT_PREDICTION_MAX_CHARACTERS, prompt = "" } = input;
+  if (!Number.isInteger(maxCharacters) || maxCharacters < 1 || maxCharacters > MAX_PREDICTION_CHARACTERS) {
+    throw new Error("Invalid prediction length");
+  }
+  if (typeof prompt !== "string" || prompt.length > MAX_PREDICTION_PROMPT_LENGTH) {
+    throw new Error("Invalid prediction prompt");
+  }
+  return { enabled: input.enabled, model: model ?? null, timeoutMs: input.timeoutMs!, maxCharacters, prompt: prompt.trim() };
 }
 
 // Require a fresh opt-in when restoring a feature that previously stopped making model calls.
@@ -57,9 +76,14 @@ export function predictionContext(messages: unknown[]): string {
   return JSON.stringify(messages, (key, value) => key === "data" || key === "usage" || key === "thinking" ? undefined : value);
 }
 
-export function normalizePredictionText(value: string): string {
+export function normalizePredictionText(value: string, maxCharacters = DEFAULT_PREDICTION_MAX_CHARACTERS): string {
   const text = value.trim();
   // The composer interprets leading slash and bang as command entry points.
-  if (/^[\/!]/.test(text) || Array.from(text).length > 1_000) return "";
+  if (/^[\/!]/.test(text)) return "";
+  let count = 0;
+  for (const { index } of characterSegmenter.segment(text)) {
+    if (count === maxCharacters) return text.slice(0, index).trimEnd();
+    count++;
+  }
   return text;
 }
