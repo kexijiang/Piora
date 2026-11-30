@@ -9,6 +9,7 @@ interface DesktopState {
   serverPort?: number;
   companionScale?: number;
   companionWindowPosition?: CompanionWindowPosition;
+  companionPanelSize?: CompanionPanelSize;
   mainWindowState?: MainWindowState;
   piAgentDirectory?: string | null;
 }
@@ -59,6 +60,11 @@ export function runtimeProfileDataDirectory(
 export interface CompanionWindowPosition {
   x: number;
   y: number;
+}
+
+export interface CompanionPanelSize {
+  width: number;
+  height: number;
 }
 
 export interface MainWindowState {
@@ -173,6 +179,22 @@ export function writeCompanionWindowPosition(
 ): void {
   if (!isValidPosition(position)) return;
   writeDesktopState(userDataDirectory, { companionWindowPosition: position }, logger);
+}
+
+function isValidCompanionPanelSize(value: unknown): value is CompanionPanelSize {
+  if (!value || typeof value !== "object") return false;
+  const { width, height } = value as Record<string, unknown>;
+  return [width, height].every(dimension => typeof dimension === "number"
+    && Number.isInteger(dimension) && dimension > 0 && dimension <= 20_000);
+}
+
+export function readCompanionPanelSize(userDataDirectory: string, logger: Logger): CompanionPanelSize | undefined {
+  const { companionPanelSize } = readDesktopState(userDataDirectory, logger);
+  return isValidCompanionPanelSize(companionPanelSize) ? companionPanelSize : undefined;
+}
+
+export function writeCompanionPanelSize(userDataDirectory: string, size: CompanionPanelSize, logger: Logger): boolean {
+  return isValidCompanionPanelSize(size) && writeDesktopState(userDataDirectory, { companionPanelSize: size }, logger);
 }
 
 function isValidMainWindowState(value: unknown): value is MainWindowState {

@@ -1,0 +1,1 @@
+- 将内置 Pi Runtime 升级到 1.7.0，保留 Windows Bash 停止行为及运行时来源校验。
