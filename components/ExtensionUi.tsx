@@ -3,8 +3,18 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import type { ExtensionUiRequest } from "@/lib/types";
 import { useI18n } from "@/hooks/useI18n";
 import { normalizeCustomPanelLines, parseAnsiLine } from "@/lib/ansi";
+import { shouldPreserveApplicationShortcut } from "@/lib/keyboard-shortcuts";
 import { asBracketedPaste, toTerminalKeyData } from "@/lib/terminal-input";
 type ExtensionDialogRequest = Extract<ExtensionUiRequest, { method: "select" | "confirm" | "input" | "editor" }>;
+
+function focusExtensionField(field: HTMLInputElement | HTMLTextAreaElement | null) {
+  if (!field) return;
+  const { ownerDocument } = field;
+  const active = ownerDocument.activeElement;
+  // An incoming request must leave typing and IME composition in the field the user chose.
+  if (!ownerDocument.hasFocus() || shouldPreserveApplicationShortcut(active)) return;
+  field.focus({ preventScroll: true });
+}
 
 export function ExtensionDialog({
   request,
@@ -16,6 +26,12 @@ export function ExtensionDialog({
   const { t } = useI18n();
   const prefill = request.method === "editor" ? request.prefill ?? "" : "";
   const [value, setValue] = useState(prefill);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const editorRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    focusExtensionField(request.method === "editor" ? editorRef.current : inputRef.current);
+  }, [request.id, request.method]);
 
   useEffect(() => {
     if (request.method !== "confirm" || !request.toolApproval) return;
@@ -100,8 +116,8 @@ export function ExtensionDialog({
           )}
           {request.method === "input" && (
             <input
+              ref={inputRef}
               className="extension-prompt-field"
-              autoFocus
               value={value}
               placeholder={request.placeholder}
               onChange={(e) => setValue(e.target.value)}
@@ -123,8 +139,8 @@ export function ExtensionDialog({
           )}
           {request.method === "editor" && (
             <textarea
+              ref={editorRef}
               className="extension-prompt-field"
-              autoFocus
               value={value}
               onChange={(e) => setValue(e.target.value)}
               onKeyDown={(e) => {
@@ -226,7 +242,7 @@ export function ExtensionCustomPanel({
   const displayLines = normalizeCustomPanelLines(request.lines);
 
   useEffect(() => {
-    inputRef.current?.focus();
+    focusExtensionField(inputRef.current);
   }, [request.id]);
 
   return (

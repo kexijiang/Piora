@@ -393,7 +393,7 @@ function readCompactResult(result: unknown, reason: string): CompactResultInfo |
 }
 
 export interface ChatInputHandle {
-  insertText: (text: string) => void;
+  insertText: (text: string, options?: { focus?: boolean }) => void;
   insertIfEmpty: (content: string) => void;
   prependText: (text: string, retryOfPromptIds?: string[]) => void;
   addImages: (files: File[]) => void;
@@ -1348,7 +1348,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         if (request.title) document.title = request.title;
         break;
       case "set_editor_text":
-        opts.chatInputRef?.current?.insertText(request.text);
+        opts.chatInputRef?.current?.insertText(request.text, { focus: false });
         break;
       case "custom":
         setExtensionCustomUi((current) => {
