@@ -13,8 +13,8 @@ import { patchNodeForgeDigestAlgorithm } from "./patch-bundled-dependencies.mjs"
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const reviewedReplacements = [
-  { name: "brace-expansion", lockedVersion: "5.0.12", installedVersion: "5.0.13" },
-  { name: "undici", lockedVersion: "8.10.2", installedVersion: "8.12.4" },
+  { name: "brace-expansion", lockedVersion: "5.0.12", installedVersion: "5.1.0" },
+  { name: "undici", lockedVersion: "8.10.2", installedVersion: "8.13.1" },
 ];
 
 async function fingerprint(directory) {
@@ -80,8 +80,8 @@ export async function createVerifiedAuditLock(root = projectRoot) {
   }
   const forgePath = "node_modules/node-forge";
   const forge = lock.packages[forgePath];
-  if (forge?.version !== "1.4.3"
-    || forge.resolved !== "https://registry.npmjs.org/node-forge/-/node-forge-1.4.3.tgz"
+  if (forge?.version !== "1.4.4"
+    || forge.resolved !== "https://registry.npmjs.org/node-forge/-/node-forge-1.4.4.tgz"
     || !/^sha512-/.test(forge.integrity ?? "")) {
     throw new Error("Review the node-forge upstream audit fix after a lockfile change");
   }

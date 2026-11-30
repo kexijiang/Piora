@@ -1795,7 +1795,8 @@ select:focus-visible,
 }
 
 [data-composer-variant="launcher"] .chat-composer-topbar {
-  margin-bottom: 4px;
+  --launcher-project-overlap: 6px;
+  margin-bottom: calc(-1 * var(--launcher-project-overlap));
   padding: 0;
 }
 

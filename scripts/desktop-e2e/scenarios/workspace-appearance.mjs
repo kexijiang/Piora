@@ -18,7 +18,7 @@ const appearanceCode = [
 export const workspaceAppearance = {
   id: "workspace-appearance",
   scope: "real Electron sidebar, search, file and review panels using a separate profile, on-disk conversations and a Git fixture",
-  coverage: ["project picker and keyboard focus", "session context and project flyout", "rename and hover pin", "compact project menu", "group heading and create action", "search categories and file navigation", "current-run and file code parity", "unified diff width and code fonts"],
+  coverage: ["project picker and keyboard focus", "session context and project flyout", "rename and hover pin", "compact project menu", "group heading and create action", "search categories and file navigation", "chat and editor code appearance in light and dark themes", "current-run and file code parity", "unified diff width and code fonts"],
   limits: ["provider requests", "independent installer execution and in-place upgrade"],
   async prepare({ directory, paths, report }) {
     const source = join(directory, "preview-alpha");
@@ -32,6 +32,7 @@ export const workspaceAppearance = {
     git("-c", "user.name=Desktop Test", "-c", "user.email=fixture@example.invalid", "commit", "-m", "Fixture baseline");
     await writeFile(join(source, "appearance.ts"), appearanceCode);
     const sessions = [[source, "Appearance alpha"], [destination, "Appearance beta"], [source, "Appearance move candidate"]];
+    const assistantText = "See [appearance.ts](./appearance.ts).\n\n```ts\n" + appearanceCode + "```";
     const ids = [];
     for (const [cwd, name] of sessions) {
       const id = randomUUID();
@@ -39,7 +40,7 @@ export const workspaceAppearance = {
       const entries = [
         { type: "session", version: 3, id, cwd, timestamp },
         { type: "message", id: "10000001", parentId: null, timestamp, message: { role: "user", content: `${name} · search-history-proof`, timestamp: Date.parse(timestamp) } },
-        { type: "message", id: "10000002", parentId: "10000001", timestamp, message: { role: "assistant", content: [{ type: "text", text: "See [appearance.ts](./appearance.ts)." }], timestamp: Date.parse(timestamp), provider: "fixture", model: "fixture", api: "openai-completions", stopReason: "stop" } },
+        { type: "message", id: "10000002", parentId: "10000001", timestamp, message: { role: "assistant", content: [{ type: "text", text: assistantText }], timestamp: Date.parse(timestamp), provider: "fixture", model: "fixture", api: "openai-completions", stopReason: "stop" } },
         { type: "session_info", id: "10000003", parentId: "10000002", timestamp, name },
       ];
       await writeFile(join(sessionDirectory, `${timestamp.replaceAll(":", "-")}_${id}.jsonl`), entries.map(JSON.stringify).join("\n") + "\n");
@@ -120,6 +121,7 @@ export const workspaceAppearance = {
       await row(alpha).hover();
       await row(alpha).getByRole("button", { name: exact("Unpin task", "取消置顶任务") }).click();
       await row(alpha).click({ button: "right" });
+      await taskMenu.getByRole("menuitem", { name: exact("Show in folder", "显示文件位置") }).waitFor();
       await capture("session-menu");
       await taskMenu.getByRole("menuitem", { name: exact("Rename", "重命名") }).click();
       const dialog = page.getByRole("dialog", { name: exact("Rename chat", "重命名聊天") });
@@ -195,6 +197,40 @@ export const workspaceAppearance = {
       const style = await page.locator(".piora-file-code-editor .cm-content").evaluate(element => getComputedStyle(element).fontFamily);
       assert.match(style, /Consolas|Cascadia|JetBrains/);
       await capture("file-code");
+    });
+
+    await step("match-chat-code-and-editor", async () => {
+      const chat = page.locator(".markdown-assistant-message .markdown-code-block");
+      const chatCode = chat.locator("pre > code");
+      const editor = page.locator("#file-panel .cm-content");
+      const settings = page.getByRole("dialog", { name: exact("Settings", "设置") });
+      const selectTheme = async theme => {
+        await page.getByRole("button", { name: exact("Settings", "设置") }).click();
+        await settings.getByRole("button", { name: exact("Appearance & Language", "外观与界面") }).click();
+        await settings.locator(`[role="radio"][data-theme-id="${theme}"]`).click();
+        await page.locator(`html[data-theme="${theme}"]`).waitFor({ state: "attached" });
+        await settings.getByRole("button", { name: exact("Back to Piora", "返回 Piora") }).click();
+        await settings.waitFor({ state: "hidden" });
+      };
+      const tokens = ["const", "0x1234", '"workspace code search marker"', "getLabel"];
+      const colors = container => Promise.all(tokens.map(token =>
+        container.getByText(token, { exact: true }).first().evaluate(element => getComputedStyle(element).color),
+      ));
+      const typography = element => element.evaluate(node => {
+        const { fontFamily, fontSize, fontWeight, fontVariantLigatures, lineHeight } = getComputedStyle(node);
+        return { fontFamily, fontSize, fontWeight, fontVariantLigatures, lineHeight };
+      });
+      for (const theme of ["light", "dark"]) {
+        await selectTheme(theme);
+        await chat.getByRole("button", { name: exact("Copy", "复制") }).waitFor();
+        const editorColors = await colors(editor);
+        assert.equal(new Set(editorColors).size, tokens.length, "editor distinguishes all tested syntax roles");
+        assert.deepEqual(await colors(chatCode), editorColors);
+        assert.deepEqual(await typography(chatCode), await typography(editor));
+        assert.ok(await chat.locator("pre").evaluate(element => element.scrollWidth > element.clientWidth));
+        await capture(`chat-and-editor-${theme}`);
+      }
+      await selectTheme("light");
     });
 
     await step("match-run-change-and-file-code", async () => {

@@ -54,7 +54,7 @@ const REVIEWED_RUNTIME_REPLACEMENTS = Object.freeze([
     lockedName: "brace-expansion",
     lockedVersion: "5.0.12",
     installedName: "brace-expansion",
-    installedVersion: "5.0.13",
+    installedVersion: "5.1.0",
     mechanism: "scripts/patch-bundled-dependencies.mjs",
   }),
   Object.freeze({
@@ -62,7 +62,7 @@ const REVIEWED_RUNTIME_REPLACEMENTS = Object.freeze([
     lockedName: "undici",
     lockedVersion: "8.10.2",
     installedName: "undici",
-    installedVersion: "8.12.4",
+    installedVersion: "8.13.1",
     mechanism: "scripts/patch-bundled-dependencies.mjs",
   }),
 ]);

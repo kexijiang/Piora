@@ -123,7 +123,7 @@ export class HarmonyDeviceManager {
   private readonly stopPromises = new Map<string, Promise<{ dispatchBlocked: true; cleanup: "complete" | "uncertain" }>>();
   private readonly recoveryStore?: HarmonyRecoveryStore;
   private readonly uncertainInput = new Set<string>();
-  private readonly cleanupUnsettled = new Set<string>();
+  private readonly cleanupUnsettled = new Map<string, Promise<unknown>>();
   private readonly cleanupWork = new Map<string, Promise<unknown>>();
   private readonly inputCleanupWork = new Map<string, Promise<void>>();
   private readonly physicalLocks = new Map<string, ReturnType<typeof acquireDeviceLock>>();
@@ -421,9 +421,14 @@ export class HarmonyDeviceManager {
   }
 
   private requireAdmission(serial: string, passive = false): void {
-    if (this.stoppingAll || (this.stoppingDevices.has(serial) && !(passive && this.inputOnlyStops.has(serial)))) {
+    const state = this.stoppingDevices.get(serial);
+    if (this.stoppingAll || (state && !(passive && this.inputOnlyStops.has(serial)))) {
+      const cleanup = this.cleanupWork.get(serial);
+      // Viewers can wait for owned cleanup while device input stays fenced.
       throw new HarmonyError("DEVICE_BUSY", "Device dispatch is blocked while stopping or awaiting cleanup confirmation", {
-        details: { serial, state: this.stoppingDevices.get(serial) ?? "stopping", dispatchState: "not-sent" },
+        details: { serial, state: state ?? "stopping", dispatchState: "not-sent" },
+        retryable: passive && state === "recovering" && cleanup !== undefined
+          && this.cleanupUnsettled.get(serial) === cleanup && !this.uncertainInput.has(serial),
       });
     }
   }
@@ -1638,8 +1643,10 @@ export class HarmonyDeviceManager {
       await this.backend?.resetAutomation?.(serial);
       if (this.uncertainInput.has(serial)) throw new Error("Input release was not verified");
     })();
-    this.cleanupUnsettled.add(serial);
-    void cleanup.finally(() => this.cleanupUnsettled.delete(serial)).catch(() => undefined);
+    this.cleanupUnsettled.set(serial, cleanup);
+    void cleanup.finally(() => {
+      if (this.cleanupUnsettled.get(serial) === cleanup) this.cleanupUnsettled.delete(serial);
+    }).catch(() => undefined);
     const outcome = await boundedCleanup(cleanup, this.cleanupTimeoutMs);
     if (outcome !== "complete") {
       this.stoppingDevices.set(serial, "recovering");
@@ -1733,10 +1740,7 @@ export class HarmonyDeviceManager {
       ...(!inputOnly ? this.mediaController.getCleanupPromises(serial) : []),
       recordingCleanup,
     ]).then(results => { if (results.some(result => result.status === "rejected")) throw new Error("A device resource could not be cleaned up"); });
-    this.cleanupUnsettled.add(serial);
-    void releaseWork.then(() => {
-      if (this.cleanupWork.get(serial) === cleanupWork) this.cleanupUnsettled.delete(serial);
-    });
+    this.cleanupUnsettled.set(serial, cleanupWork);
     this.cleanupWork.set(serial, cleanupWork);
     const finishCleanup = () => {
       if (this.cleanupWork.get(serial) !== cleanupWork) return;
@@ -1766,9 +1770,14 @@ export class HarmonyDeviceManager {
         this.stoppingDevices.set(serial, "recovering");
         this.recoveryStore?.record(serial, "input", "uncertain");
         // Input and recording may settle after the deadline even if a read-only
-        // viewer failed or never acknowledged close. Keep actual input uncertainty fenced.
+        // viewer failed or never acknowledged close. Decide whether input is still
+        // uncertain before clearing the pending cleanup signal.
         void releaseWork.then(() => {
-          if (this.cleanupWork.get(serial) !== cleanupWork || !released()) return;
+          if (this.cleanupWork.get(serial) !== cleanupWork) return;
+          if (!released()) {
+            this.cleanupUnsettled.delete(serial);
+            return;
+          }
           finishCleanup();
           this.emit({ type: "state", timestamp: iso(this.now()), state: this.getState() });
         }).catch(() => undefined);
