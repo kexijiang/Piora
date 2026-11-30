@@ -32,6 +32,7 @@ export function useWorkflow(
   liveSnapshot?: WorkflowSnapshot | null,
   deferInitialLoad = false,
   liveCorrupt = false,
+  bundled = false,
 ) {
   const { t } = useI18n();
   const [snapshot, setSnapshot] = useState<WorkflowSnapshot | null>(() => (
@@ -207,8 +208,11 @@ export function useWorkflow(
     acceptedSnapshot.current = null;
     lastReadAt.current = null;
     setSnapshot(null);
-    void reconcile(true);
-  }, [liveCorrupt, sessionId, reconcile]);
+    if (bundled) {
+      setLoadError(t("workflow.loadErrorCorrupt"));
+      setLoadErrorCode("WORKFLOW_STATE_CORRUPT");
+    } else void reconcile(true);
+  }, [liveCorrupt, sessionId, bundled, reconcile, t]);
 
   useEffect(() => {
     if (!liveCorrupt && liveSnapshot && liveSnapshot.sessionId === sessionId) {
@@ -219,7 +223,7 @@ export function useWorkflow(
   const hasActiveWorkflow = Boolean(snapshot?.sessionId === sessionId && (snapshot.mode !== "agent" || snapshot.current));
 
   useEffect(() => {
-    if (!sessionId || !visible || deferInitialLoad) return;
+    if (!sessionId || !visible || deferInitialLoad || liveCorrupt && bundled) return;
     const refreshVisible = () => {
       if (readFailures.current > 0 || lastReadAt.current === null || Date.now() - lastReadAt.current >= 5_000) void reconcile();
     };
@@ -235,7 +239,7 @@ export function useWorkflow(
       window.removeEventListener("online", refreshVisible);
       document.removeEventListener("visibilitychange", refreshVisible);
     };
-  }, [sessionId, visible, running, hasActiveWorkflow, deferInitialLoad, reconcile]);
+  }, [sessionId, visible, running, hasActiveWorkflow, deferInitialLoad, liveCorrupt, bundled, reconcile]);
 
   const act = useCallback(async (
     action: WorkflowAction["action"],

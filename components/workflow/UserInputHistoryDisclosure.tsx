@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
+import { useDeferredToolPayload } from "@/hooks/session/useDeferredToolPayload";
 import type { ToolCallContent, ToolResultMessage } from "@/lib/types";
 import type { UserInputAnswers, UserInputQuestion } from "@/lib/user-input";
 import { AliIcon } from "../AliIcon";
@@ -12,6 +13,7 @@ export interface UserInputHistoryDisclosureProps {
   block: ToolCallContent;
   result?: ToolResultMessage;
   pending: boolean;
+  sessionId?: string;
 }
 
 function extractQuestions(input: Record<string, unknown>): Array<{ id: string; question: string; header?: string }> {
@@ -40,16 +42,19 @@ function extractAnswers(result?: ToolResultMessage): UserInputAnswers | null {
  * "Asked N question(s)" with expandable Q&A pairs once settled.
  */
 export function UserInputHistoryDisclosure({
-  block,
-  result,
+  block: initialBlock,
+  result: initialResult,
   pending,
+  sessionId,
 }: UserInputHistoryDisclosureProps) {
   const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
 
+  const payload = useDeferredToolPayload(sessionId, initialBlock, initialResult, expanded);
+  const { block, result } = payload;
   const questions = extractQuestions(block.input);
   const answers = extractAnswers(result);
-  const count = questions.length;
+  const count = typeof block.input.questionCount === "number" && block.deferredInput ? block.input.questionCount : questions.length;
 
   const summaryLabel = pending
     ? t("userInput.askingQuestions")
@@ -70,7 +75,9 @@ export function UserInputHistoryDisclosure({
         <span>{summaryLabel}</span>
       </button>
 
-      {expanded && questions.length > 0 && (
+      {expanded && payload.loading ? <span role="status">{t("chat.loadingLongMessage")}</span> : null}
+      {expanded && payload.error ? <span role="alert">{payload.error}</span> : null}
+      {expanded && !payload.loading && !payload.error && questions.length > 0 && (
         <div className={styles.qaList}>
           {questions.map((item) => {
             const answerList = answers?.[item.id]?.filter((value) => value.trim().length > 0) ?? [];

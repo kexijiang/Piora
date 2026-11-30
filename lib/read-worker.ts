@@ -33,6 +33,11 @@ class ReadWorker {
     this.worker.unref();
   }
 
+  async close(): Promise<void> {
+    try { if (!this.failed) await this.run("closeIndexes", {}); }
+    finally { await this.worker.terminate(); }
+  }
+
   private take(id: number): PendingJob | undefined {
     const request = this.pending.get(id);
     this.pending.delete(id);
@@ -67,8 +72,11 @@ class ReadWorker {
   }
 }
 
+type HistoryChannel = "interactive" | "background";
+const backgroundOperations = new Set(["prefetchPage", "catalogList", "catalogSnapshot", "sessionStats", "sessionTranscript"]);
+
 declare global {
-  var __pioraReadWorker: ReadWorker | undefined;
+  var __pioraReadWorker: Partial<Record<HistoryChannel, ReadWorker>> | undefined;
   var __pioraFileReadWorker: ReadWorker | undefined;
 }
 
@@ -77,6 +85,16 @@ export function readInWorker<Result>(operation: string, data: object, signal?: A
     if (!globalThis.__pioraFileReadWorker || globalThis.__pioraFileReadWorker.failed) globalThis.__pioraFileReadWorker = new ReadWorker();
     return globalThis.__pioraFileReadWorker.run<Result>(operation, data, signal);
   }
-  if (!globalThis.__pioraReadWorker || globalThis.__pioraReadWorker.failed) globalThis.__pioraReadWorker = new ReadWorker();
-  return globalThis.__pioraReadWorker.run<Result>(operation, data, signal);
+  const workers = globalThis.__pioraReadWorker ??= {};
+  const channel = backgroundOperations.has(operation) ? "background" : "interactive";
+  let worker = workers[channel];
+  if (!worker || worker.failed) worker = workers[channel] = new ReadWorker();
+  return worker.run<Result>(operation, data, signal);
+}
+
+export async function closeReadWorkers(): Promise<void> {
+  const workers = [globalThis.__pioraReadWorker?.interactive, globalThis.__pioraReadWorker?.background, globalThis.__pioraFileReadWorker];
+  globalThis.__pioraReadWorker = undefined;
+  globalThis.__pioraFileReadWorker = undefined;
+  await Promise.all(workers.map(worker => worker?.close()));
 }

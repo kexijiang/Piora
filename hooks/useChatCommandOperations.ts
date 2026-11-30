@@ -15,6 +15,9 @@ import type { PromptMaterialReference } from "@/lib/prompt-material-format";
 import { hydrateDraft } from "@/lib/draft-store";
 import { useI18n } from "./useI18n";
 import { isTerminalCommandStatus as terminal, mergeChatCommandViews, recoverChatCommandViews } from "@/lib/chat-command-views";
+import type { ChatStateBundle } from "@/lib/session-index/state-bundle-types";
+import { fetchChatCommandSnapshot, fetchChatStateBundle, type ChatCommandSnapshot } from "./session/session-state-client";
+import { useCommandStreamLease } from "./session/useCommandStreamLease";
 
 interface Options {
   /** Stable for the lifetime of this chat, including new-session promotion. */
@@ -32,6 +35,8 @@ interface Options {
   onFinished(record: ChatCommandView): void;
   sharedCommandStream?: SharedCommandStreamChannel;
   deferStandaloneStream?: boolean;
+  running?: boolean;
+  initialBundle?: ChatStateBundle | null;
 }
 
 export function useChatCommandOperations(options: Options) {
@@ -42,6 +47,8 @@ export function useChatCommandOperations(options: Options) {
   const [taskTiming, setTaskTiming] = useState<TaskTiming | null>(null);
   const [taskTimings, setTaskTimings] = useState<ResponseTaskTiming[]>([]);
   const [records, setRecords] = useState<ChatCommandView[]>([]);
+  const [fallbackBundle, setFallbackBundle] = useState<ChatCommandSnapshot | null>(null);
+  const [streamIntent, setStreamIntent] = useState<{ sessionId: string } | null>(null);
   const recordsRef = useRef(records);
   recordsRef.current = records;
   const [connectionError, setConnectionError] = useState<string | null>(null);
@@ -60,6 +67,13 @@ export function useChatCommandOperations(options: Options) {
     () => null,
   );
   const usingSharedStream = Boolean(sessionId && options.sharedCommandStream && sharedStreamSessionId === sessionId);
+  const suppliedBundle = options.initialBundle ?? fallbackBundle;
+  const bundle = suppliedBundle?.sessionId === sessionId ? suppliedBundle : null;
+  const hasActiveCommands = records.some(record => record.targetSessionId === sessionId && !terminal(record.status));
+  const needsStandaloneStream = useCommandStreamLease(
+    sessionId, !usingSharedStream && (!options.deferStandaloneStream || hasActiveCommands),
+    hasActiveCommands || (options.running ?? bundle?.running ?? false), streamIntent,
+  );
   useEffect(() => {
     const confirmed = (event: Event) => {
       const ids = (event as CustomEvent<string[]>).detail;
@@ -102,32 +116,6 @@ export function useChatCommandOperations(options: Options) {
   }, []);
 
   useEffect(() => {
-    if (!sessionId || !options.timingPromptIds?.length) return;
-    const request = new AbortController();
-    const loaded = loadedTimings.current?.sessionId === sessionId ? loadedTimings.current : { sessionId, ids: new Set<string>() };
-    loadedTimings.current = loaded;
-    const ids = options.timingPromptIds.filter(id => !loaded.ids.has(id));
-    void (async () => {
-      for (let start = 0; start < ids.length; start += 80) {
-        const page = ids.slice(start, start + 80);
-        const query = new URLSearchParams({ view: "timings" });
-        for (const id of page) query.append("timingPromptId", id);
-        const response = await fetch("/api/sessions/" + encodeURIComponent(sessionId) + "/submissions?" + query, {
-          signal: request.signal, cache: "no-store",
-        });
-        if (!response.ok || request.signal.aborted || sessionRef.current !== sessionId) return;
-        const body = await response.json() as { taskTimings?: ResponseTaskTiming[] };
-        if (request.signal.aborted || sessionRef.current !== sessionId) return;
-        for (const id of page) loaded.ids.add(id);
-        if (body.taskTimings?.length) {
-          setTaskTimings(current => mergeResponseTaskTimings(current.filter(record => record.taskTiming.sessionId === sessionId), body.taskTimings!));
-        }
-      }
-    })().catch(() => {});
-    return () => request.abort();
-  }, [options.timingPromptIds, sessionId]);
-
-  useEffect(() => {
     const activeGeneration = ++generation.current;
     setLocalSessionId(null);
     setRecords([]);
@@ -135,6 +123,9 @@ export function useChatCommandOperations(options: Options) {
     setTaskTimings([]);
     setNextOffset(null);
     setConnectionError(null);
+    setFallbackBundle(null);
+    setStreamIntent(null);
+    loadedTimings.current = null;
     notified.current.clear();
     return () => { generation.current = activeGeneration + 1; };
   }, [options.conversationKey]);
@@ -150,12 +141,72 @@ export function useChatCommandOperations(options: Options) {
     return () => { disposed = true; };
   }, [sessionId, options.scope, t]);
 
+  const externalBundle = options.initialBundle !== undefined;
+  const externalFallback = options.initialBundle === null && !options.deferStandaloneStream;
   useEffect(() => {
-    if (!sessionId) return;
+    if (!sessionId || (externalBundle && !externalFallback)) return;
+    const controller = new AbortController();
+    const signal = controller.signal;
+    void readPendingPrompts(sessionId).catch(() => []).then(async pending => {
+      if (signal.aborted) return null;
+      const ids = latest.current.timingPromptIds ?? [];
+      const keys = pending.map(record => record.id);
+      const bundle = externalBundle ? null : await fetchChatStateBundle(
+        sessionId, ids, AbortSignal.any([signal, AbortSignal.timeout(10_000)]), keys,
+      ).catch(() => null);
+      return bundle ?? fetchChatCommandSnapshot(sessionId, ids, keys, signal);
+    }).then(value => {
+      if (!signal.aborted) setFallbackBundle(value);
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [externalBundle, externalFallback, sessionId]);
+
+  useEffect(() => {
+    if (!bundle) return;
+    const sid = bundle.sessionId;
+    const { items, taskTiming: latestTiming, nextOffset } = bundle.commandSnapshot;
+    const loaded = loadedTimings.current?.sessionId === sid ? loadedTimings.current : { sessionId: sid, ids: new Set<string>() };
+    for (const id of bundle.timingPromptIds) loaded.ids.add(id);
+    loadedTimings.current = loaded;
+    lastRefreshAtRef.current = Date.now();
+    setRecords(current => mergeChatCommandViews(current.filter(record => record.targetSessionId === sid || record.local && submitting.current.has(record.idempotencyKey)), items));
+    setTaskTiming(current => mergeTaskTiming(current, latestTiming));
+    setNextOffset(nextOffset);
+    const operationTimings = items.flatMap(record => record.taskTiming ? [{ idempotencyKey: record.idempotencyKey, taskTiming: record.taskTiming }] : []);
+    setTaskTimings(current => mergeResponseTaskTimings(current.filter(record => record.taskTiming.sessionId === sid), [...bundle.taskTimings, ...operationTimings]));
+    for (const item of items) {
+      if (terminal(item.status)) notified.current.add(item.commandId);
+      if (!item.operation && item.status === "cancelled") void dismissPendingPrompt(item.idempotencyKey).catch(() => {});
+    }
+    const completed = items.filter(record => record.status === "completed" && record.operation && record.attachments === 0);
+    void confirmPendingPrompts(completed.map(record => record.idempotencyKey)).catch(() => {});
+  }, [bundle]);
+
+  useEffect(() => {
+    if (!sessionId || !bundle || !options.timingPromptIds?.length) return;
+    const loaded = loadedTimings.current;
+    if (!loaded || loaded.sessionId !== sessionId) return;
+    const ids = options.timingPromptIds.slice(-80).filter(id => !loaded.ids.has(id));
+    if (!ids.length) return;
+    const controller = new AbortController();
+    const query = new URLSearchParams({ view: "timings" });
+    for (const id of ids) query.append("timingPromptId", id);
+    void fetch("/api/sessions/" + encodeURIComponent(sessionId) + "/submissions?" + query, {
+      signal: controller.signal, cache: "no-store",
+    }).then(async response => {
+      if (!response.ok) return;
+      const result = await response.json() as { taskTimings?: ResponseTaskTiming[] };
+      if (controller.signal.aborted || sessionRef.current !== sessionId) return;
+      for (const id of ids) loaded.ids.add(id);
+      setTaskTimings(current => mergeResponseTaskTimings(current, result.taskTimings ?? []));
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [bundle, options.timingPromptIds, sessionId]);
+
+  useEffect(() => {
+    if (!sessionId || (!usingSharedStream && !needsStandaloneStream)) return;
     const sid = sessionId;
     const sharedStream = options.sharedCommandStream;
-    const deferStandalone = Boolean(options.deferStandaloneStream);
-    if (!usingSharedStream && deferStandalone) return;
     let disposed = false;
     let sseHealthy = false;
     const recover = () => { void refresh().catch(() => { if (!disposed) setConnectionError(t("chatCommands.connectionRecovering")); }); };
@@ -252,7 +303,7 @@ export function useChatCommandOperations(options: Options) {
     window.addEventListener("online", reconcileOnWake);
     document.addEventListener("visibilitychange", reconcileOnWake);
     return () => { disposed = true; unsubscribeStream(); clearInterval(timer); window.removeEventListener("online", reconcileOnWake); document.removeEventListener("visibilitychange", reconcileOnWake); };
-  }, [sessionId, refresh, t, usingSharedStream, options.sharedCommandStream, options.deferStandaloneStream]);
+  }, [sessionId, refresh, t, usingSharedStream, options.sharedCommandStream, needsStandaloneStream]);
 
   const submit = useCallback(async (message: string, images: AttachedImage[] = [], files: AttachedFile[] = [], onDurable?: (id?: string) => void, inputOptions: ChatInputOptions = {}, retryOfPromptIds?: string[]) => {
     const initial = latest.current;
@@ -282,6 +333,7 @@ export function useChatCommandOperations(options: Options) {
       await savePendingPrompt(recovery);
       if (generation.current !== currentGeneration) return false;
       setLocalSessionId(sid);
+      setStreamIntent({ sessionId: sid });
       setRecords(current => current.map(record => record.idempotencyKey === id ? { ...record, targetSessionId: sid } : record));
       const materials = await initial.uploadFiles(files.filter(file => !file.path && file.text != null));
       if (operation?.command.source !== "builtin" || operation.afterPrompt || !operation) await initial.connectModelEvents(sid);
@@ -325,6 +377,7 @@ export function useChatCommandOperations(options: Options) {
 
   const queueAction = useCallback(async (record: ChatCommandView, action: "pause" | "resume" | "edit" | "steer" | "cancel", text?: string) => {
     const currentGeneration = generation.current;
+    setStreamIntent({ sessionId: record.targetSessionId });
     const assertCurrentConversation = () => {
       if (generation.current !== currentGeneration || sessionRef.current !== record.targetSessionId) throw new Error("Queue resume cancelled");
     };

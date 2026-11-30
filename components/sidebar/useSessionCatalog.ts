@@ -44,9 +44,12 @@ export function useSessionCatalog({ selectedSessionId, refreshKey, mutedProjectR
       let offset: number | null = 0;
       let version: string | undefined;
       let retried = false;
+      let trySnapshot = showLoading;
       while (offset !== null) {
         const query = new URLSearchParams({ view: "sidebar", offset: String(offset) });
         if (version) query.set("version", version);
+        if (trySnapshot) query.set("snapshot", "1");
+        trySnapshot = false;
         const response = await fetch("/api/sessions?" + query, { signal: request.signal });
         if (response.status === 409 && !retried) {
           retried = true;
@@ -56,8 +59,14 @@ export function useSessionCatalog({ selectedSessionId, refreshKey, mutedProjectR
           continue;
         }
         if (!response.ok) throw new Error("HTTP " + response.status);
-        const data = await response.json() as { sessions: SessionInfo[]; runningSessionIds?: string[]; version?: string; nextOffset?: number | null };
+        const data = await response.json() as { sessions: SessionInfo[]; runningSessionIds?: string[]; version?: string; nextOffset?: number | null; catalogRefreshing?: boolean };
         if (request.signal.aborted) return;
+        if (data.catalogRefreshing) {
+          setAllSessions(data.sessions);
+          setFallbackRunningSessionIds(new Set(data.runningSessionIds ?? []));
+          setLoading(false);
+          continue;
+        }
         version = data.version;
         for (const session of data.sessions) sessions.set(session.id, session);
         if (offset === 0) setFallbackRunningSessionIds(new Set(data.runningSessionIds ?? []));

@@ -12,7 +12,8 @@ const resizerSource = await readFile(new URL("../hooks/useResizablePanel.ts", im
 
 test("memoizes historical chat metadata away from streaming token renders", () => {
   assert.match(historySource, /ChatHistory = memo/);
-  assert.match(historySource, /const base = useMemo\(\(\) => prepareChatHistory\(savedMessages, entryIds, expanded, compactProcess, directProcess, operations, modelChanges\),\s*\[savedMessages, entryIds, expanded, compactProcess, directProcess, operations, modelChanges\]\)/);
+  assert.match(historySource, /const structure = useMemo\(\(\) => prepareChatHistoryStructure\(savedMessages, entryIds, compactProcess, directProcess, operations, modelChanges\),\s*\[savedMessages, entryIds, compactProcess, directProcess, operations, modelChanges\]\)/);
+  assert.match(historySource, /const base = useMemo\(\(\) => applyChatHistoryExpansion\(structure, expanded\), \[structure, expanded\]\)/);
   assert.match(historySource, /const metadata = base\.metadata/);
   assert.match(source, /<ChatHistory/);
   assert.doesNotMatch(historySource, /streamState/);
@@ -81,7 +82,8 @@ test("replaces the native conversation scrollbar with the draggable scroll rail"
 
 test("manual scrolling keeps the jump-to-latest control visible and resumes live follow", () => {
   assert.match(source, /const shouldShow = liveOutputFollowPaused \|\| shouldShowScrollToBottom/);
-  assert.match(source, /t\(liveOutputFollowPaused \? "chat\.resumeAutoScroll" : "chat\.scrollToBottom"\)/);
+  assert.match(source, /t\(liveOutputFollowPaused && !historyAnchored \? "chat\.resumeAutoScroll" : "chat\.scrollToBottom"\)/);
+  assert.match(source, /if \(!historyAnchored\) handleScrollToBottom\(\);\s*else void jumpToLatest\(\)\.then\(\(\) => requestAnimationFrame\(handleScrollToBottom\)\)/);
   assert.match(source, /onClick=\{jumpToBottom\}/);
   assert.match(source, /historyRef\.current\?\.cancelNavigation\(\)/);
 });

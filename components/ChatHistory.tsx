@@ -1,7 +1,7 @@
 "use client";
 import { memo, useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type Ref, type RefObject } from "react";
 import { CompactProcessSummary } from "./CompactProcessSummary";
-import { prepareChatHistory, projectChatHistoryTail } from "@/lib/chat-history-projection";
+import { applyChatHistoryExpansion, prepareChatHistoryStructure, projectChatHistoryTail } from "@/lib/chat-history-projection";
 import { CompactProcessContext, RevealProcessCommandContext } from "./CompactProcessContext";
 import { messageFingerprint } from "@/lib/chat-history";
 import type { AgentMessage } from "@/lib/types";
@@ -18,12 +18,14 @@ import type { ChatCommandView } from "@/lib/chat-command-types";
 import type { CompletedGoalBadge } from "@/lib/workflow-types";
 import { hasTurnToolProgress, type RunInterruptionInfo } from "@/lib/prompt-interruption";
 
-export interface ChatHistoryHandle { revealEntry(id: string): void; cancelNavigation(): void }
+export interface ChatHistoryHandle { revealEntry(id: string): void; cancelNavigation(): void; preserveViewport(): void }
 type MessageProps = ComponentProps<typeof MessageView>;
 interface Props extends Pick<MessageProps, "modelNames" | "modelList" | "onSelectModel" | "onOpenModels" | "cwd" | "onOpenFile" | "onFork" | "onNavigate" | "onEditContent" | "onEditFailed" | "onRetry" | "onRetryWithoutImages" | "retryDisabled" | "sessionId" | "onOpenAutomation" | "onOpenCommandExecution"> {
   visible?: boolean;
   onBranch?: (entryId: string) => Promise<void>;
   messages: AgentMessage[];
+  hasOlderHistory?: boolean;
+  leadingAssistantEntryId?: string;
   modelChanges?: ModelChange[];
   compactProcess?: boolean;
   directProcess?: boolean;
@@ -91,13 +93,14 @@ function DeleteMessageAction({ message, entryId, onDelete, disabled }: { message
 }
 
 /** One turn projection for saved history and the live tail in both display modes. */
-function ChatHistoryContent({ visible: _visible, messages: savedMessages, modelChanges = NO_MODEL_CHANGES, compactProcess = true, directProcess = false, streamingMessage, entryIds, busy, streaming, interruptionId, isNew, forkingEntryId, highlightedEntryId, lastUserMsgRef, pendingScrollToUserRef, scrollContainer, handleRef, onBranch, onDeleteMessage, deleteDisabled = false, operations = NO_OPERATIONS, commandActions, responseTimings, completedGoal, runInterruption, onContinueInterrupted, ...messageProps }: Props) {
+function ChatHistoryContent({ visible: _visible, messages: savedMessages, hasOlderHistory = false, leadingAssistantEntryId, modelChanges = NO_MODEL_CHANGES, compactProcess = true, directProcess = false, streamingMessage, entryIds, busy, streaming, interruptionId, isNew, forkingEntryId, highlightedEntryId, lastUserMsgRef, pendingScrollToUserRef, scrollContainer, handleRef, onBranch, onDeleteMessage, deleteDisabled = false, operations = NO_OPERATIONS, commandActions, responseTimings, completedGoal, runInterruption, onContinueInterrupted, ...messageProps }: Props) {
   const { t } = useI18n();
   const [expanded, setExpanded] = useState<Map<string, boolean>>(() => new Map());
   const [inspectCommand, setInspectCommand] = useState<string | null>(null);
   const list = useRef<VirtualListHandle>(null);
-  const base = useMemo(() => prepareChatHistory(savedMessages, entryIds, expanded, compactProcess, directProcess, operations, modelChanges),
-    [savedMessages, entryIds, expanded, compactProcess, directProcess, operations, modelChanges]);
+  const structure = useMemo(() => prepareChatHistoryStructure(savedMessages, entryIds, compactProcess, directProcess, operations, modelChanges),
+    [savedMessages, entryIds, compactProcess, directProcess, operations, modelChanges]);
+  const base = useMemo(() => applyChatHistoryExpansion(structure, expanded), [structure, expanded]);
   const { messages, rows, liveRows, entryRows, entryGroups, toolResults, stableKeys } = useMemo(() => projectChatHistoryTail(base, streamingMessage, busy || streaming), [base, streamingMessage, busy, streaming]);
   const activeGroups = useRef<Set<string>>(new Set());
   const interruptedGroups = useRef<Set<string>>(new Set());
@@ -154,6 +157,7 @@ function ChatHistoryContent({ visible: _visible, messages: savedMessages, modelC
       } else if (key) list.current?.scrollToKey(key);
     },
     cancelNavigation() { pendingReveal.current = null; list.current?.cancelNavigation(); },
+    preserveViewport() { pendingReveal.current = null; list.current?.preserveViewport(); },
   }), [entryRows, entryGroups]);
   const toggle = useCallback((key: string, open: boolean) => {
     manualGroups.current.add(key);
@@ -193,10 +197,12 @@ function ChatHistoryContent({ visible: _visible, messages: savedMessages, modelC
           retryPrompt={metadata.retryPrompts.get(index)} retryDisabled={messageProps.retryDisabled || busy || streaming}
           originalMessage={messages[index]} allowActions={row.attachRef !== false} onBranch={onBranch} onDeleteMessage={onDeleteMessage}
           actionsDisabled={busy || streaming || isNew || Boolean(forkingEntryId)} deleteDisabled={deleteDisabled || busy || streaming}
-          onFork={busy || isNew || index === 0 && message.role === "user" ? undefined : messageProps.onFork}
+          onFork={busy || isNew || index === 0 && message.role === "user" && !hasOlderHistory ? undefined : messageProps.onFork}
           onNavigate={busy ? undefined : messageProps.onNavigate}
           forking={forkingEntryId === entryIds[index]}
-          prevAssistantEntryId={!busy && message.role === "user" && messages[index - 1]?.role === "assistant" ? entryIds[index - 1] : undefined}
+          prevAssistantEntryId={!busy && message.role === "user"
+            ? index === 0 ? leadingAssistantEntryId : messages[index - 1]?.role === "assistant" ? entryIds[index - 1] : undefined
+            : undefined}
           showTimestamp={showTimestamp} prevTimestamp={messages[index - 1]?.timestamp}
           taskTiming={responseTimings?.get(index)}
           completedGoal={completedGoal && !busy && !streaming && index === lastAssistantIndex && !row.intermediate ? completedGoal : null}

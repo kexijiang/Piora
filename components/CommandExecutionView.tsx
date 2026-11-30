@@ -136,7 +136,10 @@ function CommandOutputPanel({ data, initialSearch = "", inDialog = false }: { da
   );
 }
 
-export function CommandExecutionCard({ data, onOpen, actions }: { data: CommandExecutionData; onOpen?: (data: CommandExecutionData) => void; actions?: ReactNode }) {
+export function CommandExecutionCard({ data, onOpen, actions, onDetailVisibility, getDiagnostics, payloadStatus }: {
+  data: CommandExecutionData; onOpen?: (data: CommandExecutionData) => void; actions?: ReactNode;
+  onDetailVisibility?: (visible: boolean) => void; getDiagnostics?: () => string; payloadStatus?: string;
+}) {
   const { t } = useI18n();
   const compact = useCompactProcess();
   const [expanded, setExpanded] = useVirtualRowToggle(`command:${data.id}`, false);
@@ -145,6 +148,8 @@ export function CommandExecutionCard({ data, onOpen, actions }: { data: CommandE
     if (inspectCommand === data.id) setExpanded(true);
   }, [inspectCommand, data.id, setExpanded]);
   const [diagnosticsOpen, setDiagnosticsOpen] = useVirtualRowToggle(`command-diagnostics:${data.id}`);
+  const diagnostics = useMemo(() => data.diagnostics ?? (diagnosticsOpen ? getDiagnostics?.() : undefined), [data.diagnostics, diagnosticsOpen, getDiagnostics]);
+  useEffect(() => { onDetailVisibility?.(expanded); }, [expanded, onDetailVisibility]);
   const diagnosticsId = useId();
   const [errorSearch, setErrorSearch] = useState("");
   const errorExcerpt = useMemo(() => data.status === "failed" || data.status === "cancelled" || data.status === "timed_out" ? commandErrorExcerpt(data.output) : "", [data.output, data.status]);
@@ -182,6 +187,7 @@ export function CommandExecutionCard({ data, onOpen, actions }: { data: CommandE
           <span>{t("command.errorExcerpt")}</span><code>{errorExcerpt}</code><small>{t("command.viewErrorContext")}</small>
         </button>
       ) : null}
+      {payloadStatus ? <p className="chat-disclosure-notice" role="status">{payloadStatus}</p> : null}
       <div className="command-execution-details">
         <section className="command-source-section">
           <div className="command-section-toolbar">
@@ -194,16 +200,16 @@ export function CommandExecutionCard({ data, onOpen, actions }: { data: CommandE
           <pre>{data.command}</pre>
         </section>
         <CommandOutputPanel data={data} initialSearch={errorSearch} />
-        {data.diagnostics ? <section className="command-diagnostics-section" aria-label={t("toolSummary.diagnostics")}>
+        {data.diagnostics || getDiagnostics ? <section className="command-diagnostics-section" aria-label={t("toolSummary.diagnostics")}>
           <div className="command-section-toolbar">
             <button type="button" className="command-section-toggle" aria-expanded={diagnosticsOpen} aria-controls={diagnosticsId}
               onClick={(event) => togglePreservingScroll(event.currentTarget, () => setDiagnosticsOpen(!diagnosticsOpen))}>
               <AliIcon name="chevron-right" size={14} aria-hidden="true" />
               <span className="command-section-label">{t("toolSummary.diagnostics")}</span>
             </button>
-            <CopyButton text={data.diagnostics} label={t("command.copyDiagnostics")} />
+            {diagnostics ? <CopyButton text={diagnostics} label={t("command.copyDiagnostics")} /> : null}
           </div>
-          {diagnosticsOpen ? <pre id={diagnosticsId} className="command-diagnostics">{data.diagnostics}</pre> : null}
+          {diagnosticsOpen ? <pre id={diagnosticsId} className="command-diagnostics">{diagnostics}</pre> : null}
         </section> : null}
       </div>
     </ChatDisclosure>

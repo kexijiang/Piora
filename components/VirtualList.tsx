@@ -8,7 +8,7 @@ import { CHAT_BOTTOM_FOLLOW_EVENT, isChatBottomFollowing, pinChatBottom } from "
 import { CHAT_DISCLOSURE_TOGGLE_EVENT } from "@/lib/chat-scroll";
 import { VirtualRowStateContext } from "./VirtualRowState";
 
-export interface VirtualListHandle { scrollToKey(key: string): void; cancelNavigation(): void }
+export interface VirtualListHandle { scrollToKey(key: string): void; cancelNavigation(): void; preserveViewport(): void }
 interface Props {
   keys: readonly string[];
   renderItem: (key: string, index: number) => ReactNode;
@@ -154,7 +154,48 @@ export function VirtualList({ keys, renderItem, estimate, scrollContainer, handl
     syncRange();
   }, [listTop, syncRange, releaseDisclosure]);
   const cancelNavigation = useCallback(() => { navigation.current = null; anchor.current = null; resizeBottomAnchor.current = false; setNavigationKey(null); releaseDisclosure(); }, [releaseDisclosure]);
-  useImperativeHandle(handleRef, () => ({ scrollToKey, cancelNavigation }), [scrollToKey, cancelNavigation]);
+  const visibleRows = useCallback(() => {
+    const viewport = parent.current?.getBoundingClientRect();
+    if (!viewport || !root.current) return [];
+    return Array.from(root.current.querySelectorAll<HTMLElement>(":scope > [data-virtual-key]")).filter(row => {
+      const rect = row.getBoundingClientRect();
+      return rect.bottom > viewport.top && rect.top < viewport.bottom;
+    });
+  }, []);
+  const preserveElementPosition = useCallback((control: HTMLElement, rows = visibleRows()) => {
+    const scroller = parent.current;
+    if (!scroller || !root.current?.contains(control)) return;
+    disclosureAnchor.current = { control, top: control.getBoundingClientRect().top - scroller.getBoundingClientRect().top };
+    // Keep the previous viewport mounted while new row offsets are measured.
+    setDisclosureKeys(rows.map(row => row.dataset.virtualKey!));
+    let previous = "", stableFrames = 0;
+    const settle = () => {
+      disclosureFrame.current = null;
+      if (!restoreDisclosure()) return;
+      syncRange();
+      const geometry = `${root.current?.getBoundingClientRect().height}:${scroller.scrollTop}`;
+      stableFrames = geometry === previous && frame.current === null ? stableFrames + 1 : 0;
+      previous = geometry;
+      if (stableFrames >= 3) { releaseDisclosure(); rememberViewport(); }
+      else disclosureFrame.current = requestAnimationFrame(settle);
+    };
+    disclosureFrame.current = requestAnimationFrame(settle);
+  }, [visibleRows, restoreDisclosure, syncRange, releaseDisclosure, rememberViewport]);
+  const preserveViewport = useCallback(() => {
+    if (!parent.current || !current.current.keys.length) return;
+    cancelNavigation();
+    viewportSnapshot.current.atBottom = false;
+    const rows = visibleRows();
+    if (rows.length) {
+      preserveElementPosition(rows[0], rows);
+      return;
+    }
+    const top = parent.current.scrollTop - listTop();
+    const index = virtualIndexAt(current.current.offsets, top);
+    const key = current.current.keys[index];
+    if (key) anchor.current = { key, inset: top - current.current.offsets[index] };
+  }, [cancelNavigation, listTop, preserveElementPosition, visibleRows]);
+  useImperativeHandle(handleRef, () => ({ scrollToKey, cancelNavigation, preserveViewport }), [scrollToKey, cancelNavigation, preserveViewport]);
 
   const measure = useCallback((key: string, height: number) => {
     height = Math.max(1, height);
@@ -234,27 +275,7 @@ export function VirtualList({ keys, renderItem, estimate, scrollContainer, handl
       cancelNavigation();
       viewportSnapshot.current.atBottom = false;
       const control = (event as CustomEvent<HTMLElement>).detail;
-      if (!control || !root.current?.contains(control)) return;
-      const viewport = element.getBoundingClientRect();
-      disclosureAnchor.current = { control, top: control.getBoundingClientRect().top - viewport.top };
-      // Keep the already visible messages mounted while inserted/removed row
-      // offsets settle. Reusing the old range's indices can otherwise replace
-      // the viewport with distant rows for a frame.
-      setDisclosureKeys(Array.from(root.current.querySelectorAll<HTMLElement>(":scope > [data-virtual-key]"))
-        .filter(row => { const rect = row.getBoundingClientRect(); return rect.bottom > viewport.top && rect.top < viewport.bottom; })
-        .map(row => row.dataset.virtualKey!));
-      let previous = "", stableFrames = 0;
-      const settle = () => {
-        disclosureFrame.current = null;
-        if (!restoreDisclosure()) return;
-        syncRange();
-        const geometry = `${root.current?.getBoundingClientRect().height}:${element.scrollTop}`;
-        stableFrames = geometry === previous && frame.current === null ? stableFrames + 1 : 0;
-        previous = geometry;
-        if (stableFrames >= 3) { releaseDisclosure(); rememberViewport(); }
-        else disclosureFrame.current = requestAnimationFrame(settle);
-      };
-      disclosureFrame.current = requestAnimationFrame(settle);
+      if (control) preserveElementPosition(control);
     };
     element.addEventListener("scroll", onScroll, { passive: true });
     element.addEventListener(CHAT_DISCLOSURE_TOGGLE_EVENT, onDisclosureToggle);
@@ -304,7 +325,7 @@ export function VirtualList({ keys, renderItem, estimate, scrollContainer, handl
       document.removeEventListener("pointerdown", onInput, true);
       document.removeEventListener("keydown", onInput);
     };
-  }, [scrollContainer, syncRange, cancelNavigation, listTop, rememberViewport, settleBottomResize, measureChangedLayout, releaseDisclosure, restoreDisclosure]);
+  }, [scrollContainer, syncRange, cancelNavigation, listTop, rememberViewport, settleBottomResize, measureChangedLayout, preserveElementPosition]);
 
   useLayoutEffect(() => {
     const scroller = parent.current;
@@ -314,8 +335,7 @@ export function VirtualList({ keys, renderItem, estimate, scrollContainer, handl
       if (initialTail) scroller.scrollTop = listTop() + offsets[offsets.length - 1];
     }
     if (restoreDisclosure()) {
-      // The clicked control takes precedence over estimates captured before
-      // this disclosure changed the row structure.
+      // Retain the measured element while the new row structure settles.
     } else if (navigation.current) {
       const index = keys.indexOf(navigation.current.key);
       // Mount first, then align against actual layout. Estimated offsets alone

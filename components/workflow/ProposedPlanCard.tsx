@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
+import { useDeferredToolPayload } from "@/hooks/session/useDeferredToolPayload";
 import type { ToolCallContent, ToolResultMessage } from "@/lib/types";
 import { AliIcon } from "../AliIcon";
 import { DisclosureChevron } from "../ChatDisclosure";
@@ -23,8 +24,8 @@ export interface ProposedPlanCardProps {
  * saved, and lets the user open the editable PLAN.md in the Right Panel.
  */
 export function ProposedPlanCard({
-  block,
-  result,
+  block: initialBlock,
+  result: initialResult,
   pending,
   cwd,
   sessionId,
@@ -39,6 +40,8 @@ export function ProposedPlanCard({
     }
   }, [pending, userToggled]);
 
+  const payload = useDeferredToolPayload(sessionId, initialBlock, initialResult, expanded && !pending);
+  const { block, result } = payload;
   const title = typeof block.input.title === "string" && block.input.title.trim()
     ? block.input.title.trim()
     : t(pending ? "workflow.plan.draftingTitle" : "workflow.plan.proposedTitle");
@@ -83,11 +86,13 @@ export function ProposedPlanCard({
         )}
       </div>
 
-      {expanded && markdown && (
+      {expanded && (payload.loading || payload.error || markdown) ? (
         <div className={styles.proposedPlanBody}>
-          <MarkdownBody cwd={cwd}>{markdown}</MarkdownBody>
+          {payload.loading ? <span role="status">{t("chat.loadingLongMessage")}</span>
+            : payload.error ? <span role="alert">{payload.error}</span>
+            : <MarkdownBody cwd={cwd}>{markdown}</MarkdownBody>}
         </div>
-      )}
+      ) : null}
     </section>
   );
 }

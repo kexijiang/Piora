@@ -3,8 +3,9 @@ import { chatHistoryUrl, isSessionChatHistory, readChatHistorySnapshot, type Cha
 
 const PREFETCH_TTL_MS = 30_000;
 const MAX_PREFETCH_CACHE_BYTES = 16 * 1024 * 1024;
-const MAX_RECENT_SESSION_COUNT = 10;
-const MAX_RECENT_SESSION_BYTES = 16 * 1024 * 1024;
+const MAX_RECENT_SESSION_COUNT = 40;
+const MAX_RECENT_SESSION_BYTES = 24 * 1024 * 1024;
+const RECENT_REVALIDATION_DELAY_MS = 5_000;
 
 interface PrefetchEntry {
   sessionId: string;
@@ -15,6 +16,7 @@ interface PrefetchEntry {
   byteLength: number;
   settled: boolean;
   cancelOnLeave: boolean;
+  priority?: "prefetch";
   controller: AbortController;
   promise: Promise<ChatHistorySnapshot | null>;
   snapshot?: ChatHistorySnapshot;
@@ -36,6 +38,8 @@ interface RecentSession {
   snapshot: ChatHistorySnapshot | null;
   view?: SessionSwitchView;
   byteLength: number;
+  checkedAt: number | null;
+  modified?: string;
 }
 
 const recentSessions = new Map<string, RecentSession>();
@@ -69,6 +73,7 @@ function prunePrefetchedSessions(now = Date.now()): void {
 function createPrefetch(
   session: Pick<SessionInfo, "id" | "modified">,
   cancelOnLeave: boolean,
+  priority?: "prefetch",
 ): PrefetchEntry {
   if (activePrefetch && activePrefetch.sessionId !== session.id) {
     removePrefetch(activePrefetch, true);
@@ -85,10 +90,11 @@ function createPrefetch(
     byteLength: 0,
     settled: false,
     cancelOnLeave,
+    priority,
     controller,
     promise: Promise.resolve(null),
   };
-  entry.promise = fetch(chatHistoryUrl(session.id), {
+  entry.promise = fetch(chatHistoryUrl(session.id, { priority }), {
     signal: controller.signal,
     ...(retained?.etag ? { cache: "no-store", headers: { "If-None-Match": retained.etag } } : {}),
   })
@@ -142,7 +148,7 @@ export function prefetchSession(
     return;
   }
   if (existing) removePrefetch(existing, true);
-  void createPrefetch(session, !options.keepOnMouseLeave).promise;
+  void createPrefetch(session, !options.keepOnMouseLeave, "prefetch").promise;
 }
 
 export function cancelSessionPrefetch(sessionId: string): void {
@@ -161,21 +167,28 @@ function matchesVersion(entry: PrefetchEntry, modified: string): boolean {
 
 export function takePrefetchedSession(
   session: Pick<SessionInfo, "id" | "modified">,
+  options: { revalidate?: boolean } = {},
 ): Promise<ChatHistorySnapshot | null> {
   prunePrefetchedSessions();
   const recent = recentSessions.get(session.id);
+  const revalidate = options.revalidate || Boolean(recent?.view) || recent?.snapshot?.etag === null;
   if (recent) {
     recentSessions.delete(session.id);
     recentSessions.set(session.id, recent);
+    if (!revalidate && recent.snapshot?.etag && recent.checkedAt !== null
+      && recent.modified === session.modified && Date.now() - recent.checkedAt < RECENT_REVALIDATION_DELAY_MS) {
+      return Promise.resolve(recent.snapshot);
+    }
   }
   const entry = prefetchedSessions.get(session.id);
-  if (!entry || (recent && entry.settled) || !matchesVersion(entry, session.modified)) {
-    if (entry) removePrefetch(entry, true);
-    return createPrefetch(session, false).promise;
+  if (!revalidate && entry && !entry.settled && !entry.priority && matchesVersion(entry, session.modified)) return entry.promise;
+  if (!revalidate && entry?.settled && entry.snapshot?.etag && matchesVersion(entry, session.modified)) {
+    entry.lastAccessedAt = Date.now();
+    return Promise.resolve(entry.snapshot);
   }
-  entry.lastAccessedAt = Date.now();
-  entry.cancelOnLeave = false;
-  return entry.promise;
+  // Use the interactive channel for unfinished hover reads and live history.
+  if (entry) removePrefetch(entry, true);
+  return createPrefetch(session, false).promise;
 }
 
 /**
@@ -221,12 +234,20 @@ function removeRecentSession(sessionId: string): void {
 
 export function retainSessionHistory(sessionId: string, snapshot: ChatHistorySnapshot): void {
   const prefetch = prefetchedSessions.get(sessionId);
-  if (prefetch?.snapshot === snapshot) removePrefetch(prefetch);
-  retainRecentSession(sessionId, { snapshot, byteLength: snapshot.byteLength });
+  const previous = recentSessions.get(sessionId);
+  const completed = prefetch?.snapshot === snapshot ? prefetch : undefined;
+  if (completed) removePrefetch(completed);
+  retainRecentSession(sessionId, {
+    snapshot,
+    byteLength: snapshot.byteLength,
+    checkedAt: completed?.createdAt ?? (previous?.snapshot === snapshot ? previous.checkedAt : Date.now()),
+    modified: completed?.requestedModified ?? (previous?.snapshot === snapshot ? previous.modified : snapshot.data.info?.modified),
+  });
 }
 
 export function retainSessionSwitchView(sessionId: string, view: SessionSwitchView): void {
-  const snapshot = recentSessions.get(sessionId)?.snapshot ?? null;
+  const previous = recentSessions.get(sessionId);
+  const snapshot = previous?.snapshot ?? null;
   // A branch change or deletion can invalidate the base while the view is still mounted.
   if ((snapshot?.data ?? null) !== view.data || (view.data?.leafId ?? null) !== view.leafId) return;
   const saved = snapshot?.data.context.messages ?? [];
@@ -234,7 +255,7 @@ export function retainSessionSwitchView(sessionId: string, view: SessionSwitchVi
   const additionalMessages = view.messages.filter((message, index) => message !== saved[index]);
   if (!view.streamingMessage && view.messages.length === saved.length && !additionalMessages.length
     && view.entryIds.length === savedIds.length && view.entryIds.every((id, index) => id === savedIds[index])) {
-    if (snapshot) retainRecentSession(sessionId, { snapshot, byteLength: snapshot.byteLength });
+    if (snapshot && previous) retainRecentSession(sessionId, { ...previous, view: undefined, byteLength: snapshot.byteLength });
     else removeRecentSession(sessionId);
     return;
   }
@@ -242,7 +263,9 @@ export function retainSessionSwitchView(sessionId: string, view: SessionSwitchVi
   const additionalBytes = new Blob([JSON.stringify([additionalMessages, view.streamingMessage])]).size
     + (view.messages.length + view.entryIds.length) * 8;
   const byteLength = (snapshot?.byteLength ?? 0) + additionalBytes;
-  if (byteLength <= MAX_RECENT_SESSION_BYTES) retainRecentSession(sessionId, { snapshot, view, byteLength });
+  if (byteLength <= MAX_RECENT_SESSION_BYTES) {
+    retainRecentSession(sessionId, { ...previous, snapshot, view, byteLength, checkedAt: null });
+  }
 }
 
 function retainRecentSession(sessionId: string, entry: RecentSession): void {
