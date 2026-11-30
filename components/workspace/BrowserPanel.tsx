@@ -208,10 +208,13 @@ export function BrowserPanel({ active, maximized, sessionId, workspace, homeShor
   if (desktopBridge === undefined || agentBackend === null) {
     return <div className={styles.browserLoading}>{t("browser.starting")}</div>;
   }
+  const desktopLinked = agentBackend === "desktop" && desktopBridge !== null;
   return <div className={styles.browserRoot}>
     <div className={styles.browserModeContent}>
-      {desktopBridge
-        ? <DesktopBrowserPanel linkAgent={agentBackend === "desktop"} active={active} bridge={desktopBridge} maximized={maximized} sessionId={sessionId} workspace={workspace} homeShortcuts={homeShortcuts} navigationRequest={navigationRequest} onNavigationConsumed={onNavigationConsumed} />
+      {desktopLinked
+        ? <DesktopBrowserPanel linkAgent active={active} bridge={desktopBridge} maximized={maximized} sessionId={sessionId} workspace={workspace} homeShortcuts={homeShortcuts} navigationRequest={navigationRequest} onNavigationConsumed={onNavigationConsumed} />
+        : desktopBridge
+        ? <DesktopBrowserPanel active={active} bridge={desktopBridge} maximized={maximized} sessionId={sessionId} workspace={workspace} homeShortcuts={homeShortcuts} navigationRequest={navigationRequest} onNavigationConsumed={onNavigationConsumed} />
         : <ScreenshotBrowserPanel active={active} navigationRequest={navigationRequest} onNavigationConsumed={onNavigationConsumed} />}
     </div>
   </div>;

@@ -367,7 +367,9 @@ createRoot(document.getElementById('root')).render(<App/>);`);
         assert.equal(await page.locator(`#workspace-${id}-tab`).getAttribute('aria-selected'), 'true');
         await page.locator('#workspace-browser-tab').click();
       }
+      await cards.first().waitFor();
       const cardPositions = await cards.evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().top));
+      assert.equal(cardPositions.length, labels.length, 'the restored browser home shows all shortcuts before searching');
       await search.fill('preview');
       const file = home.getByRole('option', { name: /preview\.md/ });
       await file.waitFor();
