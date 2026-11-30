@@ -433,7 +433,7 @@ async function setupHarnessPage(options = {}) {
       return route.fulfill({
         json: {
           items: queueRecordsByParent.get(sid) ?? [],
-          nextOffset: null,
+          nextOffset: null, taskTiming: null, taskTimings: [],
         },
       });
     }
@@ -441,21 +441,19 @@ async function setupHarnessPage(options = {}) {
     const stateMatch = pathname.match(/^\/api\/sessions\/([^/]+)\/state$/);
     if (stateMatch) {
       const sid = decodeURIComponent(stateMatch[1]);
-      if (state.runningSideIds.has(sid)) {
-        return route.fulfill({
-          json: {
-            running: true,
-            state: {
-              runtime: "running",
-              isStreaming: true,
-              isPromptRunning: true,
-              isCompacting: false,
-              isBashRunning: false,
-            },
-          },
-        });
+      const running = state.runningSideIds.has(sid);
+      const runtime = running ? {
+        runtime: "running", isStreaming: true, isPromptRunning: true, isCompacting: false, isBashRunning: false,
+      } : undefined;
+      const result = { running, state: runtime };
+      if (url.searchParams.get("include") === "bundle") {
+        return route.fulfill({ json: {
+          ...result, sessionId: sid, toolPermission: { mode: "ask", legacy: false, revision: 0 }, toolReviews: [],
+          commandSnapshot: { items: queueRecordsByParent.get(sid) ?? [], nextOffset: null, taskTiming: null },
+          taskTimings: [], timingPromptIds: [], browserWait: { wait: null },
+        } });
       }
-      return route.fulfill({ json: { running: false } });
+      return route.fulfill({ json: result });
     }
 
     const permsMatch = pathname.match(/^\/api\/sessions\/([^/]+)\/permissions$/);
