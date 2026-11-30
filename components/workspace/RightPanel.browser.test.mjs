@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url);
 const { webpack } = require('next/dist/compiled/webpack/webpack.js');
 const repo = path.resolve(import.meta.dirname, '../..');
 
-test('workspace menus suspend the native browser and per-session layouts restore only regular tool tabs', { timeout: 120000 }, async () => {
+test('workspace chrome preserves native views, per-session layouts, and browser home interactions', { timeout: 120000 }, async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'piora-tool-menu-'));
   let browser;
   try {
@@ -34,6 +34,11 @@ import {GoalComposerRail} from '@/components/workflow/GoalComposerRail';
 import {ProposedPlanCard} from '@/components/workflow/ProposedPlanCard';
 import {OPEN_WORKFLOW_PANEL_EVENT} from '@/components/workflow/workflow-events';
 const noop=()=>{};
+const homeFixture = new URLSearchParams(location.search).has('browser-home');
+const sideChat = homeFixture ? {
+  enabled: true, canCreate: true, items: [], openIds: [], pendingCreates: [],
+  onOpenNew: storage => { window.openedSideChat = storage; },
+} : undefined;
 const goal = {current:{id:'fixture-goal',kind:'goal',status:'paused',objective:'Fixture goal',turnsUsed:0,turnBudget:2}};
 const plan = {type:'toolCall',toolCallId:'fixture-plan',toolName:'piora_submit_plan',input:{title:'Fixture plan'}};
 function App(){const[sessionId,setSessionId]=useState('fixture'),[roomId,setRoomId]=useState(null);
@@ -53,7 +58,7 @@ return <I18nProvider><div style={{display:'flex',flexWrap:'wrap',width:'calc(100
 <ProposedPlanCard block={plan} pending={false} sessionId={sessionId}/>
 <GoalComposerRail snapshot={goal} sessionId={sessionId} enabled busy={false} running={false} error={null} onAction={async()=>true} onRefresh={async()=>{}} onOpenEditModal={noop}/>
 </div>
-<div id='file-panel' data-layout-scope={layoutScope} data-maximized={String(maximized)} style={{height:'calc(100vh - 130px)',marginTop:90,display:active?'flex':'none',flexDirection:'column'}}><RightPanel activeTab={tab} onActiveTabChange={setTab} openTools={tools} onOpenToolsChange={setTools} onCloseWorkflowTab={closeWorkflowTab} active={active} maximized={maximized} onMaximizedChange={setMaximized} onClosePanel={()=>setActive(false)} cwd={null} refreshKey={0} fileNavMode='tree' onFileNavModeChange={noop} runFileChanges={null} fileTabs={[]} activeFileTabId={null} canReopenClosedFileTab={false} onSelectFileTab={noop} onCloseFileTab={noop} onCloseOtherFileTabs={noop} onCloseFileTabsToRight={noop} onMoveFileTab={noop} onReopenClosedFileTab={noop} onOpenFile={noop} onDirtyChange={noop} onRefresh={noop} onMention={noop} onMentions={noop} onMentionLines={noop} selectedAutomationId={null} sessionId={sessionId} capabilities={null}/></div></I18nProvider>}
+<div id='file-panel' data-layout-scope={layoutScope} data-maximized={String(maximized)} style={{height:'calc(100vh - 130px)',marginTop:90,display:active?'flex':'none',flexDirection:'column'}}><RightPanel activeTab={tab} onActiveTabChange={setTab} openTools={tools} onOpenToolsChange={setTools} onCloseWorkflowTab={closeWorkflowTab} active={active} maximized={maximized} onMaximizedChange={setMaximized} onClosePanel={()=>setActive(false)} cwd={homeFixture ? '/preview/project' : null} sideChat={sideChat} refreshKey={0} fileNavMode='tree' onFileNavModeChange={noop} runFileChanges={null} fileTabs={[]} activeFileTabId={null} canReopenClosedFileTab={false} onSelectFileTab={noop} onCloseFileTab={noop} onCloseOtherFileTabs={noop} onCloseFileTabsToRight={noop} onMoveFileTab={noop} onReopenClosedFileTab={noop} onOpenFile={(path, name) => { window.openedFile = { path, name }; }} onDirtyChange={noop} onRefresh={noop} onMention={noop} onMentions={noop} onMentionLines={noop} selectedAutomationId={null} sessionId={sessionId} capabilities={null}/></div></I18nProvider>}
 createRoot(document.getElementById('root')).render(<App/>);`);
     const alias = Object.fromEntries(['../FileExplorer', '../FileViewer', '../TabBar', './ReviewPanel', './CommandPanel', './HarmonyPanel', '../AutomationPanel', './SSHPanel', './design-to-harmony/DesignToHarmonyPanel', './RunChangesPane', '../side-chat/SideChatRightPanelSlots', '../MarkdownBody', 'next/dynamic'].map(name => [name + '$', stubs]));
     const compiler = webpack({ mode: 'development', target: 'web', devtool: false, entry: path.join(directory, 'entry.tsx'), output: { path: directory, filename: 'bundle.js' }, resolve: { extensions: ['.tsx', '.ts', '.js'], modules: ['node_modules', path.join(repo, 'node_modules')], alias: { ...alias, '@': repo } }, module: { rules: [{ test: /\.tsx?$/, exclude: /node_modules/, use: path.join(directory, 'ts.cjs') }, { test: /\.css$/, use: path.join(directory, 'css.cjs') }] } });
@@ -66,9 +71,14 @@ createRoot(document.getElementById('root')).render(<App/>);`);
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       await page.addInitScript(locale => {
+        const homeFixture = new URLSearchParams(location.search).has('browser-home');
         localStorage.setItem('pi-locale', locale);
         localStorage.setItem('piora-desktop-browser-onboarding-v1', 'done');
-        if (!localStorage.getItem('piora-right-panel-layouts-v1') && !localStorage.getItem('piora-right-panel-tab')) {
+        if (homeFixture) {
+          localStorage.setItem('piora-right-panel-layouts-v1', JSON.stringify({
+            'session:fixture': { open: true, activeTab: 'browser', openTools: ['browser'] },
+          }));
+        } else if (!localStorage.getItem('piora-right-panel-layouts-v1') && !localStorage.getItem('piora-right-panel-tab')) {
           if (locale === 'zh-CN') {
             localStorage.setItem('piora-right-panel-layouts-v1', JSON.stringify({
               'session:fixture': { open: true, activeTab: 'goal', openTools: ['plan', 'browser', 'goal'] },
@@ -80,6 +90,8 @@ createRoot(document.getElementById('root')).render(<App/>);`);
         }
         window.nativeActions = []; window.nativeViewports = [];
         const state = { sessionId: 'fixture', activeTabId: 'native-tab', url: 'https://example.test/kept-page', title: 'Existing browser tab', tabs: [{ id: 'native-tab', title: 'Existing browser tab', url: 'https://example.test/kept-page' }], canGoBack: false, canGoForward: false, loading: false };
+        if (homeFixture) Object.assign(state, { tabs: [], activeTabId: '', url: 'about:blank', title: '' });
+        window.browserToolCalls = [];
         window.emitNativeState = () => { state.url = 'https://example.test/redirected'; window.nativeStateListener?.({ ...state }); };
         window.piDesktop = { browser: {
           setViewport: async (bounds, visible) => {
@@ -95,9 +107,17 @@ createRoot(document.getElementById('root')).render(<App/>);`);
                 await new Promise(resolve => { window.finishSession = resolve; });
               }
               state.sessionId = input.sessionId;
+            } else if (homeFixture && input.action === 'new_tab') {
+              Object.assign(state, { activeTabId: 'blank-tab', tabs: [{ id: 'blank-tab', title: 'about:blank', url: 'about:blank' }] });
+            } else if (homeFixture && input.action === 'navigate') {
+              Object.assign(state, { url: input.url, tabs: [{ id: state.activeTabId, title: 'Test page', url: input.url }] });
             }
             return { ...state };
           },
+          tools: homeFixture ? async (name, payload) => {
+            window.browserToolCalls.push({ name, payload });
+            return name === 'history' ? [] : null;
+          } : undefined,
           getState: async () => ({ ...state }),
           onState: listener => { window.nativeStateListener = listener; return () => { window.nativeStateListener = null; }; },
           onDownload: () => () => {},
@@ -112,6 +132,7 @@ createRoot(document.getElementById('root')).render(<App/>);`);
         if (pathname === '/api/agent/fixture/workflow/plan') return route.fulfill({ json: { plan: null, snapshot } });
         if (pathname === '/api/agent/fixture/workflow') return route.fulfill({ json: snapshot });
         if (pathname === '/api/settings/laboratory') return route.fulfill({ json: { planGoalEnabled: true } });
+        if (pathname === '/api/file-index') return route.fulfill({ json: { files: ['notes/preview.md'] } });
         return route.fulfill({ contentType: 'text/html', body: `<!doctype html><meta charset='utf-8'><style>${css}</style><div id='root'></div><script src='/bundle.js'></script>` });
       });
       await page.goto('https://tool-menu.test/');
@@ -317,6 +338,63 @@ createRoot(document.getElementById('root')).render(<App/>);`);
       await page.reload();
       await panel.waitFor();
       assert.equal(await toolTabs.count(), 0, 'legacy global Plan selection does not become a regular tab');
+
+      await page.setViewportSize({ width: 840, height: 900 });
+      await page.goto('https://tool-menu.test/?browser-home');
+      const home = page.locator('[data-browser-home]');
+      const search = home.getByRole('combobox');
+      const text = (zh, en) => locale === 'zh-CN' ? zh : en;
+      await home.getByRole('heading', { name: text('打开', 'Open'), exact: true }).waitFor();
+      assert.equal(await search.evaluate(input => new Promise(resolve => requestAnimationFrame(() => resolve(input === document.activeElement)))), true);
+      assert.equal(await page.locator('#workspace-browser').getByRole('combobox').count(), 1);
+      assert.match(await search.getAttribute('placeholder'), /搜索文件|Find files/);
+      const cards = home.getByRole('group', { name: text('浏览器主页快捷入口', 'Browser home shortcuts') }).getByRole('button');
+      const labels = [text('侧边对话', 'Side chat'), text('变更', 'Changes'), terminalLabel, text('项目文件', 'Project files')];
+      assert.deepEqual(await cards.allTextContents(), labels);
+      const cardRows = () => cards.evaluateAll(buttons => new Set(buttons.map(button => button.getBoundingClientRect().top)).size);
+      assert.equal(await cardRows(), 1, 'wide home arranges four actions on one row');
+      assert.ok(await page.evaluate(() => window.nativeActions.length > 0 && window.nativeActions.every(item => item.action === 'set_session')));
+      await panel.screenshot({ path: path.join(output, `${locale}-browser-home-light.png`) });
+
+      const library = home.locator('[data-browser-menu-trigger]');
+      await library.click();
+      const menuRequest = await page.evaluate(() => window.browserToolCalls.find(({ name }) => name === 'menu'));
+      assert.equal(menuRequest.payload.target.tabId, '', 'the browser menu is available even before the first tab is allocated');
+      await home.getByRole('button', { name: labels[0], exact: true }).click();
+      assert.equal(await page.evaluate(() => window.openedSideChat), 'attached');
+      for (const [label, id] of [[labels[1], 'review'], [labels[2], 'commands'], [labels[3], 'files']]) {
+        await home.getByRole('button', { name: label, exact: true }).click();
+        assert.equal(await page.locator(`#workspace-${id}-tab`).getAttribute('aria-selected'), 'true');
+        await page.locator('#workspace-browser-tab').click();
+      }
+      const cardPositions = await cards.evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().top));
+      await search.fill('preview');
+      const file = home.getByRole('option', { name: /preview\.md/ });
+      await file.waitFor();
+      assert.deepEqual(await cards.evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().top)), cardPositions, 'search suggestions overlay the card area');
+      await search.press('ArrowDown');
+      assert.equal(await file.getAttribute('aria-selected'), 'true');
+      await search.press('Enter');
+      assert.deepEqual(await page.evaluate(() => window.openedFile), { path: '/preview/project/notes/preview.md', name: 'preview.md' });
+      await page.locator('#workspace-browser-tab').click();
+
+      const light = await home.evaluate(element => getComputedStyle(element).backgroundColor);
+      await page.setViewportSize({ width: 400, height: 760 });
+      await page.evaluate(() => document.documentElement.classList.add('dark'));
+      assert.equal(await cardRows(), 2, 'narrow home arranges actions into two rows');
+      assert.ok(await home.evaluate(element => element.scrollWidth <= element.clientWidth));
+      assert.notEqual(await home.evaluate(element => getComputedStyle(element).backgroundColor), light);
+      await panel.screenshot({ path: path.join(output, `${locale}-browser-home-dark-compact.png`) });
+      await panel.getByRole('button', { name: text('新标签页', 'New tab'), exact: true }).click();
+      const nativeTabs = panel.getByRole('tablist', { name: text('浏览器标签页', 'Browser tabs') });
+      await nativeTabs.getByRole('tab', { selected: true }).waitFor();
+      assert.equal(await nativeTabs.getByRole('tab', { selected: true }).innerText(), text('新标签页', 'New tab'));
+      const url = 'https://example.test/open-from-browser-home';
+      await search.fill(url);
+      await search.press('Enter');
+      await home.waitFor({ state: 'detached' });
+      await nativeVisible(true);
+      assert.equal(await page.locator('#workspace-browser').getByRole('combobox').inputValue(), url);
       assert.deepEqual(errors, []);
       await page.close();
     }

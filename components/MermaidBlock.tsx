@@ -2,94 +2,12 @@
 
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createDiagramCache, fitDiagram, scopeDiagramSvg, type Diagram } from "@/lib/mermaid-preview";
-import vs from "react-syntax-highlighter/dist/esm/styles/prism/vs";
-import vscDarkPlus from "react-syntax-highlighter/dist/esm/styles/prism/vsc-dark-plus";
-import a11yOneLight from "react-syntax-highlighter/dist/esm/styles/prism/a11y-one-light";
-import coldarkCold from "react-syntax-highlighter/dist/esm/styles/prism/coldark-cold";
-import duotoneDark from "react-syntax-highlighter/dist/esm/styles/prism/duotone-dark";
-import duotoneLight from "react-syntax-highlighter/dist/esm/styles/prism/duotone-light";
-import dracula from "react-syntax-highlighter/dist/esm/styles/prism/dracula";
-import gruvboxDark from "react-syntax-highlighter/dist/esm/styles/prism/gruvbox-dark";
-import materialDark from "react-syntax-highlighter/dist/esm/styles/prism/material-dark";
-import nightOwl from "react-syntax-highlighter/dist/esm/styles/prism/night-owl";
-import oneDark from "react-syntax-highlighter/dist/esm/styles/prism/one-dark";
-import oneLight from "react-syntax-highlighter/dist/esm/styles/prism/one-light";
-import solarizedDarkAtom from "react-syntax-highlighter/dist/esm/styles/prism/solarized-dark-atom";
-import solarizedlight from "react-syntax-highlighter/dist/esm/styles/prism/solarizedlight";
-import synthwave84 from "react-syntax-highlighter/dist/esm/styles/prism/synthwave84";
-import { useTheme, type Theme } from "@/hooks/useTheme";
-import { FLAGSHIP_THEMES, type FlagshipThemeId } from "@/lib/appearance/flagship-themes";
-import { CHARACTER_THEMES, type CharacterThemeId } from "@/lib/character-themes";
+import { fileCodeSyntaxTheme } from "@/lib/diff-syntax-theme";
+import { useTheme } from "@/hooks/useTheme";
 import { useI18n } from "@/hooks/useI18n";
 import { copyText } from "@/lib/clipboard";
 import { AliIcon } from "./AliIcon";
 import { LazySyntaxHighlighter as SyntaxHighlighter } from "./LazySyntaxHighlighter";
-
-function codeThemeWithoutBackground(theme: Record<string, CSSProperties>): Record<string, CSSProperties> {
-  const pre = { ...theme['pre[class*="language-"]'] };
-  // The app owns the code surface. Prism's themes mix background shorthands
-  // and longhands, which otherwise conflict when switching light/dark mode.
-  delete pre.background;
-  delete pre.backgroundColor;
-  return { ...theme, 'pre[class*="language-"]': pre };
-}
-
-const LIGHT_CODE_THEME = codeThemeWithoutBackground(vs);
-const DARK_CODE_THEME = codeThemeWithoutBackground(vscDarkPlus);
-
-const THEME_CODE_LIGHT: Record<Theme, Record<string, CSSProperties>> = {
-  ...Object.fromEntries(CHARACTER_THEMES.map(({ id }) => [id, LIGHT_CODE_THEME])) as Record<CharacterThemeId, Record<string, CSSProperties>>,
-  ...Object.fromEntries(FLAGSHIP_THEMES.map(({ id }) => [id, LIGHT_CODE_THEME])) as Record<FlagshipThemeId, Record<string, CSSProperties>>,
-  light: LIGHT_CODE_THEME,
-  starlight: codeThemeWithoutBackground(oneLight),
-  ivory: codeThemeWithoutBackground(a11yOneLight),
-  doodle: codeThemeWithoutBackground(a11yOneLight),
-  fortune: codeThemeWithoutBackground(coldarkCold),
-  nordic: codeThemeWithoutBackground(oneLight),
-  sakura: codeThemeWithoutBackground(solarizedlight),
-  kitty: codeThemeWithoutBackground(duotoneLight),
-  "cloud-bear": codeThemeWithoutBackground(solarizedlight),
-  "anime-sky": codeThemeWithoutBackground(a11yOneLight),
-  "anime-sakura": codeThemeWithoutBackground(duotoneLight),
-  "anime-magic": codeThemeWithoutBackground(duotoneLight),
-  "anime-neon": codeThemeWithoutBackground(a11yOneLight),
-  "anime-star": codeThemeWithoutBackground(oneLight),
-  midnight: codeThemeWithoutBackground(oneDark),
-  forest: codeThemeWithoutBackground(dracula),
-  cyber: codeThemeWithoutBackground(solarizedlight),
-  ember: codeThemeWithoutBackground(gruvboxDark),
-  dream: codeThemeWithoutBackground(duotoneDark),
-  dark: LIGHT_CODE_THEME,
-};
-
-const THEME_CODE_DARK: Record<Theme, Record<string, CSSProperties>> = {
-  ...Object.fromEntries(CHARACTER_THEMES.map(({ id }) => [id, DARK_CODE_THEME])) as Record<CharacterThemeId, Record<string, CSSProperties>>,
-  ...Object.fromEntries(FLAGSHIP_THEMES.map(({ id }) => [id, DARK_CODE_THEME])) as Record<FlagshipThemeId, Record<string, CSSProperties>>,
-  light: DARK_CODE_THEME,
-  starlight: DARK_CODE_THEME,
-  ivory: DARK_CODE_THEME,
-  doodle: DARK_CODE_THEME,
-  fortune: DARK_CODE_THEME,
-  nordic: DARK_CODE_THEME,
-  sakura: DARK_CODE_THEME,
-  kitty: DARK_CODE_THEME,
-  "cloud-bear": DARK_CODE_THEME,
-  "anime-sky": DARK_CODE_THEME,
-  "anime-sakura": DARK_CODE_THEME,
-  "anime-magic": codeThemeWithoutBackground(nightOwl),
-  "anime-neon": codeThemeWithoutBackground(synthwave84),
-  "anime-star": codeThemeWithoutBackground(solarizedDarkAtom),
-  midnight: codeThemeWithoutBackground(vscDarkPlus),
-  forest: codeThemeWithoutBackground(duotoneDark),
-  cyber: codeThemeWithoutBackground(materialDark),
-  ember: codeThemeWithoutBackground(dracula),
-  dream: codeThemeWithoutBackground(oneDark),
-  dark: DARK_CODE_THEME,
-};
-
-function codeThemeForTheme(theme: Theme, isDark: boolean): Record<string, CSSProperties> {
-  return (isDark ? THEME_CODE_DARK : THEME_CODE_LIGHT)[theme];
-}
 
 interface MermaidBlockProps {
   code: string;
@@ -653,8 +571,6 @@ interface CodeBlockProps {
  * Used as the "source" view for mermaid blocks and for all non-mermaid code fences.
  */
 export function CodeBlock({ code, lang, headerAction }: CodeBlockProps) {
-  const { isDark, theme } = useTheme();
-  const codeTheme = codeThemeForTheme(theme, isDark);
   const { t } = useI18n();
   const [copied, setCopied] = useState(false);
 
@@ -681,7 +597,7 @@ export function CodeBlock({ code, lang, headerAction }: CodeBlockProps) {
       </div>
       <SyntaxHighlighter
         language={lang || "text"}
-        style={codeTheme}
+        style={fileCodeSyntaxTheme}
         showLineNumbers
         lineNumberStyle={{ color: "var(--text-muted)", fontSize: "var(--code-line-number-font-size)", lineHeight: "var(--editor-code-line-height)", fontStyle: "normal" }}
         customStyle={{
@@ -690,11 +606,13 @@ export function CodeBlock({ code, lang, headerAction }: CodeBlockProps) {
           fontSize: "var(--code-font-size)",
           lineHeight: "var(--editor-code-line-height)",
           fontFamily: "var(--font-code-family)",
-          fontWeight: "var(--ui-font-weight)",
+          fontWeight: 400,
+          fontVariantLigatures: "none",
+          border: 0,
           borderRadius: 0,
-          backgroundColor: "color-mix(in srgb, var(--bg) 92%, var(--bg-panel))",
+          overflowX: "auto",
         }}
-        codeTagProps={{ style: { fontFamily: "var(--font-code-family)", fontSize: "inherit", fontWeight: "inherit" } }}
+        codeTagProps={{ style: { fontFamily: "inherit", fontSize: "inherit", lineHeight: "inherit" } }}
       >
         {code}
       </SyntaxHighlighter>

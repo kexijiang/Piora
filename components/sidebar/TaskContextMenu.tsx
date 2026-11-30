@@ -155,7 +155,7 @@ export function TaskContextMenu(props: Props) {
         <SidebarMenuItem icon="eye" label={t("sidebar.markUnread")} disabled={moving || props.unread} onPointerEnter={closeProjects} onClick={() => run(props.onMarkUnread)} />
         <SidebarMenuItem
           ref={projectButton}
-          icon="folder-input"
+          icon="folder-output"
           label={t("sidebar.moveTask")}
           disabled={!canMove || moving}
           aria-haspopup="menu"
@@ -167,7 +167,13 @@ export function TaskContextMenu(props: Props) {
         <div role="separator" className={styles.separator} />
         <SidebarMenuItem icon="copy" label={t("sidebar.duplicateTask")} disabled={moving} onPointerEnter={closeProjects} onClick={() => run(props.onDuplicate)} />
         <SidebarMenuItem icon="link" label={t("sidebar.copySessionPath")} disabled={moving} onPointerEnter={closeProjects} onClick={() => run(() => navigator.clipboard.writeText(props.session.path))} />
-        <SidebarMenuItem icon="file-search" label={t("sidebar.revealSession")} disabled={moving || !window.piDesktop?.revealPath} onPointerEnter={closeProjects} onClick={() => run(() => window.piDesktop?.revealPath?.(props.session.path))} />
+        <SidebarMenuItem
+          icon="folder-open"
+          label={t("sidebar.revealSession")}
+          disabled={moving || !window.piDesktop?.revealPath}
+          onPointerEnter={closeProjects}
+          onClick={() => run(() => window.piDesktop?.revealPath?.(props.session.path))}
+        />
         <div role="separator" className={styles.separator} />
         <SidebarMenuItem icon="archive" label={t(props.archived ? "sidebar.unarchiveTask" : "sidebar.archiveTask")} disabled={moving} onPointerEnter={closeProjects} onClick={() => run(props.onArchive)} />
         <SidebarMenuItem icon="delete" label={t("sidebar.delete")} disabled={moving} danger onPointerEnter={closeProjects} onClick={() => run(props.onDelete)} />

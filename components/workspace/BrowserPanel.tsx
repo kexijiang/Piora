@@ -22,10 +22,10 @@ import { PANEL_RESIZE_EVENT } from "@/lib/panel-resize-events";
 import { pollVisibleDocument } from "@/lib/visible-poller";
 import { normalizeAnswerLink, type BrowserNavigationRequest } from "@/lib/answer-links";
 import { AliIcon } from "../AliIcon";
-import { BrowserAddress } from "./browser/BrowserAddress";
+import { BrowserAddress, type BrowserAddressWorkspace } from "./browser/BrowserAddress";
 import { BrowserControls } from "./browser/BrowserControls";
-import { BrowserHome, type BrowserHomeWorkspace } from "./browser/BrowserHome";
-import { openBrowserSettings, type ToolsBridge } from "./browser/shared";
+import { BrowserHome, type BrowserHomeShortcut } from "./browser/BrowserHome";
+import type { ToolsBridge } from "./browser/shared";
 import styles from "./WorkspacePanel.module.css";
 
 type BrowserState = {
@@ -169,10 +169,11 @@ interface BrowserPanelProps extends BrowserNavigationProps {
   active: boolean;
   maximized: boolean;
   sessionId: string | null;
-  workspace?: BrowserHomeWorkspace;
+  workspace?: BrowserAddressWorkspace;
+  homeShortcuts?: readonly BrowserHomeShortcut[];
 }
 
-export function BrowserPanel({ active, maximized, sessionId, workspace, navigationRequest, onNavigationConsumed }: BrowserPanelProps) {
+export function BrowserPanel({ active, maximized, sessionId, workspace, homeShortcuts, navigationRequest, onNavigationConsumed }: BrowserPanelProps) {
   const { t } = useI18n();
   const [desktopBridge, setDesktopBridge] = useState<DesktopBrowserBridge | null | undefined>(undefined);
   const [agentBackend, setAgentBackend] = useState<DesktopBrowserAgentBackend | null>(null);
@@ -207,19 +208,16 @@ export function BrowserPanel({ active, maximized, sessionId, workspace, navigati
   if (desktopBridge === undefined || agentBackend === null) {
     return <div className={styles.browserLoading}>{t("browser.starting")}</div>;
   }
-  const desktopLinked = agentBackend === "desktop" && desktopBridge !== null;
   return <div className={styles.browserRoot}>
     <div className={styles.browserModeContent}>
-      {desktopLinked
-        ? <DesktopBrowserPanel linkAgent active={active} bridge={desktopBridge} maximized={maximized} sessionId={sessionId} workspace={workspace} navigationRequest={navigationRequest} onNavigationConsumed={onNavigationConsumed} />
-        : desktopBridge
-        ? <DesktopBrowserPanel active={active} bridge={desktopBridge} maximized={maximized} sessionId={sessionId} workspace={workspace} navigationRequest={navigationRequest} onNavigationConsumed={onNavigationConsumed} />
+      {desktopBridge
+        ? <DesktopBrowserPanel linkAgent={agentBackend === "desktop"} active={active} bridge={desktopBridge} maximized={maximized} sessionId={sessionId} workspace={workspace} homeShortcuts={homeShortcuts} navigationRequest={navigationRequest} onNavigationConsumed={onNavigationConsumed} />
         : <ScreenshotBrowserPanel active={active} navigationRequest={navigationRequest} onNavigationConsumed={onNavigationConsumed} />}
     </div>
   </div>;
 }
 
-function DesktopBrowserPanel({ active, bridge, maximized, sessionId, workspace, navigationRequest, onNavigationConsumed, linkAgent = false }: BrowserPanelProps & { bridge: DesktopBrowserBridge; linkAgent?: boolean }) {
+function DesktopBrowserPanel({ active, bridge, maximized, sessionId, workspace, homeShortcuts, navigationRequest, onNavigationConsumed, linkAgent = false }: BrowserPanelProps & { bridge: DesktopBrowserBridge; linkAgent?: boolean }) {
   const { t } = useI18n();
   const [readySession, setReadySession] = useState<string | null | undefined>(undefined);
   const [state, setState] = useState<DesktopBrowserState | null>(null);
@@ -475,6 +473,14 @@ function DesktopBrowserPanel({ active, bridge, maximized, sessionId, workspace, 
   const ready = readySession === sessionId;
   const showHome = ready && blank && !state?.vaultProtected;
   const barNodes = bookmarkBarNodes(bookmarkProfiles);
+  const emptyTabStrip = showHome && !state?.tabs.length;
+  const blankTabTitle = t("browser.blankTab");
+  const tools = bridge.tools ? <>
+    {!barNodes.length && !(showHome && showOnboarding) && <button type="button" disabled={importing} aria-label={t("browser.refreshBookmarks")} title={t("browser.refreshBookmarks")} onClick={() => void importChromeBookmarks()}><AliIcon name="bookmark" size={15} /></button>}
+    {state && <BrowserControls key={[state.sessionId, state.activeTabId, state.navigationEpoch].join("/")} bridge={bridge as ToolsBridge} navigationEpoch={state.navigationEpoch ?? 0}
+      sessionId={state.sessionId} tabId={state.activeTabId} active={active} slot={toolSlot} viewport={viewportRef.current}
+      suspend={setDeviceDragging} report={setError} />}
+  </> : null;
   const openBookmarkMenu = async (node: ImportedChromeBookmarkNode, button: HTMLButtonElement) => {
     if (node.type !== "folder") return;
     const rect = button.getBoundingClientRect();
@@ -554,7 +560,7 @@ function DesktopBrowserPanel({ active, bridge, maximized, sessionId, workspace, 
         type="button"
         role="tab"
         aria-selected={state.activeTabId === tab.id}
-        title={tab.url}
+        title={tab.url === "about:blank" ? blankTabTitle : tab.url}
         onClick={() => {
           if (linkAgent) {
             const follow = nextFollowState(tab.id, agentTabId);
@@ -564,7 +570,8 @@ function DesktopBrowserPanel({ active, bridge, maximized, sessionId, workspace, 
           void act({ action: "switch_tab", tabId: tab.id });
         }}
       >
-        <AliIcon name="earth" size={13} /><b>{tab.title || t("browser.newTab")}</b>
+        <AliIcon name={tab.url === "about:blank" ? "plus" : "earth"} size={14} />
+        <b>{tab.url === "about:blank" ? blankTabTitle : tab.title || tab.url}</b>
         {linkAgent && !followingAgent && agentTabId === tab.id ? <span
           className={styles.browserAgentMarker}
           role="button"
@@ -582,7 +589,18 @@ function DesktopBrowserPanel({ active, bridge, maximized, sessionId, workspace, 
           onClick={(event) => { event.stopPropagation(); void act({ action: "close_tab", tabId: tab.id }); }}
         ><AliIcon name="close" size={11} /></span>
       </button>)}
-      <button className={styles.browserNewTab} type="button" aria-label={t("browser.newTab")} disabled={state?.tabCount !== undefined && state.tabCount >= (state.tabLimit ?? 20) && !state.idleTabCount} onClick={() => void act({ action: "new_tab" })}><AliIcon name="plus" size={14} /></button>
+      <button
+        className={styles.browserNewTab}
+        data-home={emptyTabStrip ? "true" : undefined}
+        type="button"
+        aria-label={emptyTabStrip ? blankTabTitle : t("browser.newTab")}
+        title={t("browser.newTab")}
+        disabled={state?.tabCount !== undefined && state.tabCount >= (state.tabLimit ?? 20) && !state.idleTabCount}
+        onClick={() => void act({ action: "new_tab" })}
+      >
+        <AliIcon name="plus" size={14} />
+        {emptyTabStrip && <b>{blankTabTitle}</b>}
+      </button>
     </div>
     {state?.tabCount !== undefined && state.tabCount >= (state.tabLimit ?? 20) ? <div className={styles.browserError} role="status">{t("browser.tabLimitReached", { limit: state.tabLimit ?? 20 })}</div> : null}
     <div className={styles.browserToolbar} data-home={showHome ? "true" : undefined}>
@@ -594,10 +612,7 @@ function DesktopBrowserPanel({ active, bridge, maximized, sessionId, workspace, 
       {ready && !showHome && <BrowserAddress key={state?.activeTabId ?? "starting"} value={address} change={setAddress} inputRef={addressRef} label={t("browser.address")}
         placeholder={t("browser.searchOrAddressPlaceholder")} invoke={bridge.tools} slot={toolSlot} navigate={url => void act({action:"navigate", url})} />}
       {!showHome && <button type="button" aria-label={t("browser.siteLogin")} title={t("browser.siteLogin")} disabled={!state || blank} onClick={() => void act({ action: "configure_login" })}><AliIcon name="lock" size={14} /></button>}
-      {bridge.tools && !barNodes.length && !(showHome && showOnboarding) && <button type="button" disabled={importing} aria-label={t("browser.refreshBookmarks")} title={t("browser.refreshBookmarks")} onClick={() => void importChromeBookmarks()}><AliIcon name="bookmark" size={15} /></button>}
-      {state && bridge.tools && <BrowserControls key={[state.sessionId, state.activeTabId, state.navigationEpoch].join("/")} bridge={bridge as ToolsBridge} navigationEpoch={state.navigationEpoch ?? 0}
-        sessionId={state.sessionId} tabId={state.activeTabId} active={active} slot={toolSlot} viewport={viewportRef.current}
-        suspend={setDeviceDragging} report={setError} />}
+      {!showHome && tools}
     </div>
     {(!bridge.tools || barNodes.length > 0) && <div className={styles.browserBookmarkBar} aria-label={t("browser.bookmarkBar")}>
       {!bridge.tools && <div className={styles.browserZoom} role="group" aria-label={t("browserPreferences.zoom")}>
@@ -647,7 +662,8 @@ function DesktopBrowserPanel({ active, bridge, maximized, sessionId, workspace, 
         navigate={url => void act({ action: "navigate", url })}
         history={bridge.tools}
         workspace={workspace}
-        onHistory={bridge.tools ? () => openBrowserSettings("history") : undefined}
+        shortcuts={homeShortcuts}
+        headerActions={tools}
         bookmarks={showOnboarding ? { importing, onImport: () => void importChromeBookmarks(), onDismiss: finishOnboarding } : undefined}
       />}
     </div>

@@ -82,8 +82,9 @@ createRoot(document.getElementById("root")).render(<App/>);`);
       const retiredRequests = [];
       let laboratoryEnabled = false;
       let approvalEnabled = false;
-      let localBranch = "main";
-      const localBranches = ["main", "feature/project-menu"];
+      const longBranch = "codex/workspace-visual-refinements-for-the-new-session-project-menu";
+      let localBranch = longBranch;
+      const localBranches = ["main", "feature/project-menu", longBranch];
       const branchUpdates = [];
       const worktreeRequests = [];
       await context.route("http://localhost:43191/**", async route => {
@@ -599,9 +600,12 @@ createRoot(document.getElementById("root")).render(<App/>);`);
         const inset = bar.left - surface.left;
         assert.ok(inset >= 4 && inset <= 16 && Math.abs(inset - (surface.right - bar.right)) < 1,
           locale + ": the project bar spans the composer with equal insets");
-        assert.ok(surface.top - bar.bottom >= 0 && surface.top - bar.bottom <= 6, "the bar sits just above the input");
+        const overlap = bar.bottom - surface.top;
+        assert.ok(overlap >= 4 && overlap <= 8, "the project bar tucks under the top edge of the input");
+        const visibleBarCenter = (bar.top + surface.top) / 2;
         assert.ok(controls[0].left - bar.left < 16 && controls.every((box, index) =>
-          box.left >= bar.left && box.right <= bar.right && Math.abs(box.top + box.height / 2 - (bar.top + bar.height / 2)) < 1
+          box.left >= bar.left && box.right <= bar.right && box.bottom <= surface.top
+          && Math.abs(box.top + box.height / 2 - visibleBarCenter) < 1
           && (index === 0 || box.left >= controls[index - 1].right - 1)), "project controls stay left aligned in a single row without overlap");
         const center = box => box.x + box.width / 2;
         assert.ok(Math.abs(center(heading) - center(surface)) < 1 && Math.abs(center(surface) - center(panel)) < 1,
@@ -745,6 +749,34 @@ createRoot(document.getElementById("root")).render(<App/>);`);
       await more.click();
       const gitPanel = page.locator('[data-session-context="git"]');
       const branchRow = gitPanel.getByRole("button", { name: /^(分支|Branch)/ });
+      const assertLongBranchLayout = async row => {
+        const layout = await row.evaluate(button => {
+          const label = button.querySelector("span");
+          const branch = button.querySelector("small");
+          const text = document.createRange();
+          text.selectNodeContents(label);
+          const arrow = button.lastElementChild.getBoundingClientRect();
+          return {
+            labelLines: text.getClientRects().length,
+            branchWidth: branch.clientWidth,
+            branchTextWidth: branch.scrollWidth,
+            branchTitle: branch.title,
+            arrowInside: arrow.right <= button.getBoundingClientRect().right,
+          };
+        });
+        assert.equal(layout.labelLines, 1, "the branch label stays on one line");
+        assert.ok(layout.branchTextWidth > layout.branchWidth && layout.branchWidth > 0, "only the branch value truncates");
+        assert.equal(layout.branchTitle, longBranch);
+        assert.ok(layout.arrowInside, "the submenu arrow stays inside the row");
+      };
+      await assertLongBranchLayout(branchRow);
+      if (capture) await page.screenshot({ path: path.join(capture, `${locale}-git-long-branch.png`) });
+      await page.evaluate(() => { document.documentElement.style.fontSize = "20px"; });
+      const worktreeSwitch = gitPanel.getByRole("switch");
+      await worktreeSwitch.click();
+      await assertLongBranchLayout(gitPanel.getByRole("button", { name: /^(起始分支|Base branch)/ }));
+      await worktreeSwitch.click();
+      await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
       await branchRow.click();
       const branchesPanel = page.locator('[data-session-context="branches"]');
       const branchSearch = branchesPanel.getByRole("combobox");
