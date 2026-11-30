@@ -220,18 +220,26 @@ createRoot(document.getElementById("root")).render(location.search.includes("pag
     await paged.evaluate(() => window.jumpHistory("100"));
     await paged.locator('[data-chat-entry-id="100"].is-search-target').waitFor();
     assert.ok(pageRequests.some(query => query.includes("around=100")));
-    await paged.evaluate(() => { const viewport = document.querySelector("#scroll"); viewport.scrollTop = viewport.scrollHeight; });
+    const scrollDown = async () => {
+      await viewport.hover();
+      await paged.mouse.wheel(0, 40_000);
+    };
+    const readNewer = async cursor => {
+      const response = paged.waitForResponse(value => new URL(value.url()).searchParams.get("newer") === cursor);
+      await scrollDown();
+      assert.equal((await response).status(), 200);
+    };
+    await readNewer("later");
     await paged.waitForFunction(() => window.loadedEntries?.includes("139"));
     assert.equal(await paged.evaluate(() => new Set(window.loadedEntries).size), 50);
     await paged.evaluate(() => window.jumpLatest());
     await paged.locator('[data-chat-entry-id="12100"]').waitFor();
     await paged.evaluate(() => window.jumpHistory("100"));
     await paged.locator('[data-chat-entry-id="100"].is-search-target').waitFor();
-    const scrollDown = () => paged.evaluate(() => { const viewport = document.querySelector("#scroll"); viewport.scrollTop = viewport.scrollHeight; });
-    await scrollDown();
+    await readNewer("later");
     await paged.waitForFunction(() => window.loadedEntries?.includes("139"));
     assert.equal(await paged.evaluate(() => window.historyAnchored), true);
-    await scrollDown();
+    await readNewer("tail");
     await paged.waitForFunction(() => window.loadedEntries?.includes("12100") && !window.historyAnchored);
     assert.deepEqual(await paged.evaluate(() => window.promptKeys), ["merged", "local"]);
     assert.equal(await paged.evaluate(() => new Set(window.loadedEntries.filter(Boolean)).size), 90);
