@@ -3,7 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 export const bashFile = 'core/tools/bash.js';
-export const originalBashSha = 'afc4f829b3da2e7d8cc31296ccceb26bbc8e35018eb3f352791b651866cc2040';
+export const originalBashSha = '2f371da85487d37e198e432f0fef000fffd7815ebf50044a54e1febb157a8109';
 const hash = text => createHash('sha256').update(text).digest('hex');
 const marker = '// Piora #243: Windows ancestry';
 const additions = await readFile(new URL('./patches/pi-windows-bash.js', import.meta.url), 'utf8');
