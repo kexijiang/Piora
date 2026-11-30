@@ -180,7 +180,7 @@ interface Props {
 export interface ChatInputHandle {
   focus: () => void;
   submit: () => void;
-  insertText: (text: string) => void;
+  insertText: (text: string, options?: { focus?: boolean }) => void;
   insertQuotedText: (quoted: string) => void;
   insertIfEmpty: (text: string) => void;
   prependText: (text: string, retryOfPromptIds?: string[]) => void;
@@ -599,7 +599,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
         resizeComposerTextarea(ta);
       });
     },
-    insertText(text: string) {
+    insertText(text, { focus = true } = {}) {
       const ta = textareaRef.current;
       if (!ta) {
         setValue((current) => current + (current ? " " : "") + text);
@@ -611,13 +611,16 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
       const after = ta.value.slice(end);
       const separator = before.length > 0 && !before.endsWith(" ") ? " " : "";
       const newValue = before + separator + text + after;
+      const originDraftKey = draftKeyRef.current;
       setValue(newValue);
       setAtQuery(null);
       requestAnimationFrame(() => {
-        if (!ta) return;
-        const position = start + separator.length + text.length;
-        ta.setSelectionRange(position, position);
-        ta.focus();
+        if (textareaRef.current !== ta || draftKeyRef.current !== originDraftKey || ta.value !== newValue) return;
+        if (focus || ta.ownerDocument.activeElement === ta) {
+          const position = start + separator.length + text.length;
+          ta.setSelectionRange(position, position);
+        }
+        if (focus) ta.focus();
         resizeComposerTextarea(ta);
       });
     },
