@@ -118,7 +118,21 @@ function App(){const[selectedSession,setSelectedSession]=useState(sessions.a),[s
         }
       };
     });
-    const runtime=id=>({running:id==="a"||id==="b",state:{runtime:id==="b"?"running":"idle",isStreaming:id==="b",isPromptRunning:id==="b"}});
+    const runtime = id => ({
+      running: id === "a" || id === "b",
+      state: {
+        runtime: id === "b" ? "running" : "idle",
+        isStreaming: id === "b",
+        isPromptRunning: id === "b",
+        ...(id === "a" ? {
+          contextUsage: {
+            percent: 50, tokens: 6_000, contextWindow: 12_000,
+            breakdown: { systemPrompt: 500, projectInstructions: 500, skills: 1_000, toolDefinitions: 1_000, conversationMessages: 3_000, otherRuntime: 0 },
+          },
+          promptBudget: { fingerprint: "fixture", warnings: [{ kind: "skills_truncated", omittedSkills: 3, truncatedDescriptions: 2 }] },
+        } : {}),
+      },
+    });
     await page.route(origin + "/api/**",async route=>{
       const request=route.request(),url=new URL(request.url()),pathname=url.pathname;requests.push(pathname);
       const match=pathname.match(/^\/api\/sessions\/(a|b|c|broken|long|recent-\d+)$/);
@@ -178,6 +192,12 @@ function App(){const[selectedSession,setSelectedSession]=useState(sessions.a),[s
       return sizes;
     });
     assert.deepEqual(codeSizes, ["19px", "19px", "19px"], "inline and highlighted code follow the Markdown body font size");
+    await page.locator('.context-usage-ring[data-context-used="50.00"]').hover();
+    const contextDetails = page.locator('.context-usage-tooltip');
+    await contextDetails.getByText("50% 已用", { exact: true }).waitFor();
+    await contextDetails.getByText("技能列表", { exact: true }).waitFor();
+    assert.equal(await contextDetails.locator('[data-prompt-budget-hint]').count(), 0);
+    assert.equal(await contextDetails.getByText(/技能列表过长/).count(), 0);
     await composer.fill("DRAFT_A_PRESERVED");
     await page.evaluate(() => {
       window.switchFrames = [];

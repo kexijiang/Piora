@@ -1,5 +1,4 @@
 "use client";
-import type { PromptBudgetReport } from "@/lib/prompt-runtime/budget";
 import { PromptErrorNotices } from "@/lib/prompt-error-notices";
 import { getAssistantErrorMessage } from "@/lib/message-display";
 import { DEFAULT_TOOL_PERMISSION_CHANGED, notifyDefaultToolPermissionChanged, saveDefaultToolPermission } from "./useDefaultToolPermission";
@@ -117,7 +116,6 @@ type AgentStateResponse = {
   model?: { provider: string; id: string };
   contextUsage?: ContextUsage | null;
   systemPrompt?: string;
-  promptBudget?: PromptBudgetReport | null;
   systemPromptBinding?: SessionSystemPromptBinding | null;
   thinkingLevel?: string;
   isStreaming?: boolean;
@@ -519,7 +517,6 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const [retryInfo, setRetryInfo] = useState<{ attempt: number; maxAttempts: number; errorMessage?: string } | null>(null);
   const [contextUsage, setContextUsage] = useState<ContextUsage | null>(null);
   const [systemPrompt, setSystemPrompt] = useState<string | null>(null);
-  const [promptBudget, setPromptBudget] = useState<PromptBudgetReport | null>(null);
   const [systemPromptBinding, setSystemPromptBinding] = useState<SessionSystemPromptBinding | null>(initialSessionData?.systemPromptBinding ?? null);
   const [systemPromptSelection, setSystemPromptSelection] = useState<SystemPromptSelection>(() => (
     newSessionInitialSystemPromptSelection ?? selectionFromSystemPromptBinding(initialSessionData?.systemPromptBinding ?? null)
@@ -555,7 +552,6 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     setSlashCommandsError(null);
     setSlashCommandsLoading(false);
     setRunInterruption(null);
-    setPromptBudget(null);
     failedPromptErrorsRef.current.clear();
   }, [commandCatalogScope]);
   const [noticeState, dispatchNotice] = useReducer(noticeReducer, { visible: [], pending: [] });
@@ -818,7 +814,6 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       if (liveState.stats && statsSequence === statsRefreshSequence.current) setSessionStatsOverride(liveState.stats);
       if (liveState.contextUsage !== undefined) setContextUsage(liveState.contextUsage ?? null);
       if (liveState.systemPrompt !== undefined) setSystemPrompt(liveState.systemPrompt ?? null);
-      if (liveState.promptBudget !== undefined) setPromptBudget(liveState.promptBudget ?? null);
       if (liveState.systemPromptBinding !== undefined) restorePromptBinding(liveState.systemPromptBinding);
       if (liveState.thinkingLevel !== undefined) setThinkingLevel((liveState.thinkingLevel as ThinkingLevelOption) ?? "auto");
       if (liveState.extensionStatuses !== undefined) setExtensionStatuses(liveState.extensionStatuses ?? []);
@@ -1564,7 +1559,6 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       if (!isPromptCommandSettled(commandId, data.promptCommand)) return;
       if (state) {
         if (state.systemPrompt !== undefined) setSystemPrompt(state.systemPrompt ?? null);
-        if (state.promptBudget !== undefined) setPromptBudget(state.promptBudget ?? null);
         if (state.systemPromptBinding !== undefined) {
           setSystemPromptBinding(state.systemPromptBinding ?? null);
           const restoredSelection = selectionFromSystemPromptBinding(state.systemPromptBinding ?? null);
@@ -1922,7 +1916,6 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       }
       case "system_prompt_reloaded":
         if (typeof event.systemPrompt === "string") setSystemPrompt(event.systemPrompt);
-        if (event.promptBudget && typeof event.promptBudget === "object") setPromptBudget(event.promptBudget as PromptBudgetReport);
         break;
       case "auto_retry_start":
         setRetryInfo({ attempt: event.attempt as number, maxAttempts: event.maxAttempts as number, errorMessage: event.errorMessage as string | undefined });
@@ -3482,7 +3475,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     toolPermission, permissionSaving, handleToolPermission, toolReviews,
     nestedCallsStore, data, loading, sessionHydrating, error, retrySessionLoad, activeLeafId, messages, entryIds, modelChanges, streamState, replyHistorySettling,
     agentRunning, backgroundSubagents, modelNames, modelList, modelError, modelThinkingLevels, modelThinkingLevelMaps, newSessionModel, thinkingLevel,
-    retryInfo, contextUsage: effectiveContextUsage, promptBudget, systemPrompt, systemPromptBinding, systemPromptSelection, systemPromptSaving, forkingEntryId,
+    retryInfo, contextUsage: effectiveContextUsage, systemPrompt, systemPromptBinding, systemPromptSelection, systemPromptSaving, forkingEntryId,
     isCompacting, compactionStartedAt, compactError, compactResult, currentModel, displayModel, sessionStats,
     slashCommands, slashCommandsLoading, slashCommandsError, commandCatalog, chatCommands, queuedMessages, capabilities, capabilitiesSaving,
     liveOutputFollowPaused: liveOutputAutoScrollEnabled && agentRunning && liveOutputFollowPaused,

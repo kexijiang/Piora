@@ -230,7 +230,7 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
     nestedCallsStore, loading, sessionHydrating, error, retrySessionLoad, messages, entryIds, modelChanges, streamState, replyHistorySettling, activeLeafId, switchHistoryBranch, forkHistoryQuestion,
     toolPermission, permissionSaving, handleToolPermission, toolReviews,
     agentRunning, backgroundSubagents, bashRunning, pendingBash, modelNames, modelList, modelError, modelThinkingLevels, modelThinkingLevelMaps, thinkingLevel,
-    retryInfo, contextUsage, promptBudget, systemPromptBinding, systemPromptSelection, systemPromptSaving, forkingEntryId,
+    retryInfo, contextUsage, systemPromptBinding, systemPromptSelection, systemPromptSaving, forkingEntryId,
     isCompacting, compactionStartedAt, compactError, compactResult, displayModel: displayModelValue, sessionStats,
     slashCommands, slashCommandsLoading, slashCommandsError, commandCatalog, chatCommands, queuedMessages, capabilities,
     liveOutputFollowPaused,
@@ -908,7 +908,6 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
       draftKey={session?.id ?? newChatDraftKey}
       cwd={session?.cwd ?? newSessionCwd}
       contextUsage={contextUsage}
-      promptBudget={promptBudget}
       sessionStats={sessionStats}
       extensionStatuses={visibleExtensionStatuses}
     />

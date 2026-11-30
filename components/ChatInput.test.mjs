@@ -501,7 +501,7 @@ test("queue keeps a single row across submission and runtime handoff", () => {
   assert.equal(render("completed", {steering:[],followUp:[],pendingInputs:[]}), "");
 });
 
-test("renders skills, addendum breakdown rows and a dismissible prompt budget hint", () => {
+test("renders context usage with skills and runtime breakdown rows", () => {
   const html = renderToStaticMarkup(
     React.createElement(
       I18nProvider,
@@ -540,9 +540,8 @@ test("renders skills, addendum breakdown rows and a dismissible prompt budget hi
   );
   assert.match(html, /技能列表/);
   assert.match(html, /运行时附加说明/);
-  assert.match(html, /data-prompt-budget-hint/);
-  assert.match(html, /AGENTS\.md 项目指令过长/);
-  assert.match(html, /知道了/);
+  assert.match(html, /data-context-used="60\.00"/);
+  assert.doesNotMatch(html, /data-prompt-budget-hint|技能列表过长|AGENTS\.md 项目指令过长/);
 });
 
 test("renders ImageUnsupportedComposerWarning guidance cleanly", async () => {
