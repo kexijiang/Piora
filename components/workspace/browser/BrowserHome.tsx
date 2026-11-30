@@ -1,15 +1,16 @@
 "use client";
 
-import { useEffect, useRef, type RefObject } from "react";
-import { AliIcon } from "@/components/AliIcon";
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { AliIcon, type AliIconName } from "@/components/AliIcon";
 import { useI18n } from "@/hooks/useI18n";
 import type { BrowserToolInvoke } from "@/desktop/src/browser/contracts";
 import { BrowserAddress, type BrowserAddressWorkspace } from "./BrowserAddress";
 import styles from "./BrowserHome.module.css";
 
-export interface BrowserHomeWorkspace extends BrowserAddressWorkspace {
-  openFiles(): void;
-  openTerminal(): void;
+export interface BrowserHomeShortcut {
+  icon: AliIconName;
+  label: string;
+  onSelect(): void;
 }
 
 export function BrowserHome({
@@ -20,7 +21,8 @@ export function BrowserHome({
   navigate,
   history,
   workspace,
-  onHistory,
+  shortcuts,
+  headerActions,
   bookmarks,
 }: {
   active: boolean;
@@ -29,8 +31,9 @@ export function BrowserHome({
   addressRef: RefObject<HTMLInputElement | null>;
   navigate(value: string): void;
   history?: BrowserToolInvoke;
-  workspace?: BrowserHomeWorkspace;
-  onHistory?: () => void;
+  workspace?: BrowserAddressWorkspace;
+  shortcuts?: readonly BrowserHomeShortcut[];
+  headerActions?: ReactNode;
   bookmarks?: { importing: boolean; onImport(): void; onDismiss(): void };
 }) {
   const { t } = useI18n();
@@ -60,12 +63,16 @@ export function BrowserHome({
           workspace={workspace}
         />
       </div>
-      {(workspace || onHistory) && <div className={styles.shortcuts} role="group" aria-label={t("browser.homeShortcuts")}>
-        {workspace && <>
-          <button type="button" onClick={workspace.openFiles}><AliIcon name="folder-open" size={17} /><span>{t("browser.homeFiles")}</span></button>
-          <button type="button" onClick={workspace.openTerminal}><AliIcon name="code" size={17} /><span>{t("workspace.commands")}</span></button>
-        </>}
-        {onHistory && <button type="button" onClick={onHistory}><AliIcon name="history" size={17} /><span>{t("browser.homeHistory")}</span></button>}
+      {Boolean(shortcuts?.length || headerActions) && <div className={styles.open}>
+        <div className={styles.heading}>
+          <h2>{t("browser.homeOpen")}</h2>
+          {headerActions && <div className={styles.headerActions}>{headerActions}</div>}
+        </div>
+        {Boolean(shortcuts?.length) && <div className={styles.shortcuts} role="group" aria-label={t("browser.homeShortcuts")}>
+          {shortcuts?.map(({ icon, label, onSelect }) => <button type="button" key={icon} onClick={onSelect}>
+            <AliIcon name={icon} size={16} /><span>{label}</span>
+          </button>)}
+        </div>}
       </div>}
       {bookmarks && <div className={styles.bookmarks} title={t("browser.importSafety")}>
         <button type="button" disabled={bookmarks.importing} onClick={bookmarks.onImport}>

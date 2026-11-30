@@ -61,8 +61,8 @@ export const browserHome = {
       await home.waitFor();
       await focusSearch();
       assert.equal(await address.count(), 1);
-      assert.ok(await page.locator("[data-browser-menu-trigger]").isVisible());
-      assert.match(await search.getAttribute("placeholder"), /Find project files|搜索项目文件/);
+      assert.ok(await home.locator("[data-browser-menu-trigger]").isVisible());
+      assert.match(await search.getAttribute("placeholder"), /Find files|搜索文件/);
       await screenshot("browser-home.png");
       await home.getByRole("button", { name: /^(Not now|暂不导入)$/ }).click();
       assert.equal(await home.getByRole("button", { name: /^(Not now|暂不导入)$/ }).count(), 0);
@@ -83,7 +83,10 @@ export const browserHome = {
       assert.equal(await search.inputValue(), "");
     });
 
-    await step("use-project-and-terminal-shortcuts", async () => {
+    await step("use-project-changes-and-terminal-shortcuts", async () => {
+      await home.getByRole("button", { name: /^(Changes|变更)$/ }).click();
+      await page.locator("#workspace-review").waitFor();
+      await browserTab.click();
       await home.getByRole("button", { name: /^(Project files|项目文件)$/ }).click();
       await page.locator("#workspace-files").waitFor();
       await browserTab.click();
@@ -174,7 +177,20 @@ export const browserHome = {
       assert.notEqual(await home.evaluate(element => getComputedStyle(element).backgroundColor), light);
       assert.ok(await home.evaluate(element => element.scrollWidth <= element.clientWidth));
       await screenshot("browser-home-dark-compact.png");
-      await home.getByRole("button", { name: /^(Browsing history|浏览记录)$/ }).click();
+      await home.locator("[data-browser-menu-trigger]").click();
+      const history = await waitUntil(async () => {
+        for (const candidate of getBrowser().contexts().flatMap(context => context.pages())) {
+          if (candidate.isClosed() || !candidate.url().startsWith("data:text/html")) continue;
+          const button = candidate.locator("button[data-action=history]");
+          if (await button.isVisible().catch(() => false)) return { candidate, button };
+        }
+        return undefined;
+      }, "browser menu opens from the new tab");
+      try {
+        await history.button.click({ noWaitAfter: true });
+      } catch (error) {
+        if (!history.candidate.isClosed() || page.isClosed() || !/target.*closed|session closed/i.test(error.message)) throw error;
+      }
       await page.locator('[role="dialog"]').getByText(/^(History|历史记录)$/).first().waitFor();
     });
   },

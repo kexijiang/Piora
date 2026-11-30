@@ -4,9 +4,9 @@
   align-items: center;
   gap: 4px;
   min-width: 0;
-  margin-inline: 10px;
-  padding: 3px 6px;
-  border-radius: var(--radius-surface);
+  margin-inline: 12px;
+  padding: 5px 6px calc(5px + var(--launcher-project-overlap, 0px));
+  border-radius: var(--radius-surface) var(--radius-surface) 0 0;
   background: color-mix(in srgb, var(--surface-muted) 72%, var(--bg-hover));
 }
 
@@ -190,6 +190,15 @@
 }
 
 .row > span:nth-child(2) {
+  min-width: 0;
+}
+
+.branchLabel {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.row > small {
   min-width: 0;
 }
 
