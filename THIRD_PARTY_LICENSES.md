@@ -2,9 +2,9 @@
 
 > Deterministically generated from the committed npm lockfile. Do not edit by hand; run `npm run licenses:generate`.
 
-Lockfile SHA-256: `b3030979dae7c83bb9b68d3b5673bbfca6e6b52096b1034d3280d32342cff81d`
+Lockfile SHA-256: `f2248de85afb8d5d6065c54d642f7ba1770d9bcdf40170368e1b27d6979874cf`
 
-Unique locked packages: **1274**. Runtime packages: **774**. Build/development-only packages: **500**.
+Unique locked packages: **1275**. Runtime packages: **774**. Build/development-only packages: **501**.
 
 This source inventory records lockfile package-declared license labels plus exact version-scoped reviewed declarations before reviewed postinstall replacements. The packaged application additionally contains a build-derived SBOM, the final package-copy inventory, every published LICENSE/LICENCE/COPYING/NOTICE file, and version-scoped reviewed upstream fallbacks when a compiled npm package omits its required license text. A runtime package marked `UNDECLARED` fails generation.
 
@@ -46,7 +46,7 @@ Every locked package declares a license.
 | `@chevrotain/types` | `13.2.0` | Apache-2.0 | No |
 | `@chevrotain/utils` | `13.2.0` | Apache-2.0 | No |
 | `@codemirror/autocomplete` | `6.20.4` | MIT | No |
-| `@codemirror/commands` | `6.11.1` | MIT | No |
+| `@codemirror/commands` | `6.11.2` | MIT | No |
 | `@codemirror/lang-angular` | `0.1.4` | MIT | No |
 | `@codemirror/lang-cpp` | `6.0.3` | MIT | No |
 | `@codemirror/lang-css` | `6.3.1` | MIT | No |
@@ -72,10 +72,10 @@ Every locked package declares a license.
 | `@codemirror/language-data` | `6.5.2` | MIT | No |
 | `@codemirror/legacy-modes` | `6.5.4` | MIT | No |
 | `@codemirror/lint` | `6.9.7` | MIT | No |
-| `@codemirror/search` | `6.7.2` | MIT | No |
+| `@codemirror/search` | `6.7.3` | MIT | No |
 | `@codemirror/state` | `6.7.6` | MIT | No |
 | `@codemirror/streamparser` | `6.0.0` | MIT | No |
-| `@codemirror/view` | `6.43.15` | MIT | No |
+| `@codemirror/view` | `6.44.2` | MIT | No |
 | `@earendil-works/pi-agent-core` | `1.7.0` | MIT | No |
 | `@earendil-works/pi-ai` | `1.7.0` | MIT | No |
 | `@earendil-works/pi-codemode` | `1.7.0` | MIT | No |
@@ -159,7 +159,7 @@ Every locked package declares a license.
 | `@lezer/sass` | `1.1.0` | MIT | No |
 | `@lezer/xml` | `1.0.6` | MIT | No |
 | `@lezer/yaml` | `1.0.4` | MIT | No |
-| `@lobehub/icons` | `6.15.2` | MIT | No |
+| `@lobehub/icons` | `6.20.0` | MIT | No |
 | `@marijn/find-cluster-break` | `1.0.4` | MIT | No |
 | `@mermaid-js/parser` | `2.0.1` | MIT | No |
 | `@microsoft/winappcli` | `0.8.0` | MIT | Yes |
@@ -240,7 +240,7 @@ Every locked package declares a license.
 | `@types/mdast` | `4.0.4` | MIT | No |
 | `@types/ms` | `2.1.0` | MIT | No |
 | `@types/node` | `18.19.130` | MIT | No |
-| `@types/node` | `26.6.6` | MIT | No |
+| `@types/node` | `26.6.11` | MIT | No |
 | `@types/prismjs` | `1.26.6` | MIT | No |
 | `@types/retry` | `0.12.0` | MIT | No |
 | `@types/ssh2` | `1.15.6` | MIT | No |
@@ -293,7 +293,7 @@ Every locked package declares a license.
 | `bowser` | `2.14.1` | MIT | No |
 | `brace-expansion` | `2.1.7` | MIT | No |
 | `brace-expansion` | `5.0.12` | MIT | No |
-| `brace-expansion` | `5.0.13` | MIT | No |
+| `brace-expansion` | `5.1.0` | MIT | No |
 | `buffer` | `6.0.3` | MIT | No |
 | `buffer-crc32` | `1.0.0` | MIT | No |
 | `buffer-equal-constant-time` | `1.0.1` | BSD-3-Clause | No |
@@ -556,7 +556,7 @@ Every locked package declares a license.
 | `mdast-util-to-markdown` | `2.1.2` | MIT | No |
 | `mdast-util-to-string` | `4.0.0` | MIT | No |
 | `media-typer` | `1.1.1` | MIT | No |
-| `mediabunny` | `1.66.0` | MPL-2.0 | No |
+| `mediabunny` | `1.66.5` | MPL-2.0 | No |
 | `merge-descriptors` | `2.0.0` | MIT | No |
 | `mermaid` | `12.3.0` | MIT | No |
 | `micromark` | `4.0.2` | MIT | No |
@@ -724,7 +724,7 @@ Every locked package declares a license.
 | `style-to-object` | `1.0.14` | MIT | No |
 | `styled-jsx` | `5.1.6` | MIT | No |
 | `stylis` | `4.4.0` | MIT | No |
-| `tar` | `7.5.23` | BlueOak-1.0.0 | No |
+| `tar` | `7.5.24` | BlueOak-1.0.0 | No |
 | `tar-stream` | `3.2.1` | MIT | No |
 | `teen_process` | `2.3.3` | Apache-2.0 | No |
 | `teex` | `1.0.1` | MIT | No |
@@ -747,7 +747,7 @@ Every locked package declares a license.
 | `typescript` | `6.0.2` | Apache-2.0 | No |
 | `ufo` | `1.6.4` | MIT | No |
 | `underscore` | `1.13.8` | MIT | No |
-| `undici` | `8.12.4` | MIT | No |
+| `undici` | `8.13.1` | MIT | No |
 | `undici-types` | `5.26.5` | MIT | No |
 | `undici-types` | `8.9.0` | MIT | No |
 | `unified` | `11.0.5` | MIT | No |
@@ -821,7 +821,7 @@ Archive SHA-256: `02fe458be20493fbdf43f61ea20610b811ee6c738ab1676c61b9cfcd1a33c8
 | `@dimforge/rapier3d-compat` | `0.12.0` | Apache-2.0 | No |
 | `@electron-internal/extract-zip` | `1.0.5` | BSD-2-Clause | No |
 | `@electron/asar` | `3.4.1` | MIT | No |
-| `@electron/asar` | `4.3.2` | MIT | No |
+| `@electron/asar` | `4.3.4` | MIT | No |
 | `@electron/fuses` | `1.8.0` | MIT | No |
 | `@electron/get` | `3.1.0` | MIT | No |
 | `@electron/get` | `5.1.0` | MIT | No |
@@ -897,7 +897,7 @@ Archive SHA-256: `02fe458be20493fbdf43f61ea20610b811ee6c738ab1676c61b9cfcd1a33c8
 | `@types/keyv` | `3.1.4` | MIT | No |
 | `@types/node` | `24.19.2` | MIT | No |
 | `@types/proper-lockfile` | `4.1.4` | MIT | No |
-| `@types/react` | `19.3.0` | MIT | No |
+| `@types/react` | `19.3.3` | MIT | No |
 | `@types/react-dom` | `19.3.0` | MIT | No |
 | `@types/react-syntax-highlighter` | `15.5.13` | MIT | No |
 | `@types/responselike` | `1.0.3` | MIT | No |
@@ -980,6 +980,7 @@ Archive SHA-256: `02fe458be20493fbdf43f61ea20610b811ee6c738ab1676c61b9cfcd1a33c8
 | `axobject-query` | `4.1.0` | Apache-2.0 | No |
 | `boolean` | `3.2.0` | MIT | Yes |
 | `brace-expansion` | `1.1.21` | MIT | No |
+| `brace-expansion` | `5.0.13` | MIT | No |
 | `braces` | `3.0.3` | MIT | No |
 | `browserslist` | `4.28.7` | MIT | No |
 | `builder-util` | `26.16.0` | MIT | No |
@@ -1016,7 +1017,7 @@ Archive SHA-256: `02fe458be20493fbdf43f61ea20610b811ee6c738ab1676c61b9cfcd1a33c8
 | `dotenv-expand` | `11.0.7` | BSD-2-Clause | No |
 | `duplexer2` | `0.1.4` | BSD-3-Clause | No |
 | `ejs` | `3.1.10` | Apache-2.0 | No |
-| `electron` | `45.3.3` | MIT | No |
+| `electron` | `45.5.0` | MIT | No |
 | `electron-builder` | `26.18.0` | MIT | No |
 | `electron-publish` | `26.18.0` | MIT | No |
 | `electron-to-chromium` | `1.5.399` | ISC | No |
@@ -1182,7 +1183,7 @@ Archive SHA-256: `02fe458be20493fbdf43f61ea20610b811ee6c738ab1676c61b9cfcd1a33c8
 | `node-abi` | `4.40.0` | MIT | No |
 | `node-api-version` | `0.2.1` | MIT | No |
 | `node-exports-info` | `1.6.0` | MIT | No |
-| `node-forge` | `1.4.3` | (BSD-3-Clause OR GPL-2.0) | No |
+| `node-forge` | `1.4.4` | (BSD-3-Clause OR GPL-2.0) | No |
 | `node-gyp` | `12.4.0` | MIT | No |
 | `node-int64` | `0.4.0` | MIT | No |
 | `node-releases` | `2.0.51` | MIT | No |
