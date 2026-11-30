@@ -6,9 +6,12 @@ import {
   readFileSync,
   readdirSync,
   renameSync,
+  statSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { readFile, readdir, stat } from "node:fs/promises";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import lockfile from "proper-lockfile";
 import { createTeamAgentProfile, validateTeamAgentProfile } from "../team-agent-templates";
@@ -23,6 +26,7 @@ import type {
   RoomPresence,
 } from "../room-types";
 import { ROOM_SCHEMA_VERSION } from "../room-types";
+import { getManagedRoomSessionIds } from "../room-session-visibility";
 
 export const ROOM_ID_PATTERN = /^[0-9a-f-]{36}$/i;
 export const MAX_MESSAGE_BYTES = TEAM_DEFAULTS.maxInputBytes;
@@ -48,10 +52,14 @@ export function roomListeners(): Map<string, Set<RoomListener>> {
   return globalThis.__pioraRoomListeners ??= new Map();
 }
 
-export function getRoomsRoot(): string {
-  const root = process.env.PIORA_ROOMS_ROOT
+function roomsRoot(): string {
+  return process.env.PIORA_ROOMS_ROOT
     ? resolve(process.env.PIORA_ROOMS_ROOT)
     : resolve(getAgentDir(), "piora", "rooms");
+}
+
+export function getRoomsRoot(): string {
+  const root = roomsRoot();
   mkdirSync(root, { recursive: true });
   return root;
 }
@@ -62,7 +70,7 @@ export function assertRoomId(roomId: string): string {
 }
 
 export function roomPaths(roomId: string) {
-  const root = join(getRoomsRoot(), assertRoomId(roomId));
+  const root = join(roomsRoot(), assertRoomId(roomId));
   return {
     root,
     metadata: join(root, "room.json"),
@@ -158,9 +166,18 @@ export function withRoomLockSync<T>(roomId: string, operation: () => T): T {
 export function writeRoom(room: CollaborationRoom): void {
   const paths = roomPaths(room.id);
   mkdirSync(paths.root, { recursive: true });
+  mkdirSync(room.workspace.path, { recursive: true });
   const temporary = `${paths.metadata}.${process.pid}.${randomUUID()}.tmp`;
   writeFileSync(temporary, `${JSON.stringify(room, null, 2)}\n`, "utf8");
   renameSync(temporary, paths.metadata);
+  managedRoomCache = undefined;
+  // A room.json rename changes its own directory, so also notify readers
+  // that share the parent directory across server modules or processes.
+  try {
+    const root = dirname(paths.root);
+    const previous = statSync(root);
+    utimesSync(root, previous.atime, new Date(Math.max(Date.now(), Math.ceil(previous.mtimeMs) + 1)));
+  } catch { /* The room write is already durable. */ }
 }
 
 export function appendRoomAudit(
@@ -290,7 +307,6 @@ function parseRoom(value: unknown): CollaborationRoom | null {
   room.coordination.maxRunSteps ||= TEAM_DEFAULTS.maxRunSteps;
   room.coordination.maxTaskAttempts ||= TEAM_DEFAULTS.maxTaskAttempts;
   room.coordination.requireReviewForCodeChanges ??= TEAM_DEFAULTS.requireReviewForCodeChanges;
-  mkdirSync(room.workspace.path, { recursive: true });
   return attachRoomAliases(room);
 }
 
@@ -326,6 +342,36 @@ export function listRooms(sessionId?: string): CollaborationRoom[] {
     }
   }
   return rooms.sort((left, right) => right.updatedAt - left.updatedAt);
+}
+
+let managedRoomCache: { root: string; mtime: number; ids: Promise<ReadonlySet<string>> } | undefined;
+
+export async function listManagedRoomSessionIds(): Promise<ReadonlySet<string>> {
+  const root = roomsRoot();
+  const state = await stat(root).catch(error => {
+    if (error.code !== "ENOENT") throw error;
+    return null;
+  });
+  if (!state) return new Set();
+  const mtime = state.mtimeMs;
+  if (managedRoomCache?.root === root && managedRoomCache.mtime === mtime) return managedRoomCache.ids;
+  const ids = (async () => {
+    const folders = await readdir(root, { withFileTypes: true });
+    const rooms = await Promise.all(folders.filter(entry => entry.isDirectory() && ROOM_ID_PATTERN.test(entry.name)).map(async entry => {
+      try {
+        const source = await readFile(join(root, entry.name, "room.json"), "utf8");
+        return parseRoom(JSON.parse(source));
+      } catch { return null; }
+    }));
+    return getManagedRoomSessionIds(rooms.filter((room): room is CollaborationRoom => room !== null));
+  })();
+  managedRoomCache = { root, mtime, ids };
+  try { return await ids; }
+  catch (error) {
+    if (managedRoomCache?.ids === ids) managedRoomCache = undefined;
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return new Set();
+    throw error;
+  }
 }
 
 export function requireMember(room: CollaborationRoom, sessionId: string): RoomMember {

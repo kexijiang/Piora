@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createHash } from "node:crypto";
-import { listAllSessions } from "@/lib/session-reader";
+import { listAllSessions, readSidebarCatalogSnapshot } from "@/lib/session-reader";
 import { getRunningRpcSessionIds, getUnpersistedSessionInfos } from "@/lib/rpc-manager";
 import { resolveProject } from "@/lib/worktree";
 import { sessionPathKey } from "@/lib/session-path";
@@ -11,8 +11,7 @@ import {
   readAgentProfileStore,
 } from "@/lib/agent-profile-store";
 import { isProjectlessChatCwd } from "@/lib/projectless-chat-path";
-import { listRooms } from "@/lib/room-store";
-import { getManagedRoomSessionIds } from "@/lib/room-session-visibility";
+import { listManagedRoomSessionIds } from "@/lib/rooms/storage";
 import { listSubagentParents } from "@/lib/subagent-store";
 
 const SIDEBAR_PAGE_SIZE = 400;
@@ -61,14 +60,21 @@ export async function GET(request: Request) {
   try {
     const runtimeProfile = getAgentRuntimeProfile();
     const profileStore = readAgentProfileStore();
-    const allSessions = await withUnpersistedSessions(await listAllSessions());
-    const roomSessions = getManagedRoomSessionIds(listRooms());
+    const query = new URL(request.url).searchParams;
+    const sidebar = query.get("view") === "sidebar";
+    const trySnapshot = sidebar && query.get("snapshot") === "1"
+      && Number(query.get("offset") ?? "0") === 0 && !query.has("version");
+    const catalog = trySnapshot ? await readSidebarCatalogSnapshot() : null;
+    if (catalog) void listAllSessions().catch(() => { /* The follow-up request also attempts validation. */ });
+    const [allSessions, roomSessions] = await Promise.all([
+      (catalog ? Promise.resolve(catalog) : listAllSessions()).then(withUnpersistedSessions),
+      listManagedRoomSessionIds(),
+    ]);
     const sessions = allSessions.filter((session) =>
       !roomSessions.has(session.id) && isSessionVisibleInAgentRuntimeProfile(session.id, runtimeProfile, profileStore)
     );
     const visibleIds = new Set(sessions.map((session) => session.id));
     const runningSessionIds = getRunningRpcSessionIds().filter((id) => visibleIds.has(id));
-    const query = new URL(request.url).searchParams;
     if (query.get("view") === "metadata" || query.get("view") === "subagents") {
       const ids = new Set(query.getAll("sessionId"));
       if (ids.size > 128) return NextResponse.json({ error: "Too many session IDs" }, { status: 400 });
@@ -79,7 +85,9 @@ export async function GET(request: Request) {
       const result = query.has("presence") ? requested.slice(0, 1) : requested;
       return NextResponse.json({ sessions: result.map(preview), runtimeProfile });
     }
-    if (query.get("view") === "sidebar") {
+    if (sidebar) {
+      if (catalog) return NextResponse.json({ sessions: sessions.slice(0, SIDEBAR_PAGE_SIZE).map(preview), runningSessionIds,
+        runtimeProfile, catalogRefreshing: true });
       const requested = Number(query.get("offset") ?? "0");
       const offset = Number.isSafeInteger(requested) && requested >= 0 ? requested : 0;
       const version = createHash("sha256").update(JSON.stringify([...visibleIds])).digest("base64url");

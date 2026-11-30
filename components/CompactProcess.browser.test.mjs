@@ -5,10 +5,34 @@ import path from "node:path";
 import { tmpdir } from "node:os";
 import { createRequire } from "node:module";
 import { chromium } from "playwright-core";
+import { projectHistoryPayload } from "../lib/read-runtime/history-payload.mjs";
 
 const require = createRequire(import.meta.url);
 const { webpack } = require("next/dist/compiled/webpack/webpack.js");
 const repo = path.resolve(import.meta.dirname, "..");
+const assistant = content => ({ role: "assistant", provider: "fixture", model: "fixture", content });
+const tool = (toolCallId, toolName, input) => ({ type: "toolCall", toolCallId, toolName, input });
+const result = (toolCallId, toolName, details) => ({ role: "toolResult", toolCallId, toolName, details, content: [{ type: "text", text: "completed" }] });
+const reviewMessages = {
+  "review-plan": assistant([tool("plan", "piora_submit_plan", { title: "Projection plan", markdown: "word ".repeat(1_100) + "\n\nPLAN_FULL_BODY" })]),
+  "review-plan-result": result("plan", "piora_submit_plan", { workflow: { current: { id: "run-fixture", version: 12 }, padding: "z".repeat(6_000) } }),
+  "review-questions": assistant([tool("qa", "piora_request_user_input", {
+    questions: [{ id: "q1", question: "Question one " + "Q".repeat(5_000) }, { id: "q2", question: "Second full question" }],
+  })]),
+  "review-answers": result("qa", "piora_request_user_input", { answers: { q1: ["a".repeat(5_000)], q2: ["FULL_QA_ANSWER"] } }),
+  "review-assistant": assistant([
+    { type: "text", text: "<!-- " + "start ".repeat(6_000) + " -->\n\nRESTORED_FIRST_SEGMENT" },
+    tool("review-write", "write", { path: "review-exact-path.md", content: "fixture" }),
+    { type: "thinking", thinking: "retained thinking identity" },
+    ...Array.from({ length: 9 }, (_, index) => tool("other-" + index, "read", { path: "file-" + index + ".md" })),
+    { type: "text", text: "<!-- " + "end ".repeat(6_000) + " -->\n\nRESTORED_LAST_SEGMENT" },
+  ]),
+  "review-assistant-result": result("review-write", "write", { path: "review-exact-path.md" }),
+};
+const reviewIds = Object.keys(reviewMessages);
+const projectedReview = reviewIds.map(id => projectHistoryPayload({ id, type: "message", message: reviewMessages[id] }, {
+  sessionId: "fixture", revision: "review", deferPayloads: true, deferMedia: true, deferThinking: true,
+}).message);
 
 test("chat hides intermediate footers and gaps and opens live logs only on request", { timeout: 180000 }, async (t) => {
   const directory = await mkdtemp(path.join(tmpdir(), "piora-compact-process-"));
@@ -17,15 +41,45 @@ test("chat hides intermediate footers and gaps and opens live logs only on reque
     await writeFile(path.join(directory, "loader.cjs"), `const ts=require(${JSON.stringify(require.resolve("typescript"))});module.exports=s=>ts.transpileModule(s,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText`);
     await writeFile(path.join(directory, "css.cjs"), `module.exports=s=>"export default "+JSON.stringify(Object.fromEntries([...s.matchAll(/\\.([a-zA-Z][\\w-]*)/g)].map(m=>[m[1],m[1]])))`);
     await writeFile(path.join(directory, "entry.tsx"), `
-import {useRef,useState} from "react";
+import {useEffect,useMemo,useRef,useState} from "react";
 import {createRoot} from "react-dom/client";
 import {I18nProvider} from "@/hooks/useI18n";
 import {ChatHistory} from "@/components/ChatHistory";
+import {ChatMinimap} from "@/components/ChatMinimap";
+import {usePagedChatHistory} from "@/hooks/session/usePagedChatHistory";
+const makePage=(start,end,older,newer)=>({sessionId:"paged",leafId:"12100",filePath:"fixture.jsonl",tree:[],
+  context:{entryIds:Array.from({length:end-start},(_,i)=>String(start+i)),messages:Array.from({length:end-start},(_,i)=>({role:"user",content:"历史问题 "+(start+i),...(start+i===12100?{clientPromptId:"merged"}:{})}))},
+  historyPage:{older,newer,contextVersion:"fixed",isTail:!newer,totalVisibleCount:12100}});
+function PagedApp(){
+  const pinned=location.search.includes("pinned");
+  const [seed,setSeed]=useState(()=>pinned?null:makePage(12061,12101,"old",null)), [target,setTarget]=useState(null);
+  const scroll=useRef(null), history=useRef(null), last=useRef(null), pending=useRef(false), notices=useRef([]), focus=useRef(null);
+  useEffect(()=>{if(pinned) {const timer=setTimeout(()=>setSeed(makePage(12061,12101,"old",null)),200);return ()=>clearTimeout(timer)}},[pinned]);
+  const showPending=Boolean(target);
+  const baseMessages=useMemo(()=>!seed?notices.current:showPending?
+    [...seed.context.messages,{role:"user",content:"OLD_PENDING_COPY",clientPromptId:"merged"},{role:"user",content:"LOCAL_PENDING",clientPromptId:"local"}]:seed.context.messages,[seed,showPending]);
+  const baseIds=useMemo(()=>!seed?notices.current:showPending?[...seed.context.entryIds,"",""]:seed.context.entryIds,[seed,showPending]);
+  const paged=usePagedChatHistory({sessionId:"paged",data:seed,messages:baseMessages,entryIds:baseIds,modelChanges:notices.current,scrollContainer:scroll,
+    visible:true,preserveViewport:()=>history.current.preserveViewport(),reloadTail:async()=>{},onTimingIds:useRef(()=>{}).current});
+  useEffect(()=>{if(target&&focus.current===target&&paged.entryIds.includes(target)){focus.current=null;history.current.revealEntry(target)}},[target,paged.entryIds]);
+  window.jumpHistory=async id=>{if(await paged.jumpToEntry(id)){focus.current=id;setTarget(id)}};
+  window.jumpLatest=async()=>{setTarget(null);await paged.jumpToLatest();requestAnimationFrame(()=>scroll.current.scrollTop=scroll.current.scrollHeight)};
+  window.loadedEntries=paged.entryIds;
+  window.historyAnchored=paged.anchored;
+  window.promptKeys=paged.messages.map(message=>message.clientPromptId).filter(Boolean);
+  const rejoined=Boolean(target&&!paged.anchored);
+  return <I18nProvider><main><header>Paged history</header><div id="scroll" ref={scroll}><div className="chat-column">
+    <ChatHistory messages={paged.messages} entryIds={paged.entryIds} busy={rejoined} streaming={rejoined}
+      streamingMessage={rejoined?{role:"assistant",provider:"fixture",model:"fixture",content:[{type:"text",text:"REATTACHED_LIVE_RESPONSE"}]}:null} isNew={false} forkingEntryId={null}
+      highlightedEntryId={target} lastUserMsgRef={last} pendingScrollToUserRef={pending} scrollContainer={scroll} handleRef={history} sessionId="paged" />
+    </div></div>{pinned&&<ChatMinimap messages={paged.messages} entryIds={paged.entryIds} timeline={paged.timeline} scrollContainer={scroll} onOpenTimeline={paged.loadTimeline}/>}</main></I18nProvider>;
+}
 function App(){
   const [done,finish]=useState(false), [output,setOutput]=useState("old line\\none\\ntwo\\nthree"), [attention,setAttention]=useState(false), [draft,setDraft]=useState(null);
   const [failed,setFailed]=useState(false), [next,setNext]=useState(false), [mixed,setMixed]=useState(false), [activities,setActivities]=useState(false);
   const [activityCommand,setActivityCommand]=useState("Get-Content Z:/workspace/CreateMyCard/docs/project-overview.md -TotalCount 80");
   const scroll=useRef(null), lastUser=useRef(null), pending=useRef(false), history=useRef(null);
+  const review=location.search.includes("review-payload");
   const user={role:"user",content:"修复 Shell 实时输出的问题",timestamp:Date.now()-15000};
   const assistant={role:"assistant",content:[{type:"thinking",thinking:"检查事件传递与输出更新。"},{type:"toolCall",toolCallId:"shell",toolName:"bash",input:{command:"npm run test"}}],timestamp:user.timestamp+1000};
   const result={role:"toolResult",toolCallId:"shell",isError:failed,isStreaming:!done,content:[{type:"text",text:output}],timestamp:user.timestamp+12000};
@@ -44,6 +98,11 @@ function App(){
     messages.splice(0,messages.length,user,{...assistant,content:[{type:"thinking",thinking:"先查看文件，再验证。"},...tools.map((tool,i)=>({type:"toolCall",toolCallId:"activity"+i,...tool}))]},
       ...tools.map((tool,i)=>({role:"toolResult",toolCallId:"activity"+i,toolName:tool.toolName,content:[{type:"text",text:outputs[i]}]})));
   }
+  if(location.search.includes("deferred")) messages.splice(0,messages.length,user,
+    {role:"assistant",content:[{type:"toolCall",toolCallId:"deferred-write",toolName:"write",input:{path:"huge.md",content:"preview"},deferredInput:true,deferredEntryId:"input"}]},
+    {role:"toolResult",toolCallId:"deferred-write",toolName:"write",content:[{type:"text",text:"output preview"}],
+      deferredPayload:true,deferredEntryId:"result",details:{path:"huge.md",deferredPatch:{added:1,removed:1}}});
+  if(review) messages.splice(0,messages.length,user,...${JSON.stringify(projectedReview)});
   window.activities=(command)=>{if(command)setActivityCommand(command);setActivities(true);finish(true)};
   window.next=()=>setNext(true);
   window.setLog=setOutput;
@@ -57,12 +116,12 @@ function App(){
   window.revealEntry=(id)=>history.current.revealEntry(id);
   return <I18nProvider><main><header>Piora</header>
     <div id="scroll" className="overflow-y-auto" ref={scroll}><div className="chat-column">
-      <ChatHistory messages={messages} entryIds={mixed?["u","mixed","r","answer"]:["u","a","r","a2","r2","r3",...(attention?["wait"]:[]),...(done?["answer"]:[]),...(next?["next"]:[])]} compactProcess directProcess={location.search.includes("direct")}
-        streamingMessage={draft} busy={!done} streaming={Boolean(draft)} isNew={false} forkingEntryId={null} highlightedEntryId={null} lastUserMsgRef={lastUser}
+      <ChatHistory messages={messages} entryIds={review?["u",...${JSON.stringify(reviewIds)}]:mixed?["u","mixed","r","answer"]:["u","a","r","a2","r2","r3",...(attention?["wait"]:[]),...(done?["answer"]:[]),...(next?["next"]:[])]} compactProcess directProcess={location.search.includes("direct")}
+        streamingMessage={draft} busy={!done&&!review} streaming={Boolean(draft)} isNew={false} forkingEntryId={null} highlightedEntryId={null} lastUserMsgRef={lastUser}
         pendingScrollToUserRef={pending} scrollContainer={scroll} handleRef={history} sessionId="fixture" cwd="Z:/workspace/CreateMyCard" onOpenFile={path=>window.openedFile=path} onDeleteMessage={async()=>{}} />
     </div></div><footer>发送消息…</footer></main></I18nProvider>;
 }
-createRoot(document.getElementById("root")).render(<App/>);`);
+createRoot(document.getElementById("root")).render(location.search.includes("paged")?<PagedApp/>:<App/>);`);
     const compiler = webpack({ mode: "development", target: "web", devtool: false,
       entry: path.join(directory, "entry.tsx"), output: { path: directory, filename: "bundle.js", publicPath: "/" },
       resolve: { extensions: [".tsx", ".ts", ".js"], modules: [path.join(repo, "node_modules"), "node_modules"], alias: { "@": repo } },
@@ -75,8 +134,49 @@ createRoot(document.getElementById("root")).render(<App/>);`);
     const context = await browser.newContext({ locale: "zh-CN", viewport: { width: 1200, height: 900 } });
     const errors = [];
     const thinkingRequests = [];
+    const payloadRequests = [];
+    const reviewRequests = [];
+    const pageRequests = [];
+    const olderRequested = Promise.withResolvers();
+    const releaseOlder = Promise.withResolvers();
+    const testPage = (start, end, older, newer) => ({ sessionId: "paged", leafId: "12100", filePath: "fixture.jsonl", tree: [],
+      context: { entryIds: Array.from({ length: end - start }, (_, i) => String(start + i)),
+        messages: Array.from({ length: end - start }, (_, i) => ({ role: "user", content: "历史问题 " + (start + i) })) },
+      historyPage: { older, newer, contextVersion: "fixed", isTail: !newer, totalVisibleCount: 12100 } });
     await context.route("http://compact.test/**", async (route) => {
-      const pathname = new URL(route.request().url()).pathname;
+      const url = new URL(route.request().url());
+      const { pathname, searchParams } = url;
+      if (pathname === "/api/sessions/paged") {
+        pageRequests.push(url.search);
+        if (searchParams.get("view") === "timeline") return route.fulfill({ json: { timeline: [{ entryId: "100", preview: "历史问题 100" }] } });
+        if (searchParams.has("older")) {
+          olderRequested.resolve();
+          await releaseOlder.promise;
+          return route.fulfill({ json: testPage(12031, 12061, null, "later") });
+        }
+        if (searchParams.has("around")) return route.fulfill({ json: testPage(90, 110, "earlier", "later") });
+        if (searchParams.get("newer") === "later") return route.fulfill({ json: testPage(110, 140, "previous", "tail") });
+        if (searchParams.get("newer") === "tail") {
+          const page = testPage(12081, 12101, "previous", null);
+          page.context.messages.at(-1).clientPromptId = "merged";
+          return route.fulfill({ json: page });
+        }
+      }
+      if (pathname.endsWith("/payload")) {
+        const kind = searchParams.get("kind");
+        const id = pathname.split("/").at(-2);
+        if (reviewMessages[id]) {
+          reviewRequests.push(id);
+          const entry = reviewMessages[id];
+          return route.fulfill({ json: kind === "toolCall" ? { block: entry.content.find(block => block.toolCallId === searchParams.get("toolCallId")) }
+            : kind === "toolResult" ? { result: entry } : { message: entry } });
+        }
+        payloadRequests.push(kind);
+        return route.fulfill({ json: kind === "toolCall"
+          ? { block: { type: "toolCall", toolCallId: "deferred-write", toolName: "write", input: { path: "huge.md", content: "FULL_INPUT" } } }
+          : { result: { role: "toolResult", toolCallId: "deferred-write", toolName: "write", content: [{ type: "text", text: "FULL_OUTPUT" }],
+            details: { path: "huge.md", diff: "--- a/huge.md\n+++ b/huge.md\n@@ -1 +1 @@\n-old output\n+full diff line\n" } } } });
+      }
       if (pathname.endsWith("/thinking")) {
         thinkingRequests.push(route.request().url());
         return route.fulfill({json:{thinking:"历史完整思考内容"}});
@@ -89,6 +189,108 @@ createRoot(document.getElementById("root")).render(<App/>);`);
         #scroll{overflow:auto;flex:1;min-height:0;padding:24px}.chat-column{max-width:760px;margin:auto}footer{margin:16px;padding:16px;border:1px solid var(--border);border-radius:12px;color:var(--text-muted)}
         </style><div id="root"></div><script src="/bundle.js"></script></html>` });
     });
+    const paged = await context.newPage();
+    paged.on("pageerror", error => errors.push(error.message));
+    await paged.goto("http://compact.test/?paged");
+    await paged.locator('[data-chat-entry-id="12100"]').waitFor();
+    const viewport = paged.locator("#scroll");
+    await viewport.hover();
+    const distanceToOlderTrigger = await viewport.evaluate(element => element.scrollTop - 215);
+    assert.ok(distanceToOlderTrigger > 0, "the first page starts at the active tail");
+    await paged.mouse.wheel(0, -distanceToOlderTrigger);
+    await olderRequested.promise;
+    await paged.waitForFunction(() => document.querySelector("#scroll").scrollTop < 360);
+    await paged.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const anchor = await paged.evaluate(() => {
+      const viewport = document.querySelector("#scroll").getBoundingClientRect();
+      const row = [...document.querySelectorAll("[data-chat-entry-id]")].find(node => node.getBoundingClientRect().bottom > viewport.top + 28);
+      return { id: row.dataset.chatEntryId, top: row.getBoundingClientRect().top };
+    });
+    releaseOlder.resolve();
+    await paged.waitForFunction(() => window.loadedEntries?.[0] === "12031");
+    await paged.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const anchorAfter = await paged.evaluate(id => {
+      const viewport = document.querySelector("#scroll");
+      const row = document.querySelector('[data-chat-entry-id="' + id + '"]');
+      const mounted = [...document.querySelectorAll("[data-chat-entry-id]")].map(element => element.dataset.chatEntryId);
+      return { top: row?.getBoundingClientRect().top ?? null, scrollTop: viewport.scrollTop, mounted: [mounted[0], mounted.at(-1)] };
+    }, anchor.id);
+    assert.notEqual(anchorAfter.top, null, "the previous reading row is still mounted: " + JSON.stringify({ anchor, anchorAfter }));
+    assert.ok(Math.abs(anchorAfter.top - anchor.top) <= 2, "prepending keeps the visible reading anchor: " + anchor.top + " → " + anchorAfter.top);
+    await paged.evaluate(() => window.jumpHistory("100"));
+    await paged.locator('[data-chat-entry-id="100"].is-search-target').waitFor();
+    assert.ok(pageRequests.some(query => query.includes("around=100")));
+    await paged.evaluate(() => { const viewport = document.querySelector("#scroll"); viewport.scrollTop = viewport.scrollHeight; });
+    await paged.waitForFunction(() => window.loadedEntries?.includes("139"));
+    assert.equal(await paged.evaluate(() => new Set(window.loadedEntries).size), 50);
+    await paged.evaluate(() => window.jumpLatest());
+    await paged.locator('[data-chat-entry-id="12100"]').waitFor();
+    await paged.evaluate(() => window.jumpHistory("100"));
+    await paged.locator('[data-chat-entry-id="100"].is-search-target').waitFor();
+    const scrollDown = () => paged.evaluate(() => { const viewport = document.querySelector("#scroll"); viewport.scrollTop = viewport.scrollHeight; });
+    await scrollDown();
+    await paged.waitForFunction(() => window.loadedEntries?.includes("139"));
+    assert.equal(await paged.evaluate(() => window.historyAnchored), true);
+    await scrollDown();
+    await paged.waitForFunction(() => window.loadedEntries?.includes("12100") && !window.historyAnchored);
+    assert.deepEqual(await paged.evaluate(() => window.promptKeys), ["merged", "local"]);
+    assert.equal(await paged.evaluate(() => new Set(window.loadedEntries.filter(Boolean)).size), 90);
+    await scrollDown();
+    await paged.getByText("REATTACHED_LIVE_RESPONSE", { exact: true }).waitFor();
+    await paged.close();
+    const pinned = await context.newPage();
+    pinned.on("pageerror", error => errors.push(error.message));
+    await pinned.addInitScript(() => localStorage.setItem("piora:chat-timeline-pinned:v1", "true"));
+    const timelineResponse = pinned.waitForResponse(response => new URL(response.url()).searchParams.get("view") === "timeline");
+    await pinned.goto("http://compact.test/?paged&pinned");
+    assert.equal((await timelineResponse).status(), 200, "a pinned timeline loads after the first history page");
+    await pinned.evaluate(() => localStorage.removeItem("piora:chat-timeline-pinned:v1"));
+    await pinned.close();
+
+    const deferred = await context.newPage();
+    deferred.on("pageerror", error => errors.push(error.message));
+    await deferred.goto("http://compact.test/?direct&deferred");
+    await deferred.locator(".file-change-card").waitFor();
+    assert.deepEqual(payloadRequests, [], "a collapsed file change performs no payload reads");
+    const fileChangeToggle = deferred.locator(".file-change-card .file-change-toggle");
+    await fileChangeToggle.click();
+    await deferred.locator(".file-change-diff").getByText("full diff line", { exact: true }).waitFor();
+    assert.deepEqual(payloadRequests.slice().sort(), ["toolCall", "toolResult"]);
+    await fileChangeToggle.click();
+    await fileChangeToggle.click();
+    await deferred.locator(".file-change-diff").waitFor();
+    assert.equal(payloadRequests.length, 2, "reopening uses the bounded payload cache");
+    await deferred.close();
+
+    const review = await context.newPage();
+    review.on("pageerror", error => errors.push(error.message));
+    await review.setViewportSize({ width: 1400, height: 2300 });
+    await review.goto("http://compact.test/?direct&review-payload");
+    const plan = review.getByTestId("proposed-plan-card");
+    await plan.getByText("PLAN_FULL_BODY", { exact: true }).waitFor();
+    assert.ok(reviewRequests.includes("review-plan") && reviewRequests.includes("review-plan-result"));
+    const qa = review.getByTestId("user-input-history-disclosure");
+    await qa.getByRole("button", { name: /2/ }).waitFor();
+    assert.ok(!reviewRequests.includes("review-questions") && !reviewRequests.includes("review-answers"));
+    await qa.getByRole("button").click();
+    await qa.getByText("Second full question", { exact: true }).waitFor();
+    await qa.getByText("FULL_QA_ANSWER", { exact: true }).waitFor();
+    const fileCard = review.locator('[data-file-change-path="review-exact-path.md"]');
+    await fileCard.waitFor();
+    assert.equal(await fileCard.count(), 1);
+    const assistantRows = review.locator('[data-chat-entry-id="review-assistant"]');
+    const expand = assistantRows.locator(".message-user-expand");
+    const finalSegment = expand.last().locator("xpath=ancestor::*[@data-chat-entry-id][1]");
+    await expand.last().click();
+    await review.getByText(/RESTORED_LAST_SEGMENT/).waitFor();
+    assert.equal(await finalSegment.locator('[data-file-change-path="review-exact-path.md"]').count(), 0, "expanding the final segment never replays its preceding tool card");
+    assert.equal(await fileCard.count(), 1);
+    assert.equal(await review.getByText(/RESTORED_FIRST_SEGMENT/).count(), 0);
+    await expand.first().click();
+    await review.getByText(/RESTORED_FIRST_SEGMENT/).waitFor();
+    assert.equal(reviewRequests.filter(id => id === "review-assistant").length, 1);
+    await review.close();
+
     if (process.env.PIORA_ERROR_SCREENSHOTS) {
       const preview = await context.newPage();
       await preview.goto("http://compact.test/?auto");

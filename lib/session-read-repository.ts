@@ -3,6 +3,9 @@ import { createHash } from "node:crypto";
 import { fileRevision } from "./jsonl-file-index";
 import { stat } from "node:fs/promises";
 import { readInWorker } from "./read-worker";
+import { sessionIndexLocation } from "./session-index/location";
+import { buildLiveSessionPage, buildLiveSessionTimeline } from "./session-index/live-page";
+import { historyDeferredContent } from "./session-index/payload-projection";
 import { buildSessionContext, entryToUiMessage } from "./session-reader";
 import { isDeletedUserMessage, persistedMessagePromptIds } from "./session-message-delete";
 import { readLatestSessionSystemPromptBinding, summarizeSessionSystemPromptBinding } from "./session-system-prompt";
@@ -22,14 +25,41 @@ export interface SessionHistoryCursor {
 
 export interface SessionHistoryPage {
   older: string | null;
+  newer: string | null;
   contextVersion: string;
+  totalVisibleCount: number;
+  isTail: boolean;
+  leadingAssistantEntryId?: string;
 }
 
-interface PageOptions {
+export interface SessionTimelineEntry {
+  entryId: string;
+  preview: string;
+  timestamp?: number;
+}
+
+export interface SessionContextUsageSeed {
+  tokens: number;
+  source: "usage" | "estimate";
+}
+
+export interface SessionPageOptions {
   cursor?: SessionHistoryCursor;
+  direction?: "older" | "newer";
   leafId?: string;
   around?: string;
+  includeCompacted?: boolean;
+  sessionId?: string;
+  deferThinking?: boolean;
+  deferMedia?: boolean;
+  deferPayloads?: boolean;
+  timeline?: "all" | "page" | "none";
+  priority?: "prefetch";
   signal?: AbortSignal;
+}
+
+function readHistoryWorker<Result>(operation: string, data: object, signal?: AbortSignal): Promise<Result> {
+  return readInWorker<Result>(operation, { ...data, index: sessionIndexLocation() }, signal);
 }
 
 type WorkerHistory = {
@@ -41,6 +71,10 @@ type WorkerHistory = {
   modelChanges: SessionContext["modelChanges"];
   promptBinding?: SessionSystemPromptBinding;
   entries: SessionEntry[];
+  firstMessage?: string;
+  messageCount?: number;
+  followsDeletedPrompt?: boolean;
+  persistedPromptIds?: string[];
 };
 
 type WorkerReadFailure = { stale: true } | { unsupported: true };
@@ -48,10 +82,22 @@ type WorkerPage = WorkerReadFailure | { missingAnchor: true } | WorkerHistory & 
   generation: string;
   contextVersion: string;
   before: string | null;
+  after: string | null;
+  timeline?: SessionTimelineEntry[];
+  timelineComplete?: boolean;
+  leadingAssistantEntryId?: string;
+  totalVisibleCount: number;
+  contextUsageSeed: SessionContextUsageSeed | null;
 };
 
 export class SessionHistoryPageError extends Error {
+  readonly code = "SESSION_HISTORY_PAGE";
   constructor(readonly status: number, message: string) { super(message); }
+}
+
+export function isSessionHistoryPageError(error: unknown): error is SessionHistoryPageError {
+  return Boolean(error && typeof error === "object" && "code" in error && error.code === "SESSION_HISTORY_PAGE"
+    && "status" in error && typeof error.status === "number" && "message" in error && typeof error.message === "string");
 }
 
 export function encodeHistoryCursor(cursor: SessionHistoryCursor): string {
@@ -80,7 +126,7 @@ function previewMessage(message: AgentMessage | undefined): string {
   if (message?.role !== "user") return "";
   const text = typeof message.content === "string" ? message.content
     : Array.isArray(message.content) ? message.content.find(block => block.type === "text")?.text ?? "" : "";
-  return text.slice(0, 300);
+  return text.slice(0, 240);
 }
 
 function sessionInfo(header: SessionHeader, name: string | undefined, modified: string, count: number, firstMessage: string, path: string) {
@@ -91,15 +137,21 @@ function cursorFor(generation: string, leafId: string | null, before: string | n
   return before && leafId && before.length <= 128 && leafId.length <= 128 ? encodeHistoryCursor({ generation, leafId, before }) : null;
 }
 
-async function legacyPage(path: string, modified: string, options: PageOptions) {
+async function legacyPage(path: string, modified: string, options: SessionPageOptions) {
   const manager = SessionManager.open(path);
+  if (options.deferPayloads) {
+    const generation = createHash("sha256").update(fileRevision(await stat(path))).digest("hex");
+    return projectLiveSessionPage(manager, path, modified, options, generation);
+  }
   const header = manager.getHeader() as SessionHeader | null;
   const leafId = options.cursor?.leafId ?? options.leafId ?? manager.getLeafId();
   const generation = createHash("sha256").update(fileRevision(await stat(path))).digest("hex");
   if (options.cursor && options.cursor.generation !== generation) throw new SessionHistoryPageError(409, "History changed; refresh the conversation");
   const entries = manager.getEntries() as unknown as SessionEntry[];
   if (leafId && !entries.some(entry => entry.id === leafId)) throw new SessionHistoryPageError(404, "History branch not found");
-  const full = buildSessionContext(entries, leafId, { deferThinking: true, deferToolResultImages: true });
+  const full = buildSessionContext(entries, leafId, {
+    deferThinking: true, deferToolResultImages: true, includeCompactedMessages: options.includeCompacted !== false,
+  });
   const before = options.cursor && full.entryIds.indexOf(options.cursor.before);
   const focus = options.around && full.entryIds.indexOf(options.around);
   if (before === -1 || focus === -1) throw new SessionHistoryPageError(404, "History entry not found");
@@ -121,79 +173,146 @@ async function legacyPage(path: string, modified: string, options: PageOptions) 
   }
   const messages = full.messages.slice(end, pageEnd);
   const entryIds = full.entryIds.slice(end, pageEnd);
-  const historyPage = { older: cursorFor(generation, leafId, end > 0 ? entryIds[0] ?? null : null), contextVersion: generation };
-  return { leafId, historyPage,
+  const historyPage: SessionHistoryPage = {
+    older: cursorFor(generation, leafId, end > 0 ? entryIds[0] ?? null : null),
+    newer: cursorFor(generation, leafId, pageEnd < full.entryIds.length ? entryIds.at(-1) ?? null : null),
+    contextVersion: generation, totalVisibleCount: full.entryIds.length, isTail: pageEnd === full.entryIds.length,
+  };
+  return { leafId, historyPage, persistedPromptIds: undefined,
     context: { ...full, messages, entryIds, modelChanges: full.modelChanges?.filter(notice => entryIds.includes(notice.afterEntryId)) },
     info: header ? sessionInfo(header, manager.getSessionName(), modified, messages.length, previewMessage(full.messages.find(message => message.role === "user")), path) : null,
     systemPromptBinding: summarizeSessionSystemPromptBinding(readLatestSessionSystemPromptBinding(entries)),
   };
 }
 
-export async function readSessionPage(path: string, modified: string, options: PageOptions = {}) {
-  const leafId = options.cursor?.leafId ?? options.leafId;
-  const result = await readInWorker<WorkerPage>("sessionPage", {
-    path, leafId, around: options.around, before: options.cursor?.before, generation: options.cursor?.generation,
-    turns: HISTORY_PAGE_TURNS, bytes: HISTORY_PAGE_BYTES,
-  }, options.signal);
+function pageArguments(options: SessionPageOptions) {
+  const forwards = options.direction === "newer";
+  return {
+    leafId: options.cursor?.leafId ?? options.leafId, around: options.around, before: forwards ? undefined : options.cursor?.before,
+    newer: forwards ? options.cursor?.before : undefined, generation: options.cursor?.generation, turns: HISTORY_PAGE_TURNS,
+    bytes: options.deferPayloads ? HISTORY_PAGE_BYTES - 16 * 1024 : HISTORY_PAGE_BYTES,
+    includeCompacted: options.includeCompacted, timeline: options.timeline, sessionId: options.sessionId,
+    deferThinking: options.deferThinking ?? true, deferMedia: options.deferMedia, deferPayloads: options.deferPayloads,
+    mediaRevision: undefined,
+  };
+}
+
+export async function readSessionPage(path: string, modified: string, options: SessionPageOptions = {}) {
+  const result = await readHistoryWorker<WorkerPage>(
+    options.priority === "prefetch" ? "prefetchPage" : "sessionPage", { path, ...pageArguments(options) }, options.signal,
+  );
+  if ("unsupported" in result) return legacyPage(path, modified, options);
+  return projectPage(path, modified, result, options);
+}
+
+export function projectLiveSessionPage(
+  manager: SessionManager, path: string, modified: string, options: SessionPageOptions, generation?: string,
+) {
+  const result = buildLiveSessionPage(manager, pageArguments(options), options.signal, generation) as Exclude<WorkerPage, { unsupported: true }>;
+  return projectPage(path, modified, result, options);
+}
+
+function projectPage(
+  path: string, modified: string, result: Exclude<WorkerPage, { unsupported: true }>, options: SessionPageOptions,
+) {
   if ("stale" in result) throw new SessionHistoryPageError(409, "History changed; refresh the conversation");
   if ("missingAnchor" in result) throw new SessionHistoryPageError(404, "History entry not found");
-  if ("unsupported" in result) return legacyPage(path, modified, options);
   return {
-    ...projectWorkerHistory(path, modified, result),
+    ...projectWorkerHistory(path, modified, result, { deferThinking: options.deferThinking }, options.deferPayloads),
+    timeline: result.timeline,
+    timelineComplete: result.timelineComplete,
+    contextUsageSeed: result.contextUsageSeed,
     historyPage: {
       older: cursorFor(result.generation, result.leafId, result.before),
+      newer: cursorFor(result.generation, result.leafId, result.after),
       contextVersion: result.contextVersion,
+      totalVisibleCount: result.totalVisibleCount,
+      isTail: result.after === null,
+      leadingAssistantEntryId: result.leadingAssistantEntryId,
     } satisfies SessionHistoryPage,
   };
 }
 
-export function buildSessionTranscript(manager: SessionManager, path: string, modified: string) {
-  const leafId = manager.getLeafId();
-  const entries = manager.getEntries() as unknown as SessionEntry[];
-  const context = buildSessionContext(entries, leafId, { deferThinking: true, deferToolResultImages: true, includeCompactedMessages: true });
+interface TranscriptOptions {
+  leafId?: string;
+  includeCompacted?: boolean;
+  deferThinking?: boolean;
+  deferMedia?: boolean;
+  receipts?: boolean;
+}
+
+export function buildSessionTranscript(manager: SessionManager, path: string, modified: string, options: TranscriptOptions = {}) {
+  const leafId = options.leafId ?? manager.getLeafId();
+  const rawEntries = manager.getEntries();
+  const entries = rawEntries as unknown as SessionEntry[];
+  if (options.leafId && !entries.some(entry => entry.id === options.leafId)) throw new SessionHistoryPageError(404, "History branch not found");
+  const context = buildSessionContext(entries, leafId, {
+    deferThinking: options.deferThinking ?? true, deferToolResultImages: options.deferMedia ?? true,
+    includeCompactedMessages: options.includeCompacted !== false,
+  });
   const header = manager.getHeader() as SessionHeader | null;
   return {
     context, leafId,
+    persistedPromptIds: options.receipts ? persistedMessagePromptIds(rawEntries) : undefined,
     systemPromptBinding: summarizeSessionSystemPromptBinding(readLatestSessionSystemPromptBinding(entries)),
     info: header ? sessionInfo(header, manager.getSessionName(), modified, context.messages.length,
       previewMessage(context.messages.find(message => message.role === "user")), path) : null,
   };
 }
 
-export async function readSessionTranscript(path: string, modified: string) {
-  const result = await readInWorker<WorkerHistory | WorkerReadFailure>("sessionTranscript", { path });
+export async function readSessionTranscript(path: string, modified: string, options: TranscriptOptions = {}) {
+  const result = await readHistoryWorker<WorkerHistory | WorkerReadFailure | { missingAnchor: true }>("sessionTranscript", { path, ...options });
   if ("stale" in result) throw new SessionHistoryPageError(409, "History changed; refresh the conversation");
-  if ("unsupported" in result) return buildSessionTranscript(SessionManager.open(path), path, modified);
-  return projectWorkerHistory(path, modified, result);
+  if ("missingAnchor" in result) throw new SessionHistoryPageError(404, "History branch not found");
+  if ("unsupported" in result) return buildSessionTranscript(SessionManager.open(path), path, modified, options);
+  return projectWorkerHistory(path, modified, result, options);
 }
 
-function projectWorkerHistory(path: string, modified: string, result: WorkerHistory) {
+export async function readSessionTimeline(path: string, leafId?: string, signal?: AbortSignal) {
+  type TimelineResult = { timeline: SessionTimelineEntry[]; leafId: string | null };
+  const result = await readHistoryWorker<TimelineResult | WorkerReadFailure | { missingAnchor: true }>("sessionTimeline", { path, leafId }, signal);
+  if ("stale" in result) throw new SessionHistoryPageError(409, "History changed; refresh the conversation");
+  if ("missingAnchor" in result) throw new SessionHistoryPageError(404, "History branch not found");
+  if ("unsupported" in result) {
+    const live = buildLiveSessionTimeline(SessionManager.open(path), leafId, signal) as TimelineResult | { missingAnchor: true };
+    if ("missingAnchor" in live) throw new SessionHistoryPageError(404, "History branch not found");
+    return live;
+  }
+  return result;
+}
+
+function projectWorkerHistory(
+  path: string, modified: string, result: WorkerHistory, options: TranscriptOptions = {}, normalizedAssistantContent = false,
+) {
   const context: SessionContext = {
     messages: [], entryIds: [], modelChanges: result.modelChanges, model: result.model, thinkingLevel: result.thinkingLevel,
   };
-  let deletedBoundary = false;
+  let deletedBoundary = result.followsDeletedPrompt ?? false;
   for (const entry of result.entries) {
     if (isDeletedUserMessage(entry)) {
       deletedBoundary = true;
       continue;
     }
-    const message = entryToUiMessage(entry, { deferThinking: true, deferToolResultImages: true });
+    const message = entryToUiMessage(entry, {
+      deferThinking: options.deferThinking ?? true, deferToolResultImages: options.deferMedia ?? true, normalizedAssistantContent,
+    });
     if (!message) continue;
-    context.messages.push(deletedBoundary && message.role !== "user" ? { ...message, followsDeletedPrompt: true } : message);
+    context.messages.push({ ...message, ...historyDeferredContent(entry), ...(deletedBoundary && message.role !== "user" ? { followsDeletedPrompt: true } : {}) });
     context.entryIds.push(entry.id);
     deletedBoundary = false;
   }
   return {
     context, leafId: result.leafId,
+    persistedPromptIds: result.persistedPromptIds,
     systemPromptBinding: summarizeSessionSystemPromptBinding(result.promptBinding ?? null),
-    info: sessionInfo(result.header, result.name, modified, context.messages.length,
-      previewMessage(context.messages.find(message => message.role === "user")), path),
+    info: result.header ? sessionInfo(result.header, result.name, modified, result.messageCount ?? context.messages.length,
+      result.firstMessage ?? previewMessage(context.messages.find(message => message.role === "user")), path) : null,
   };
 }
 
-export async function querySessionPromptReceipts(path: string, ids: string[], anchors: string[], leafId?: string, signal?: AbortSignal) {
+export async function querySessionPromptReceipts(path: string, ids: string[], anchors: string[], leafId?: string, signal?: AbortSignal, includeCompacted = false) {
   if (!ids.length && !anchors.length) return { ids: [], activeAnchorIds: [] };
-  const load = () => readInWorker<{ ids: string[]; activeAnchorIds: string[] } | { stale: true } | { unsupported: true }>("sessionReceipts", { path, ids, anchors, leafId }, signal);
+  const load = () => readHistoryWorker<{ ids: string[]; activeAnchorIds: string[] } | { stale: true } | { unsupported: true }>("sessionReceipts", { path, ids, anchors, leafId, includeCompacted }, signal);
   let result = await load();
   if ("stale" in result) result = await load();
   if ("ids" in result) return result;
@@ -201,21 +320,24 @@ export async function querySessionPromptReceipts(path: string, ids: string[], an
   const manager = SessionManager.open(path);
   const entries = manager.getEntries();
   const matches = new Set(persistedMessagePromptIds(entries));
-  const visible = anchors.length ? new Set(buildSessionContext(entries as unknown as SessionEntry[], leafId ?? manager.getLeafId()).entryIds) : new Set<string>();
+  const visible = anchors.length ? new Set(buildSessionContext(entries as unknown as SessionEntry[], leafId ?? manager.getLeafId(), { includeCompactedMessages: includeCompacted }).entryIds) : new Set<string>();
   return { ids: ids.filter(id => matches.has(id)), activeAnchorIds: anchors.filter(id => visible.has(id)) };
 }
 
-export async function readSessionHistoryEntry(path: string, entryId: string, signal?: AbortSignal): Promise<SessionEntry | undefined> {
-  const read = () => readInWorker<{ entry: SessionEntry | null } | { stale: true } | { unsupported: true }>("sessionEntry", { path, entryId }, signal);
+export async function readSessionHistoryEntry(
+  path: string, entryId: string, signal?: AbortSignal, operation: "sessionEntry" | "sessionPayload" | "sessionMedia" = "sessionEntry",
+): Promise<SessionEntry | undefined> {
+  const read = () => readHistoryWorker<{ entry: SessionEntry | null } | { stale: true } | { unsupported: true }>(operation, { path, entryId }, signal);
   let result = await read();
   if ("stale" in result) result = await read();
   if ("entry" in result) return result.entry ?? undefined;
   if ("stale" in result) throw new SessionHistoryPageError(409, "History changed; retry the entry query");
+  if (operation !== "sessionEntry") return undefined;
   return (SessionManager.open(path).getEntries() as unknown as SessionEntry[]).find(entry => entry.id === entryId);
 }
 
 export async function readSessionStatistics(path: string, signal?: AbortSignal): Promise<SessionStatsInfo> {
-  const read = () => readInWorker<{ stats: SessionStatsInfo } | { stale: true } | { unsupported: true }>("sessionStats", { path }, signal);
+  const read = () => readHistoryWorker<{ stats: SessionStatsInfo } | { stale: true } | { unsupported: true }>("sessionStats", { path }, signal);
   let result = await read();
   if ("stale" in result) result = await read();
   if ("stats" in result) return result.stats;
@@ -224,7 +346,7 @@ export async function readSessionStatistics(path: string, signal?: AbortSignal):
 }
 
 export async function readSessionPromptBinding(path: string, signal?: AbortSignal): Promise<SessionSystemPromptBinding | null> {
-  const read = () => readInWorker<{ binding: SessionSystemPromptBinding | null } | { stale: true } | { unsupported: true }>("sessionPromptBinding", { path }, signal);
+  const read = () => readHistoryWorker<{ binding: SessionSystemPromptBinding | null } | { stale: true } | { unsupported: true }>("sessionPromptBinding", { path }, signal);
   let result = await read();
   if ("stale" in result) result = await read();
   if ("binding" in result) return result.binding;

@@ -1,8 +1,7 @@
-import type { AgentMessage, AssistantMessage, AssistantContentBlock, TextContent, ImageContent } from "./types";
+import type { AgentMessage, AssistantContentBlock, TextContent, ImageContent } from "./types";
 import type { ContextUsage, ContextUsageBreakdown } from "./pi-types";
 import { estimateToolDefinitionPromptTokens } from "./tool-definition-budget.ts";
-
-const ESTIMATED_IMAGE_CHARS = 4_800;
+import { contextTokensFromUsage, ESTIMATED_IMAGE_CHARS } from "./read-runtime/session-usage.mjs";
 const PROJECT_CONTEXT_PATTERN = /(?:^|\r?\n)<project_context>[\s\S]*?<\/project_context>(?=\r?\n|$)/gi;
 const SKILLS_SECTION_PATTERN = /(?:^|\r?\n)<skills>[\s\S]*?<\/skills>(?=\r?\n|$)/gi;
 const ADDENDUM_SECTION_PATTERN = /(?:^|\r?\n)<addendum>[\s\S]*?<\/addendum>(?=\r?\n|$)/gi;
@@ -239,34 +238,48 @@ export function mergeContextUsageWithEstimate(
   };
 }
 
-function contextTokensFromUsage(message: AssistantMessage): number | null {
-  if (message.stopReason === "aborted" || message.stopReason === "error" || !message.usage) return null;
-  const { input, output, cacheRead, cacheWrite, totalTokens } = message.usage;
-  const tokens = typeof totalTokens === "number" && totalTokens > 0
-    ? totalTokens
-    : input + output + cacheRead + cacheWrite;
-  return tokens > 0 ? tokens : null;
+function isCompaction(message: AgentMessage): boolean {
+  return message.role === "custom" && message.customType === "compaction";
+}
+
+export function estimateProjectedSessionContextUsage(
+  messages: AgentMessage[], contextWindow: number, entryIds: string[],
+  seed?: { tokens: number } | null, lastPersistedEntry?: string,
+): ContextUsage | null {
+  if (!seed || !lastPersistedEntry || contextWindow <= 0) return estimateSessionContextUsage(messages, contextWindow, entryIds);
+  const saved = entryIds.lastIndexOf(lastPersistedEntry);
+  if (saved < 0) return estimateSessionContextUsage(messages, contextWindow, entryIds);
+  const trailing = messages.slice(saved + 1);
+  if (trailing.some(isCompaction)) return estimateSessionContextUsage(messages, contextWindow, entryIds);
+  if (trailing.some(message => message.role === "assistant" && contextTokensFromUsage(message) !== null)) {
+    return estimateSessionContextUsage(trailing, contextWindow, entryIds.slice(saved + 1));
+  }
+  const tokens = seed.tokens + trailing.reduce((sum, message) => sum + estimateMessageTokens(message), 0);
+  return { tokens, contextWindow, percent: (tokens / contextWindow) * 100 };
 }
 
 export function estimateSessionContextUsage(messages: AgentMessage[], contextWindow: number, entryIds?: string[]): ContextUsage | null {
   if (!Number.isFinite(contextWindow) || contextWindow <= 0) return null;
 
+  let usageFloor = 0;
   if (entryIds) {
     // Chat shows the entire branch. Estimate from the checkpoint and the
     // retained messages in the order used by the model's compacted context.
-    const checkpointIndex = messages.findLastIndex(message => message.role === "custom" && message.customType === "compaction");
+    const checkpointIndex = messages.findLastIndex(isCompaction);
     const checkpoint = messages[checkpointIndex];
     if (checkpoint?.role === "custom") {
       const firstKept = (checkpoint.details as { firstKeptEntryId?: string } | undefined)?.firstKeptEntryId;
       const retainedIndex = firstKept ? entryIds.indexOf(firstKept) : -1;
       const kept = retainedIndex >= 0 ? messages.slice(retainedIndex, checkpointIndex) : [];
+      // A retained reply still carries usage for the old, pre-compaction window.
+      usageFloor = 1 + kept.length;
       messages = [checkpoint, ...kept, ...messages.slice(checkpointIndex + 1)];
     }
   }
 
   let tokens = 0;
   let trailingStart = 0;
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
+  for (let index = messages.length - 1; index >= usageFloor; index -= 1) {
     const message = messages[index];
     if (message.role !== "assistant") continue;
     const usageTokens = contextTokensFromUsage(message);

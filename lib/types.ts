@@ -19,10 +19,15 @@ export interface SessionEntryBase {
 export interface TextContent {
   type: "text";
   text: string;
+  /** Original content-array position for a clipped historical assistant block. */
+  deferredTextIndex?: number;
 }
 
 export interface ImageContent {
   type: "image";
+  deferredImage?: boolean;
+  mimeType?: string;
+  bytes?: number;
   source: {
     type: "base64" | "url";
     media_type?: string;
@@ -45,17 +50,23 @@ export interface ToolCallContent {
   toolCallId: string;
   toolName: string;
   input: Record<string, unknown>;
+  deferredInput?: boolean;
+  deferredByteLength?: number;
+  deferredEntryId?: string;
 }
 
 export type AssistantContentBlock = TextContent | ImageContent | ThinkingContent | ToolCallContent;
 
-export interface UserMessage {
+interface DeferredHistoryContent {
+  deferredContent?: boolean;
+  deferredByteLength?: number;
+  deferredEntryId?: string;
+}
+
+export interface UserMessage extends DeferredHistoryContent {
   role: "user";
   content: string | (TextContent | ImageContent)[];
   timestamp?: number;
-  /** Large prompt material is previewed initially and fetched only when expanded. */
-  deferredContent?: boolean;
-  deferredByteLength?: number;
   deferredLineCount?: number;
   /** Local-only delivery error for an optimistic message; never persisted to Pi. */
   sendError?: string;
@@ -69,8 +80,9 @@ export interface UserMessage {
   recoveryDraft?: import("./draft-store").ChatDraft;
 }
 
-export interface AssistantMessage {
+export interface AssistantMessage extends DeferredHistoryContent {
   role: "assistant";
+  deferredAssistantBlocks?: boolean;
   /** Live server estimate, independent of the currently mounted chat view. */
   streamingMetrics?: import("./streaming-metrics").StreamingMetrics;
   content: AssistantContentBlock[];
@@ -96,7 +108,8 @@ export interface AssistantMessage {
   };
 }
 
-export interface ToolResultMessage {
+export interface ToolResultMessage extends DeferredHistoryContent {
+  deferredPayload?: boolean;
   nestedCalls?: import("./nested-tool-calls").NestedCallsSnapshot;
   role: "toolResult";
   /** Transient output snapshot; never persisted to session history. */
@@ -109,7 +122,7 @@ export interface ToolResultMessage {
   timestamp?: number;
 }
 
-export interface CustomMessage {
+export interface CustomMessage extends DeferredHistoryContent {
   role: "custom";
   customType: string;
   content: string | (TextContent | ImageContent)[];
@@ -118,7 +131,7 @@ export interface CustomMessage {
   timestamp?: number;
 }
 
-export interface BashExecutionMessage {
+export interface BashExecutionMessage extends DeferredHistoryContent {
   role: "bashExecution";
   command: string;
   output: string;

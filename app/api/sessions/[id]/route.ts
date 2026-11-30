@@ -1,11 +1,9 @@
 import { NextResponse } from "next/server";
 import { existsSync, statSync } from "fs";
-import { stat } from "node:fs/promises";
-import { createHash } from "node:crypto";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { summarizeSessionStats } from "@/lib/session-stats";
 import { persistedMessagePromptIds } from "@/lib/session-message-delete";
-import { readLatestSessionSystemPromptBinding, summarizeSessionSystemPromptBinding } from "@/lib/session-system-prompt";
+import { readLatestSessionSystemPromptBinding } from "@/lib/session-system-prompt";
 import {
   resolveSessionPath,
   resolveSessionIdByPath,
@@ -24,24 +22,14 @@ import { purgeExpiredTrash, trashSession } from "@/lib/session-trash";
 import { collectSideChatFilesForParents, invalidateSideChatCache } from "@/lib/side-chat/store";
 import { notifyDesktopAgentSessionClosed } from "@/lib/desktop-browser-agent";
 import { fileRevision } from "@/lib/jsonl-file-index";
-import { readInlineWorkflowSignature, readInlineWorkflowState, type InlineWorkflowState } from "@/lib/workflow-runtime";
+import { readInlineWorkflowSignature, readInlineWorkflowState } from "@/lib/workflow-runtime";
+import { isSessionHistoryPageError } from "@/lib/session-read-repository";
 import {
-  buildSessionTranscript, decodeHistoryCursor, readHistoryAnchor, readSessionPage, readSessionTranscript, SessionHistoryPageError,
-} from "@/lib/session-read-repository";
-
-function inlineWorkflowFields(workflow: InlineWorkflowState) {
-  if (workflow.status === "ok") {
-    return { workflowSnapshot: workflow.snapshot, workflowStateStatus: "ok" as const };
-  }
-  if (workflow.status === "corrupt") {
-    return { workflowStateStatus: "corrupt" as const };
-  }
-  return {};
-}
+  inlineWorkflowFields, isChatHistoryView, matchesEtag, pruneSessionResponseCache, serializeSessionResponse, serveSessionHistory,
+  sessionResponseCache, sessionResponseEtag, type SerializedSessionResponse, type SessionResponseCacheEntry,
+} from "@/lib/session-index/history-response";
 
 const MAX_PROJECTED_TREE_DEPTH = 200;
-const MAX_SESSION_RESPONSE_CACHE_BYTES = 48 * 1024 * 1024;
-const MAX_SESSION_RESPONSE_CACHE_ENTRIES = 128;
 
 /**
  * Project the session tree into the shallow navigation tree sent to the client.
@@ -199,116 +187,6 @@ async function buildSessionResponse(
   };
 }
 
-type SerializedSessionResponse = {
-  body: string;
-  etag: string;
-  byteLength: number;
-};
-type SessionResponseCacheEntry = {
-  signature: string;
-  lastAccessedAt: number;
-  byteLength: number;
-  promise: Promise<SerializedSessionResponse>;
-};
-
-declare global {
-  var __pioraSessionResponseCache: Map<string, SessionResponseCacheEntry> | undefined;
-}
-
-function sessionResponseCache(): Map<string, SessionResponseCacheEntry> {
-  if (!globalThis.__pioraSessionResponseCache) globalThis.__pioraSessionResponseCache = new Map();
-  return globalThis.__pioraSessionResponseCache;
-}
-
-function sessionResponseEtag(id: string, signature: string, projection: string): string {
-  const digest = createHash("sha256")
-    .update(`${id}\0${signature}\0${projection}`)
-    .digest("base64url");
-  return `"${digest}"`;
-}
-
-function matchesEtag(header: string | null, etag: string): boolean {
-  if (!header) return false;
-  const normalizedEtag = etag.replace(/^W\//, "");
-  return header.split(",").some((candidate) => {
-    const normalizedCandidate = candidate.trim();
-    return normalizedCandidate === "*" || normalizedCandidate.replace(/^W\//, "") === normalizedEtag;
-  });
-}
-
-function serializeSessionResponse(payload: unknown, etag: string): SerializedSessionResponse {
-  const body = JSON.stringify(payload);
-  return { body, etag, byteLength: Buffer.byteLength(body, "utf8") };
-}
-
-function pruneSessionResponseCache(cache: Map<string, SessionResponseCacheEntry>): void {
-  let cachedBytes = 0;
-  for (const entry of cache.values()) cachedBytes += entry.byteLength;
-
-  while (cachedBytes > MAX_SESSION_RESPONSE_CACHE_BYTES || cache.size > MAX_SESSION_RESPONSE_CACHE_ENTRIES) {
-    let oldest: [string, SessionResponseCacheEntry] | null = null;
-    for (const candidate of cache) {
-      if (!oldest || candidate[1].lastAccessedAt < oldest[1].lastAccessedAt) oldest = candidate;
-    }
-    if (!oldest) break;
-    cache.delete(oldest[0]);
-    cachedBytes -= oldest[1].byteLength;
-  }
-}
-
-async function loadHistoryResponse(id: string, path: string, query: URLSearchParams, request: Request, transcript: boolean): Promise<Response> {
-  const cursor = transcript ? undefined : decodeHistoryCursor(query.get("older"));
-  const leafId = transcript ? undefined : readHistoryAnchor(query, "leafId");
-  const around = transcript ? undefined : readHistoryAnchor(query, "around");
-  if (cursor && (leafId || around)) throw new SessionHistoryPageError(400, "History cursor and anchor cannot be combined");
-  const info = await stat(path);
-  const pendingModel = readPendingSessionModel(id);
-  const running = Boolean(getRpcSession(id)?.isRunning());
-  const baseSignature = [fileRevision(info), pendingModel?.revision, running];
-  const workflowSig = readInlineWorkflowSignature(id);
-  const signature = [...baseSignature, workflowSig].join(":");
-  const projection = transcript ? "transcript-v1" : "paged-v2:" + JSON.stringify([query.get("older"), leafId, around]);
-  const initialEtag = sessionResponseEtag(id, signature, projection);
-  const baseHeaders = { "cache-control": "private, no-cache", "content-type": "application/json; charset=utf-8" };
-  if (matchesEtag(request.headers.get("if-none-match"), initialEtag)) {
-    return new Response(null, { status: 304, headers: { ...baseHeaders, etag: initialEtag } });
-  }
-
-  const cache = sessionResponseCache();
-  const key = path + "\0" + projection;
-  let entry = cache.get(key);
-  if (!entry || entry.signature !== signature) {
-    const modified = info.mtime.toISOString();
-    const history = transcript ? readSessionTranscript(path, modified) : readSessionPage(path, modified, { cursor, leafId, around });
-    let finalSignature = signature;
-    const promise = history.then(async result => {
-      if (fileRevision(await stat(path)) !== fileRevision(info)) throw new SessionHistoryPageError(409, "History changed; refresh the conversation");
-      if (pendingModel && !running) result.context.model = { provider: pendingModel.provider, modelId: pendingModel.modelId };
-      if (result.info) result.info.id = id;
-      const inlineWorkflow = readInlineWorkflowState(id);
-      finalSignature = [...baseSignature, inlineWorkflow.signature].join(":");
-      const finalEtag = sessionResponseEtag(id, finalSignature, projection);
-      return serializeSessionResponse(
-        { sessionId: id, filePath: path, tree: [], ...result, ...inlineWorkflowFields(inlineWorkflow) },
-        finalEtag,
-      );
-    });
-    entry = { signature, lastAccessedAt: Date.now(), byteLength: 0, promise };
-    const owned = entry;
-    cache.set(key, owned);
-    pruneSessionResponseCache(cache);
-    void promise.then(serialized => {
-      if (cache.get(key) !== owned) return;
-      owned.signature = finalSignature;
-      owned.byteLength = serialized.byteLength;
-      pruneSessionResponseCache(cache);
-    }, () => { if (cache.get(key) === owned) cache.delete(key); });
-  }
-  entry.lastAccessedAt = Date.now();
-  const serialized = await entry.promise;
-  return new Response(serialized.body, { status: 200, headers: { ...baseHeaders, etag: serialized.etag } });
-}
-
 async function loadCachedSessionResponse(
   id: string,
   filePath: string,
@@ -407,34 +285,14 @@ export async function GET(
     const deferToolResultImages = searchParams.has("deferMedia");
     const includeTree = searchParams.has("includeTree");
     const view = searchParams.get("view");
-    const transcript = view === "transcript" && !includeTree;
-    if (transcript) {
-      const live = getRpcSession(id);
-      // The running manager can be ahead of disk, and keeps a stable snapshot
-      // even when new messages are appended during the HTTP request.
-      const manager = source.kind === "memory" ? source.manager
-        : live?.isAlive() && live.isRunning() ? live.inner.sessionManager : null;
-      if (manager) {
-        const modified = manager.getLeafEntry()?.timestamp ?? manager.getHeader()?.timestamp ?? new Date().toISOString();
-        const history = buildSessionTranscript(manager, source.filePath, modified);
-        const inlineWorkflow = readInlineWorkflowState(id);
-        return NextResponse.json({ sessionId: id, filePath: source.filePath, tree: [], ...history, ...inlineWorkflowFields(inlineWorkflow) },
-          { headers: { "cache-control": "private, no-store" } });
+    if (isChatHistoryView(view) && !includeTree) {
+      try { return await serveSessionHistory(id, source, req); }
+      catch (error) {
+        if (!isSessionHistoryPageError(error) || error.status !== 409 || searchParams.has("older") || searchParams.has("newer")) throw error;
+        return await serveSessionHistory(id, source, req);
       }
     }
     if (source.kind === "memory") {
-      if (view === "chat" && !includeTree && !searchParams.has("older")) {
-        const context = buildSessionContext(source.manager.getEntries() as never, source.manager.getLeafId(), { deferThinking: true, deferToolResultImages: true });
-        if (context.messages.length === 0) {
-          const inlineWorkflow = readInlineWorkflowState(id);
-          return NextResponse.json({
-            sessionId: id, filePath: source.filePath, leafId: source.manager.getLeafId(), tree: [],
-            context, systemPromptBinding: summarizeSessionSystemPromptBinding(readLatestSessionSystemPromptBinding(source.manager.getEntries())),
-            historyPage: { older: null, contextVersion: "memory" },
-            ...inlineWorkflowFields(inlineWorkflow),
-          }, { headers: { "cache-control": "private, no-store" } });
-        }
-      }
       const built = await buildSessionResponse(
         id,
         source.filePath,
@@ -455,13 +313,6 @@ export async function GET(
 
     let response: Awaited<ReturnType<typeof loadCachedSessionResponse>>;
     try {
-      if (transcript || view === "chat" && !includeTree) {
-        try { return await loadHistoryResponse(id, source.filePath, searchParams, req, transcript); }
-        catch (error) {
-          if (!(error instanceof SessionHistoryPageError) || error.status !== 409 || searchParams.has("older")) throw error;
-          return await loadHistoryResponse(id, source.filePath, searchParams, req, transcript);
-        }
-      }
       response = await loadCachedSessionResponse(
         id,
         source.filePath,
@@ -482,9 +333,14 @@ export async function GET(
       etag: response.etag,
     };
     if (response.body === null) return new Response(null, { status: 304, headers });
-    return new Response(response.body, { status: 200, headers });
+    return new Response(response.body, { status: 200, headers: { ...headers, "content-length": String(response.byteLength) } });
   } catch (error) {
-    if (error instanceof SessionHistoryPageError) return NextResponse.json({ error: error.message }, { status: error.status });
+    if (isMissingSessionFileError(error)) {
+      invalidateSessionPathCache(id);
+      invalidateSessionListCache();
+      return NextResponse.json({ error: "Session not found" }, { status: 404 });
+    }
+    if (isSessionHistoryPageError(error)) return NextResponse.json({ error: error.message }, { status: error.status });
     return NextResponse.json({ error: String(error) }, { status: 500 });
   }
 }

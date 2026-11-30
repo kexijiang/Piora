@@ -1,16 +1,24 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
-import type { BrowserUserWaitSnapshot, BrowserUserWaitStatus } from "@/lib/browser-user-wait";
-import { browserWaitPurpose, type BrowserWaitPurpose } from "@/lib/browser-wait-policy";
+import { browserWaitPurpose } from "@/lib/browser-wait-policy";
+import type { BrowserWaitState as Snapshot } from "@/lib/session-index/state-bundle-types";
 
-type Snapshot = { wait: BrowserUserWaitSnapshot | null; outcome?: { toolCallId: string; status: BrowserUserWaitStatus; endedAt: number; purpose?: BrowserWaitPurpose } | null };
-export function BrowserHandoffNotice({ sessionId, busy, visible = true, deferInitialFetch = false, onWaitingChange }: { sessionId?: string; busy: boolean; visible?: boolean; deferInitialFetch?: boolean; onWaitingChange?: (waiting: boolean) => void }) {
+export function BrowserHandoffNotice({ sessionId, busy, visible = true, deferInitialFetch = false, initialState, onWaitingChange }: {
+  sessionId?: string; busy: boolean; visible?: boolean; deferInitialFetch?: boolean; initialState?: Snapshot; onWaitingChange?: (waiting: boolean) => void;
+}) {
   const { t } = useI18n();
   const [snapshot, setSnapshot] = useState<{ id: string; data: Snapshot; receivedAt: number } | null>(null);
   const opened = useRef<string | null>(null);
+  const previouslyBusy = useRef(false);
+  useEffect(() => {
+    if (sessionId && initialState) setSnapshot({ id: sessionId, data: initialState, receivedAt: Date.now() });
+  }, [sessionId, initialState]);
   useEffect(() => {
     if (!sessionId || deferInitialFetch) return;
+    const didJustSettle = previouslyBusy.current && !busy;
+    previouslyBusy.current = busy;
+    if (initialState && !busy && !didJustSettle) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let waitingVisibility = false;
@@ -51,7 +59,7 @@ export function BrowserHandoffNotice({ sessionId, busy, visible = true, deferIni
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [sessionId, busy, deferInitialFetch]);
+  }, [sessionId, busy, deferInitialFetch, initialState]);
   const isWaiting = snapshot?.id === sessionId && snapshot?.data.wait?.backend === "desktop";
   const wait = snapshot && snapshot.id === sessionId ? snapshot.data.wait : null;
   const login = Boolean(wait && browserWaitPurpose(wait.reason, wait.purpose) === "login");

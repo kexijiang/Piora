@@ -44,14 +44,20 @@ function needsAttention(block: AssistantContentBlock, result: ToolResultMessage 
     && (!result || result.isStreaming === true || (result.details as { status?: string } | undefined)?.status === "unsupported");
 }
 
-/** Both display modes share turn boundaries. Only running defaults differ. */
-export function buildCompactChatHistoryRows(
+interface HistoryRange { start: number; end: number; results: Pick<ReadonlyMap<string, ToolResultMessage>, "get"> }
+interface PreparedTurn {
+  key: string;
+  rows: ChatHistoryRow[];
+  group: Omit<CompactProcessGroup, "expanded">;
+  forcedOpen: boolean;
+  defaultOpen: boolean;
+}
+
+export function prepareCompactChatHistoryRows(
   messages: ChatMessages, entryIds: string[], busy: boolean,
-  choices: ReadonlyMap<string, boolean>, streamingIndex = -1, compact = false, direct = false,
-  range?: { start: number; end: number; results: Pick<ReadonlyMap<string, ToolResultMessage>, "get"> },
+  streamingIndex = -1, compact = false, direct = false, range?: HistoryRange,
 ) {
-  const rows: ChatHistoryRow[] = [];
-  const entryRows = new Map<string, string>();
+  const turns: PreparedTurn[] = [];
   const entryGroups = new Map<string, string>();
   const completeResults = new Map<string, ToolResultMessage>();
   const results = range?.results ?? completeResults;
@@ -133,32 +139,53 @@ export function buildCompactChatHistoryRows(
         turnRows.push({ key: `${rowKey}:${segment.offset}`, index: i, secondary: segment.process,
           processGroupKey: segment.process ? key : undefined, attachRef: last,
           intermediate: !last || segment.process, isStreaming: i === streamingIndex && last,
-          message: { ...message, content: segment.blocks, ...(!last ? { usage: undefined, stopReason: undefined, errorMessage: undefined } : {}) } as AssistantMessage });
+          message: { ...message, content: segment.blocks, ...(!last ? { usage: undefined, stopReason: undefined, errorMessage: undefined, deferredContent: message.deferredAssistantBlocks ? message.deferredContent : undefined } : {}) } as AssistantMessage });
         if (segment.process && entryIds[i] && !direct) entryGroups.set(entryIds[i], key);
       }
     }
     // The final answer stays outside the turn's single process disclosure.
     const errorCount = steps.filter(step => step.status === "error").length;
     const attention = unresolved || errorCount > 0;
-    const open = direct || (!interrupted && ((active && nonCommandError) || (unresolved && (active || !compact))))
-      || (choices.get(key) ?? (interrupted || (compact ? active : end === messages.length)));
-    // Secondary rows stay individually virtualized under the process heading.
-    // Thinking, prose and custom notices still split the assistant message.
+    turns.push({
+      key, rows: turnRows,
+      forcedOpen: direct || (!interrupted && ((active && nonCommandError) || (unresolved && (active || !compact)))),
+      defaultOpen: interrupted || (compact ? active : end === messages.length),
+      group: { active, count: steps.length, attention, errorCount, activities,
+        ...(interrupted ? { interrupted: true } : {}),
+        startedAt, endedAt: active ? undefined : endedAt, preview: steps.slice(-3) },
+    });
+    start = end;
+  }
+  return { turns, entryGroups, direct };
+}
+
+export function materializeCompactChatHistoryRows(
+  prepared: ReturnType<typeof prepareCompactChatHistoryRows>, entryIds: string[], choices: ReadonlyMap<string, boolean>,
+) {
+  const rows: ChatHistoryRow[] = [];
+  const entryRows = new Map<string, string>();
+  for (const turn of prepared.turns) {
+    const { key } = turn;
+    const open = turn.forcedOpen || (choices.get(key) ?? turn.defaultOpen);
     let headingAdded = false;
-    for (const row of turnRows) {
-      if (row.secondary && !headingAdded && !direct) {
-        rows.push({ key, index: row.index - 0.1, compactProcess: { active, expanded: open, count: steps.length, attention, errorCount, activities,
-          ...(interrupted ? { interrupted: true } : {}),
-          startedAt, endedAt: active ? undefined : endedAt, preview: steps.slice(-3) } });
+    for (const row of turn.rows) {
+      if (row.secondary && !headingAdded && !prepared.direct) {
+        rows.push({ key, index: row.index - 0.1, compactProcess: { ...turn.group, expanded: open } });
         headingAdded = true;
       }
       const id = entryIds[row.index];
-      if (id && (!entryRows.has(id) || entryRows.get(id) === key)) {
-        entryRows.set(id, row.secondary && !open ? key : row.key);
-      }
+      if (id && (!entryRows.has(id) || entryRows.get(id) === key)) entryRows.set(id, row.secondary && !open ? key : row.key);
       if (!row.secondary || open) rows.push(row);
     }
-    start = end;
   }
-  return { rows, entryRows, entryGroups };
+  return { rows, entryRows, entryGroups: prepared.entryGroups };
+}
+
+export function buildCompactChatHistoryRows(
+  messages: ChatMessages, entryIds: string[], busy: boolean, choices: ReadonlyMap<string, boolean>,
+  streamingIndex = -1, compact = false, direct = false, range?: HistoryRange,
+) {
+  return materializeCompactChatHistoryRows(
+    prepareCompactChatHistoryRows(messages, entryIds, busy, streamingIndex, compact, direct, range), entryIds, choices,
+  );
 }
