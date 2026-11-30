@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { checkTrackedTestOwnership, discoverTestFiles, partitionTests, readTestTimings } from "./test-suite-files.mjs";
+import { WINDOWS_SHARD_ONE_OVERHEAD_MS, checkTrackedTestOwnership, discoverTestFiles, partitionTests, readTestTimings } from "./test-suite-files.mjs";
 
 const options = process.argv.slice(2);
 if (options.length === 1 && options[0] === "--check-ownership") {
@@ -14,10 +14,10 @@ if (shardOptions.length) {
   const match = /^--test-shard=([1-9]\d*)\/([1-9]\d*)$/.exec(shardOptions[0]);
   if (!match || Number(match[1]) > Number(match[2])) throw new Error("Invalid test shard");
   const shard = Number(match[1]), count = Number(match[2]);
-  const resourceOverhead = process.platform === "win32" && files.includes("lib/shell-runtime.test.mjs") ? 60_000 : 0;
+  const resourceOverhead = process.platform === "win32" && files.includes("lib/shell-runtime.test.mjs") ? WINDOWS_SHARD_ONE_OVERHEAD_MS : 0;
   const bins = partitionTests(files, count, await readTestTimings(), resourceOverhead);
   files = bins[shard - 1].files;
-  console.log(`Balanced shard ${shard}/${count}: ${files.length} files, estimated ${Math.round(bins[shard - 1].ms / 1000)}s including resource tests`);
+  console.log(`Balanced shard ${shard}/${count}: ${files.length} files, estimated ${Math.round(bins[shard - 1].ms / 1000)}s including shard-specific checks`);
 }
 // An empty partition must not cause Node to discover and rerun the whole suite.
 if (!files.length) process.exit(0);
