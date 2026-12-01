@@ -231,6 +231,9 @@ return <I18nProvider><main className='session-sidebar-content' style={{width:320
       await toggleProject.click();
       const folderStates = () => page.locator('[data-project-drag-handle] button[aria-expanded]').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-expanded')));
       const beforeCollapse = await folderStates();
+      const originalProject = await project.elementHandle();
+      const originalRows = await previewIds();
+      assert.ok(originalProject && originalRows.length > 0);
       assert.ok(beforeCollapse.includes('true') && beforeCollapse.includes('false'), 'start with a mix of expanded and collapsed folders');
       await clickBlank(projectsToggle);
       assert.equal(await projectsToggle.getAttribute("aria-expanded"), "false");
@@ -243,6 +246,9 @@ return <I18nProvider><main className='session-sidebar-content' style={{width:320
       await projectsToggle.focus(); await page.keyboard.press("Space");
       assert.equal(await projectsToggle.getAttribute("aria-expanded"), "true");
       assert.deepEqual(await folderStates(), beforeCollapse, 'expanding restores the original folder states');
+      assert.equal(await project.evaluate((node, previous) => node === previous, originalProject), true, "toggling the project section preserves its mounted subtree");
+      assert.deepEqual(await previewIds(), originalRows, "the same ordered conversation rows return when the section opens");
+      await originalProject.dispose();
       assert.ok(await project.getByRole("treeitem").count() > 0);
       await projectsToggle.click();
       await page.reload();
