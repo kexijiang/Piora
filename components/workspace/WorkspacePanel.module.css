@@ -89,7 +89,7 @@
 .reviewHeading:hover:not(:disabled),.reviewHeading[aria-expanded="true"] { background: var(--bg-hover); }
 .reviewHeading:disabled { cursor: default; }
 .branchBadge { width: 25px; height: 25px; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; border: 1px solid color-mix(in srgb, var(--border) 78%, transparent); border-radius: var(--radius-control); background: color-mix(in srgb, var(--surface-raised) 76%, transparent); color: var(--text-muted); }
-.reviewHeading > span:last-child { min-width: 0; display: grid; gap: 1px; }
+.reviewHeadingText { min-width: 0; display: grid; gap: 1px; }
 .reviewHeading b,.reviewHeading small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .reviewHeading b { font-size: var(--text-xs); font-weight: 650; }
 .reviewHeading small { color: var(--text-dim); font-size: var(--text-xs); font-weight: 450; }

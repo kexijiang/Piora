@@ -19,6 +19,7 @@
 .add { color: var(--status-ready); }.remove { color: var(--status-failed); }
 .section { border-top: 1px solid var(--border); padding-top: 8px; margin: 6px 2px 0; }
 .caption { color: var(--text-dim); font-size: var(--text-xs); padding: 4px 8px 8px; line-height: 1.6; overflow-wrap: anywhere; }
+.changesScope { margin: 0; padding: 0 10px 6px; padding-inline-start: calc(18px + 1.143rem); }
 .path { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .list { max-height: min(36dvh, 280px); overflow-y: auto; }
 .checkoutRow { display: flex; align-items: center; border-radius: 8px; }
