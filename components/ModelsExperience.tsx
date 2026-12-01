@@ -402,7 +402,15 @@ function ProviderPanel({ c, existingNames, initialName, initial, scope, imageCap
     <div className={styles.field}><label htmlFor="provider-secret">{c.key}</label><div className={styles.secret}><input id="provider-secret" type={showKey ? "text" : "password"} value={provider.apiKey ?? ""} autoComplete="off" placeholder="API Key" disabled={locked} onChange={e => update({ apiKey: e.target.value })} /><IconButton label={showKey ? c.hide : c.show} icon="eye" onClick={() => setShowKey(!showKey)} /></div></div>
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {changed && <div className={styles.saveBar}><span className={styles.hint}>{c.unsaved}</span><button className={styles.primary} disabled={locked} onClick={() => void save()}>{busy ? c.saving : c.saveConnection}</button></div>}
-    <div className={styles.listHeading}><span>{c.models}</span><div className={styles.actions}><button className={styles.button} disabled={locked} onClick={() => void discover()}><Glyph name="refresh" />{discovering ? c.fetching : c.fetch}</button><button className={styles.button} disabled={locked} onClick={() => { if (valid()) setEditing({ id: "" }); }}><Glyph name="plus" />{c.addModel}</button></div></div>
+    <div className={styles.listHeading}>
+      <span>{c.models}</span>
+      <div className={styles.actions}>
+        <button className={styles.button} disabled={locked} onClick={() => void discover()}><Glyph name="refresh" />{discovering ? c.fetching : c.fetch}</button>
+        <button className={styles.button} disabled={locked} onClick={() => {
+          if (valid()) setEditing({ id: "", input: ["text", "image"], reasoning: true });
+        }}><Glyph name="plus" />{c.addModel}</button>
+      </div>
+    </div>
     <div className={styles.modelList}>
       {!ids.length && <p className={styles.empty}>ⓘ &nbsp;{c.modelEmpty}</p>}
       {ids.map(id => {
@@ -539,7 +547,12 @@ function ModelDialog({ c, model, provider, providerName, existingIds, busy, onCl
     dirty.current = true; Object.keys(patch).forEach(key => touched.current.add(key));
     setDraft(current => ({ ...current, ...patch })); setError(null);
   };
-  const changeId = (value: string) => { touched.current.clear(); dirty.current = true; setDraft({ id: value }); setError(null); };
+  const changeId = (value: string) => {
+    touched.current.clear();
+    dirty.current = true;
+    setDraft(current => ({ id: value, input: current.input, reasoning: current.reasoning }));
+    setError(null);
+  };
   const close = async () => {
     if (busy) return;
     if (dirty.current && !await requestConfirmation({ title: c.discardTitle, message: c.discardMessage, confirmLabel: c.discardConfirm, tone: "danger" })) return;
