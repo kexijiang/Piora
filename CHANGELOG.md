@@ -4,6 +4,12 @@ All notable changes to Piora are documented here. The project follows [Semantic 
 
 ## [Unreleased]
 
+## [0.6.7-beta.2] - 2026-12-01
+
+### 修复
+
+- 修复首次打开长会话要等待整份索引写入的问题。优先显示最近消息，再后台分批保存索引。
+
 ## [0.6.7-beta.1] - 2026-12-01
 
 ### 改进
