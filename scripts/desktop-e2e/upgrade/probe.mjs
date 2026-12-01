@@ -51,15 +51,20 @@ async function verifyLegacyReply(page, label, evidence) {
   let originalButtonCount;
   const reply = transcript.locator('[data-chat-entry-id="' + evidence.replyId + '"]');
   const title = reply.getByRole("heading", { name: heading, exact: true });
-  if (label === "before") await title.or(originalButton).first().waitFor({ timeout: 90000 });
+  const middleTitle = reply.getByRole("heading", { name: middle, exact: true });
+  const expand = reply.getByRole("button", { name: /^(查看完整内容|Show full content)$/ });
+  const readable = middleTitle.or(expand);
+  await (label === "before" ? readable.or(originalButton) : readable).first().waitFor({ timeout: 90000 });
+  const expandedInChat = await expand.isVisible();
   if (label === "before" && await originalButton.isVisible()) {
     await originalButton.scrollIntoViewIfNeeded();
     originalButtonCount = await originalButton.count();
     assert.equal(originalButtonCount, 1);
     assert.equal(await transcript.getByText(tail, { exact: true }).count(), 0);
   } else {
+    if (expandedInChat) await expand.click();
     await title.waitFor({ timeout: 90000 });
-    await reply.getByRole("heading", { name: middle, exact: true }).waitFor({ timeout: 90000 });
+    await middleTitle.waitFor({ timeout: 90000 });
     const end = reply.getByText(tail, { exact: true });
     await end.waitFor({ timeout: 90000 });
     await end.scrollIntoViewIfNeeded();
@@ -75,7 +80,7 @@ async function verifyLegacyReply(page, label, evidence) {
     }, evidence.legacyId);
     assert.equal(digest(chatText), evidence.replyHash);
   }
-  const record = { versionStage: label, sessionId: evidence.legacyId, replyId: evidence.replyId, originalButtonCount,
+  const record = { versionStage: label, sessionId: evidence.legacyId, replyId: evidence.replyId, originalButtonCount, expandedInChat,
     originalBytes: Buffer.byteLength(longReply), originalSha256: evidence.replyHash, renderedBodyParagraphs: originalButtonCount === 0 ? sections.length + 1 : undefined };
   const artifact = ".verification/nsis-upgrade/" + label + "-legacy-long-reply";
   await page.screenshot({ path: artifact + ".png", animations: "disabled" });
