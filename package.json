@@ -189,7 +189,7 @@
     "turndown-plugin-gfm": "^1.0.2",
     "typebox": "1.4.7",
     "typescript": "npm:@typescript/typescript6@6.0.2",
-    "undici": "8.13.1",
+    "undici": "8.14.0",
     "unified": "^11.0.5",
     "ws": "^8.22.0",
     "yauzl": "3.4.0"
