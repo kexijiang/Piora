@@ -60,7 +60,7 @@ import { runModelChange } from "@/lib/model-change-coordinator";
 import { useLiveOutputAutoScrollPreference } from "@/hooks/useLiveOutputAutoScrollPreference";
 import { useRetainSessionSwitchView } from "@/hooks/useRetainSessionSwitchView";
 import { CHAT_DISCLOSURE_TOGGLE_EVENT, getContentScrollMetrics, getLiveTailScrollLimit, scrollLiveTailWheel } from "@/lib/chat-scroll";
-import { followChatBottom } from "@/lib/chat-bottom-follow";
+import { followChatBottom, observeChatBottomLayout } from "@/lib/chat-bottom-follow";
 import type {
   SessionSystemPromptBinding,
   SystemPromptSelection,
@@ -576,7 +576,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
 
   const eventSourceRef = useRef<EventSource | null>(null);
   const sessionIdRef = useRef<string | null>(session?.id ?? null);
-  useRetainSessionSwitchView(sessionIdRef, { data, leafId: activeLeafId, messages, entryIds, streamingMessage: streamState.streamingMessage });
+  useRetainSessionSwitchView(sessionIdRef, { data, leafId: activeLeafId, messages, entryIds, streamingMessage: streamState.streamingMessage }, session?.id);
   const applyInlineWorkflow = useCallback((
     sid: string,
     snapshot?: WorkflowSnapshot | null,
@@ -3354,31 +3354,13 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     const container = scrollContainerRef.current;
     if (!container) return;
 
-    let frame = 0;
     const pinLiveOutputToBottom = () => {
-      frame = 0;
       if (!liveOutputFollowRef.current) return;
       scrollToBottom("instant");
     };
-    const schedulePin = () => {
-      if (frame !== 0) return;
-      frame = requestAnimationFrame(pinLiveOutputToBottom);
-    };
-    const resizeObserver = new ResizeObserver(schedulePin);
-    resizeObserver.observe(container);
-    const content = container.firstElementChild;
-    if (content) resizeObserver.observe(content);
-    // Images, diagrams, and extension UI can finish layout after their
-    // streaming event. Keep the newest output visible when that happens too.
-    container.addEventListener("load", schedulePin, true);
+    const stopObservingLayout = observeChatBottomLayout(container, pinLiveOutputToBottom);
     pinLiveOutputToBottom();
-    schedulePin();
-
-    return () => {
-      resizeObserver.disconnect();
-      container.removeEventListener("load", schedulePin, true);
-      if (frame !== 0) cancelAnimationFrame(frame);
-    };
+    return stopObservingLayout;
   }, [viewVisible, agentRunning, bashRunning, liveOutputAutoScrollEnabled, loading, scrollToBottom]);
 
   useLayoutEffect(() => {
