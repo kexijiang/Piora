@@ -1617,7 +1617,7 @@ test("pins a newly selected session to the bottom while async content settles", 
   assert.match(userIntentSource, /stopInitialBottomPin\(\)/);
 });
 
-test("keeps live session output pinned to the newest content", () => {
+test("keeps live session output pinned to the newest content before paint", async () => {
   const livePinStart = source.lastIndexOf(
     "useLayoutEffect(() => {",
     source.indexOf("const pinLiveOutputToBottom"),
@@ -1630,9 +1630,12 @@ test("keeps live session output pinned to the newest content", () => {
   assert.match(livePinSource, /if \(!viewVisible \|\| !liveOutputAutoScrollEnabled \|\| \(!agentRunning && !bashRunning\) \|\| loading\) return/);
   assert.match(livePinSource, /scrollToBottom\("instant"\)/);
   assert.match(livePinSource, /if \(!liveOutputFollowRef\.current\) return/);
-  assert.match(livePinSource, /new ResizeObserver\(schedulePin\)/);
-  assert.match(livePinSource, /container\.addEventListener\("load", schedulePin, true\)/);
-  assert.match(livePinSource, /pinLiveOutputToBottom\(\)[\s\S]*schedulePin\(\)/);
+  assert.match(livePinSource, /const stopObservingLayout = observeChatBottomLayout\(container, pinLiveOutputToBottom\);\s*pinLiveOutputToBottom\(\);\s*return stopObservingLayout/);
+  assert.doesNotMatch(livePinSource, /requestAnimationFrame|setTimeout/);
+  const followSource = await readFile(new URL("../lib/chat-bottom-follow.ts", import.meta.url), "utf8");
+  assert.match(followSource, /new ResizeObserver\(pin\)/);
+  assert.match(followSource, /container\.addEventListener\("load", pin, true\)/);
+  assert.match(followSource, /resize\.disconnect\(\);\s*container\.removeEventListener\("load", pin, true\)/);
   assert.match(source, /completionScrollAllowedRef\.current && liveOutputAutoScrollEnabled/);
 });
 

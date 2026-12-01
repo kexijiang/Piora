@@ -20,7 +20,7 @@ test("session selection and drafting stay responsive with slow history, running 
   const gates=new Map(),requests=[];
   const recentIds = ["a", "b", "c", ...Array.from({ length: 7 }, (_, index) => `recent-${index + 4}`)];
   let checkpoint = "compile client";
-  let broken=true, backgroundReply="b";
+  let broken=true, backgroundReply="b", backgroundCompleted=false, backgroundRun=1;
   const longReply = [
     "# Start of the long reply",
     ...Array.from({ length: 2100 }, (_, index) =>
@@ -36,25 +36,29 @@ test("session selection and drafting stay responsive with slow history, running 
     await writeFile(path.join(root,"css.cjs"),'module.exports=s=>"export default "+JSON.stringify(Object.fromEntries([...s.matchAll(/\\.([a-zA-Z][\\w-]*)/g)].map(m=>[m[1],m[1]])))');
     await writeFile(path.join(root,"entry.tsx"),`
 import{useRef,useState}from"react";import{createRoot}from"react-dom/client";
-import{ChatWindow}from"@/components/ChatWindow";import{I18nProvider}from"@/hooks/useI18n";
-const noop=()=>{},sessions=Object.fromEntries(${JSON.stringify([...recentIds, "broken", "long"])}.map(id=>[id,{id,path:"",cwd:"C:/"+id,created:"",modified:"sidebar-"+id,messageCount:2,firstMessage:id,name:"Chat "+id}]));
+import{ChatWindow}from"@/components/ChatWindow";import{I18nProvider}from"@/hooks/useI18n";import{useRunningTaskSnapshots}from"@/hooks/useTaskStatus";
+import{peekSessionHistory}from"@/lib/session-prefetch";
+const noop=()=>{},sessions=Object.fromEntries(${JSON.stringify([...recentIds, "broken", "long", "background"])}.map(id=>[id,{id,path:"",cwd:"C:/"+id,created:"",modified:"sidebar-"+id,messageCount:2,firstMessage:id,name:"Chat "+id}]));
+window.cachedHistory = id => peekSessionHistory(sessions[id]);
 window.sources=[];window.EventSource=class{static OPEN=1;static CLOSED=2;readyState=1;constructor(url){this.url=location.origin+url;window.sources.push(this);setTimeout(()=>this.onmessage?.({data:JSON.stringify({type:"connected"})}),0)}close(){this.readyState=2}};
-const replySource = () => window.sources.findLast(source => {
+const replySource = (id = "b") => window.sources.findLast(source => {
   const url = new URL(source.url);
-  return source.readyState === 1 && url.pathname === "/api/agent/b/events" && url.searchParams.get("transport") === "delta";
+  return source.readyState === 1 && url.pathname === "/api/agent/" + id + "/events" && url.searchParams.get("transport") === "delta";
 });
-window.replyConnected = () => Boolean(replySource()?.onmessage);
-window.emitReplyEvent = event => replySource().onmessage({ data: JSON.stringify(event) });
-window.stream = text => window.emitReplyEvent({ type: "message_update", message: { role: "assistant", content: [{ type: "text", text }], timestamp: Date.now() } });
+window.replyConnected = id => Boolean(replySource(id)?.onmessage);
+window.emitReplyEvent = (event, id) => replySource(id).onmessage({ data: JSON.stringify(event) });
+window.stream = (text, id) => window.emitReplyEvent({ type: "message_update", message: { role: "assistant", content: [{ type: "text", text }], timestamp: Date.now() } }, id);
 function App(){const[selectedSession,setSelectedSession]=useState(sessions.a),[sessionKey,setSessionKey]=useState(0),[focused,setFocusedEntryId]=useState(null);
+  const runningTasks = useRunningTaskSnapshots();
+  const isRunning = id => id === "b" || runningTasks.some(task => task.id === id && task.runtime === "running");
   const selectedSessionIdRef=useRef(null);selectedSessionIdRef.current=selectedSession.id;
   const workspaceNavigationVersionRef=useRef(0),suppressCwdBumpRef=useRef(false),chatInputRef=useRef(null);
   const isMobile=false,setSettingsDialogOpen=noop,setHistoryDialogOpen=noop,setHistoryLocation=noop,setSelectedRoom=noop,setActiveTopPanel=noop,setNewSessionCwd=noop,setNewSessionInitialModel=noop,setNewSessionInitialPrompt=noop,setSystemPrompt=noop,setInitialSessionRestored=noop,setSidebarOpen=noop;
   const replaceUrlWithoutNextNavigation=url=>history.replaceState(null,"",url);
   const select=${selection};
-  return <><nav>{Object.keys(sessions).map(id=><button key={id} data-target={id} onClick={()=>void select(sessions[id])}>Chat {id}</button>)}</nav>
+  return <><nav>{Object.keys(sessions).map(id=><button key={id} data-target={id} data-running={isRunning(id)} onClick={()=>void select(sessions[id])}>Chat {id}</button>)}</nav>
     <h1>Chat {selectedSession.id}</h1><div id="view">
-      <ChatWindow key={sessionKey} session={selectedSession} initialRunning={selectedSession.id==="b"} newSessionCwd={null} focusEntryId={focused} chatInputRef={chatInputRef}/>
+      <ChatWindow key={sessionKey} session={selectedSession} initialRunning={isRunning(selectedSession.id)} newSessionCwd={null} focusEntryId={focused} chatInputRef={chatInputRef}/>
     </div></>;
 }createRoot(document.getElementById("root")).render(<I18nProvider><App/></I18nProvider>);`);
     const compiler=webpack({
@@ -124,17 +128,24 @@ function App(){const[selectedSession,setSelectedSession]=useState(sessions.a),[s
         }
       };
     });
-    const runtime=id=>({running:id==="a"||id==="b",state:{runtime:id==="b"?"running":"idle",isStreaming:id==="b",isPromptRunning:id==="b"}});
+    const runtime=id=>{
+      const running = id === "b" || id === "background" && !backgroundCompleted;
+      return { running: id === "a" || running, state: { runtime: running ? "running" : "idle", isStreaming: running, isPromptRunning: running } };
+    };
     await page.route(origin + "/api/**",async route=>{
       const request=route.request(),url=new URL(request.url()),pathname=url.pathname;requests.push(pathname);
-      const match=pathname.match(/^\/api\/sessions\/(a|b|c|broken|long|recent-\d+)$/);
+      if (pathname === "/api/agent/running") return route.fulfill({ json: { runningSessions: backgroundCompleted ? [] : [
+        { id: "background", runtime: "running", pendingApproval: false, lastPromptFailed: false },
+      ] } });
+      const match=pathname.match(/^\/api\/sessions\/(a|b|c|broken|long|background|recent-\d+)$/);
       if(match){
         const id=match[1];
         await gates.get(id)?.promise;
         if(id==="broken"&&broken)return route.fulfill({status:503,json:{error:"fixture offline"}});
-        const etag = id === "a" ? '"history-a"' : null;
+        const etag = id === "a" ? '"history-a"' : id === "background" && backgroundCompleted ? `"background-final-${backgroundRun}"` : null;
         if (etag && request.headers()["if-none-match"] === etag) return route.fulfill({ status: 304, headers: { etag } });
-        const reply=id==="long"?longReply:Array.from({length:24},(_,i)=>"ANSWER_"+(id==="b"?backgroundReply:id)+" · paragraph "+i).join("\n\n");
+        const label = id === "b" ? backgroundReply : id === "background" && backgroundCompleted ? `background_finished_${backgroundRun}` : id;
+        const reply=id==="long"?longReply:Array.from({length:24},(_,i)=>"ANSWER_"+label+" · paragraph "+i).join("\n\n");
         const now=Date.now(),messages=[{role:"user",content:"QUESTION_"+id,timestamp:now-5000},{role:"assistant",content:[{type:"thinking",thinking:"THINKING_"+id},{type:"text",text:reply}],timestamp:now-4000}];
         return route.fulfill({headers:etag?{etag,"cache-control":"private, no-cache"}:{},json:{sessionId:id,info:{id,cwd:"C:/"+id,modified:"server-"+id},context:{messages,entryIds:[id+"-user",id+"-assistant"],model:{provider:"fixture",modelId:"fixture-model"},thinkingLevel:"auto"},tree:[],leafId:id+"-assistant",persistedPromptIds:[]}});
       }
@@ -189,6 +200,7 @@ function App(){const[selectedSession,setSelectedSession]=useState(sessions.a),[s
         window.switchFrames.push({
           id, composer: Boolean(view?.querySelector("textarea")), loading: Boolean(view?.querySelector(".session-loading-indicator")),
           alert: Boolean(view?.querySelector('[role="alert"]')), rows: view?.querySelectorAll("[data-chat-entry-id]").length,
+          readyCompletion: id === "background" && view?.textContent?.includes("ANSWER_background_finished_2 · paragraph 23"),
           at: performance.now(),
           expanded: view?.querySelector(".compact-process-toggle")?.getAttribute("aria-expanded"),
         });
@@ -400,6 +412,59 @@ function App(){const[selectedSession,setSelectedSession]=useState(sessions.a),[s
       assert.ok(frames.length && frames.every(frame => !frame.loading && frame.rows > 0), `blank or loading frame for ${id}`);
       release(id);
     }
+
+    checkpoint = "revisit a session that completed while away";
+    await page.locator('[data-target="background"][data-running="true"]').waitFor();
+    await select("background");
+    await lastReply("background").waitFor();
+    await page.waitForFunction(() => window.replyConnected("background"));
+    await page.evaluate(() => window.stream("Unfinished background reply", "background"));
+    await page.getByText("Unfinished background reply", { exact: true }).waitFor();
+    await select("c");
+    hold("background");
+    backgroundCompleted = true;
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await page.locator('[data-target="background"][data-running="false"]').waitFor();
+    hold("state:background");
+    await select("background");
+    assert.equal(await page.getByText("Unfinished background reply", { exact: true }).count(), 0, "a finished run must not show an old live preview");
+    assert.equal(await lastReply("background").count(), 0, "a finished run must not paint its obsolete history tail");
+    await loading.waitFor();
+    release("background");
+    await lastReply("background_finished_1").waitFor();
+    assert.equal(await loading.count(), 0);
+    release("state:background");
+
+    checkpoint = "show the warmed completion on the first frame";
+    await select("c");
+    backgroundCompleted = false;
+    backgroundRun = 2;
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await page.locator('[data-target="background"][data-running="true"]').waitFor();
+    backgroundCompleted = true;
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await page.waitForFunction(() => window.cachedHistory("background")?.context.messages.some(message =>
+      Array.isArray(message.content) && message.content.some(block => block.text?.includes("ANSWER_background_finished_2"))));
+
+    const completedRequestCount = requests.filter(url => url === "/api/sessions/background").length;
+    const firstCompletedFrame = await page.evaluate(() => window.switchFrames.length);
+    hold("background");
+    hold("state:background");
+    await select("background");
+    await lastReply("background_finished_2").waitFor({ timeout: 3_000 });
+    await page.waitForFunction(start => window.switchFrames.slice(start).some(frame => frame.id === "background"), firstCompletedFrame);
+    const firstFrame = await page.evaluate(start => window.switchFrames.slice(start).find(frame => frame.id === "background"), firstCompletedFrame);
+    assert.equal(firstFrame.readyCompletion, true, "the first selected frame displays the completed reply");
+    assert.equal(firstFrame.loading, false);
+    const finalReply = lastReply("background_finished_2");
+    assert.ok(await finalReply.evaluate(reply => {
+      const viewport = reply.closest("#chat-scroll-container").getBoundingClientRect();
+      const bounds = reply.getBoundingClientRect();
+      return bounds.bottom <= viewport.bottom + 2 && bounds.top >= viewport.top - 2;
+    }), "the completed reply is in the viewport at the tail");
+    assert.equal(requests.filter(url => url === "/api/sessions/background").length, completedRequestCount, "a warmed completion has no duplicate history fetch");
+    release("background");
+    release("state:background");
 
     const evidence = await page.evaluate(() => {
       window.sampleSwitch = false;
