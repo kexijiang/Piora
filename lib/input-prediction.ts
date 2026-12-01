@@ -6,14 +6,13 @@ export interface PredictionSettings {
   prompt: string;
 }
 
-export const DEFAULT_PREDICTION_MAX_CHARACTERS = 50;
-export const MAX_PREDICTION_CHARACTERS = 1_000;
+export const MAX_PREDICTION_CHARACTERS = 50;
 export const MAX_PREDICTION_PROMPT_LENGTH = 1_000;
 export const defaultPredictionSettings = (): PredictionSettings => ({
   enabled: false,
   model: null,
   timeoutMs: 30_000,
-  maxCharacters: DEFAULT_PREDICTION_MAX_CHARACTERS,
+  maxCharacters: MAX_PREDICTION_CHARACTERS,
   prompt: "",
 });
 const SETTINGS_KEY = "piora-input-prediction-v2";
@@ -31,7 +30,7 @@ export function validatePredictionSettings(value: unknown): PredictionSettings {
     || typeof model.modelId !== "string" || !model.modelId.trim() || model.modelId.length > 256)) {
     throw new Error("Invalid prediction model");
   }
-  const { maxCharacters = DEFAULT_PREDICTION_MAX_CHARACTERS, prompt = "" } = input;
+  const { maxCharacters = MAX_PREDICTION_CHARACTERS, prompt = "" } = input;
   if (!Number.isInteger(maxCharacters) || maxCharacters < 1 || maxCharacters > MAX_PREDICTION_CHARACTERS) {
     throw new Error("Invalid prediction length");
   }
@@ -47,7 +46,12 @@ const predictionSettingsKey = (cwd?: string | null) => cwd ? `${SETTINGS_KEY}:${
 export function readPredictionSettings(cwd?: string | null): PredictionSettings {
   try {
     const raw = (cwd && localStorage.getItem(predictionSettingsKey(cwd))) || localStorage.getItem(SETTINGS_KEY);
-    return raw ? validatePredictionSettings(JSON.parse(raw)) : defaultPredictionSettings();
+    if (!raw) return defaultPredictionSettings();
+    const saved = JSON.parse(raw);
+    if (Number.isInteger(saved?.maxCharacters) && saved.maxCharacters > MAX_PREDICTION_CHARACTERS) {
+      saved.maxCharacters = MAX_PREDICTION_CHARACTERS;
+    }
+    return validatePredictionSettings(saved);
   } catch {
     return defaultPredictionSettings();
   }
@@ -76,13 +80,14 @@ export function predictionContext(messages: unknown[]): string {
   return JSON.stringify(messages, (key, value) => key === "data" || key === "usage" || key === "thinking" ? undefined : value);
 }
 
-export function normalizePredictionText(value: string, maxCharacters = DEFAULT_PREDICTION_MAX_CHARACTERS): string {
+export function normalizePredictionText(value: string, maxCharacters = MAX_PREDICTION_CHARACTERS): string {
   const text = value.trim();
+  const limit = Math.min(maxCharacters, MAX_PREDICTION_CHARACTERS);
   // The composer interprets leading slash and bang as command entry points.
-  if (/^[\/!]/.test(text)) return "";
+  if (/^[\/!]/.test(text) || !Number.isInteger(limit) || limit < 1) return "";
   let count = 0;
   for (const { index } of characterSegmenter.segment(text)) {
-    if (count === maxCharacters) return text.slice(0, index).trimEnd();
+    if (count === limit) return text.slice(0, index).trimEnd();
     count++;
   }
   return text;

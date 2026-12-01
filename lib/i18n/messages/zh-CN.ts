@@ -87,7 +87,7 @@ export const zhCNLocale: LocalePlugin = {
     "prediction.useGlobal": "恢复全局设置",
     "prediction.model": "预测模型",
     "prediction.chooseModel": "选择模型",
-    "prediction.maxCharacters": "最大字数",
+    "prediction.maxCharacters": "最大字数（1 至 {max} 字）",
     "prediction.prompt": "自定义提示词",
     "prediction.promptPlaceholder": "留空使用默认预测提示词",
     "prediction.timeout": "超时（秒）",

@@ -87,7 +87,7 @@ export const enLocale: LocalePlugin = {
     "prediction.useGlobal": "Use global settings",
     "prediction.model": "Prediction model",
     "prediction.chooseModel": "Choose a model",
-    "prediction.maxCharacters": "Maximum characters",
+    "prediction.maxCharacters": "Maximum characters (1–{max})",
     "prediction.prompt": "Custom prompt",
     "prediction.promptPlaceholder": "Leave blank to use the default prediction prompt",
     "prediction.timeout": "Timeout (seconds)",

@@ -117,7 +117,7 @@ export function InputPredictionSettings({ cwd }: { cwd?: string }) {
           </select>
         </label>
         <label className={styles.field}>
-          <span className={styles.fieldLabel}>{t("prediction.maxCharacters")}</span>
+          <span className={styles.fieldLabel}>{t("prediction.maxCharacters", { max: MAX_PREDICTION_CHARACTERS })}</span>
           <input className={styles.input} type="number" min={1} max={MAX_PREDICTION_CHARACTERS} step={1}
             value={Number.isNaN(draft.maxCharacters) ? "" : draft.maxCharacters}
             onChange={event => {

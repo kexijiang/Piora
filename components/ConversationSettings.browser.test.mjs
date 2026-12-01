@@ -149,9 +149,9 @@ test('one chat settings page preserves controls, legacy entries and searchable t
     const predictionPrompt = predictionPanel.getByLabel('自定义提示词');
     assert.equal(await predictionLength.inputValue(), '50');
     assert.equal(await predictionPrompt.inputValue(), '');
-    await predictionLength.fill('1001');
+    await predictionLength.fill('51');
     assert.equal(await savePrediction.isDisabled(), true);
-    await predictionLength.fill('72');
+    await predictionLength.fill('32');
     await predictionPrompt.fill('给出一句可以直接发送的追问。');
     await savePrediction.click();
     await prediction.getByText('已开启', { exact: true }).waitFor();
@@ -159,7 +159,7 @@ test('one chat settings page preserves controls, legacy entries and searchable t
     await page.getByRole('button', { name: '对话与任务', exact: true }).click();
     await prediction.getByText('已开启', { exact: true }).waitFor();
     await prediction.getByRole('button', { name: '配置输入预测' }).click();
-    assert.equal(await predictionLength.inputValue(), '72');
+    assert.equal(await predictionLength.inputValue(), '32');
     assert.equal(await predictionPrompt.inputValue(), '给出一句可以直接发送的追问。');
     await predictionPanel.getByRole('button', { name: '关闭', exact: true }).click();
 
