@@ -13,8 +13,8 @@ page.on("pageerror", (error) => errors.push(error.message));
 page.on("requestfailed", (request) => console.error("Request failed:", request.url(), request.failure()?.errorText));
 let state = {
   version: 3, updatedAt: 1, migratedFromLocalStorage: true,
-  settings: { interactionModel: null, shareWorkContext: true, autonomyLevel: "balanced", autonomyPaused: false, personality: "温暖、克制", quietHours: { enabled: false, start: "22:30", end: "08:00" }, allowMovement: true, allowProactiveSpeech: true, autoCaptureSessions: true },
-  todos: [], taskRecords: [], library: [], memories: [],
+  settings: { interactionModel: null, shareWorkContext: true, autonomyLevel: "balanced", autonomyPaused: false, personality: "温暖、克制", quietHours: { enabled: false, start: "22:30", end: "08:00" }, allowMovement: true, allowProactiveSpeech: true },
+  todos: [], library: [], memories: [],
   focusTimer: { phase: "focus", status: "idle", durations: { focus: 1500, "short-break": 300, "long-break": 900 }, longBreakEvery: 4, autoStartNextPhase: false, petReminderEnabled: true, durationSeconds: 1500, remainingSeconds: 1500, startedAt: null, endsAt: null, linkedTodoId: null, completedFocusSessions: 0 },
   mind: { mood: "calm", lastDecision: null, decisionHistory: [], nextWakeAt: null },
 };
@@ -308,7 +308,8 @@ try {
   await mkdir(".verification/companion-panel", { recursive: true });
   for (const width of [420, 620, 1280]) {
     await page.setViewportSize({ width, height: 760 });
-    for (const name of ["工具台", "JSON", "待办", "专注", "中转站", "陪伴", "记忆", "设置"]) {
+    assert.equal(await tab("陪伴").count(), 0);
+    for (const name of ["工具台", "JSON", "待办", "专注", "中转站", "记忆", "设置"]) {
       await tab(name).click();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${name}: no page overflow at ${width}px`);
     }
@@ -337,7 +338,7 @@ try {
     fixture.remove(); return colors;
   });
   assert.ok(emphasis.every(style => style.background === 'rgba(0, 0, 0, 0)' && style.shadow === 'none'));
-  state.mind.lastDecision = { id: 'decision:todo-fixture', event: 'todo.reminder', speech: '还记得“编辑后的待办”吗？有空时可以做一下。', createdAt: Date.now(), mood: 'calm', thoughtSummary: '', actions: [{ kind: 'speak' }], observedFacts: [], nextThinkAfterSeconds: 300 };
+  state.mind.lastDecision = { id: 'decision:todo-fixture', event: 'todo.reminder', speech: '还记得“编辑后的待办”吗？有空时可以做一下。', createdAt: Date.now(), mood: 'calm', actions: [{ kind: 'speak' }], nextThinkAfterSeconds: 300 };
   const bubble = await context.newPage();
   await bubble.goto(`${baseURL}/desktop-companion-bubble`, { waitUntil: 'domcontentloaded' });
   await bubble.getByRole('status').filter({ hasText: '编辑后的待办' }).waitFor();

@@ -28,7 +28,6 @@ export function companionRuntimeStateFromBroadcast(value: unknown): CompanionRun
     || !isRecord(state.settings)
     || !isRecord(state.settings.quietHours)
     || !Array.isArray(state.todos)
-    || !Array.isArray(state.taskRecords)
     || !isRecord(state.focusTimer)
     || !isRecord(state.focusTimer.durations)
     || !Array.isArray(state.library)

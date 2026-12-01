@@ -18,7 +18,7 @@ const appearanceCode = [
 export const workspaceAppearance = {
   id: "workspace-appearance",
   scope: "real Electron sidebar, search, file and review panels using a separate profile, on-disk conversations and a Git fixture",
-  coverage: ["project picker and keyboard focus", "session context and project flyout", "rename and hover pin", "compact project menu", "group heading and create action", "search categories and file navigation", "chat and editor code appearance in light and dark themes", "current-run and file code parity", "unified diff width and code fonts"],
+  coverage: ["project picker and keyboard focus", "session context and project flyout", "rename and hover pin", "compact project menu", "group heading and create action", "search categories and file navigation", "chat and editor syntax colors and independent font sizes in light and dark themes", "current-run and file code parity", "unified diff width and code fonts"],
   limits: ["provider requests", "independent installer execution and in-place upgrade"],
   async prepare({ directory, paths, report }) {
     const source = join(directory, "preview-alpha");
@@ -199,16 +199,22 @@ export const workspaceAppearance = {
       await capture("file-code");
     });
 
-    await step("match-chat-code-and-editor", async () => {
-      const chat = page.locator(".markdown-assistant-message .markdown-code-block");
+    await step("verify-chat-and-editor-code-appearance", async () => {
+      const chatBody = page.locator("[data-chat-surface] .markdown-assistant-message").filter({ has: page.locator(".markdown-code-block") });
+      const chat = chatBody.locator(".markdown-code-block");
       const chatCode = chat.locator("pre > code");
       const editor = page.locator("#file-panel .cm-content");
       const settings = page.getByRole("dialog", { name: exact("Settings", "设置") });
-      const selectTheme = async theme => {
+      const selectAppearance = async (theme, uiSize, codeSize) => {
         await page.getByRole("button", { name: exact("Settings", "设置") }).click();
         await settings.getByRole("button", { name: exact("Appearance & Language", "外观与界面") }).click();
+        await settings.getByRole("tab", { name: exact("Theme & colors", "主题与配色") }).click();
         await settings.locator(`[role="radio"][data-theme-id="${theme}"]`).click();
         await page.locator(`html[data-theme="${theme}"]`).waitFor({ state: "attached" });
+        await settings.getByRole("tab", { name: exact("Fonts", "字体") }).click();
+        await settings.locator(`[data-ui-font-size-choice="${uiSize}"]`).click();
+        await settings.locator(`[data-code-font-size-choice="${codeSize}"]`).click();
+        await page.locator(`html[data-ui-font-size="${uiSize}"][data-code-font-size="${codeSize}"]`).waitFor({ state: "attached" });
         await settings.getByRole("button", { name: exact("Back to Piora", "返回 Piora") }).click();
         await settings.waitFor({ state: "hidden" });
       };
@@ -220,17 +226,25 @@ export const workspaceAppearance = {
         const { fontFamily, fontSize, fontWeight, fontVariantLigatures, lineHeight } = getComputedStyle(node);
         return { fontFamily, fontSize, fontWeight, fontVariantLigatures, lineHeight };
       });
-      for (const theme of ["light", "dark"]) {
-        await selectTheme(theme);
+      for (const [theme, uiSize, codeSize] of [["light", 14, 15], ["dark", 20, 24]]) {
+        await selectAppearance(theme, uiSize, codeSize);
         await chat.getByRole("button", { name: exact("Copy", "复制") }).waitFor();
         const editorColors = await colors(editor);
         assert.equal(new Set(editorColors).size, tokens.length, "editor distinguishes all tested syntax roles");
         assert.deepEqual(await colors(chatCode), editorColors);
-        assert.deepEqual(await typography(chatCode), await typography(editor));
+        const prose = await typography(chatBody.locator("p").first());
+        const { fontSize: chatSize, lineHeight: chatLineHeight, ...chatCodeStyle } = await typography(chatCode);
+        const { fontSize: editorSize, lineHeight: editorLineHeight, ...editorCodeStyle } = await typography(editor);
+        assert.equal(prose.fontSize, `${uiSize}px`);
+        assert.equal(chatSize, prose.fontSize, "fenced code uses the same size as chat prose");
+        assert.equal(chatLineHeight, prose.lineHeight);
+        assert.equal(editorSize, `${codeSize}px`, "the editor follows its own size setting");
+        assert.ok(Math.abs(parseFloat(editorLineHeight) - codeSize * 1.65) < 0.1);
+        assert.deepEqual(chatCodeStyle, editorCodeStyle, "chat and editor still share the monospace typography");
         assert.ok(await chat.locator("pre").evaluate(element => element.scrollWidth > element.clientWidth));
         await capture(`chat-and-editor-${theme}`);
       }
-      await selectTheme("light");
+      await selectAppearance("light", 14, 15);
     });
 
     await step("match-run-change-and-file-code", async () => {

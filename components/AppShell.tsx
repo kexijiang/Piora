@@ -1507,15 +1507,6 @@ export function AppShell() {
 
   const handleAgentEnd = useCallback((sessionId: string) => {
     setExplorerRefreshKey((k) => k + 1);
-    void fetch("/api/companion/task-records/capture", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionId }),
-    }).then((response) => {
-      if (!response.ok) console.warn(`Companion task capture failed: HTTP ${response.status}`);
-    }).catch((error) => {
-      console.warn("Companion task capture failed:", error);
-    });
     // The completed run may belong to a background or newly promoted session.
     // The endpoint checks the persisted name and protects manual renames.
     void optimizeUnnamedSessionTitle(sessionId);

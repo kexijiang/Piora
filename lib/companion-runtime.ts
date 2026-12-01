@@ -14,7 +14,6 @@ import { getCompanionRuntimePath } from "./companion-storage";
 export const COMPANION_RUNTIME_VERSION = 3;
 const MAX_MEMORIES = 200;
 const MAX_DECISIONS = 80;
-const MAX_TASK_RECORDS = 200;
 
 export type CompanionMood = "calm" | "focused" | "cheerful" | "concerned" | "sleepy";
 export type CompanionAutonomyLevel = "quiet" | "balanced" | "active";
@@ -31,7 +30,6 @@ export interface CompanionMemory {
 export interface CompanionDecision {
   id: string;
   event: string;
-  thoughtSummary: string;
   mood: CompanionMood;
   speech: string;
   actions: Array<{
@@ -40,25 +38,8 @@ export interface CompanionDecision {
     direction?: "left" | "right";
     distance?: number;
   }>;
-  observedFacts: string[];
   nextThinkAfterSeconds: number;
   createdAt: number;
-}
-
-export type CompanionTaskRecordReviewStatus = "pending" | "confirmed" | "dismissed";
-
-export interface CompanionTaskRecord {
-  id: string;
-  sessionId: string;
-  sourceEntryId: string;
-  title: string;
-  outcome: string;
-  project?: string;
-  sessionTitle?: string;
-  reviewStatus: CompanionTaskRecordReviewStatus;
-  completedAt: number;
-  capturedAt: number;
-  updatedAt: number;
 }
 
 export type CompanionFocusTimerPhase = "focus" | "short-break" | "long-break";
@@ -89,7 +70,6 @@ export interface CompanionRuntimeSettings {
   allowMovement: boolean;
   movementArea: "screen" | "bottom-right";
   allowProactiveSpeech: boolean;
-  autoCaptureSessions: boolean;
 }
 
 export interface CompanionRuntimeState {
@@ -98,7 +78,6 @@ export interface CompanionRuntimeState {
   migratedFromLocalStorage: boolean;
   settings: CompanionRuntimeSettings;
   todos: CompanionTodo[];
-  taskRecords: CompanionTaskRecord[];
   focusTimer: CompanionFocusTimer;
   library: CompanionLibraryItem[];
   memories: CompanionMemory[];
@@ -140,7 +119,6 @@ function defaultSettings(preferences = createDefaultCompanionPreferences()): Com
     allowMovement: true,
     movementArea: "screen",
     allowProactiveSpeech: true,
-    autoCaptureSessions: true,
   };
 }
 
@@ -173,44 +151,10 @@ export function createDefaultCompanionRuntimeState(now = Date.now()): CompanionR
     migratedFromLocalStorage: false,
     settings: defaultSettings(),
     todos: [],
-    taskRecords: [],
     focusTimer: defaultFocusTimer(),
     library: [],
     memories: [],
     mind: { mood: "calm", lastDecision: null, decisionHistory: [], nextWakeAt: null },
-  };
-}
-
-function normalizeTaskRecord(value: unknown): CompanionTaskRecord | null {
-  if (!value || typeof value !== "object") return null;
-  const source = value as Record<string, unknown>;
-  const sessionId = cleanText(source.sessionId, 120);
-  const sourceEntryId = cleanText(source.sourceEntryId, 120);
-  const title = cleanText(source.title, 160);
-  const outcome = cleanText(source.outcome, 1_600);
-  if (!sessionId || !sourceEntryId || !title || !outcome) return null;
-  const reviewStatuses: CompanionTaskRecordReviewStatus[] = ["pending", "confirmed", "dismissed"];
-  const capturedAt = typeof source.capturedAt === "number" && Number.isFinite(source.capturedAt)
-    ? Math.max(0, source.capturedAt)
-    : Date.now();
-  return {
-    id: safeId(source.id, "task-record"),
-    sessionId: safeId(sessionId, "session"),
-    sourceEntryId: safeId(sourceEntryId, "entry"),
-    title,
-    outcome,
-    ...(cleanText(source.project, 160) ? { project: cleanText(source.project, 160) } : {}),
-    ...(cleanText(source.sessionTitle, 160) ? { sessionTitle: cleanText(source.sessionTitle, 160) } : {}),
-    reviewStatus: reviewStatuses.includes(source.reviewStatus as CompanionTaskRecordReviewStatus)
-      ? source.reviewStatus as CompanionTaskRecordReviewStatus
-      : "pending",
-    completedAt: typeof source.completedAt === "number" && Number.isFinite(source.completedAt)
-      ? Math.max(0, source.completedAt)
-      : capturedAt,
-    capturedAt,
-    updatedAt: typeof source.updatedAt === "number" && Number.isFinite(source.updatedAt)
-      ? Math.max(0, source.updatedAt)
-      : capturedAt,
   };
 }
 
@@ -292,13 +236,9 @@ function normalizeDecision(value: unknown): CompanionDecision | null {
   return {
     id: safeId(source.id, "decision"),
     event: cleanText(source.event, 80) || "unknown",
-    thoughtSummary: cleanText(source.thoughtSummary, 280),
     mood,
     speech: cleanText(source.speech, 240),
     actions,
-    observedFacts: Array.isArray(source.observedFacts)
-      ? source.observedFacts.slice(0, 8).map((item) => cleanText(item, 160)).filter(Boolean)
-      : [],
     nextThinkAfterSeconds: typeof source.nextThinkAfterSeconds === "number"
       ? Math.max(30, Math.min(3600, Math.round(source.nextThinkAfterSeconds)))
       : 300,
@@ -372,12 +312,8 @@ export function normalizeCompanionRuntimeState(value: unknown): CompanionRuntime
       allowMovement: settings.allowMovement !== false,
       movementArea: settings.movementArea === "bottom-right" ? "bottom-right" : "screen",
       allowProactiveSpeech: settings.allowProactiveSpeech !== false,
-      autoCaptureSessions: settings.autoCaptureSessions !== false,
     },
     todos: legacy.todos,
-    taskRecords: Array.isArray(source.taskRecords)
-      ? source.taskRecords.map(normalizeTaskRecord).filter((item): item is CompanionTaskRecord => Boolean(item)).slice(0, MAX_TASK_RECORDS)
-      : [],
     focusTimer: normalizeFocusTimer(source.focusTimer),
     library: legacy.library,
     memories,

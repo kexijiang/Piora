@@ -4627,6 +4627,13 @@ pre, code {
   overflow: hidden;
   background: var(--bg);
 }
+:is(.markdown-assistant-message, [data-chat-surface] .markdown-body:not(.markdown-file-preview)) .markdown-code-block > pre {
+  --code-font-size: var(--chat-font-size);
+  --code-line-number-font-size: max(11px, calc(var(--chat-font-size) - 2px));
+  --editor-code-line-height: var(--chat-line-height);
+  font-size: var(--code-font-size);
+  line-height: var(--editor-code-line-height);
+}
 .markdown-code-header {
   padding: 5px 10px;
   background: var(--bg-panel);
