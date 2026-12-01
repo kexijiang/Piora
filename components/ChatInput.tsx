@@ -146,7 +146,6 @@ interface Props {
   /** Session working directory — enables the @ file autocomplete menu */
   cwd?: string | null;
   contextUsage?: ContextUsage | null;
-  promptBudget?: import("@/lib/prompt-runtime/budget").PromptBudgetReport | null;
   sessionStats?: SessionStatsInfo | null;
   extensionStatuses?: ExtensionStatusItem[];
   /** Reuses the production composer in a spacious new-task launch surface. */
@@ -208,7 +207,6 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
   draftKey,
   cwd,
   contextUsage,
-  promptBudget,
   sessionStats,
   extensionStatuses = [],
   variant = "conversation",
@@ -1900,7 +1898,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
             <div style={{ flex: 1 }} />
             {variant === "conversation" ? <ExtensionStatusBar statuses={extensionStatuses} /> : null}
             {variant === "conversation" ? <SessionStatsBadge sessionStats={sessionStats} /> : null}
-            {variant === "conversation" ? <ContextUsageRing contextUsage={contextUsage} promptBudget={promptBudget} /> : null}
+            {variant === "conversation" ? <ContextUsageRing contextUsage={contextUsage} /> : null}
             <div className="composer-submit-controls">
             {/* Codex-style model settings: one compact summary chip with focused submenus. */}
             {(modelOptions.length > 0 || currentName || modelError) && onModelChange && (

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
+import { refreshCompletedSessionHistory } from "@/lib/session-prefetch";
 import {
   deriveTaskStatus,
   type RunningSessionsPayload,
@@ -105,8 +106,10 @@ function applyPayload(payload: Partial<RunningSessionsPayload>): void {
       changedSessionIds.add(id);
     }
   }
-  for (const id of runtimeBySession.keys()) {
-    if (!next.has(id)) changedSessionIds.add(id);
+  for (const [id, previous] of runtimeBySession) {
+    const current = next.get(id);
+    if (!current) changedSessionIds.add(id);
+    if (previous.runtime !== "idle" && (current?.runtime ?? "idle") === "idle") refreshCompletedSessionHistory(id);
   }
   if (runtimeStoreState.ready && changedSessionIds.size === 0) return;
 

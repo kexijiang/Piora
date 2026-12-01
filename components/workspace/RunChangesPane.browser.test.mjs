@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -9,8 +9,17 @@ import { chromium } from "playwright-core";
 const require = createRequire(import.meta.url);
 const { webpack } = require("next/dist/compiled/webpack/webpack.js");
 const root = path.resolve(import.meta.dirname, "../..");
+const workspace = "C:/fixture";
+const gitStatus = {
+  isGitRepository: true, repositoryRoot: workspace, branch: "main", additions: 8, deletions: 3,
+  files: [
+    { filePath: `${workspace}/changed.txt`, status: "modified", code: "M", indexStatus: " ", worktreeStatus: "M", additions: 2, deletions: 1 },
+    { filePath: `${workspace}/gone.txt`, status: "deleted", code: "D", indexStatus: " ", worktreeStatus: "D", additions: 0, deletions: 1 },
+    { filePath: `${workspace}/workspace-notes.md`, status: "modified", code: "M", indexStatus: " ", worktreeStatus: "M", additions: 6, deletions: 1 },
+  ],
+};
 
-test("run file changes settle after Stop, open exact diffs, and reset per run", { timeout: 120_000 }, async () => {
+test("run file changes settle after Stop, keep their scope distinct from Git, and reset per run", { timeout: 120_000 }, async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "piora-run-changes-"));
   let browser;
   try {
@@ -38,26 +47,39 @@ test("run file changes settle after Stop, open exact diffs, and reset per run", 
       import { useState } from "react";
       import { createRoot } from "react-dom/client";
       import { I18nProvider } from "@/hooks/useI18n";
+      import { GitToolsPopover } from "@/components/workspace/GitToolsPopover";
+      import { ReviewPanel } from "@/components/workspace/ReviewPanel";
       import { RightPanel } from "@/components/workspace/RightPanel";
       import { RunChangesSummary } from "@/components/workspace/RunChangesSummary";
       import { useRunFileChanges } from "@/components/workspace/useRunFileChanges";
       const noop = () => {};
+      const gitStatus = ${JSON.stringify(gitStatus)};
       function Fixture() {
         const [running, setRunning] = useState(true);
         const [mode, setMode] = useState("run");
         const [active, setActive] = useState(true);
         const [tab, setTab] = useState("files");
         const [sessionId, setSessionId] = useState("fixture");
+        const [reviewOpen, setReviewOpen] = useState(false);
         const { snapshot, reportStart } = useRunFileChanges(sessionId, true, running, 0);
-        const expanded = active && tab === "files" && mode === "run";
+        const expanded = !reviewOpen && active && tab === "files" && mode === "run";
         return <I18nProvider>
           <button type="button" onClick={() => setRunning(false)}>Stop fixture</button>
           <button type="button" onClick={() => { reportStart(sessionId, "run-next", 2); setRunning(true); }}>Next run</button>
           <button type="button" onClick={() => { reportStart(sessionId, "run-empty", 3); setRunning(false); }}>Empty run</button>
           <button type="button" onClick={() => setSessionId("other")}>Other chat</button>
-          {snapshot && <RunChangesSummary key={snapshot.sessionId + ":" + snapshot.runId} snapshot={snapshot}
-            expanded={expanded} onToggle={() => { setActive(!expanded); setMode("run"); setTab("files"); }} />}
-          <div id="file-panel" style={{ height: 540, display: active ? "flex" : "none", flexDirection: "column" }}>
+          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+            <GitToolsPopover cwd={gitStatus.repositoryRoot} status={gitStatus} onOpenChanges={() => setReviewOpen(true)}
+              onOpenCommit={noop} onSelectWorktree={noop} />
+          </div>
+          <div id="change-scope-evidence">
+            {snapshot && <RunChangesSummary key={snapshot.sessionId + ":" + snapshot.runId} snapshot={snapshot}
+              expanded={expanded} onToggle={() => { setReviewOpen(false); setActive(!expanded); setMode("run"); setTab("files"); }} />}
+            {reviewOpen && <div id="workspace-review-fixture" style={{ height: 420, display: "flex", flexDirection: "column" }}>
+              <ReviewPanel cwd={gitStatus.repositoryRoot} refreshKey={0} onRefresh={noop} onOpenFile={noop} />
+            </div>}
+          </div>
+          <div id="file-panel" style={{ height: 540, display: active && !reviewOpen ? "flex" : "none", flexDirection: "column" }}>
             <RightPanel activeTab={tab} onActiveTabChange={setTab} openTools={['files']} onOpenToolsChange={noop} onCloseWorkflowTab={noop} active={active} maximized={false} onMaximizedChange={noop}
               onClosePanel={() => setActive(false)} cwd={null} refreshKey={0} fileNavMode={mode}
               onFileNavModeChange={setMode} runFileChanges={snapshot} fileTabs={[]} activeFileTabId={null}
@@ -90,8 +112,14 @@ test("run file changes settle after Stop, open exact diffs, and reset per run", 
       else resolve();
     })));
     browser = await chromium.launch({ channel: process.platform === "win32" ? "msedge" : "chromium", headless: true });
-    const page = await browser.newPage();
-    await page.addInitScript(() => localStorage.setItem("pi-locale", "zh-CN"));
+    const page = await browser.newPage({ viewport: { width: 1000, height: 740 } });
+    await page.addInitScript(() => {
+      if (!localStorage.getItem("pi-locale")) localStorage.setItem("pi-locale", "zh-CN");
+    });
+    const capture = process.env.PIORA_GIT_CHANGE_SCOPE_SCREENSHOTS;
+    if (capture) await mkdir(capture, { recursive: true });
+    const css = await readFile(path.join(root, "node_modules/tailwindcss/preflight.css"), "utf8")
+      + (await readFile(path.join(root, "app/globals.css"), "utf8")).replace(/^@import.*$/gm, "");
     const pageErrors = [];
     page.on("pageerror", error => pageErrors.push(error.message));
     let requests = 0;
@@ -115,12 +143,25 @@ test("run file changes settle after Stop, open exact diffs, and reset per run", 
         return route.fulfill({ json: snapshot });
       }
       if (pathname === "/api/agent/other/changes") return route.fulfill({ json: null });
+      if (pathname === "/api/worktrees") return route.fulfill({ json: {
+        projectRoot: workspace, isGit: true, isTopLevel: true, worktrees: [{ path: workspace, branch: "main", isMain: true }],
+      } });
+      if (pathname === "/api/git/status") return route.fulfill({ json: gitStatus });
+      if (pathname === "/api/git/branches") return route.fulfill({ json: { currentBranch: "main", branches: ["main"] } });
+      if (pathname === "/api/git/identity") return route.fulfill({ json: { name: "Example", email: "example@example.test", configured: true } });
+      if (pathname === "/api/git/diff") return route.fulfill({ json: {
+        supported: true, patch: "--- a/changed.txt\n+++ b/changed.txt\n@@ -1 +1,2 @@\n-old line\n+new line\n+second line\n",
+      } });
       if (pathname.endsWith(".js")) return route.fulfill({ contentType: "text/javascript", body: await readFile(path.join(directory, path.basename(pathname))) });
-      return route.fulfill({ contentType: "text/html", body: '<!doctype html><meta charset="utf-8"><div id="root"></div><script src="/bundle.js"></script>' });
+      return route.fulfill({ contentType: "text/html", body: `<!doctype html><meta charset="utf-8">
+        <style>${css}#root{padding:12px}#change-scope-evidence{display:grid;gap:8px;padding:8px 0}</style>
+        <div id="root"></div><script src="/bundle.js"></script>` });
     });
     await page.goto("http://run-changes.test/");
     const running = page.getByText("本轮正在运行", { exact: true });
     await running.waitFor();
+    const gitTrigger = page.getByRole("button", { name: "Git 工具", exact: true });
+    assert.equal(await gitTrigger.getAttribute("title"), "工作区 Git 变更（当前目录所有会话共享）");
 
     const staleRead = page.waitForResponse(response => new URL(response.url()).pathname === "/api/agent/fixture/changes");
     await page.getByRole("button", { name: "Stop fixture" }).click();
@@ -138,9 +179,9 @@ test("run file changes settle after Stop, open exact diffs, and reset per run", 
     assert.equal(requests, readsAfterSettling, "settled idle runs do not keep polling");
 
     const summary = page.locator("[data-run-changes-summary]");
-    const summaryButton = summary.getByRole("button", { name: /已更改 2 个文件/ });
+    const summaryButton = summary.getByRole("button", { name: /^本轮已更改 2 个文件/ });
     const detail = page.getByRole("region", { name: "本轮文件差异" });
-    assert.match(await summaryButton.locator(":scope > :first-child").textContent(), /^已更改 2 个文件$/);
+    assert.match(await summaryButton.locator(":scope > :first-child").textContent(), /^本轮已更改 2 个文件$/);
     assert.match(await summaryButton.textContent(), /\+2.*−2/);
     assert.equal(await summaryButton.getAttribute("aria-expanded"), "true");
     await detail.getByText("new line", { exact: true }).waitFor();
@@ -150,6 +191,33 @@ test("run file changes settle after Stop, open exact diffs, and reset per run", 
         .map(number => number.textContent)));
     assert.deepEqual(lineNumbers, [["1"], ["1"], ["2"]], "current-run diffs use one line number for each old or new row");
     assert.equal(await changed.getAttribute("aria-current"), "true");
+
+    const gitPopover = page.getByRole("dialog", { name: "Git 工具", exact: true });
+    const gitChanges = gitPopover.getByRole("button", { name: /^工作区更改/ });
+    await gitTrigger.click();
+    await gitPopover.getByText("主工作区", { exact: true }).waitFor();
+    const scopeHint = gitPopover.getByText("查看当前 Git 工作区的全部未提交变更。同一工作区的会话共享。", { exact: true });
+    const scopeHintId = await scopeHint.getAttribute("id");
+    assert.ok(scopeHintId);
+    assert.equal(await gitChanges.getAttribute("aria-describedby"), scopeHintId);
+    assert.match(await gitChanges.textContent(), /\+8.*−3/);
+    if (capture) await gitPopover.screenshot({ path: path.join(capture, "595-workspace-git.png"), animations: "disabled" });
+    await gitChanges.click();
+    const review = page.locator("#workspace-review-fixture");
+    const workspaceCount = review.getByText("工作区 3 个变更", { exact: true });
+    await workspaceCount.waitFor();
+    assert.ok(await workspaceCount.evaluate(count => count.getBoundingClientRect().top >= count.previousElementSibling.getBoundingClientRect().bottom),
+      "the workspace count has its own line under the branch name");
+    assert.equal(await summaryButton.isVisible(), true, "the run and workspace counts use separate labels and sources");
+    if (capture) {
+      await review.getByRole("button", { name: "收起提交区", exact: true }).click();
+      await review.getByRole("treeitem").filter({ hasText: "workspace-notes.md" }).waitFor();
+      await page.locator("#change-scope-evidence").screenshot({ path: path.join(capture, "595-workspace-and-run.png"), animations: "disabled" });
+    }
+    await summaryButton.click();
+    await review.waitFor({ state: "hidden" });
+    await detail.getByText("new line", { exact: true }).waitFor();
+
     await summaryButton.click();
     await detail.waitFor({ state: "hidden" });
     assert.equal(await summaryButton.getAttribute("aria-expanded"), "false");
@@ -179,7 +247,7 @@ test("run file changes settle after Stop, open exact diffs, and reset per run", 
     await changed.waitFor({ state: "hidden" });
     assert.equal(await detail.count(), 0, "the previous run is hidden while its replacement is starting");
     snapshot = { ...identity, runId: "run-next", startedAt: 2, status: "running", files: [changedFile] };
-    const nextSummary = summary.getByRole("button", { name: /已更改 1 个文件/ });
+    const nextSummary = summary.getByRole("button", { name: /^本轮已更改 1 个文件/ });
     await nextSummary.waitFor({ timeout: 7000 });
     await detail.getByText("new line", { exact: true }).waitFor();
     assert.deepEqual(requestedDiffs.at(-1), ["run-next", changedFile.path]);
@@ -192,6 +260,23 @@ test("run file changes settle after Stop, open exact diffs, and reset per run", 
     await page.getByRole("button", { name: "Other chat" }).click();
     await page.getByText("这个会话还没有本轮文件记录。", { exact: true }).first().waitFor();
     assert.equal(await summary.count(), 0);
+    await gitTrigger.click();
+    assert.match(await gitChanges.textContent(), /\+8.*−3/, "another chat in the same workspace shares the Git totals");
+    await gitChanges.click();
+    await workspaceCount.waitFor();
+    assert.equal(await summary.count(), 0, "opening workspace review does not restore another chat's run summary");
+
+    await page.evaluate(() => localStorage.setItem("pi-locale", "en"));
+    snapshot = { ...identity, runId: "run-english", startedAt: 4, status: "complete", files: [changedFile, deletedFile] };
+    await page.reload();
+    await summary.getByRole("button", { name: /^Changed 2 files this run/ }).waitFor();
+    const englishGitTrigger = page.getByRole("button", { name: "Git tools", exact: true });
+    assert.equal(await englishGitTrigger.getAttribute("title"), "Workspace Git changes (shared across all chats in this directory)");
+    await englishGitTrigger.click();
+    const englishGitPopover = page.getByRole("dialog", { name: "Git tools", exact: true });
+    await englishGitPopover.getByText("View all uncommitted changes in this Git workspace. Chats in the same workspace share this view.", { exact: true }).waitFor();
+    await englishGitPopover.getByRole("button", { name: /^Workspace changes/ }).click();
+    await review.getByText("3 workspace changes", { exact: true }).waitFor();
     assert.deepEqual(pageErrors, []);
   } finally {
     await browser?.close();

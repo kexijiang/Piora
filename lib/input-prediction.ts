@@ -2,11 +2,22 @@ export interface PredictionSettings {
   enabled: boolean;
   model: { provider: string; modelId: string } | null;
   timeoutMs: number;
+  maxCharacters: number;
+  prompt: string;
 }
 
-export const defaultPredictionSettings = (): PredictionSettings => ({ enabled: false, model: null, timeoutMs: 30_000 });
+export const MAX_PREDICTION_CHARACTERS = 50;
+export const MAX_PREDICTION_PROMPT_LENGTH = 1_000;
+export const defaultPredictionSettings = (): PredictionSettings => ({
+  enabled: false,
+  model: null,
+  timeoutMs: 30_000,
+  maxCharacters: MAX_PREDICTION_CHARACTERS,
+  prompt: "",
+});
 const SETTINGS_KEY = "piora-input-prediction-v2";
 const SETTINGS_EVENT = "piora:input-prediction";
+const characterSegmenter = new Intl.Segmenter();
 
 export function validatePredictionSettings(value: unknown): PredictionSettings {
   const input = value as Partial<PredictionSettings> | null;
@@ -19,7 +30,14 @@ export function validatePredictionSettings(value: unknown): PredictionSettings {
     || typeof model.modelId !== "string" || !model.modelId.trim() || model.modelId.length > 256)) {
     throw new Error("Invalid prediction model");
   }
-  return { enabled: input.enabled, model: model ?? null, timeoutMs: input.timeoutMs! };
+  const { maxCharacters = MAX_PREDICTION_CHARACTERS, prompt = "" } = input;
+  if (!Number.isInteger(maxCharacters) || maxCharacters < 1 || maxCharacters > MAX_PREDICTION_CHARACTERS) {
+    throw new Error("Invalid prediction length");
+  }
+  if (typeof prompt !== "string" || prompt.length > MAX_PREDICTION_PROMPT_LENGTH) {
+    throw new Error("Invalid prediction prompt");
+  }
+  return { enabled: input.enabled, model: model ?? null, timeoutMs: input.timeoutMs!, maxCharacters, prompt: prompt.trim() };
 }
 
 // Require a fresh opt-in when restoring a feature that previously stopped making model calls.
@@ -28,7 +46,12 @@ const predictionSettingsKey = (cwd?: string | null) => cwd ? `${SETTINGS_KEY}:${
 export function readPredictionSettings(cwd?: string | null): PredictionSettings {
   try {
     const raw = (cwd && localStorage.getItem(predictionSettingsKey(cwd))) || localStorage.getItem(SETTINGS_KEY);
-    return raw ? validatePredictionSettings(JSON.parse(raw)) : defaultPredictionSettings();
+    if (!raw) return defaultPredictionSettings();
+    const saved = JSON.parse(raw);
+    if (Number.isInteger(saved?.maxCharacters) && saved.maxCharacters > MAX_PREDICTION_CHARACTERS) {
+      saved.maxCharacters = MAX_PREDICTION_CHARACTERS;
+    }
+    return validatePredictionSettings(saved);
   } catch {
     return defaultPredictionSettings();
   }
@@ -57,9 +80,15 @@ export function predictionContext(messages: unknown[]): string {
   return JSON.stringify(messages, (key, value) => key === "data" || key === "usage" || key === "thinking" ? undefined : value);
 }
 
-export function normalizePredictionText(value: string): string {
+export function normalizePredictionText(value: string, maxCharacters = MAX_PREDICTION_CHARACTERS): string {
   const text = value.trim();
+  const limit = Math.min(maxCharacters, MAX_PREDICTION_CHARACTERS);
   // The composer interprets leading slash and bang as command entry points.
-  if (/^[\/!]/.test(text) || Array.from(text).length > 1_000) return "";
+  if (/^[\/!]/.test(text) || !Number.isInteger(limit) || limit < 1) return "";
+  let count = 0;
+  for (const { index } of characterSegmenter.segment(text)) {
+    if (count === limit) return text.slice(0, index).trimEnd();
+    count++;
+  }
   return text;
 }
