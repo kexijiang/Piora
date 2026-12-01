@@ -89,8 +89,8 @@ test("quick access integrates with the real cabin navigation, launcher, editing,
   });
   const runtime = {
     version: 3, updatedAt: 1, migratedFromLocalStorage: false,
-    settings: { interactionModel: null, shareWorkContext: true, autonomyLevel: "balanced", autonomyPaused: false, personality: "", quietHours: { enabled: false, start: "22:30", end: "08:00" }, allowMovement: true, allowProactiveSpeech: true, autoCaptureSessions: true },
-    todos: [], taskRecords: [], library: [], memories: [],
+    settings: { interactionModel: null, shareWorkContext: true, autonomyLevel: "balanced", autonomyPaused: false, personality: "", quietHours: { enabled: false, start: "22:30", end: "08:00" }, allowMovement: true, allowProactiveSpeech: true },
+    todos: [], library: [], memories: [],
     focusTimer: { phase: "focus", status: "idle", durations: { focus: 1500, "short-break": 300, "long-break": 900 }, longBreakEvery: 4, autoStartNextPhase: false, petReminderEnabled: true, durationSeconds: 1500, remainingSeconds: 1500, startedAt: null, endsAt: null, linkedTodoId: null, completedFocusSessions: 0 },
     mind: { mood: "calm", lastDecision: null, decisionHistory: [], nextWakeAt: null },
   };

@@ -248,7 +248,6 @@
     "lib/companion-runtime-client.test.mjs": 374,
     "lib/companion-runtime.test.mjs": 143,
     "lib/companion-storage.test.mjs": 112,
-    "lib/companion-task-capture.test.mjs": 317,
     "lib/companion-todo-reminder.test.mjs": 465,
     "lib/companion-tools-browser.test.mjs": 13228,
     "lib/companion-ui.test.mjs": 839,

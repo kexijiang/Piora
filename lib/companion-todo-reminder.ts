@@ -35,9 +35,9 @@ export function remindDueTodo(state: CompanionRuntimeState, now = Date.now(), ra
   if (!todo) return null;
   const decision: CompanionDecision = {
     id: `decision:${createId()}`, event: "todo.reminder", mood: "calm",
-    thoughtSummary: "轻轻提醒一件还没完成的小事。", speech: `还记得“${todo.text.slice(0, 60)}”吗？有空时可以做一下。`,
+    speech: `还记得“${todo.text.slice(0, 60)}”吗？有空时可以做一下。`,
     actions: [{ kind: "speak" }, { kind: "animate", animation: "waving" }],
-    observedFacts: [`未完成待办：${todo.text}`], nextThinkAfterSeconds: 300, createdAt: now,
+    nextThinkAfterSeconds: 300, createdAt: now,
   };
   return { ...state,
     todos: state.todos.map((item) => item.id === todo.id ? { ...item, nextReminderAt: nextTodoReminderAt(now, random) } : item),

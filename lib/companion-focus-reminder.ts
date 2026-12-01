@@ -25,7 +25,6 @@ export function completeExpiredCompanionFocusTimer(
   const decision: CompanionDecision | null = timer.petReminderEnabled ? {
     id: `decision:${createId()}`,
     event: focusCompleted ? "timer.focus-completed" : "timer.break-completed",
-    thoughtSummary: focusCompleted ? "这一轮专注已经完成。" : "休息时间已经结束。",
     mood: focusCompleted ? "cheerful" : "focused",
     speech: focusCompleted
       ? (linkedTodo?.text
@@ -33,10 +32,6 @@ export function completeExpiredCompanionFocusTimer(
           : "专注时间到了，休息一下吧。")
       : "休息结束，可以开始下一轮专注了。",
     actions: [{ kind: "speak" }, { kind: "animate", animation: "waving" }],
-    observedFacts: [
-      focusCompleted ? "一轮专注计时已完成" : "一轮休息计时已完成",
-      ...(linkedTodo?.text ? [`绑定任务：${linkedTodo.text.slice(0, 80)}`] : []),
-    ],
     nextThinkAfterSeconds: 300,
     createdAt: now,
   } : null;

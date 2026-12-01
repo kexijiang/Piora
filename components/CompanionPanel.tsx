@@ -5,7 +5,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import { useCompletionNotification } from "@/hooks/useCompletionNotification";
-import { useRunningTaskSnapshots } from "@/hooks/useTaskStatus";
 import {
   getCompanionFocusRemainingSeconds,
   pauseCompanionFocusTimer,
@@ -39,7 +38,7 @@ import { useTransferStation } from "@/hooks/useTransferStation";
 
 const JsonWorkbench = dynamic(() => import("./JsonWorkbench").then((module) => module.JsonWorkbench), { loading: () => <p role="status">正在打开 JSON 工具…</p> });
 const ClipboardWorkbench = dynamic(() => import("./ClipboardWorkbench").then((module) => module.ClipboardWorkbench), { loading: () => <p role="status">正在打开剪贴板…</p> });
-type Tab = "home" | "quick-access" | "json" | "clipboard" | "now" | "tasks" | "focus" | "library" | "memory" | "mind";
+type Tab = "home" | "quick-access" | "json" | "clipboard" | "tasks" | "focus" | "library" | "memory" | "mind";
 const TOOLS: Array<{ id: Tab; icon: AliIconName; label: string; description: string; keywords: string }> = [
   { id: "clipboard", icon: "copy", label: "剪贴板", description: "查找复制历史，粘贴回原应用", keywords: "剪贴板 clipboard 历史 复制 粘贴 图片 收藏" },
   { id: "json", icon: "code", label: "JSON 工具", description: "格式化、校验与文本转换", keywords: "json 格式化 转换 base64 url unicode" },
@@ -63,10 +62,8 @@ function emptyRuntimeState(): CompanionRuntimeState {
       allowMovement: true,
       movementArea: "screen",
       allowProactiveSpeech: true,
-      autoCaptureSessions: true,
     },
     todos: [],
-    taskRecords: [],
     focusTimer: {
       phase: "focus",
       status: "idle",
@@ -133,7 +130,6 @@ export function CompanionPanel() {
   const mutationPendingRef = useRef(false);
   const [modelDraft, setModelDraft] = useState("");
   const [modelSaveStatus, setModelSaveStatus] = useState<"idle" | "dirty" | "saving" | "saved">("idle");
-  const [question, setQuestion] = useState("");
   const [memoryDraft, setMemoryDraft] = useState("");
   const [personalityDraft, setPersonalityDraft] = useState("");
   const [personalityDirty, setPersonalityDirty] = useState(false);
@@ -141,7 +137,6 @@ export function CompanionPanel() {
   const completedTimerEndRef = useRef<number | null>(null);
   const runtimeChannelRef = useRef<BroadcastChannel | null>(null);
   const stateRef = useRef(state);
-  const runningTasks = useRunningTaskSnapshots();
   const { notifyCompletion } = useCompletionNotification();
 
   useEffect(() => {
@@ -315,23 +310,6 @@ export function CompanionPanel() {
     })();
   }, [applyState, clock, notifyCompletion, state.focusTimer, state.todos]);
 
-  const ask = async () => {
-    if (busy || !question.trim()) return;
-    setBusy(true);
-    setError("");
-    try {
-      const response = await fetch("/api/companion/decide", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ event: "user.ask", question, locale: "zh-CN" }),
-      });
-      const payload = await response.json().catch(() => null) as { error?: string } | null;
-      if (!response.ok) throw new Error(payload?.error || `HTTP ${response.status}`);
-      setQuestion("");
-    } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
-    finally { setBusy(false); }
-  };
-
   const saveJsonResult = (result: { content: string; language: string; title: string }) => transfer.mutate("POST", { ...result, kind: "code" }, true);
 
   const addMemory = async () => {
@@ -346,8 +324,6 @@ export function CompanionPanel() {
   };
 
   const activeTasks = useMemo(() => state.todos.filter((item) => !item.completed), [state.todos]);
-  const pendingRecords = useMemo(() => state.taskRecords.filter((item) => item.reviewStatus === "pending"), [state.taskRecords]);
-  const confirmedRecords = useMemo(() => state.taskRecords.filter((item) => item.reviewStatus === "confirmed"), [state.taskRecords]);
   const focusRemainingSeconds = getCompanionFocusRemainingSeconds(state.focusTimer, clock);
   const tabs: Array<{ id: Tab; icon: AliIconName; label: string }> = [
     { id: "home", icon: "home", label: "工具台" },
@@ -357,7 +333,6 @@ export function CompanionPanel() {
     { id: "tasks", icon: "check-circle", label: "待办" },
     { id: "focus", icon: "timer", label: "专注" },
     { id: "library", icon: "archive", label: "中转站" },
-    { id: "now", icon: "heart", label: "陪伴" },
     { id: "memory", icon: "brain", label: "记忆" },
     { id: "mind", icon: "setting", label: "设置" },
   ];
@@ -390,56 +365,8 @@ export function CompanionPanel() {
         </div> : null}
         {tab === "quick-access" ? <QuickAccess controller={quickAccess} /> : null}
         {jsonOpened ? <div className={styles.jsonPane} hidden={tab !== "json"}><JsonWorkbench busy={transfer.pending} library={transfer.items} onSaveResult={saveJsonResult} /></div> : null}
-        {tab === "now" ? <>
-          <div className={styles.pageHeading}><div><h1>陪伴</h1><p>听听你的想法，也记得留一点时间给自己。</p></div></div>
-          <article className={styles.hero}>
-            <span>刚才的想法</span>
-            <h2>{state.mind.lastDecision?.thoughtSummary || "我正在安静陪伴，等待新的工作信号。"}</h2>
-            {state.mind.lastDecision?.speech ? <blockquote>{state.mind.lastDecision.speech}</blockquote> : null}
-          </article>
-          <div className={styles.grid}>
-            <article className={styles.card}><b>待办</b><strong>{activeTasks.length}</strong><small>项未完成</small></article>
-            <article className={styles.card}><b>番茄钟</b><strong>{formatCountdown(focusRemainingSeconds)}</strong><small>{FOCUS_PHASE_LABELS[state.focusTimer.phase]} · {state.focusTimer.status === "running" ? "进行中" : state.focusTimer.status === "paused" ? "已暂停" : "待开始"}</small></article>
-          </div>
-          {pendingRecords.length ? <article className={styles.card}><b>有 {pendingRecords.length} 条会话任务待确认</b><button type="button" onClick={() => navigate("tasks")}>去待办查看</button></article> : null}
-          <details className={styles.disclosure}>
-            <summary>查看陪伴上下文</summary>
-            <ul>{state.mind.lastDecision?.observedFacts.length ? state.mind.lastDecision.observedFacts.map((fact) => <li key={fact}>{fact}</li>) : <li>尚无可用的工作上下文</li>}</ul>
-          </details>
-          <div className={styles.composer}><input value={question} onChange={(event) => setQuestion(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) void ask(); }} placeholder="问问你的桌宠……" /><button type="button" disabled={busy || !question.trim()} onClick={() => void ask()}>发送</button></div>
-        </> : null}
-
         <div hidden={tab !== "tasks"}>
           <CompanionTodoList todos={state.todos} busy={busy} onChange={(update) => mutate((current) => ({ ...current, todos: update(current.todos) }))} />
-          {runningTasks.length ? <article className={styles.card}><b>正在运行的 {APP_DISPLAY_NAME} 任务</b><div className={styles.agentTasks}>{runningTasks.map((task) => <div key={task.id}><strong>{task.title || task.taskRun?.objective || task.id.slice(0, 8)}</strong><span>{task.activity?.message || task.taskRun?.progress || task.runtime}</span></div>)}</div></article> : null}
-          <details className={styles.disclosure}><summary>自动记录设置</summary>
-            <label className={styles.toggle}>
-              <input type="checkbox" checked={state.settings.autoCaptureSessions} onChange={() => void mutate((current) => ({ ...current, settings: { ...current.settings, autoCaptureSessions: !current.settings.autoCaptureSessions } }))} />
-              自动记录已完成的会话任务
-            </label>
-            <p className={styles.hint}>只在本地读取最近一轮问题和最终答复；结果先进入待确认，不读取思维过程、工具输出或完整历史。</p>
-          </details>
-          {pendingRecords.length ? <section className={styles.recordSection}>
-            <h2>待确认 <span>{pendingRecords.length}</span></h2>
-            <div className={styles.list}>{pendingRecords.map((record) => <article className={styles.record} key={record.id}>
-              <div className={styles.recordHeading}><span>自动提取</span><small>{formatTime(record.completedAt)}</small></div>
-              <b>{record.title}</b>
-              <p>{record.outcome}</p>
-              <small>{[record.project, record.sessionTitle].filter(Boolean).join(" · ")}</small>
-              <div className={styles.itemActions}>
-                <button onClick={() => void mutate((current) => ({ ...current, taskRecords: current.taskRecords.map((item) => item.id === record.id ? { ...item, reviewStatus: "confirmed", updatedAt: Date.now() } : item) }))}>确认记录</button>
-                <button className={styles.danger} onClick={() => void mutate((current) => ({ ...current, taskRecords: current.taskRecords.map((item) => item.id === record.id ? { ...item, reviewStatus: "dismissed", updatedAt: Date.now() } : item) }))}>忽略</button>
-              </div>
-            </article>)}</div>
-          </section> : null}
-          {confirmedRecords.length ? <section className={styles.recordSection}>
-            <h2>已记录 <span>{confirmedRecords.length}</span></h2>
-            <div className={styles.list}>{confirmedRecords.map((record) => <article className={styles.record} key={record.id}>
-              <div className={styles.recordHeading}><span>会话记录</span><small>{formatTime(record.completedAt)}</small></div>
-              <b>{record.title}</b><p>{record.outcome}</p>
-              <div className={styles.itemActions}><button className={styles.danger} onClick={() => void mutate((current) => ({ ...current, taskRecords: current.taskRecords.filter((item) => item.id !== record.id) }))}>删除记录</button></div>
-            </article>)}</div>
-          </section> : null}
         </div>
 
         {tab === "focus" ? <>
