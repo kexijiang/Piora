@@ -3,6 +3,7 @@ import { appendFile, copyFile, link, mkdir, mkdtemp, rm, stat, writeFile } from 
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
+import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { createJiti } from "jiti";
 import { buildEntriesFromFiles, filterFileEntries } from "../lib/read-runtime/file-ranking.mjs";
@@ -62,10 +63,23 @@ function request(id, path, etag) {
   });
 }
 
+async function waitForDurableTail(id) {
+  const database = new DatabaseSync(process.env.PIORA_SESSION_INDEX_DB, { readOnly: true });
+  try {
+    const durable = database.prepare("SELECT 1 FROM sessions WHERE session_id=? AND indexed_byte_offset=file_size");
+    const deadline = performance.now() + 15_000;
+    while (!durable.get(id)) {
+      assert.ok(performance.now() < deadline, "the cold index must become durable after returning the page");
+      await delay(5);
+    }
+  } finally { database.close(); }
+}
+
 async function readTail(id, count, samples) {
   const get = (etag) => request(id, chatHistoryUrl(id), etag);
   sessionResponseCache().clear();
   const timer = timed(() => delay(0));
+  const start = performance.now();
   const cold = await timed(() => get());
   const eventLoopDelay = (await timer).ms;
   assert.equal(cold.result.status, 200);
@@ -78,6 +92,9 @@ async function readTail(id, count, samples) {
   assert.equal(historyPage.totalVisibleCount, count);
   assert.equal(historyPage.isTail, true);
   assert.ok(context.entryIds.length <= 80);
+  await waitForDurableTail(id);
+  const durableIndexMs = rounded(performance.now() - start);
+  await closeReadWorkers();
   const cached = [], indexed = [], revalidated = [];
   for (let index = 0; index < samples; index++) {
     const hit = await timed(() => get());
@@ -94,7 +111,7 @@ async function readTail(id, count, samples) {
     await query.result.arrayBuffer();
   }
   return {
-    pageBytes: Buffer.byteLength(text), pageColdMs: rounded(cold.ms), coldTimerMs: rounded(eventLoopDelay),
+    pageBytes: Buffer.byteLength(text), pageColdMs: rounded(cold.ms), durableIndexMs, coldTimerMs: rounded(eventLoopDelay),
     pageP50: percentile(cached, 0.5), pageP95: percentile(cached, 0.95),
     sqliteP50: percentile(indexed, 0.5), sqliteP95: percentile(indexed, 0.95),
     revalidateP50: percentile(revalidated, 0.5), revalidateP95: percentile(revalidated, 0.95),
