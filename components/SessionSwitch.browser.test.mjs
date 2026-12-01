@@ -395,6 +395,10 @@ function App(){const[selectedSession,setSelectedSession]=useState(sessions.a),[s
     }
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const warmFrames = await page.evaluate(start => window.switchFrames.slice(start), firstWarmFrame);
+    const idleStreamPaths = await page.evaluate(ids => window.sources.map(source => new URL(source.url))
+      .filter(url => ids.some(id => url.pathname === "/api/agent/" + id + "/events"))
+      .map(url => url.pathname + url.search), recentIds.filter(id => id !== "a" && id !== "b"));
+    assert.deepEqual(idleStreamPaths, [], "revisiting idle chats must not accumulate per-chat event streams");
     for (const id of recentIds) {
       const frames = warmFrames.filter(frame => frame.id === id);
       assert.ok(frames.length && frames.every(frame => !frame.loading && frame.rows > 0), `blank or loading frame for ${id}`);

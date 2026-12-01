@@ -13,6 +13,7 @@ import { generateLicenseInventory } from "./generate-license-inventory.mjs";
 import { generatePackageLicenseBundle } from "./package-license-bundle.mjs";
 import { verifyPackagedClipboard } from "./verify-packaged-clipboard.mjs";
 import { verifyPackagedShell } from "./verify-packaged-shell.mjs";
+import { verifyPackagedNextVersion } from "./packaged-next-version.mjs";
 import { verifyPackagedHarmonyLogAssets } from "./verify-packaged-harmony-logs.mjs";
 import { verifyBrandStartupAssets } from "./verify-brand-startup-assets.mjs";
 import { verifyPiEmbeddedDependencies } from "./verify-pi-embedded-dependencies.mjs";
@@ -1003,6 +1004,7 @@ async function main() {
   for (const requiredPath of requiredPaths) {
     await assertFile(join(runtimeWebRoot, requiredPath));
   }
+  await verifyPackagedNextVersion(runtimeWebRoot, join(projectRoot, "package-lock.json"));
   const requirePackagedRuntime = createRequire(join(runtimeWebRoot, "package.json"));
   const packagedTypeScript = requirePackagedRuntime("typescript");
   if (typeof packagedTypeScript.createLanguageService !== "function"
