@@ -2,7 +2,7 @@
 
 > Deterministically generated from the committed npm lockfile. Do not edit by hand; run `npm run licenses:generate`.
 
-Lockfile SHA-256: `75a70f0dd5e538b0b55e340af331145eb26f34cb871f9a070fa9270e17710af4`
+Lockfile SHA-256: `2d1b9e2e01f40682f3a44ee8c3c313a682bca9463f309ae839fea3648ba952ff`
 
 Unique locked packages: **1275**. Runtime packages: **774**. Build/development-only packages: **501**.
 
@@ -337,7 +337,7 @@ Every locked package declares a license.
 | `crc-32` | `1.2.2` | Apache-2.0 | No |
 | `crc32-stream` | `6.0.0` | MIT | No |
 | `crelt` | `1.0.7` | MIT | No |
-| `cross-spawn` | `7.0.6` | MIT | No |
+| `cross-spawn` | `7.1.2` | MIT | No |
 | `cytoscape` | `3.34.4` | MIT | No |
 | `cytoscape-cose-bilkent` | `4.1.0` | MIT | No |
 | `cytoscape-fcose` | `2.2.0` | MIT | No |
