@@ -86,15 +86,9 @@ jobs:
     uses: ./.github/workflows/test-suite.yml
 
   quality-validation:
-    # These checks use their own checkout and can run alongside the test shards.
-    name: Quality validation (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    name: Static quality checks (windows-latest)
+    runs-on: windows-latest
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        os:
-          - windows-latest
 
     steps:
       - name: Check out repository
@@ -131,6 +125,9 @@ jobs:
       - name: Generate Next.js route types
         run: npx --no-install next typegen
 
+      - name: Typecheck with Next.js TypeScript version
+        run: node node_modules/typescript/bin/tsc6 --noEmit
+
       - name: Typecheck
         run: npm run typecheck
 
@@ -139,6 +136,26 @@ jobs:
 
       - name: Verify bundled backgrounds
         run: npm run verify:backgrounds
+
+  windows-package-validation:
+    name: Packaged Windows runtime (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        id: node-setup
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22.19.0
+          package-manager-cache: false
+
+      - name: Install exact Windows dependencies
+        uses: ./.github/actions/install-ci-dependencies
 
       - name: Prepare verified Electron download
         run: node scripts/prepare-electron-download.mjs
@@ -149,6 +166,8 @@ jobs:
         run: npm run pack:win
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          # The independent static job checks generated Next and desktop types.
+          PIORA_PREVIEW_PARALLEL_TYPECHECK: "1"
 
       - name: Verify packaged standalone service in isolation
         run: npm run verify:package
@@ -285,7 +304,7 @@ jobs:
     # Preserve branch-protection check names. This gate needs neither checkout
     # nor dependencies, and must fail even when an upstream job was skipped.
     name: Quality checks (${{ matrix.os }})
-    needs: [tests, quality-validation, changelog]
+    needs: [tests, quality-validation, windows-package-validation, changelog]
     if: ${{ always() }}
     runs-on: windows-latest
     timeout-minutes: 5
@@ -299,9 +318,10 @@ jobs:
         env:
           TEST_RESULT: ${{ needs.tests.result }}
           QUALITY_RESULT: ${{ needs.quality-validation.result }}
+          PACKAGE_RESULT: ${{ needs.windows-package-validation.result }}
           CHANGELOG_RESULT: ${{ needs.changelog.result }}
         run: >-
-          node -e "for (const name of ['TEST_RESULT', 'QUALITY_RESULT', 'CHANGELOG_RESULT']) {
+          node -e "for (const name of ['TEST_RESULT', 'QUALITY_RESULT', 'PACKAGE_RESULT', 'CHANGELOG_RESULT']) {
           const result = process.env[name]; console.log(name + ': ' + result);
           if (result !== 'success') process.exitCode = 1; }"
 

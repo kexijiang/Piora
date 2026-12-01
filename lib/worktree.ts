@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, realpathSync } from "node:fs";
+import { readFile, realpath, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { allowFileRoot } from "./allowed-roots";
@@ -12,7 +13,7 @@ const execFileAsync = promisify(execFile);
 // A worktree's `git rev-parse --git-common-dir` points at the *main* repo's
 // .git directory, so its parent is the project root shared by all worktrees.
 // Non-git directories resolve to themselves. Results are cached on globalThis
-// (hot-reload safe) with a short TTL; add/remove worktree invalidates eagerly.
+// (hot-reload safe); add/remove worktree invalidates eagerly.
 // ============================================================================
 
 export interface ProjectInfo {
@@ -37,7 +38,7 @@ declare global {
   var __piProjectCache: Map<string, { info: ProjectInfo; expiresAt: number }> | undefined;
 }
 
-const PROJECT_CACHE_TTL_MS = 60_000;
+const PROJECT_CACHE_TTL_MS = 5 * 60_000;
 const GIT_QUERY_TIMEOUT_MS = 10_000;
 // Checkout/removal touches every file and can be slow on Windows disks.
 const GIT_WORKTREE_TIMEOUT_MS = 5 * 60_000;
@@ -82,6 +83,69 @@ function checkoutPath(path: string): string {
   catch { return resolve(path); }
 }
 
+const projectGitQueue: Array<() => void> = [];
+let activeProjectGitQueries = 0;
+
+async function projectGit(cwd: string, args: string[]): Promise<string> {
+  if (activeProjectGitQueries >= 4) await new Promise<void>(resolve => projectGitQueue.push(resolve));
+  else activeProjectGitQueries++;
+  try { return await git(cwd, args); }
+  finally {
+    const next = projectGitQueue.shift();
+    if (next) next();
+    else activeProjectGitQueries--;
+  }
+}
+
+function ordinaryDirectory(cwd: string): ProjectInfo {
+  return { projectRoot: cwd, branch: null, isWorktree: false, isTopLevel: false };
+}
+
+/** Return null for Git layouts that need Git itself to interpret them. */
+export async function resolveProjectFast(cwd: string): Promise<ProjectInfo | null> {
+  if (process.env.GIT_DIR || process.env.GIT_WORK_TREE || process.env.GIT_COMMON_DIR
+    || process.env.GIT_CEILING_DIRECTORIES || process.env.GIT_DISCOVERY_ACROSS_FILESYSTEM) return null;
+  let canonical: string;
+  try { canonical = await realpath(cwd); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return inferRemovedWorktree(cwd) ?? ordinaryDirectory(cwd);
+    return null;
+  }
+  for (let directory = canonical; ; directory = dirname(directory)) {
+    const marker = join(directory, ".git");
+    let gitDirectory: string;
+    try {
+      const markerStat = await stat(marker);
+      if (markerStat.isDirectory()) gitDirectory = marker;
+      else if (markerStat.isFile()) {
+        const target = (await readFile(marker, "utf8")).trim().match(/^gitdir:\s+(.+)$/i)?.[1];
+        if (!target) return null;
+        gitDirectory = resolve(directory, target);
+      } else return null;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") return null;
+      if (directory === dirname(directory)) return ordinaryDirectory(cwd);
+      continue;
+    }
+    try {
+      const commonRel = await readFile(join(gitDirectory, "commondir"), "utf8").catch(error => {
+        if (error.code !== "ENOENT") throw error;
+        return "";
+      });
+      const common = resolve(gitDirectory, commonRel.trim());
+      const [head, config] = await Promise.all([readFile(join(gitDirectory, "HEAD"), "utf8"), readFile(join(common, "config"), "utf8")]);
+      if (/^\s*\[include(?:If)?\b|^\s*(?:worktree\s*=|worktreeConfig\s*(?:=|$)|bare\s*=\s*true\b)/im.test(config)) return null;
+      const ref = head.trim();
+      const branch = ref.match(/^ref: refs\/heads\/(.+)$/)?.[1] ?? null;
+      if (branch === null && !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(ref)) return null;
+      const isTopLevel = directory === canonical;
+      const isWorktree = isTopLevel && common !== gitDirectory;
+      const projectRoot = isTopLevel ? isWorktree ? await realpath(dirname(common)) : directory : cwd;
+      return { projectRoot, branch, isWorktree, isTopLevel };
+    } catch { return null; }
+  }
+}
+
 export async function resolveProject(cwd: string): Promise<ProjectInfo> {
   const cache = getProjectCache();
   const cached = cache.get(cwd);
@@ -89,12 +153,12 @@ export async function resolveProject(cwd: string): Promise<ProjectInfo> {
 
   let info: ProjectInfo;
   try {
-    if (!existsSync(cwd)) {
-      info = inferRemovedWorktree(cwd) ?? { projectRoot: cwd, branch: null, isWorktree: false, isTopLevel: false };
-      cache.set(cwd, { info, expiresAt: Date.now() + PROJECT_CACHE_TTL_MS });
-      return info;
+    const fast = await resolveProjectFast(cwd);
+    if (fast) {
+      cache.set(cwd, { info: fast, expiresAt: Date.now() + PROJECT_CACHE_TTL_MS });
+      return fast;
     }
-    const out = await git(cwd, [
+    const out = await projectGit(cwd, [
       "rev-parse", "--path-format=absolute",
       "--git-common-dir", "--git-dir", "--show-toplevel",
       "--abbrev-ref", "HEAD",
@@ -114,7 +178,7 @@ export async function resolveProject(cwd: string): Promise<ProjectInfo> {
       isTopLevel,
     };
   } catch {
-    info = { projectRoot: cwd, branch: null, isWorktree: false, isTopLevel: false };
+    info = ordinaryDirectory(cwd);
   }
 
   cache.set(cwd, { info, expiresAt: Date.now() + PROJECT_CACHE_TTL_MS });

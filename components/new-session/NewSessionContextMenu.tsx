@@ -271,7 +271,7 @@ export function NewSessionContextMenu({
                     </button>
                     <button ref={branchTrigger} type="button" className={styles.row} aria-expanded={showingBranches}
                       onClick={() => showingBranches ? setPanel("git") : openPanel("branches")} disabled={mutating}>
-                      <AliIcon name="branches" size={15} /><span>{branchLabel}</span>
+                      <AliIcon name="branches" size={15} /><span className={styles.branchLabel}>{branchLabel}</span>
                       <small title={selectedBranch ?? undefined}>{selectedBranch ?? t("gitTools.detached")}</small>
                       <AliIcon name="chevron-right" size={13} />
                     </button>

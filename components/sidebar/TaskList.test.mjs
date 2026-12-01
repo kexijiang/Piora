@@ -31,7 +31,8 @@ test("provides the complete task context menu", () => {
   assert.match(listSource, /onContextMenu=/);
   assert.match(menuSource, /props\.moveTargets\.map/);
   assert.match(menuSource, /!props\.running && props\.moveTargets\.length > 0/);
-  assert.match(menuSource, /icon="folder-input"[\s\S]*?aria-haspopup="menu"/);
+  assert.match(menuSource, /icon="folder-output"\s+label=\{t\("sidebar\.moveTask"\)\}[\s\S]*?aria-haspopup="menu"/);
+  assert.match(menuSource, /icon="folder-open"\s+label=\{t\("sidebar\.revealSession"\)\}/);
 });
 
 test("shows a passive pinned badge while keeping row actions hover-only", () => {

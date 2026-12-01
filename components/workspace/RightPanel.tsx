@@ -10,6 +10,7 @@ import { TabBar, type Tab } from "../TabBar";
 import { ReviewPanel } from "./ReviewPanel";
 import { CommandPanel } from "./CommandPanel";
 import { BrowserPanel } from "./BrowserPanel";
+import type { BrowserHomeShortcut } from "./browser/BrowserHome";
 import { SafeHarmonyPanel } from "./HarmonyPanel";
 import { RenderErrorBoundary } from "../RenderErrorBoundary";
 import { AliIcon, type AliIconName } from "../AliIcon";
@@ -337,6 +338,23 @@ export const RightPanel = memo(forwardRef<RightPanelHandle, Props>(function Righ
     setAddMenuOpen(false);
   };
 
+  const browserShortcuts: BrowserHomeShortcut[] = [];
+  const sideChat = props.sideChat;
+  if (sideChat?.enabled && sideChat.canCreate) {
+    browserShortcuts.push({ icon: "chat-bubble-plus", label: t("sideChat.panelTitle"), onSelect: () => sideChat.onOpenNew("attached") });
+  }
+  if (cwd) {
+    browserShortcuts.push({ icon: "diff", label: t("browser.homeChanges"), onSelect: () => selectTool("review") });
+  }
+  browserShortcuts.push({ icon: "terminal", label: t("workspace.commands"), onSelect: () => selectTool("commands") });
+  if (cwd) {
+    browserShortcuts.push({
+      icon: "folder-open",
+      label: t("browser.homeFiles"),
+      onSelect: () => { selectTool("files"); setFileNavMode("tree"); setTreeDrawerOpen(true); },
+    });
+  }
+
   useEffect(() => {
     activeTabRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [activeTab, openTools]);
@@ -559,11 +577,10 @@ export const RightPanel = memo(forwardRef<RightPanelHandle, Props>(function Righ
           active={active && !addMenuOpen}
           maximized={props.maximized}
           sessionId={props.sessionId}
+          homeShortcuts={browserShortcuts}
           workspace={cwd ? {
             cwd,
             openFile: (path, name) => { props.onOpenFile(path, name); selectTool("files"); },
-            openFiles: () => { selectTool("files"); setFileNavMode("tree"); setTreeDrawerOpen(true); },
-            openTerminal: () => selectTool("commands"),
           } : undefined}
           navigationRequest={props.answerNavigation ?? browserNavigation}
           onNavigationConsumed={(id) => {

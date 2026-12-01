@@ -3,14 +3,19 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { minimapPreviewTop } from "@/lib/minimap-position";
 import { useI18n } from "@/hooks/useI18n";
 import type { AgentMessage, TextContent, UserMessage } from "@/lib/types";
+import type { SessionTimelineEntry } from "@/lib/session-read-repository";
 import { AliIcon } from "./AliIcon";
 import { VirtualList, type VirtualListHandle } from "./VirtualList";
 import styles from "./ChatMinimap.module.css";
 
 interface Props {
   messages: AgentMessage[];
+  entryIds?: string[];
+  timeline?: SessionTimelineEntry[];
   scrollContainer: RefObject<HTMLDivElement | null>;
-  onRevealHistory: (userIndex: number) => void;
+  onRevealHistory?: (userIndex: number) => void;
+  onRevealEntry?: (entryId: string) => void;
+  onOpenTimeline?: () => void;
 }
 const TIMELINE_PINNED_STORAGE_KEY = "piora:chat-timeline-pinned:v1";
 function getUserPreview(message: UserMessage): string {
@@ -29,7 +34,7 @@ function getUserPreview(message: UserMessage): string {
 }
 
 
-export const ChatMinimap = memo(function ChatMinimap({ messages, scrollContainer, onRevealHistory }: Props) {
+export const ChatMinimap = memo(function ChatMinimap({ messages, entryIds, timeline, scrollContainer, onRevealHistory, onRevealEntry, onOpenTimeline }: Props) {
   const { t } = useI18n();
   const [visible, setVisible] = useState(false);
   const [height, setHeight] = useState(600);
@@ -44,15 +49,10 @@ export const ChatMinimap = memo(function ChatMinimap({ messages, scrollContainer
   const previewHandle = useRef<VirtualListHandle>(null);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const activeLock = useRef(0);
-  const users = useMemo(() => {
-    const result: string[] = [];
-    for (const message of messages) {
-      if (message.role !== "user") continue;
-      result.push(getUserPreview(message));
-    }
-    return result;
-  }, [messages]);
-  const keys = useMemo(() => users.map((_, index) => String(index)), [users]);
+  const users = useMemo(() => timeline ?? messages.flatMap((message, index) =>
+    message.role === "user" ? [{ entryId: entryIds?.[index] ?? "", preview: getUserPreview(message) }] : []), [timeline, messages, entryIds]);
+  const keys = useMemo(() => users.map((user, index) => user.entryId || String(index)), [users]);
+  const indices = useMemo(() => new Map(keys.map((key, index) => [key, index])), [keys]);
   const sampledIndices = useMemo(() => {
     const capacity = Math.max(2, Math.floor((height - 32) / 18));
     const count = Math.min(users.length, capacity);
@@ -79,7 +79,9 @@ export const ChatMinimap = memo(function ChatMinimap({ messages, scrollContainer
       // Only mounted user rows are measured. No full-history scan on scroll.
       for (const element of scrollEl.querySelectorAll<HTMLElement>("[data-chat-user-index]")) {
         const nextDistance = Math.abs(element.getBoundingClientRect().top - focus);
-        if (nextDistance < distance) { distance = nextDistance; closest = Number(element.dataset.chatUserIndex); }
+        const indexed = element.dataset.chatEntryId ? indices.get(element.dataset.chatEntryId) : undefined;
+        const index = indexed ?? (timeline ? undefined : Number(element.dataset.chatUserIndex));
+        if (index !== undefined && nextDistance < distance) { distance = nextDistance; closest = index; }
       }
       if (closest !== undefined) setActiveIndex(closest);
     };
@@ -92,8 +94,11 @@ export const ChatMinimap = memo(function ChatMinimap({ messages, scrollContainer
     mutation.observe(scrollEl, { childList: true, subtree: true });
     schedule();
     return () => { observer.disconnect(); mutation.disconnect(); scrollEl.removeEventListener("scroll", schedule); if (frame) cancelAnimationFrame(frame); };
-  }, [scrollContainer, users.length]);
-  useEffect(() => { if ((previewOpen || previewPinned) && users.length) previewHandle.current?.scrollToKey(String(activeIndex)); }, [activeIndex, previewOpen, previewPinned, users.length]);
+  }, [scrollContainer, users.length, indices, timeline]);
+  useEffect(() => {
+    if ((previewOpen || previewPinned) && keys.length) previewHandle.current?.scrollToKey(keys[Math.min(activeIndex, keys.length - 1)]);
+  }, [activeIndex, previewOpen, previewPinned, keys]);
+  useEffect(() => { if (previewPinned) onOpenTimeline?.(); }, [previewPinned, onOpenTimeline]);
   useEffect(() => () => { clearTimeout(hideTimer.current); }, []);
   useLayoutEffect(() => {
     const box = previewBox.current;
@@ -108,12 +113,14 @@ export const ChatMinimap = memo(function ChatMinimap({ messages, scrollContainer
     const target = Math.max(0, Math.min(users.length - 1, index));
     activeLock.current = Date.now() + 1_000;
     setActiveIndex(target);
-    onRevealHistory(target);
+    const entryId = users[target]?.entryId;
+    if (entryId && onRevealEntry) onRevealEntry(entryId);
+    else onRevealHistory?.(target);
     // A completed jump should expose the message's controls. A pinned preview
     // remains visible through previewPinned, while transient hover UI closes.
     setPreviewOpen(false);
-  }, [onRevealHistory, users.length]);
-  const showPreview = () => { clearTimeout(hideTimer.current); setPreviewOpen(true); };
+  }, [onRevealEntry, onRevealHistory, users]);
+  const showPreview = () => { clearTimeout(hideTimer.current); setPreviewOpen(true); onOpenTimeline?.(); };
   const hidePreview = () => { clearTimeout(hideTimer.current); hideTimer.current = setTimeout(() => setPreviewOpen(false), 180); };
   // Reserve the timeline lane even when the conversation fits the viewport.
   // Otherwise opening a disclosure inserts 36px into the flex layout and shifts the centered chat.
@@ -122,8 +129,8 @@ export const ChatMinimap = memo(function ChatMinimap({ messages, scrollContainer
       onBlurCapture={(event) => { if (!event.relatedTarget || !event.currentTarget.contains(event.relatedTarget)) hidePreview(); }}>
     <div className={styles.track} style={{ top: 16, height: Math.max(1, Math.min(height - 32, (users.length - 1) * 44)) }} aria-hidden="true" />
     {sampledIndices.map((index) => <button key={index} type="button" className={styles.node} data-minimap-node-index={index} data-minimap-node-active={activeIndex === index ? "true" : undefined}
-      aria-current={activeIndex === index ? "true" : undefined} aria-label={t("chat.timelineJump", { index: index + 1, text: users[index] || t("chat.timelineAttachmentOnly") })}
-      title={users[index] || t("chat.timelineAttachmentOnly")} onClick={() => scrollToNode(index)}
+      aria-current={activeIndex === index ? "true" : undefined} aria-label={t("chat.timelineJump", { index: index + 1, text: users[index]?.preview || t("chat.timelineAttachmentOnly") })}
+      title={users[index]?.preview || t("chat.timelineAttachmentOnly")} onClick={() => scrollToNode(index)}
       onKeyDown={(event) => { if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); scrollToNode(activeIndex + (event.key === "ArrowDown" ? 1 : -1)); } }}
       style={{ top: 16 + index * Math.min(44, (height - 32) / Math.max(1, users.length - 1)), height: 14 }}><span className={styles.dot} aria-hidden="true" /></button>)}
     {previewOpen || previewPinned ? <><div data-minimap-preview-bridge="" className={styles.previewBridge} style={{ top: minimapPreviewTop(previewAnchor, previewHeight, height), height: previewHeight }} onMouseEnter={showPreview} /><div ref={previewBox} onMouseEnter={showPreview} onMouseLeave={hidePreview} className={styles.preview} style={{ top: minimapPreviewTop(previewAnchor, previewHeight, height) }} data-minimap-preview-box="" data-pinned={previewPinned ? "true" : undefined}>
@@ -134,7 +141,7 @@ export const ChatMinimap = memo(function ChatMinimap({ messages, scrollContainer
       <div ref={previewList} className={styles.previewList}>
         <VirtualList keys={keys} estimate={38} scrollContainer={previewList} handleRef={previewHandle} renderItem={(_key, index) =>
           <button type="button" className={styles.previewItem} data-minimap-preview-user={index} data-active={activeIndex === index ? "true" : undefined} aria-current={activeIndex === index ? "true" : undefined}
-            title={users[index]} onClick={() => scrollToNode(index)}><span className={styles.previewNumber} aria-hidden="true">{String(index + 1).padStart(2, "0")}</span><span className={styles.previewText}>{users[index] || t("chat.timelineAttachmentOnly")}</span></button>} />
+            title={users[index]?.preview} onClick={() => scrollToNode(index)}><span className={styles.previewNumber} aria-hidden="true">{String(index + 1).padStart(2, "0")}</span><span className={styles.previewText}>{users[index]?.preview || t("chat.timelineAttachmentOnly")}</span></button>} />
       </div>
     </div></> : null}
   </div>;

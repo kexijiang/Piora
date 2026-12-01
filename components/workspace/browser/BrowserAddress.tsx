@@ -156,7 +156,7 @@ export function BrowserAddress({
           else submit(value);
         }}
       >
-        {home && <AliIcon name="search" size={19} />}
+        {home && <AliIcon name="search" size={16} />}
         {domain && (
           <span className={styles.addressHost} aria-hidden="true">
             {domain}

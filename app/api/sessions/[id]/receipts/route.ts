@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { JsonBodyTooLargeError, parseJsonWithinLimit } from "@/lib/bounded-json";
 import { resolveSessionPath } from "@/lib/session-reader";
 import { isMissingSessionFileError } from "@/lib/session-detail-source";
-import { querySessionPromptReceipts, SessionHistoryPageError } from "@/lib/session-read-repository";
+import { isSessionHistoryPageError, querySessionPromptReceipts } from "@/lib/session-read-repository";
 import { SessionControlStore } from "@/lib/session-control-store";
 import { getRpcSession } from "@/lib/rpc-manager";
 
@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  let body: { ids?: unknown; anchors?: unknown; leafId?: unknown } | null;
+  let body: { ids?: unknown; anchors?: unknown; leafId?: unknown; includeCompacted?: unknown } | null;
   try { body = await parseJsonWithinLimit(request, 512 * 1024) as typeof body; }
   catch (error) {
     return NextResponse.json({ error: "Invalid prompt receipt request" }, { status: error instanceof JsonBodyTooLargeError ? 413 : 400 });
@@ -26,7 +26,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const empty = { ids: [], activeAnchorIds: [] };
     const [journal, persisted] = await Promise.all([
       new SessionControlStore().queryCompletedSlashPromptIds(id, keys),
-      path ? querySessionPromptReceipts(path, [...keys], [...new Set<string>(body.anchors)], body.leafId ?? undefined, request.signal).catch(error => {
+      path ? querySessionPromptReceipts(path, [...keys], [...new Set<string>(body.anchors)], body.leafId ?? undefined, request.signal, body.includeCompacted === true).catch(error => {
         if (isMissingSessionFileError(error)) return empty;
         throw error;
       }) : empty,
@@ -35,7 +35,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json({ persistedPromptIds: [...new Set([...persisted.ids, ...journal])], activeAnchorIds: persisted.activeAnchorIds },
       { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof SessionHistoryPageError ? error.message : "Could not confirm prompt receipts" },
-      { status: error instanceof SessionHistoryPageError ? error.status : 500 });
+    return NextResponse.json({ error: isSessionHistoryPageError(error) ? error.message : "Could not confirm prompt receipts" },
+      { status: isSessionHistoryPageError(error) ? error.status : 500 });
   }
 }

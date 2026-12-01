@@ -61,7 +61,7 @@ export function loadThinkingContent(sessionId: string, entryId: string, blockInd
       const response = await fetch(
         historyVersion
           ? `/api/sessions/${encodeURIComponent(sessionId)}/history/content?${new URLSearchParams({ entryId, blockIndex: String(blockIndex), kind: "thinking", version: historyVersion })}`
-          : `/api/sessions/${encodeURIComponent(sessionId)}/entries/${encodeURIComponent(entryId)}/thinking?blockIndex=${blockIndex}`,
+          : `/api/sessions/${encodeURIComponent(sessionId)}/entries/${encodeURIComponent(entryId)}/thinking?view=normalized&blockIndex=${blockIndex}`,
         { signal: controller.signal },
       );
       if (!response.ok) {

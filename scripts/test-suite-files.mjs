@@ -5,6 +5,10 @@ import { readFile } from "node:fs/promises";
 const applicationRoots = ["app", "components", "desktop", "extensions", "hooks", "lib", "scripts", "services", "tests"];
 const excludedDirectories = new Set(["node_modules", ".next", ".verification", "fixtures", "__fixtures__", "dist", "release"]);
 
+export const WINDOWS_TEST_SHARD_COUNT = 7;
+// Native loader diagnostics, read-model budgets and Shell resource tests.
+export const WINDOWS_SHARD_ONE_OVERHEAD_MS = 90_000;
+
 export function discoverTestFiles(root = process.cwd()) {
   return globSync(applicationRoots.map(directory => directory + "/**/*.test.mjs"), {
     cwd: root,
@@ -27,10 +31,14 @@ export function checkTrackedTestOwnership(root = process.cwd()) {
   verifyTestOwnership(tracked, discoverTestFiles(root), globSync("website/tests/*.test.mjs", { cwd: root }).map(file => file.replaceAll("\\", "/")));
 }
 
-export function partitionTests(files, count, timings = {}, resourceOverheadMs = 60_000) {
+export function partitionTests(files, count, timings = {}, resourceOverheadMs = WINDOWS_SHARD_ONE_OVERHEAD_MS) {
   if (!Number.isInteger(count) || count < 1) throw new Error("Invalid test shard count");
   const bins = Array.from({ length: count }, (_, index) => ({ files: [], ms: index === 0 ? resourceOverheadMs : 0 }));
-  const weight = file => Number.isFinite(timings[file]) && timings[file] > 0 ? timings[file] : 500;
+  const weight = file => {
+    if (Number.isFinite(timings[file]) && timings[file] > 0) return timings[file];
+    // Approximate 75th-percentile Windows file times for newly added tests.
+    return file.endsWith("browser.test.mjs") ? 14_000 : 1_750;
+  };
   // Longest first, deterministic tie breaks; include shard 1's existing Shell tests.
   for (const file of [...files].sort((a, b) => weight(b) - weight(a) || a.localeCompare(b, "en"))) {
     const target = bins.reduce((best, bin) => bin.ms < best.ms ? bin : best);

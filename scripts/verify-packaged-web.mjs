@@ -836,8 +836,8 @@ async function stopChild(child) {
 
 export async function verifyPackagedBundledDependencies(runtimeWebRoot) {
   const patchedBundledDependencies = [
-    { name: "brace-expansion", version: "5.0.13" },
-    { name: "undici", version: "8.12.4" },
+    { name: "brace-expansion", version: "5.1.0" },
+    { name: "undici", version: "8.13.1" },
   ];
   for (const expected of patchedBundledDependencies) {
     const codingAgentRoot = join(runtimeWebRoot, "node_modules", "@earendil-works", "pi-coding-agent");
@@ -979,8 +979,9 @@ async function main() {
   for (const name of ["store-worker.cjs", "history-import.cjs", "integration.ps1", "integration.bash", "integration.zsh"]) {
     await assertFile(join(`${packagedRuntimeArchive}.unpacked`, "lib", "shell", "runtime", name));
   }
-  for (const name of ["worker.mjs", "session-history.mjs", "file-index.mjs", "file-ranking.mjs"]) {
-    await assertFile(join(`${packagedRuntimeArchive}.unpacked`, "lib", "read-runtime", name));
+  const readRuntimeSources = await readdir(join(projectRoot, "lib", "read-runtime"), { withFileTypes: true });
+  for (const source of readRuntimeSources.filter(file => file.isFile() && file.name.endsWith(".mjs"))) {
+    await assertFile(join(`${packagedRuntimeArchive}.unpacked`, "lib", "read-runtime", source.name));
   }
   await assertFile(join(`${packagedRuntimeArchive}.unpacked`, "lib", "harmony", "runtime", "sqlite-inspector.cjs"));
   await assertFile(join(`${packagedRuntimeArchive}.unpacked`, "lib", "harmony", "runtime", "sqlite-error-location.cjs"));

@@ -8,10 +8,12 @@ import { registerAbortHandler } from "@/hooks/useKeyboardShortcuts";
 import type { HistoryChatControls } from "@/lib/history-navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AgentMessage, BashExecutionMessage, SessionInfo, SessionTreeNode, UserMessage } from "@/lib/types";
-import { prepareMessageRetry } from "@/lib/message-retry";
+import { prepareHistoryMessageRetry } from "@/lib/session-index/restore-user-content";
+import type { Base64ImageAttachment } from "@/lib/image-attachments";
 import { messageFingerprint } from "@/lib/chat-history";
 import { CompactProcessContext } from "./CompactProcessContext";
 import { ChatHistory, type ChatHistoryHandle } from "./ChatHistory";
+import { usePagedChatHistory } from "@/hooks/session/usePagedChatHistory";
 import { MessageView } from "./MessageView";
 import { RenderErrorBoundary } from "./RenderErrorBoundary";
 import { ChatInput, type ChatInputHandle } from "./ChatInput";
@@ -54,7 +56,6 @@ import { PIORA_SIDE_CHAT_INSERT_MAIN_EVENT } from "./side-chat/side-chat-events"
 import type { OpenSideChatRequest, OpenSideChatResult } from "./side-chat/useSideChatController";
 import type { SessionCapabilitiesState } from "@/lib/session-capabilities";
 import { findVisionAgentStatus, VisionAgentStatus } from "./VisionAgentStatus";
-import { getVisionRetryPayload } from "@/lib/message-images";
 import type { CommandExecutionData } from "@/lib/command-execution";
 import { CommandExecutionDialog } from "./CommandExecutionView";
 
@@ -222,19 +223,21 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
   });
 
   // 稳定化 onEditContent 引用，配合 React.memo 防止历史消息重渲染
-  const handleEditContent = useCallback((content: string) => {
-    chatInputRef?.current?.insertIfEmpty(content);
-  }, [chatInputRef]);
+  const handleEditContent = useCallback((content: string, images?: Base64ImageAttachment[]) => {
+    if (!images?.length) { chatInputRef?.current?.insertIfEmpty(content); return; }
+    if (!chatInputRef?.current?.restoreCommandDraft({ value: content, files: [], images })) throw new Error(t("chatCommands.composerBusy"));
+    chatInputRef.current.focus();
+  }, [chatInputRef, t]);
 
   const {
-    nestedCallsStore, loading, sessionHydrating, error, retrySessionLoad, messages, entryIds, modelChanges, streamState, replyHistorySettling, activeLeafId, switchHistoryBranch, forkHistoryQuestion,
+    nestedCallsStore, data, loadSession, setPageTimingIds, loading, sessionHydrating, error, retrySessionLoad, messages, entryIds, modelChanges, streamState, replyHistorySettling, activeLeafId, switchHistoryBranch, forkHistoryQuestion,
     toolPermission, permissionSaving, handleToolPermission, toolReviews,
     agentRunning, backgroundSubagents, bashRunning, pendingBash, modelNames, modelList, modelError, modelThinkingLevels, modelThinkingLevelMaps, thinkingLevel,
     retryInfo, contextUsage, systemPromptBinding, systemPromptSelection, systemPromptSaving, forkingEntryId,
     isCompacting, compactionStartedAt, compactError, compactResult, displayModel: displayModelValue, sessionStats,
     slashCommands, slashCommandsLoading, slashCommandsError, commandCatalog, chatCommands, queuedMessages, capabilities,
     liveOutputFollowPaused,
-    notices, extensionDialog, extensionCustomUi, extensionStatuses, extensionWidgets, respondToExtensionUi, sendExtensionCustomInput, liveWorkflowSnapshot, liveWorkflowCorrupt,
+    notices, extensionDialog, extensionCustomUi, extensionStatuses, extensionWidgets, respondToExtensionUi, sendExtensionCustomInput, liveWorkflowSnapshot, liveWorkflowCorrupt, sessionBundle,
     isAutoModelSelection,
     agentPhase, interruptedRunId, runInterruption,
     isNew,
@@ -256,8 +259,8 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
     modelsRefreshKey, chatInputRef, onBranchDataChange, onSystemPromptChange, onSessionStatsPanelOpen,
   });
   const sessionBusy = agentRunning || bashRunning;
-  const sessionReadOnly = loading || sessionHydrating || Boolean(error);
-  const workflow = useWorkflow(session?.id ?? sessionIdRef.current, visible, sessionBusy, handleWorkflowAction, liveWorkflowSnapshot, sessionHydrating, liveWorkflowCorrupt);
+  const sessionReadOnly = loading || sessionHydrating || Boolean(error) || Boolean(session?.id && !toolPermission);
+  const workflow = useWorkflow(session?.id ?? sessionIdRef.current, visible, sessionBusy, handleWorkflowAction, liveWorkflowSnapshot, sessionHydrating, liveWorkflowCorrupt, Boolean(sessionBundle));
   const [replaceGoalRequest, setReplaceGoalRequest] = useState<{ inlineObjective?: string } | null>(null);
   const [pausedGoalSubmission, setPausedGoalSubmission] = useState<PausedGoalPendingSubmission | null>(null);
   const currentWorkflowRun = workflow.snapshot?.current ?? null;
@@ -268,7 +271,16 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
   );
   const hasPausedGoal = Boolean(currentWorkflowRun?.kind === "goal" && currentWorkflowRun.status === "paused");
   const [browserWaiting, setBrowserWaiting] = useState(false);
-  const responseTimings = useMemo(() => responseTaskTimings(messages, chatCommands.taskTimings), [messages, chatCommands.taskTimings]);
+  const historyRef = useRef<ChatHistoryHandle>(null);
+  const { messages: historyMessages, entryIds: historyEntryIds, modelChanges: historyModelChanges,
+    anchored: historyAnchored, page: historyPage, timeline: historyTimeline, jumpToEntry, jumpToLatest, loadTimeline,
+  } = usePagedChatHistory({
+    sessionId: session?.id, data, messages, entryIds, modelChanges, scrollContainer: scrollContainerRef,
+    visible: visible && !historyVisible,
+    preserveViewport: () => { pauseHistoryFollow(); historyRef.current?.preserveViewport(); },
+    reloadTail: async () => { if (session?.id) await loadSession(session.id); }, onTimingIds: setPageTimingIds,
+  });
+  const responseTimings = useMemo(() => responseTaskTimings(historyMessages, chatCommands.taskTimings), [historyMessages, chatCommands.taskTimings]);
   const timingInReply = !sessionBusy && [...responseTimings.values()].some(timing =>
     timing.commandId === chatCommands.taskTiming?.commandId && timing.outcome && timing.finishedAt !== undefined);
   const busySinceRef = useRef<number | null>(null);
@@ -309,10 +321,11 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
   const locallyClaimedInitialPromptRef = useRef<string | null>(null);
   const handleComposerSend = useCallback(async (...args: Parameters<typeof handleSend>) => {
     if (sessionReadOnly) return false;
+    if (historyAnchored) void jumpToLatest();
     const accepted = await handleSend(...args);
     if (accepted !== false) onPromptSubmitted?.();
     return accepted;
-  }, [handleSend, onPromptSubmitted, sessionReadOnly]);
+  }, [handleSend, onPromptSubmitted, historyAnchored, jumpToLatest, sessionReadOnly]);
   const handleEditFailedMessage = useCallback(async (message: UserMessage) => {
     if (!message.recoveryDraft) return;
     const draft = message.recoveryDraft;
@@ -334,34 +347,22 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
     const id = session?.id;
     retryInFlight.current = true; setPreparingRetry(true);
     try {
-      const payload = await prepareMessageRetry(message, async () => {
-        if (!id || !entryId) throw new Error(t("chat.longMessageUnavailable"));
-        const response = await fetch(`/api/sessions/${encodeURIComponent(id)}/entries/${encodeURIComponent(entryId)}/prompt-material`);
-        const data = await response.json();
-        if (!response.ok || typeof data.content !== "string") throw new Error(data.error ?? `HTTP ${response.status}`);
-        return data.content;
-      });
+      const payload = await prepareHistoryMessageRetry(message, id, entryId);
       if (retrySession.current !== id) return;
       await handleComposerSend(payload.message, payload.images, payload.files, undefined, payload.retryOfPromptIds, payload.commandInput);
     } finally { retryInFlight.current = false; setPreparingRetry(false); }
-  }, [sessionBusy, session?.id, handleComposerSend, t]);
+  }, [sessionBusy, session?.id, handleComposerSend]);
 
   const handleRetryWithoutImages = useCallback(async (message: UserMessage, entryId?: string) => {
     if (sessionBusy || retryInFlight.current) return;
     const id = session?.id;
     retryInFlight.current = true; setPreparingRetry(true);
     try {
-      const payload = await prepareMessageRetry(message, async () => {
-        if (!id || !entryId) throw new Error(t("chat.longMessageUnavailable"));
-        const response = await fetch(`/api/sessions/${encodeURIComponent(id)}/entries/${encodeURIComponent(entryId)}/prompt-material`);
-        const data = await response.json();
-        if (!response.ok || typeof data.content !== "string") throw new Error(data.error ?? `HTTP ${response.status}`);
-        return data.content;
-      });
+      const payload = await prepareHistoryMessageRetry(message, id, entryId, true);
       if (retrySession.current !== id) return;
       await handleComposerSend(payload.message, undefined, payload.files, undefined, payload.retryOfPromptIds, payload.commandInput);
     } finally { retryInFlight.current = false; setPreparingRetry(false); }
-  }, [sessionBusy, session?.id, handleComposerSend, t]);
+  }, [sessionBusy, session?.id, handleComposerSend]);
 
   useEffect(() => {
     if (!laboratory.ready || !isNew || !initialPrompt || sessionBusy || isAutoModelSelection && !(initialPrompt.commandInput?.inputMode !== "text" && initialPrompt.message.trimStart().startsWith("/"))) return;
@@ -519,21 +520,20 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
     return () => registerAbortHandler(null);
   }, [sessionBusy, backgroundSubagents, handleAbort, historyVisible, visible]);
 
-  const historyRef = useRef<ChatHistoryHandle>(null);
   const [highlightedEntryId, setHighlightedEntryId] = useState<string | null>(null);
   const [pendingHistoryFocus, setPendingHistoryFocus] = useState<string | null>(null);
   const handledFocusEntryRef = useRef<string | null>(null);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const focusHistoryEntry = useCallback((id: string) => {
-    if (!entryIds.includes(id)) return false;
+    if (!historyEntryIds.includes(id) && !historyPage) return false;
     pauseHistoryFollow();
-    setPendingHistoryFocus(id);
+    void jumpToEntry(id).then(found => { if (found) setPendingHistoryFocus(id); });
     return true;
-  }, [entryIds, pauseHistoryFollow]);
+  }, [historyEntryIds, jumpToEntry, historyPage, pauseHistoryFollow]);
   useEffect(() => {
     onHistoryControlsChange?.({ busy: sessionBusy || agentPhase?.kind === "stopping" || isCompacting || sessionReadOnly || deletingMessage || preparingRetry,
-      entryIds, leafId: activeLeafId, switchBranch: switchHistoryBranch, forkQuestion: forkHistoryQuestion, focusEntry: focusHistoryEntry });
-  }, [activeLeafId, agentPhase?.kind, deletingMessage, entryIds, focusHistoryEntry, forkHistoryQuestion, isCompacting, onHistoryControlsChange, preparingRetry, sessionBusy, sessionReadOnly, switchHistoryBranch]);
+      entryIds: historyEntryIds, leafId: activeLeafId, switchBranch: switchHistoryBranch, forkQuestion: forkHistoryQuestion, focusEntry: focusHistoryEntry });
+  }, [activeLeafId, agentPhase?.kind, deletingMessage, historyEntryIds, focusHistoryEntry, forkHistoryQuestion, isCompacting, onHistoryControlsChange, preparingRetry, sessionBusy, sessionReadOnly, switchHistoryBranch]);
   useEffect(() => () => onHistoryControlsChange?.(null), [onHistoryControlsChange]);
   useEffect(() => {
     if (!focusEntryId) return;
@@ -543,11 +543,11 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
   }, [focusEntryId, focusHistoryEntry, session?.id]);
   useEffect(() => {
     if (!pendingHistoryFocus || historyVisible || !visible) return;
-    if (!entryIds.includes(pendingHistoryFocus)) return;
+    if (!historyEntryIds.includes(pendingHistoryFocus)) return;
     historyRef.current?.revealEntry(pendingHistoryFocus);
     setHighlightedEntryId(pendingHistoryFocus);
     setPendingHistoryFocus(null);
-  }, [entryIds, historyVisible, pendingHistoryFocus, visible]);
+  }, [historyEntryIds, historyVisible, pendingHistoryFocus, visible]);
   useEffect(() => {
     if (!highlightedEntryId) return;
     const timer = window.setTimeout(() => setHighlightedEntryId(null), 4_000);
@@ -611,16 +611,11 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
     }
     return history.reverse();
   }, [messages]);
-  const userEntryIds = useMemo(() => messages.flatMap((message, index) => message.role === "user" ? [entryIds[index]] : []), [messages, entryIds]);
-  const revealHistoryForMinimap = useCallback((userIndex: number) => {
-    pauseHistoryFollow();
-    const id = userEntryIds[userIndex];
-    if (id) historyRef.current?.revealEntry(id);
-  }, [pauseHistoryFollow, userEntryIds]);
   const jumpToBottom = useCallback(() => {
     historyRef.current?.cancelNavigation();
-    handleScrollToBottom();
-  }, [handleScrollToBottom]);
+    if (!historyAnchored) handleScrollToBottom();
+    else void jumpToLatest().then(() => requestAnimationFrame(handleScrollToBottom));
+  }, [handleScrollToBottom, historyAnchored, jumpToLatest]);
 
   const isEmptyNew = isNew && messages.length === 0 && !streamState.isStreaming && !sessionBusy;
 
@@ -678,11 +673,11 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
   const visibleExtensionStatuses = extensionStatuses;
   const visionStatus = useMemo(() => findVisionAgentStatus(extensionStatuses), [extensionStatuses]);
   const visionFailed = visionStatus?.phase === "failed";
-  const visionRetryPayload = useMemo(() => visionFailed ? getVisionRetryPayload(messages) : null, [messages, visionFailed]);
+  const visionRetryIndex = visionFailed ? messages.findLastIndex(message => message.role === "user") : -1;
   const retryVisionAnalysis = useCallback(() => {
-    if (sessionBusy || !visionRetryPayload) return;
-    void handleComposerSend(visionRetryPayload.message, visionRetryPayload.images, undefined, undefined, undefined, visionRetryPayload.message.trimStart().startsWith("/") ? { inputMode: "text" } : undefined);
-  }, [handleComposerSend, sessionBusy, visionRetryPayload]);
+    const origin = messages[visionRetryIndex];
+    if (origin?.role === "user") void handleRetryMessage(origin, entryIds[visionRetryIndex]).catch(() => {});
+  }, [entryIds, handleRetryMessage, messages, visionRetryIndex]);
 
   const replySource = useMemo(() => {
     if (!session?.id || loading || error || sessionBusy || streamState.isStreaming || replyHistorySettling || isCompacting || extensionDialog || extensionCustomUi) return null;
@@ -971,7 +966,7 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
         </div>
       )}
 
-      <BrowserHandoffNotice sessionId={session?.id} busy={sessionBusy} visible={visible} deferInitialFetch={sessionHydrating} onWaitingChange={setBrowserWaiting} />
+      <BrowserHandoffNotice sessionId={session?.id} busy={sessionBusy} visible={visible} deferInitialFetch={sessionHydrating} initialState={sessionBundle?.browserWait} onWaitingChange={setBrowserWaiting} />
       {extensionDialog && extensionDialog.method !== "request_user_input" ? (
         <ExtensionDialog request={extensionDialog} onRespond={respondToExtensionUi} />
       ) : null}
@@ -1044,8 +1039,12 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
               key={session?.id ?? sessionIdRef.current ?? "new"}
               operations={chatCommands.records} commandActions={commandActions}
               responseTimings={responseTimings}
-              modelChanges={modelChanges}
-              messages={messages} compactProcess={compactProcess} interruptionId={interruptedRunId} streamingMessage={streamState.isStreaming ? streamState.streamingMessage as AgentMessage : null} entryIds={entryIds} busy={sessionBusy} streaming={streamState.isStreaming}
+              modelChanges={historyModelChanges}
+              messages={historyMessages} hasOlderHistory={Boolean(historyPage?.older)}
+              leadingAssistantEntryId={historyPage?.leadingAssistantEntryId} compactProcess={compactProcess}
+              interruptionId={historyAnchored ? null : interruptedRunId}
+              streamingMessage={!historyAnchored && streamState.isStreaming ? streamState.streamingMessage as AgentMessage : null}
+              entryIds={historyEntryIds} busy={sessionBusy} streaming={!historyAnchored && streamState.isStreaming}
               isNew={isNew} forkingEntryId={forkingEntryId} highlightedEntryId={highlightedEntryId}
               lastUserMsgRef={lastUserMsgRef} pendingScrollToUserRef={pendingScrollToUserRef} scrollContainer={scrollContainerRef} handleRef={historyRef}
               modelNames={modelNames} modelList={modelList} onSelectModel={sessionReadOnly ? undefined : handleModelChange} onOpenModels={onOpenModels} cwd={messageCwd} onOpenFile={onOpenFile}
@@ -1080,7 +1079,7 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
               <VisionAgentStatus
                 status={visionStatus}
                 t={t}
-                onRetry={visionRetryPayload ? retryVisionAnalysis : undefined}
+                onRetry={visionRetryIndex >= 0 ? retryVisionAnalysis : undefined}
                 onConfigure={onOpenModels ? () => onOpenModels() : undefined}
                 retryDisabled={sessionBusy}
               />
@@ -1137,13 +1136,16 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
             fallbackLabel={t("chat.messageRenderFailed")}
           >
             <ChatMinimap
-              messages={messages}
+              messages={historyMessages}
+              entryIds={historyEntryIds}
+              timeline={historyTimeline}
               scrollContainer={scrollContainerRef}
-              onRevealHistory={revealHistoryForMinimap}
+              onRevealEntry={focusHistoryEntry}
+              onOpenTimeline={loadTimeline}
             />
           </RenderErrorBoundary>
         )}
-        {showScrollToBottom ? (
+        {showScrollToBottom || historyAnchored ? (
           <div
             className="chat-scroll-to-bottom-layer"
             style={{ right: isMobile ? 0 : CHAT_MINIMAP_WIDTH }}
@@ -1152,8 +1154,8 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
               type="button"
               className="chat-scroll-to-bottom"
               onClick={jumpToBottom}
-              aria-label={t(liveOutputFollowPaused ? "chat.resumeAutoScroll" : "chat.scrollToBottom")}
-              title={t(liveOutputFollowPaused ? "chat.resumeAutoScroll" : "chat.scrollToBottom")}
+              aria-label={t(liveOutputFollowPaused && !historyAnchored ? "chat.resumeAutoScroll" : "chat.scrollToBottom")}
+              title={t(liveOutputFollowPaused && !historyAnchored ? "chat.resumeAutoScroll" : "chat.scrollToBottom")}
             >
               <AliIcon name="arrowdown" size={16} />
             </button>

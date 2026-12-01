@@ -1,4 +1,5 @@
 import { getMessageImageSource } from "@/lib/message-images";
+import { isHistoryImageMime } from "@/lib/session-index/payload-projection";
 import { entryToUiMessage } from "@/lib/session-reader";
 import { HistoryReadError, historyErrorResponse, readHistorySnapshot } from "@/lib/session-history-store";
 export const runtime = "nodejs";
@@ -13,7 +14,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const image = message && "content" in message && Array.isArray(message.content) ? getMessageImageSource(message.content[block]) : null;
     if (image?.type !== "base64" || !image.data) throw new HistoryReadError("Image not found", 404);
     const mime = image.media_type ?? "image/png";
-    if (!/^image\/(png|jpeg|gif|webp|avif|bmp)$/i.test(mime)) throw new HistoryReadError("Unsupported image format", 415);
+    if (!isHistoryImageMime(mime)) throw new HistoryReadError("Unsupported image format", 415);
     return new Response(Buffer.from(image.data, "base64"), { headers: { "Content-Type": mime, "Cache-Control": "private, max-age=60", "X-Content-Type-Options": "nosniff" } });
   } catch (error) { return historyErrorResponse(error); }
 }

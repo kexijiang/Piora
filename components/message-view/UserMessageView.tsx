@@ -3,7 +3,9 @@
 import { useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import { copyText } from "@/lib/clipboard";
-import { messageImageUrl } from "@/lib/message-images";
+import { getMessageImageSource, messageImageUrl } from "@/lib/message-images";
+import type { Base64ImageAttachment } from "@/lib/image-attachments";
+import { readProjectedUserText, restoreProjectedUserMessage } from "@/lib/session-index/restore-user-content";
 import type { ImageContent, TextContent, UserMessage } from "@/lib/types";
 import { isEditedPlanImplementationMessage, isPlanImplementationMessage } from "@/lib/workflow/plan-prompt";
 import { MODEL_IMAGE_UNSUPPORTED, type ModelSettingsFocusTarget } from "@/lib/model-image-error";
@@ -50,7 +52,7 @@ export function UserMessageView({
   forking?: boolean;
   onNavigate?: (entryId: string) => Promise<boolean>;
   prevAssistantEntryId?: string;
-  onEditContent?: (content: string) => void;
+  onEditContent?: (content: string, images?: Base64ImageAttachment[]) => void;
   onEditFailed?: (message: UserMessage) => Promise<void>;
   onRetry?: (message: UserMessage, entryId?: string) => Promise<void>;
   onRetryWithoutImages?: (message: UserMessage, entryId?: string) => Promise<void>;
@@ -117,6 +119,11 @@ export function UserMessageView({
     setContentLoading(true);
     setContentLoadError(null);
     try {
+      if (message.deferredEntryId && !historyVersion) {
+        const fullText = await readProjectedUserText(sessionId, entryId, message);
+        setLoadedContent(fullText);
+        return fullText;
+      }
       const response = await fetch(
         historyVersion
           ? `/api/sessions/${encodeURIComponent(sessionId)}/history/content?${new URLSearchParams({ entryId, kind: "prompt", version: historyVersion })}`
@@ -136,7 +143,7 @@ export function UserMessageView({
     } finally {
       setContentLoading(false);
     }
-  }, [hasDeferredContent, content, sessionId, entryId, t, historyVersion]);
+  }, [hasDeferredContent, content, sessionId, entryId, t, historyVersion, message]);
 
   useEffect(() => {
     if (contentExpanded && hasDeferredContent) void loadFullContent().catch(() => {});
@@ -331,7 +338,14 @@ export function UserMessageView({
                     setRetrying(true);
                     setRetryError(null);
                     void loadFullContent().then(async (fullContent) => {
-                      if (await onNavigate!(prevAssistantEntryId!)) onEditContent?.(fullContent);
+                      const original = sessionId && entryId ? await restoreProjectedUserMessage(message, sessionId, entryId) : message;
+                      const blocks = Array.isArray(original.content) ? original.content : [];
+                      const images = blocks.filter(block => block.type === "image").map(block => {
+                        const source = getMessageImageSource(block);
+                        if (source?.type !== "base64" || !source.data) throw new Error(t("chat.longMessageUnavailable"));
+                        return { data: source.data, mimeType: source.media_type ?? "image/png" };
+                      });
+                      if (await onNavigate!(prevAssistantEntryId!)) onEditContent?.(fullContent, images);
                     }).catch(reason => setRetryError(reason instanceof Error ? reason.message : String(reason)))
                       .finally(() => setRetrying(false));
                   }}

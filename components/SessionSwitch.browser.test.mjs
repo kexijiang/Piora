@@ -39,7 +39,13 @@ import{useRef,useState}from"react";import{createRoot}from"react-dom/client";
 import{ChatWindow}from"@/components/ChatWindow";import{I18nProvider}from"@/hooks/useI18n";
 const noop=()=>{},sessions=Object.fromEntries(${JSON.stringify([...recentIds, "broken", "long"])}.map(id=>[id,{id,path:"",cwd:"C:/"+id,created:"",modified:"sidebar-"+id,messageCount:2,firstMessage:id,name:"Chat "+id}]));
 window.sources=[];window.EventSource=class{static OPEN=1;static CLOSED=2;readyState=1;constructor(url){this.url=location.origin+url;window.sources.push(this);setTimeout(()=>this.onmessage?.({data:JSON.stringify({type:"connected"})}),0)}close(){this.readyState=2}};
-window.stream=text=>window.sources.filter(source=>source.readyState===1&&source.url.includes("/api/agent/b/events")).forEach(source=>source.onmessage?.({data:JSON.stringify({type:"message_update",message:{role:"assistant",content:[{type:"text",text}],timestamp:Date.now()}})}));
+const replySource = () => window.sources.findLast(source => {
+  const url = new URL(source.url);
+  return source.readyState === 1 && url.pathname === "/api/agent/b/events" && url.searchParams.get("transport") === "delta";
+});
+window.replyConnected = () => Boolean(replySource()?.onmessage);
+window.emitReplyEvent = event => replySource().onmessage({ data: JSON.stringify(event) });
+window.stream = text => window.emitReplyEvent({ type: "message_update", message: { role: "assistant", content: [{ type: "text", text }], timestamp: Date.now() } });
 function App(){const[selectedSession,setSelectedSession]=useState(sessions.a),[sessionKey,setSessionKey]=useState(0),[focused,setFocusedEntryId]=useState(null);
   const selectedSessionIdRef=useRef(null);selectedSessionIdRef.current=selectedSession.id;
   const workspaceNavigationVersionRef=useRef(0),suppressCwdBumpRef=useRef(false),chatInputRef=useRef(null);
@@ -171,7 +177,7 @@ function App(){const[selectedSession,setSelectedSession]=useState(sessions.a),[s
       await page.locator(`[data-chat-surface][data-session-id="${id}"]`).waitFor();
       assert.equal(new URL(page.url()).searchParams.get("session"), id);
     };
-    const composer = page.locator("#view textarea");
+    const composer = page.locator("#view .chat-composer-textarea");
     const loading = page.locator(".session-loading-indicator");
     const lastReply = id => page.getByText(`ANSWER_${id} · paragraph 23`, { exact: true });
     const processToggle = page.locator(".compact-process-toggle");
@@ -286,6 +292,70 @@ function App(){const[selectedSession,setSelectedSession]=useState(sessions.a),[s
     release("b");
     await lastReply("b_updated").waitFor();
     release("state:b");
+
+    checkpoint = "reply updates and extension input preserve the active draft";
+    await page.waitForFunction(() => window.replyConnected());
+    await composer.fill("original draft");
+    await composer.press("Home");
+    await page.evaluate(() => window.stream("Reply is still streaming"));
+    await page.getByText("Reply is still streaming", { exact: true }).waitFor();
+    assert.equal(await composer.evaluate(element => element === document.activeElement), true);
+    await page.evaluate(() => window.emitReplyEvent({
+      type: "extension_ui_request", id: "extension-text", method: "input", title: "Extension needs a value",
+    }));
+    const extensionDialog = page.getByRole("dialog").filter({ hasText: "Extension needs a value" });
+    await extensionDialog.waitFor();
+    assert.deepEqual(await composer.evaluate(element => [element === document.activeElement, element.selectionStart]), [true, 0]);
+    await page.keyboard.insertText("continued ");
+    assert.equal(await composer.inputValue(), "continued original draft");
+    assert.equal(await extensionDialog.getByRole("textbox").inputValue(), "");
+    await extensionDialog.getByRole("textbox").fill("deliberate response");
+    assert.equal(await extensionDialog.getByRole("textbox").inputValue(), "deliberate response");
+    await extensionDialog.getByRole("button", { name: "取消", exact: true }).click();
+    await extensionDialog.waitFor({ state: "detached" });
+
+    await composer.focus();
+    await page.evaluate(() => window.emitReplyEvent({
+      type: "extension_ui_request", id: "extension-editor", method: "editor", title: "Extension editor", prefill: "editor content",
+    }));
+    const editorDialog = page.getByRole("dialog").filter({ hasText: "Extension editor" });
+    await editorDialog.waitFor();
+    assert.equal(await composer.evaluate(element => element === document.activeElement), true);
+    assert.equal(await editorDialog.getByRole("textbox").inputValue(), "editor content");
+    await editorDialog.getByRole("button", { name: "取消", exact: true }).click();
+    await editorDialog.waitFor({ state: "detached" });
+
+    await composer.focus();
+    await page.evaluate(() => window.emitReplyEvent({
+      type: "extension_ui_request", id: "extension-terminal", method: "custom", lines: ["Extension terminal ready"],
+    }));
+    const extensionTerminal = page.getByRole("dialog").filter({ hasText: "Extension terminal ready" });
+    await extensionTerminal.waitFor();
+    assert.equal(await composer.evaluate(element => element === document.activeElement), true);
+    await extensionTerminal.getByText("Extension terminal ready").click();
+    assert.equal(await extensionTerminal.getByRole("textbox").evaluate(element => element === document.activeElement), true);
+    await page.evaluate(() => window.emitReplyEvent({
+      type: "extension_ui_request", id: "extension-terminal", method: "custom", lines: [], closed: true,
+    }));
+    await extensionTerminal.waitFor({ state: "detached" });
+
+    await page.evaluate(() => {
+      const input = document.createElement("input");
+      input.id = "focus-fixture-elsewhere";
+      input.setAttribute("aria-label", "Another editor");
+      document.querySelector("nav").append(input);
+    });
+    const otherEditor = page.getByRole("textbox", { name: "Another editor" });
+    await otherEditor.fill("typing elsewhere");
+    await page.evaluate(() => window.emitReplyEvent({
+      type: "extension_ui_request", id: "extension-insertion", method: "set_editor_text", text: "extension insertion",
+    }));
+    await page.waitForFunction(() => document.querySelector(".chat-composer-textarea").value.includes("extension insertion"));
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await otherEditor.evaluate(element => element === document.activeElement), true);
+    await page.keyboard.insertText(" continues");
+    assert.equal(await otherEditor.inputValue(), "typing elsewhere continues");
+    await otherEditor.evaluate(element => element.remove());
 
     checkpoint = "retry failed history";
     await select("broken");

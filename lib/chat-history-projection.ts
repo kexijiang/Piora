@@ -1,4 +1,4 @@
-import { buildCompactChatHistoryRows } from "./compact-chat-history";
+import { buildCompactChatHistoryRows, materializeCompactChatHistoryRows, prepareCompactChatHistoryRows } from "./compact-chat-history";
 import { insertCommandHistoryRows, layoutChatResponseRows, startsChatTurn } from "./chat-history";
 import { insertModelChangeRows, type ModelChangeNotice } from "./model-change-notices";
 import type { ChatCommandView } from "./chat-command-types";
@@ -7,8 +7,8 @@ import { appendHistoryMessage, joinedRows } from "./chat-segments";
 const NO_STABLE_KEYS: string[] = [];
 
 /** Rebuilt on persisted/history edits, not on every streaming text update. */
-export function prepareChatHistory(
-  saved: AgentMessage[], ids: string[], choices: ReadonlyMap<string, boolean>,
+export function prepareChatHistoryStructure(
+  saved: AgentMessage[], ids: string[],
   compact: boolean, direct: boolean, operations: ChatCommandView[], notices: ModelChangeNotice[],
 ) {
   const toolResults = new Map<string, ToolResultMessage>();
@@ -40,16 +40,30 @@ export function prepareChatHistory(
     ? message.content.flatMap(block => block.type === "toolCall" ? [block.toolCallId] : []) : []));
   // Keep global indices/keys. Slicing before projection would change anonymous
   // recovery identities and make the previous turn look like the latest turn.
-  const prefix = buildCompactChatHistoryRows(saved, ids, false, choices, -1, compact, direct,
+  const preparedPrefix = prepareCompactChatHistoryRows(saved, ids, false, -1, compact, direct,
     { start: 0, end: start, results: toolResults });
   const extras = insertModelChangeRows(insertCommandHistoryRows([], saved, ids, operations), ids, notices);
-  const rows = [...layoutChatResponseRows(prefix.rows, saved, false), ...extras.filter(row => row.index < start)]
-    .sort((a, b) => a.index - b.index);
   const user = saved[lastUser];
   const userRowKey = user?.role === "user" ? "message:" + (ids[lastUser] || user.clientPromptId || lastUser) : undefined;
-  return { saved, ids, choices, compact, direct, start, prefix, rows, keys: rows.map(row => row.key), userRowKey, prefixToolCalls, operations, notices,
-    tailExtras: extras.filter(row => row.index >= start),
+  return { saved, ids, compact, direct, start, preparedPrefix, userRowKey, prefixToolCalls, operations, notices,
+    prefixExtras: extras.filter(row => row.index < start), tailExtras: extras.filter(row => row.index >= start),
     metadata: { toolResults, userIndices, showTimestamps, lastUser, retryPrompts } };
+}
+
+export function applyChatHistoryExpansion(
+  structure: ReturnType<typeof prepareChatHistoryStructure>, choices: ReadonlyMap<string, boolean>,
+) {
+  const prefix = materializeCompactChatHistoryRows(structure.preparedPrefix, structure.ids, choices);
+  const rows = [...layoutChatResponseRows(prefix.rows, structure.saved, false), ...structure.prefixExtras]
+    .sort((a, b) => a.index - b.index);
+  return { ...structure, choices, prefix, rows, keys: rows.map(row => row.key) };
+}
+
+export function prepareChatHistory(
+  saved: AgentMessage[], ids: string[], choices: ReadonlyMap<string, boolean>,
+  compact: boolean, direct: boolean, operations: ChatCommandView[], notices: ModelChangeNotice[],
+) {
+  return applyChatHistoryExpansion(prepareChatHistoryStructure(saved, ids, compact, direct, operations, notices), choices);
 }
 
 /** Only the latest user turn is reprojected as its assistant/tool output grows. */

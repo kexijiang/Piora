@@ -1,10 +1,13 @@
 import { appendFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
+import { WINDOWS_TEST_SHARD_COUNT } from "./test-suite-files.mjs";
 
-export const allShards = ["windows-latest"].flatMap(os =>
-  [1, 2, 3, 4, 5, 6].map(shard => ({ os, shard })));
-const jobName = ({ os, shard }) => `tests / Tests (${os}, shard ${shard}/6)`;
+export const allShards = Array.from({ length: WINDOWS_TEST_SHARD_COUNT }, (_, index) => ({
+  os: "windows-latest",
+  shard: index + 1,
+}));
+const jobName = ({ os, shard }) => `tests / Tests (${os}, shard ${shard}/${WINDOWS_TEST_SHARD_COUNT})`;
 const fullPlan = () => ({ mode: "full", pending: allShards, reused: [] });
 
 export function selectMainPushRun(runs, sha) {
@@ -70,7 +73,7 @@ async function main() {
     getJobs: async id => (await api(`actions/runs/${id}/jobs?filter=latest&per_page=100`)).jobs,
   });
   await appendFile(output, `reuse=${result.mode === "reuse"}\nmatrix=${JSON.stringify({ include: result.pending })}\nplan=${JSON.stringify(result)}\n`);
-  const summary = `Exact commit ${sha}: reuse ${result.reused.length}/12 successful shards; run ${result.pending.length}/12 remaining shards.`;
+  const summary = `Exact commit ${sha}: reuse ${result.reused.length}/${allShards.length} successful shards; run ${result.pending.length}/${allShards.length} remaining shards.`;
   console.log(summary);
   if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, `${summary}\n\n${result.pending.map(shard => `- Run ${jobName(shard)}`).join("\n")}\n`);
 }

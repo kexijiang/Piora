@@ -14,7 +14,7 @@ test("chat timeline lists only user prompts and keeps both jump targets clickabl
     readFile(new URL("./ChatMinimap.module.css", import.meta.url), "utf8"),
   ]);
 
-  assert.match(component, /if \(message\.role !== "user"\) continue/);
+  assert.match(component, /messages\.flatMap\(\(message, index\) =>\s*message\.role === "user" \? \[\{ entryId: entryIds\?\.\[index\] \?\? "", preview: getUserPreview\(message\) \}\] : \[\]/);
   assert.match(component, /data-minimap-node-index/);
   assert.match(component, /data-minimap-preview-user/);
   assert.match(component, /piora:chat-timeline-pinned:v1/);
@@ -22,10 +22,13 @@ test("chat timeline lists only user prompts and keeps both jump targets clickabl
   assert.match(component, /aria-pressed=\{previewPinned\}/);
   assert.match(component, /previewOpen \|\| previewPinned/);
   assert.match(component, /onClick=\{\(\) => scrollToNode\(index\)\}/);
-  assert.match(component, /onRevealHistory\(target\)/);
+  assert.match(component, /if \(entryId && onRevealEntry\) onRevealEntry\(entryId\);\s*else onRevealHistory\?\.\(target\);/);
   assert.doesNotMatch(component, /ReactMarkdown|MarkdownBody|dangerouslySetInnerHTML|AssistantOutline|assistantPreviews|data-minimap-preview-assistant/);
-  assert.match(component, /<span className=\{styles\.previewText\}>\{users\[index\] \|\| t\("chat\.timelineAttachmentOnly"\)\}<\/span>/);
-  assert.doesNotMatch(chatWindow, /streamingMessage=\{streamState\.streamingMessage\}/);
+  assert.match(component, /<span className=\{styles\.previewText\}>\{users\[index\]\?\.preview \|\| t\("chat\.timelineAttachmentOnly"\)\}<\/span>/);
+  const minimap = chatWindow.match(/<ChatMinimap\b[\s\S]*?\/>/)?.[0];
+  assert.ok(minimap);
+  assert.match(minimap, /messages=\{historyMessages\}[\s\S]*timeline=\{historyTimeline\}/);
+  assert.doesNotMatch(minimap, /streamState|streamingMessage/);
   assert.match(styles, /\.previewText[\s\S]*white-space:\s*nowrap/);
 });
 
