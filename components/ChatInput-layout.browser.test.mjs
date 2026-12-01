@@ -10,6 +10,76 @@ const require = createRequire(import.meta.url);
 const { webpack } = require("next/dist/compiled/webpack/webpack.js");
 const repo = path.resolve(import.meta.dirname, "..");
 
+async function verifyModelProviderChoices(page, trigger, locale) {
+  const panel = page.locator(".model-settings-popover");
+  const modelsRow = panel.getByRole("menuitem", { name: locale === "zh-CN" ? /^模型/ : /^Model/ });
+  const group = provider => panel.getByRole("menuitem", { name: provider, exact: true });
+  const deepseek = group("deepseek");
+  const alpha = group("alpha-channel");
+  const beta = group("beta-channel");
+  const choices = panel.getByRole("menuitemradio");
+  const search = panel.locator(".model-settings-search input");
+  const focused = locator => locator.evaluate(element => document.activeElement === element);
+
+  assert.equal(await deepseek.count(), 1, "each provider has an interactive heading");
+  assert.equal(await deepseek.getAttribute("aria-expanded"), "true");
+  assert.equal(await deepseek.getAttribute("aria-current"), "true");
+  assert.equal(await alpha.getAttribute("aria-expanded"), "false");
+  assert.equal(await beta.getAttribute("aria-expanded"), "false");
+  assert.equal(await choices.count(), 1, "only the current provider's models are shown by default");
+  assert.equal(await choices.first().getAttribute("aria-checked"), "true");
+
+  await alpha.click();
+  assert.equal(await choices.count(), 17, "multiple providers can be open together");
+  await deepseek.focus();
+  await page.keyboard.press("ArrowDown");
+  assert.equal(await focused(choices.first()), true);
+  await page.keyboard.press("ArrowUp");
+  assert.equal(await focused(deepseek), true);
+  await page.keyboard.press("ArrowLeft");
+  assert.equal(await deepseek.getAttribute("aria-expanded"), "false");
+  await page.keyboard.press("ArrowDown");
+  assert.equal(await focused(alpha), true, "arrow navigation skips collapsed models");
+  await beta.press("ArrowRight");
+  assert.equal(await beta.getAttribute("aria-expanded"), "true");
+  await beta.press("ArrowLeft");
+  assert.equal(await beta.getAttribute("aria-expanded"), "false");
+
+  await search.fill("BETA-CHANNEL");
+  assert.equal(await choices.count(), 16, "searching a collapsed provider displays all its matching models");
+  await search.fill("Beacon 7");
+  assert.equal(await choices.count(), 1);
+  assert.match(await choices.first().textContent(), /Beacon 7/);
+  await search.fill("no such model");
+  assert.equal(await choices.count(), 0);
+  await search.fill("");
+  assert.equal(await alpha.getAttribute("aria-expanded"), "true");
+  assert.equal(await beta.getAttribute("aria-expanded"), "false");
+  assert.equal(await deepseek.getAttribute("aria-expanded"), "false");
+  assert.equal(await choices.count(), 16, "clearing search restores the browsing state");
+
+  await page.keyboard.press("Escape");
+  assert.equal(await focused(modelsRow), true);
+  await page.keyboard.press("Escape");
+  await panel.waitFor({ state: "hidden" });
+  assert.equal(await focused(trigger), true);
+  await page.keyboard.press("Enter");
+  await modelsRow.waitFor();
+  assert.equal(await focused(modelsRow), true);
+  await page.keyboard.press("ArrowRight");
+  await search.waitFor();
+  assert.equal(await focused(search), true);
+  assert.equal(await alpha.getAttribute("aria-expanded"), "true");
+  assert.equal(await deepseek.getAttribute("aria-expanded"), "false", "reopening remembers an explicit collapse of the current provider");
+
+  await search.fill("Beacon 7");
+  await page.keyboard.press("ArrowDown");
+  assert.equal(await focused(choices.first()), true);
+  await page.keyboard.press("Enter");
+  await panel.waitFor({ state: "hidden" });
+  await trigger.getByText("Beacon 7", { exact: true }).waitFor();
+}
+
 test("composer shrinks within a wide window and keeps menus and actions usable", { timeout: 180000 }, async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "piora-composer-layout-"));
   let browser;
@@ -36,6 +106,8 @@ import {useResizablePanel} from "@/hooks/useResizablePanel";
 import {createChatCommandCatalog} from "@/lib/chat-command-input";
 const catalog=createChatCommandCatalog([{name:"workflow",source:"extension",description:"Start a workflow and continue until complete"}]);
 const record={commandId:"sample-command",idempotencyKey:"sample",targetSessionId:"sample",acceptedAt:1792483200000,status:"completed",operation:{version:1,rawText:"/name 项目检查",catalogRevision:catalog.revision,command:catalog.commands.find(c=>c.name==="name"),arguments:"项目检查",phase:"settling",steps:[{id:"command",kind:"command",status:"completed",startedAt:1792483200000,completedAt:1792483200200}],result:{title:"chatCommands.renameCompleted",rename:{before:"新会话",after:"项目检查"}}}};
+const fixtureModels=[{provider:"deepseek",id:"deepseek-v4.1-flash",name:"DeepSeek V4.1 Flash Very Long Model Name",isDefault:true},
+  ...[["alpha-channel","Atlas"],["beta-channel","Beacon"]].flatMap(([provider,name])=>Array.from({length:16},(_,i)=>({provider,id:"fixture-"+(i+1),name:name+" "+(i+1)})))];
 function ResizableLauncher(){
   const panelRef=useRef(null),widthRef=useRef(820);
   const resize=useResizablePanel({ariaLabel:"Resize new chat",cssVariable:"--chat-column-width",defaultWidth:820,getCurrentWidth:()=>panelRef.current?.querySelector(".chat-column")?.getBoundingClientRect().width??820,getMaxWidth:()=>panelRef.current?.clientWidth-48,growthDirection:"left",dragScale:2,followDefaultWidth:true,proportional:true,minWidth:240,maxWidth:2000,panelRef,widthRef,storageKey:"fixture-chat-width"});
@@ -43,6 +115,7 @@ function ResizableLauncher(){
 }
 function App(){
   const {shortcut,setShortcut}=useSendShortcut();window.setSendShortcut=setShortcut;
+  const [model,setModel]=useState({provider:"deepseek",modelId:"deepseek-v4.1-flash"});
   const [busy,setBusy]=useState(false);window.setBusy=setBusy;
   const [queued,setQueued]=useState([]);window.setQueued=setQueued;
   const [runtimeQueue,setRuntimeQueue]=useState(null);window.setRuntimeQueue=setRuntimeQueue;
@@ -54,10 +127,10 @@ function App(){
     <section id="conversation"><ChatInput ref={value=>{window.composer=value}} onSend={(text,...args)=>{window.sent=true;window.submission={text,args};return true}} onAbort={()=>{window.stopped=true;setBusy(false)}}
       queueContent={<ChatCommandQueue records={queued} pendingMessages={runtimeQueue} onPendingAction={async(id,action)=>{window.pendingAction={id,action};if(window.failPendingAction)throw new Error("Pending action failed");setRuntimeQueue(current=>{const pendingInputs=current.pendingInputs.filter(item=>item.id!==id);return {pendingInputs,steering:pendingInputs.filter(item=>item.kind==="steer").map(item=>item.text),followUp:pendingInputs.filter(item=>item.kind==="followUp").map(item=>item.text)}})}} actions={{cancel:async record=>{window.cancelled=record.commandId;if(window.failQueueCancel)throw new Error("Queue cancellation failed");setQueued(current=>current.filter(item=>item.commandId!==record.commandId))},steer:async record=>{window.steered=record.commandId;setQueued(current=>current.filter(item=>item.commandId!==record.commandId))},edit:async record=>{window.editing=record.commandId;return record.preview},save:async(record,text)=>{if(window.failQueueEdit)throw new Error("Queue edit failed");window.edited={id:record.commandId,text};setQueued(current=>current.map(item=>item.commandId===record.commandId?{...item,preview:text}:item))},resume:async record=>{window.resumed=record.commandId;setQueued(current=>current.map(item=>item.commandId===record.commandId?{...item,queuePaused:false}:item))}}}/>}
       commandCatalog={catalog} onLoadSlashCommands={()=>{}} onQueueInput={async(text,images,files,onDurable,options)=>{(window.queuedInputs??=[]).push({text,delivery:options?.delivery});window.lastQueuedOptions=options;return true}}
-      onSteer={()=>true} onFollowUp={()=>true} isStreaming={busy} onModelChange={async()=>true} onThinkingLevelChange={()=>{}}
+      onSteer={()=>true} onFollowUp={()=>true} isStreaming={busy} onModelChange={async(provider,modelId)=>{setModel({provider,modelId});return true}} onThinkingLevelChange={()=>{}}
       workflow={conversationWorkflowEnabled?{mode:'agent',turnBudget:10}:undefined} workflowBusy={workflowBusy}
       toolPermission={conversationWorkflowEnabled?{mode:'full',legacy:false}:undefined} onToolPermissionChange={conversationWorkflowEnabled?()=>{}:undefined}
-      model={{provider:"deepseek",modelId:"deepseek-v4.1-flash"}} modelList={[{provider:"deepseek",id:"deepseek-v4.1-flash",name:"DeepSeek V4.1 Flash Very Long Model Name",isDefault:true}]}
+      model={model} modelList={fixtureModels}
       thinkingLevel="high" extensionStatuses={[{key:"fixture",text:"Ready"}]}
       toolbarControl={conversationWorkflowEnabled?<SystemPromptSelector selection={{mode:"default"}} onChange={()=>{}}/>:undefined}
       contextControl={!conversationWorkflowEnabled?<SystemPromptSelector selection={{mode:"default"}} onChange={()=>{}}/>:undefined}/></section>
@@ -181,13 +254,32 @@ createRoot(document.getElementById("root")).render(<App/>);`);
       assert.equal(await conversation.locator(".model-settings-control button").first().getAttribute("title"), "DeepSeek V4.1 Flash Very Long Model Name");
       assert.equal(await conversation.locator(".model-settings-trigger .model-default-badge").count(), 0, "the default model has no extra composer badge");
       assert.equal(await page.locator("[data-permission-trigger]").count(), 0, "disabled approvals hide the control in both composers");
-      await conversation.locator(".model-settings-trigger:not([data-permission-trigger])").click();
+      const modelTrigger = conversation.locator(".model-settings-trigger:not([data-permission-trigger])");
+      await modelTrigger.click();
       await page.locator(".model-settings-popover").waitFor();
       await page.getByRole("menuitem", { name: locale === "zh-CN" ? /^模型/ : /^Model/ }).click();
       await page.locator(".model-settings-choice").first().waitFor();
       assert.equal(await page.locator(".model-settings-choice .model-default-badge").count(), 0, "model choices also omit the redundant badge");
+      await verifyModelProviderChoices(page, modelTrigger, locale);
+      await page.setViewportSize({ width: 390, height: 800 });
+      const desktopConversationWidth = await conversation.evaluate(section => section.style.width);
+      await conversation.evaluate(section => { section.style.width = "342px"; });
+      const mobileModels = page.locator(".model-settings-popover");
+      await modelTrigger.click();
+      await mobileModels.getByRole("menuitem", { name: locale === "zh-CN" ? /^模型/ : /^Model/ }).click();
+      const betaProvider = mobileModels.getByRole("menuitem", { name: "beta-channel", exact: true });
+      assert.equal(await betaProvider.getAttribute("aria-current"), "true");
+      assert.equal(await betaProvider.getAttribute("aria-expanded"), "false");
+      await betaProvider.click();
+      assert.equal(await mobileModels.getByRole("menuitemradio", { name: "Beacon 7", checked: true }).isVisible(), true);
+      const modelBounds = await mobileModels.boundingBox();
+      assert.ok(modelBounds.x >= 7 && modelBounds.x + modelBounds.width <= 383, "mobile model groups fit inside the viewport");
+      await betaProvider.click();
       await page.keyboard.press("Escape");
       await page.keyboard.press("Escape");
+      await mobileModels.waitFor({ state: "hidden" });
+      await conversation.evaluate((section, width) => { section.style.width = width; }, desktopConversationWidth);
+      await page.setViewportSize({ width: 1440, height: 1100 });
       await conversation.locator('button[aria-haspopup="listbox"]').click();
       await page.getByRole("listbox").waitFor();
       await page.keyboard.press("Escape");

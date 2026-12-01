@@ -36,11 +36,11 @@ export function useInputPrediction(source: ReplySource | null, cwd: string | nul
     const requestPrediction = async () => {
       let cacheKey: string | undefined;
       try {
-        cacheKey = `prediction:v2:${await replyCacheKey([sessionId, sourceEntryId, leafId, config.model, language])}`;
+        cacheKey = `prediction:v3:${await replyCacheKey([sessionId, sourceEntryId, leafId, config.model, config.maxCharacters, config.prompt, language])}`;
         const saved = await readComposerRecord<{ text: string }>("replies", cacheKey);
         if (controller.signal.aborted) return;
         if (saved && typeof saved.text === "string") {
-          setResult({ key, text: normalizePredictionText(saved.text) });
+          setResult({ key, text: normalizePredictionText(saved.text, config.maxCharacters) });
           return;
         }
       } catch { /* Prediction can still run when local storage is unavailable. */ }
@@ -59,7 +59,7 @@ export function useInputPrediction(source: ReplySource | null, cwd: string | nul
         if (!response.ok) return;
         const data = await response.json();
         if (signal.aborted || typeof data?.text !== "string") return;
-        const text = normalizePredictionText(data.text);
+        const text = normalizePredictionText(data.text, config.maxCharacters);
         setResult({ key, text });
         if (cacheKey) void cacheComposerReply(cacheKey, { text }).catch(() => {});
       } catch { /* Optional predictions never interrupt the composer. */ }

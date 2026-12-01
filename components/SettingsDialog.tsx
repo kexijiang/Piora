@@ -198,7 +198,8 @@ export function SettingsDialog({
 
           <main className={`${styles.content} settings-content`}>
             <div className={`${styles.contentBody}${embedded ? ` ${styles.contentBodyEmbedded}` : ""}`}>
-            <div className={`${styles.contentCanvas} settings-embedded-section`} data-embedded={embedded} data-wide={widePage}>
+            <div className={`${styles.contentCanvas} settings-embedded-section`} data-embedded={embedded} data-wide={widePage}
+              data-full-width={embedded && activeKey === "appearance"}>
             <div className={styles.tabPanel}>
             {searching ? (
               <>

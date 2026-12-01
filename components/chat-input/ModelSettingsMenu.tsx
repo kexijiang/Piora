@@ -1,10 +1,11 @@
 "use client";
 
-import React from "react";
+import React, { useCallback, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useI18n } from "@/hooks/useI18n";
 import { AliIcon } from "../AliIcon";
 import { ModelProviderIcon } from "../ModelProviderIcon";
+import { ModelChoices, type ModelProviderGroup } from "./ModelChoices";
 import {
   THINKING_LEVELS,
   THINKING_LEVEL_DESC_KEYS,
@@ -24,7 +25,7 @@ export interface ModelSettingsMenuProps {
   model?: { provider: string; modelId: string } | null;
   currentName: string | null;
   modelOptions: ModelOption[];
-  modelsByProvider: { provider: string; options: ModelOption[] }[];
+  modelsByProvider: ModelProviderGroup[];
   showModelFilter: boolean;
   modelFilter: string;
   onModelFilterChange: (next: string) => void;
@@ -74,13 +75,40 @@ export function ModelSettingsMenu({
   onAbortCompaction,
 }: ModelSettingsMenuProps) {
   const { t } = useI18n();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const modelsRowRef = useRef<HTMLButtonElement>(null);
+  const focusAfterRender = useRef<"root" | "models" | null>(null);
+  const focusModelChoices = useCallback(() => {
+    const panel = panelRef.current;
+    const first = panel?.querySelector<HTMLInputElement>(".model-settings-search input")
+      ?? panel?.querySelector<HTMLButtonElement>(".model-settings-list button");
+    first?.focus();
+  }, [panelRef]);
+
+  useLayoutEffect(() => {
+    const target = focusAfterRender.current;
+    focusAfterRender.current = null;
+    if (target === "root") modelsRowRef.current?.focus();
+    if (target === "models") focusModelChoices();
+  }, [dropdownOpen, focusModelChoices, menuSection]);
+
+  const openModelChoices = (fromKeyboard: boolean) => {
+    if (fromKeyboard && menuSection === "models") {
+      focusModelChoices();
+      return;
+    }
+    if (fromKeyboard) focusAfterRender.current = "models";
+    onSelectSection("models");
+  };
 
   return (
     <div ref={dropdownRef} className="model-settings-control">
       <button
+        ref={triggerRef}
         type="button"
         className={`model-settings-trigger${dropdownOpen ? " is-open" : ""}`}
         onClick={(event) => {
+          if (!dropdownOpen && event.detail === 0) focusAfterRender.current = "root";
           const rect = event.currentTarget.getBoundingClientRect();
           onToggleDropdown({ top: rect.top, left: rect.left, width: rect.width });
         }}
@@ -129,55 +157,17 @@ export function ModelSettingsMenu({
         ));
 
         const renderModelChoices = () => (
-          <>
-            {showModelFilter ? (
-              <div className="model-settings-search">
-                <AliIcon name="search" size={13} />
-                <input
-                  value={modelFilter}
-                  onChange={(event) => onModelFilterChange(event.target.value)}
-                  placeholder={t("chat.filterModels")}
-                  aria-label={t("chat.filterModels")}
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-              </div>
-            ) : null}
-            <div className="model-settings-list">
-              {modelsByProvider.length === 0 ? (
-                <div className="model-settings-empty">
-                  {modelFilter.trim() ? t("chat.noMatchingModels") : t("chat.noModels")}
-                </div>
-              ) : modelsByProvider.map((group) => (
-                <div key={group.provider}>
-                  {modelsByProvider.length > 1 ? <div className="model-settings-provider">{group.provider}</div> : null}
-                  {group.options.map((option) => {
-                    const isActive = !isAutoModelSelection && option.modelId === model?.modelId && option.provider === model?.provider;
-                    return (
-                      <button
-                        key={`${option.provider}:${option.modelId}`}
-                        type="button"
-                        className={`model-settings-choice${isActive ? " is-active" : ""}`}
-                        onClick={() => onSelectModel(option.provider, option.modelId, isActive)}
-                        role="menuitemradio"
-                        aria-checked={isActive}
-                      >
-                        <ModelProviderIcon
-                          className="model-settings-choice-icon"
-                          provider={option.provider}
-                          modelId={option.modelId}
-                          modelName={option.name}
-                          size={15}
-                        />
-                        <span className="model-settings-choice-label">{option.name}</span>
-                        {isActive ? <AliIcon name="check" size={11} /> : null}
-                      </button>
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
-          </>
+          <ModelChoices
+            groups={modelsByProvider}
+            model={isAutoModelSelection ? null : model}
+            showFilter={showModelFilter}
+            filter={modelFilter}
+            onFilterChange={onModelFilterChange}
+            onSelectModel={(provider, modelId, isActive, fromKeyboard) => {
+              onSelectModel(provider, modelId, isActive);
+              if (fromKeyboard) triggerRef.current?.focus();
+            }}
+          />
         );
 
         const renderReasoningChoices = () => (
@@ -215,8 +205,13 @@ export function ModelSettingsMenu({
             onKeyDown={(event) => {
               if (event.key !== "Escape") return;
               event.stopPropagation();
-              if (menuSection) onSelectSection(null);
-              else onCloseDropdown();
+              if (menuSection) {
+                if (menuSection === "models") focusAfterRender.current = "root";
+                onSelectSection(null);
+              } else {
+                onCloseDropdown();
+                triggerRef.current?.focus();
+              }
             }}
           >
             {visibleSection ? (
@@ -230,10 +225,16 @@ export function ModelSettingsMenu({
             ) : (
               <div className="model-settings-root" role="menu">
                 <button
+                  ref={modelsRowRef}
                   type="button"
                   className={`model-settings-row${menuSection === "models" ? " is-active" : ""}`}
                   onMouseEnter={() => { if (!isMobile) onSelectSection("models"); }}
-                  onClick={() => onSelectSection("models")}
+                  onClick={event => openModelChoices(event.detail === 0)}
+                  onKeyDown={event => {
+                    if (event.key !== "ArrowRight" || event.altKey || event.ctrlKey || event.metaKey) return;
+                    event.preventDefault();
+                    openModelChoices(true);
+                  }}
                   role="menuitem"
                 >
                   <span className="model-settings-row-label">{t("i18n.model")}</span>

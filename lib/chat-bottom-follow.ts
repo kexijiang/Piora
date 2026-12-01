@@ -11,26 +11,34 @@ export function pinChatBottom(container: HTMLElement): void {
   followers.get(container)?.pin();
 }
 
+export function observeChatBottomLayout(container: HTMLElement, pin: () => void): () => void {
+  // Correct the offset in the resize callback, before the new layout paints.
+  const resize = new ResizeObserver(pin);
+  resize.observe(container);
+  if (container.firstElementChild) resize.observe(container.firstElementChild);
+  // Images and embedded UI can load independently of the stream update.
+  container.addEventListener("load", pin, true);
+  return () => {
+    resize.disconnect();
+    container.removeEventListener("load", pin, true);
+  };
+}
+
 /** Keep a requested bottom jump anchored while virtual rows and lazy content settle. */
 export function followChatBottom(container: HTMLElement, pin: () => void): () => void {
   followers.get(container)?.stop();
   let frame = 0;
   let stopped = false;
   const update = () => { if (!stopped && container.clientHeight > 0) pin(); };
-  // ResizeObserver runs before paint. Deferring its correction to rAF lets
-  // one frame show the old offset after code, images or virtual rows grow.
-  const resize = new ResizeObserver(update);
-  resize.observe(container);
-  if (container.firstElementChild) resize.observe(container.firstElementChild);
+  const stopObservingLayout = observeChatBottomLayout(container, update);
   const mutation = new MutationObserver(update);
   mutation.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class"] });
   const cleanup = () => {
     if (stopped) return;
     stopped = true;
     if (followers.get(container) === follower) followers.delete(container);
-    resize.disconnect();
+    stopObservingLayout();
     mutation.disconnect();
-    container.removeEventListener("load", update, true);
     container.removeEventListener("wheel", cleanup);
     container.removeEventListener("touchstart", cleanup);
     container.removeEventListener("pointerdown", cleanup);
@@ -40,7 +48,6 @@ export function followChatBottom(container: HTMLElement, pin: () => void): () =>
   const onKeyDown = (event: KeyboardEvent) => {
     if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) cleanup();
   };
-  container.addEventListener("load", update, true);
   container.addEventListener("wheel", cleanup, { passive: true });
   container.addEventListener("touchstart", cleanup, { passive: true });
   container.addEventListener("pointerdown", cleanup, { passive: true });

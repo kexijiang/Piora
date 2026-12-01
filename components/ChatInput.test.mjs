@@ -40,6 +40,7 @@ const chatInputSource = [
   readFileSync(new URL("./chat-input/ComposerMenus.tsx", import.meta.url), "utf8"),
   readFileSync(new URL("./chat-input/ComposerMetrics.tsx", import.meta.url), "utf8"),
   readFileSync(new URL("./chat-input/ModelSettingsMenu.tsx", import.meta.url), "utf8"),
+  readFileSync(new URL("./chat-input/ModelChoices.tsx", import.meta.url), "utf8"),
   readFileSync(new URL("./chat-input/ComposerFooterControls.tsx", import.meta.url), "utf8"),
   readFileSync(new URL("./chat-input/useFileMentionAutocomplete.ts", import.meta.url), "utf8"),
   readFileSync(new URL("./chat-input/usePromptOptimization.ts", import.meta.url), "utf8"),
@@ -155,7 +156,7 @@ test("uses one composer chip for model and reasoning without a speed setting", (
   assert.doesNotMatch(modelRoot, /name="arrowright"/);
 });
 
-test("filters model options by name and id", () => {
+test("filters model options by name, id, and provider", () => {
   const options = [
     { provider: "ollama", modelId: "qwen3:latest", name: "Qwen 3" },
     { provider: "anthropic", modelId: "claude-sonnet-4-6", name: "Claude Sonnet 4.6" },
@@ -164,7 +165,7 @@ test("filters model options by name and id", () => {
 
   assert.deepEqual(filterModelOptions(options, "QWEN"), [options[0]]);
   assert.deepEqual(filterModelOptions(options, "claude-sonnet"), [options[1]]);
-  assert.equal(filterModelOptions(options, "OpenAI").length, 0);
+  assert.deepEqual(filterModelOptions(options, "OpenAI"), [options[2]]);
   assert.equal(filterModelOptions(options, "anthropic/claude").length, 0);
   assert.equal(filterModelOptions(options, "missing").length, 0);
   assert.equal(filterModelOptions(options, "  "), options);
@@ -501,7 +502,7 @@ test("queue keeps a single row across submission and runtime handoff", () => {
   assert.equal(render("completed", {steering:[],followUp:[],pendingInputs:[]}), "");
 });
 
-test("renders skills, addendum breakdown rows and a dismissible prompt budget hint", () => {
+test("renders context usage with skills and runtime breakdown rows", () => {
   const html = renderToStaticMarkup(
     React.createElement(
       I18nProvider,
@@ -540,9 +541,8 @@ test("renders skills, addendum breakdown rows and a dismissible prompt budget hi
   );
   assert.match(html, /技能列表/);
   assert.match(html, /运行时附加说明/);
-  assert.match(html, /data-prompt-budget-hint/);
-  assert.match(html, /AGENTS\.md 项目指令过长/);
-  assert.match(html, /知道了/);
+  assert.match(html, /data-context-used="60\.00"/);
+  assert.doesNotMatch(html, /data-prompt-budget-hint|技能列表过长|AGENTS\.md 项目指令过长/);
 });
 
 test("renders ImageUnsupportedComposerWarning guidance cleanly", async () => {

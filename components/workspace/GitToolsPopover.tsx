@@ -34,7 +34,7 @@ export function GitToolsPopover(props: Props) {
   const dialogId = useId();
   const stats = getTrackedGitLineStats(props.status);
   return <div className={styles.anchor}>
-    <button ref={trigger} className={`topbar-control ${styles.trigger}`} type="button" aria-label={t("gitTools.title")} title={t("gitTools.title")}
+    <button ref={trigger} className={`topbar-control ${styles.trigger}`} type="button" aria-label={t("gitTools.title")} title={t("gitTools.changesTooltip")}
       aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? dialogId : undefined} onClick={() => setOpen(value => !value)}>
       <GitToolsIcon name="branch" className={styles.leadingIcon} /><span className={styles.triggerText}>{t("gitTools.title")}</span>
       <span className={styles.stats}><span className={styles.add}>+{stats.additions}</span><span className={styles.remove}>−{stats.deletions}</span></span>
@@ -104,6 +104,7 @@ function GitToolsContent({ cwd, status, onOpenChanges, onOpenCommit, onSelectWor
   }, [cwd, onClose, onSelectWorktree, refresh, state, t]);
 
   const openChanges = () => { onClose(); onOpenChanges(); };
+  const changesScopeId = `${id}-changes-scope`;
   return <div ref={panel} id={id} role="dialog" aria-label={t("gitTools.title")} className={styles.panel} style={{ ...position, maxHeight: `calc(100dvh - ${position.top + 12}px)` }} data-git-tools>
     <div className={styles.header}>
       <span className={styles.title}>{t("gitTools.title")}</span>
@@ -111,7 +112,12 @@ function GitToolsContent({ cwd, status, onOpenChanges, onOpenCommit, onSelectWor
       <button type="button" className={styles.iconButton} aria-label={t("gitTools.expand")} onClick={openChanges}><AliIcon name="expand" size={14} /></button>
       <button type="button" className={styles.iconButton} aria-label={t("gitTools.close")} onClick={onClose}><AliIcon name="close" size={14} /></button>
     </div>
-    <button className={styles.row} type="button" onClick={openChanges}><GitToolsIcon name="changes" className={styles.leadingIcon} /><span className={styles.label}>{t("gitTools.changes")}</span><span className={styles.stats}><span className={styles.add}>+{stats.additions}</span><span className={styles.remove}>−{stats.deletions}</span></span></button>
+    <button className={styles.row} type="button" onClick={openChanges} aria-describedby={changesScopeId}>
+      <GitToolsIcon name="changes" className={styles.leadingIcon} />
+      <span className={styles.label}>{t("gitTools.changes")}</span>
+      <span className={styles.stats}><span className={styles.add}>+{stats.additions}</span><span className={styles.remove}>−{stats.deletions}</span></span>
+    </button>
+    <p id={changesScopeId} className={`${styles.caption} ${styles.changesScope}`}>{t("gitTools.changesScope")}</p>
     <button className={styles.row} type="button" aria-expanded={expanded} aria-controls={`${id}-worktrees`} onClick={() => setExpanded(value => !value)} title={currentRoot}>
       <GitToolsIcon name="branch" className={styles.leadingIcon} /><span className={styles.label}>{status.branch || current?.branch || t("gitTools.detached")}</span><AliIcon name="chevron-right" size={12} style={{ transform: expanded ? "rotate(-90deg)" : "rotate(90deg)" }} />
     </button>

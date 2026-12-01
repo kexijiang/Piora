@@ -2294,12 +2294,52 @@ select:focus-visible,
 }
 
 .model-settings-provider {
-  padding: 7px 8px 4px;
+  padding: 6px 8px;
   color: var(--text-dim);
   font-size: var(--text-xs);
   font-weight: 620;
-  letter-spacing: 0.055em;
-  text-transform: uppercase;
+}
+
+.model-settings-provider-toggle {
+  display: flex;
+  width: 100%;
+  min-height: 32px;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+}
+
+.model-settings-provider-toggle > svg {
+  flex: 0 0 auto;
+}
+
+.model-settings-provider-toggle > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.model-settings-provider[aria-current="true"] {
+  color: var(--text);
+}
+
+.model-settings-provider-toggle[aria-current="true"] > svg {
+  color: var(--accent);
+}
+
+.model-settings-provider-toggle:hover,
+.model-settings-provider-toggle:focus-visible {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.model-settings-provider-models > .model-settings-choice {
+  padding-inline-start: 27px;
 }
 
 .model-settings-choice {
@@ -4339,11 +4379,15 @@ pre, code {
   padding: 0.08em 0.35em;
   color: var(--chat-inline-code-color);
   font-family: var(--font-code-family);
-  font-size: 0.9em;
+  font-size: inherit;
   box-shadow: none;
 }
 .markdown-body a .markdown-inline-code {
   color: inherit;
+}
+.markdown-body .markdown-code-block pre,
+.markdown-body .markdown-code-block pre code {
+  font-size: inherit;
 }
 .markdown-body mark {
   color: var(--chat-highlight-color, var(--accent));
@@ -6150,6 +6194,3 @@ html.dark .material-icon-dark { display: inline; }
 /* The native modal window contributes the scrim while the actual webpage stays underneath. */
 html.piora-browser-dialog, html.piora-browser-dialog body { background: transparent !important; }
 html.piora-browser-dialog body::before, html.piora-browser-dialog body::after { display: none !important; }
-
-.context-usage-budget-hint { margin-top: 8px; padding: 8px 10px; display: grid; gap: 4px; border-radius: var(--radius-control); background: color-mix(in srgb, #f59e0b 12%, var(--bg)); color: var(--text-muted); font-size: var(--text-xs); line-height: 1.45; }
-.context-usage-budget-hint button { justify-self: start; border: 0; background: transparent; color: var(--accent); cursor: pointer; font: inherit; padding: 0; }

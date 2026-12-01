@@ -128,9 +128,8 @@ export function filterModelOptions(options: ModelOption[], query: string): Model
   if (!normalizedQuery) return options;
 
   return options.filter((option) => (
-    `${option.name} ${option.modelId}`
-      .toLocaleLowerCase()
-      .includes(normalizedQuery)
+    option.provider.toLocaleLowerCase().includes(normalizedQuery)
+    || `${option.name} ${option.modelId}`.toLocaleLowerCase().includes(normalizedQuery)
   ));
 }
 
