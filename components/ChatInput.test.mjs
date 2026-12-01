@@ -40,6 +40,7 @@ const chatInputSource = [
   readFileSync(new URL("./chat-input/ComposerMenus.tsx", import.meta.url), "utf8"),
   readFileSync(new URL("./chat-input/ComposerMetrics.tsx", import.meta.url), "utf8"),
   readFileSync(new URL("./chat-input/ModelSettingsMenu.tsx", import.meta.url), "utf8"),
+  readFileSync(new URL("./chat-input/ModelChoices.tsx", import.meta.url), "utf8"),
   readFileSync(new URL("./chat-input/ComposerFooterControls.tsx", import.meta.url), "utf8"),
   readFileSync(new URL("./chat-input/useFileMentionAutocomplete.ts", import.meta.url), "utf8"),
   readFileSync(new URL("./chat-input/usePromptOptimization.ts", import.meta.url), "utf8"),
@@ -155,7 +156,7 @@ test("uses one composer chip for model and reasoning without a speed setting", (
   assert.doesNotMatch(modelRoot, /name="arrowright"/);
 });
 
-test("filters model options by name and id", () => {
+test("filters model options by name, id, and provider", () => {
   const options = [
     { provider: "ollama", modelId: "qwen3:latest", name: "Qwen 3" },
     { provider: "anthropic", modelId: "claude-sonnet-4-6", name: "Claude Sonnet 4.6" },
@@ -164,7 +165,7 @@ test("filters model options by name and id", () => {
 
   assert.deepEqual(filterModelOptions(options, "QWEN"), [options[0]]);
   assert.deepEqual(filterModelOptions(options, "claude-sonnet"), [options[1]]);
-  assert.equal(filterModelOptions(options, "OpenAI").length, 0);
+  assert.deepEqual(filterModelOptions(options, "OpenAI"), [options[2]]);
   assert.equal(filterModelOptions(options, "anthropic/claude").length, 0);
   assert.equal(filterModelOptions(options, "missing").length, 0);
   assert.equal(filterModelOptions(options, "  "), options);
