@@ -1,5 +1,11 @@
 # 桌面自动化测试
 
+### 已发布版本的安装升级与资料恢复
+
+在 GitHub Actions 手动运行 **Verify a published Windows upgrade**，填入已发布的起始版本与目标版本标签。临时 Windows 环境会校验两个安装包的大小与 SHA-256，验证取消安装保留原进程、重试后就地升级，以及升级后旧聊天的完整段落和原文字节。两个标签相同时只检查取消安装。截图与结果保存在本次运行的 `installed-upgrade-evidence` 产物中。
+
+用 `node scripts/run-desktop-e2e.mjs --scenario trash-restore` 验证五种窗口宽度下的回收站恢复。可用 `--executable` 指定已安装的 Piora，测试使用独立资料目录和合成会话。
+
 本入口是 [#247](https://github.com/kexijiang/Piora/issues/247) 的首批基础设施：复用 Piora Dev 启动器，以 Playwright/CDP 操作真实 Electron 主窗口，并记录断言、截图和清理结果。它独立于 Intelligent UI。
 
 默认 `settings-theme` 场景通过设置按钮打开外观界面，点击深色主题，核对实际页面主题与持久设置，刷新后再次核对，再切换浅色并重复验证。它没有模型调用，不需要供应商凭据，也不直接写入主题状态。另有 Windows 专用的 `stop-shell` / `stop-bash` 停止场景，使用本地模型响应夹具和真实 shell 进程，见下文。
