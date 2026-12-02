@@ -34,6 +34,18 @@ import { markSubagentChanged } from "@/hooks/useTaskStatus";
 import { useChatCommandOperations } from "@/hooks/useChatCommandOperations";
 import type { ChatStateBundle } from "@/lib/session-index/state-bundle-types";
 import { chatTimingPromptIds, fetchChatStateBundle, fetchChatStateFallback } from "./session/session-state-client";
+import {
+  EVENT_STREAM_CONNECT_TIMEOUT_MS,
+  EVENT_STREAM_RETRY_DELAY_MS,
+  EventStreamConnectionError,
+  logEventStreamHandshakeFailure,
+  observeEventStreamNonBlocking,
+  shouldRetryEventStreamHandshake,
+  type EventStreamCloseReason,
+  type EventStreamConnectionResult,
+  type EventStreamConnectionStatus,
+  type ManagedEventSource,
+} from "./session/event-stream-connection";
 import { createChatCommandCatalog, persistentChatInputOptions } from "@/lib/chat-command-input";
 import type { ChatCommandCatalog, ChatCommandView, ChatInputOptions } from "@/lib/chat-command-types";
 import type { WorkflowAction, WorkflowPromptOptions, WorkflowSnapshot, WorkflowStateStatus } from "@/lib/workflow-types";
@@ -255,33 +267,12 @@ const PROMPT_SETTLE_MAX_MS = 20_000;
 const AGENT_STATE_RECONCILE_MS = 15_000;
 const CONTEXT_USAGE_REFRESH_MS = 1_500;
 const BASH_STATE_RECONCILE_MS = 1_000;
-// Cold sessions create their AgentSession on the server when the events route
-// or the first command arrives; that setup (model runtime + resource loader)
-// can take longer than a default fetch timeout. Keep the connect window wide
-// so a slow first start never fails the send.
-const EVENT_STREAM_CONNECT_TIMEOUT_MS = 30_000;
 const MAX_NOTICES = 5;
 const NOTICE_VISIBLE_MS = 5000;
 const NOTICE_EXIT_ANIMATION_MS = 180;
 const MODEL_ERROR_VISIBLE_MS = 20_000;
 const COMPACT_ERROR_VISIBLE_MS = 12_000;
 const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " ", "Space", "Spacebar"]);
-
-type EventStreamConnectionStatus = "connected" | "timeout" | "closed";
-
-type EventStreamConnectionResult = {
-  status: EventStreamConnectionStatus;
-  source: EventSource;
-};
-
-class EventStreamConnectionError extends Error {
-  constructor(public readonly status: Exclude<EventStreamConnectionStatus, "connected">) {
-    super(status === "timeout"
-      ? "Timed out connecting to the agent event stream. Please try again."
-      : "Failed to connect to the agent event stream. Please try again.");
-    this.name = "EventStreamConnectionError";
-  }
-}
 
 function createNoticeId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -1091,10 +1082,12 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     }
   }, [ensureNewSession]);
 
-  const closeEvents = useCallback((force = false) => {
+  const closeEvents = useCallback((force = false, reason: EventStreamCloseReason = "manual") => {
     if (!force && backgroundSubagentsRef.current) return;
-    eventSourceRef.current?.close();
+    const current = eventSourceRef.current as ManagedEventSource | null;
     eventSourceRef.current = null;
+    if (current?.closeWithReason) current.closeWithReason(reason);
+    else current?.close();
   }, []);
 
   const connectEvents = useCallback(function connectEvents(
@@ -1103,29 +1096,30 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     const pending = eventHandshakeRef.current;
     if (pending && pending.sid === sid && pending.source === eventSourceRef.current
       && pending.source.readyState !== EventSource.CLOSED) return pending.ready;
-    closeEvents(true);
-    const es = new EventSource(`/api/agent/${encodeURIComponent(sid)}/events?transport=delta&include=commands`);
+    closeEvents(true, "replaced");
+    const es = new EventSource(`/api/agent/${encodeURIComponent(sid)}/events?transport=delta&include=commands`) as ManagedEventSource;
     const nativeClose = es.close.bind(es);
-    es.close = () => {
-      nativeClose();
-      sharedCommandStream.deactivate(sid, es);
-    };
     eventSourceRef.current = es;
     sharedCommandStream.activate(sid, es);
     const decodeEvent = createAgentEventDecoder();
 
     const ready = new Promise<EventStreamConnectionResult>((resolve) => {
       let settled = false;
-      const settle = (status: EventStreamConnectionStatus) => {
+      const settle = (status: EventStreamConnectionStatus, reason?: EventStreamCloseReason) => {
         if (settled) return;
         settled = true;
         clearTimeout(timeout);
         if (eventHandshakeRef.current?.source === es) eventHandshakeRef.current = null;
-        resolve({ status, source: es });
+        resolve({ status, source: es, ...(reason ? { reason } : {}) });
       };
-      const timeout = setTimeout(() => settle("timeout"), EVENT_STREAM_CONNECT_TIMEOUT_MS);
-      const close = es.close;
-      es.close = () => { close(); settle("closed"); };
+      const timeout = setTimeout(() => settle("timeout", "timeout"), EVENT_STREAM_CONNECT_TIMEOUT_MS);
+      const closeWithReason = (reason: EventStreamCloseReason) => {
+        nativeClose();
+        sharedCommandStream.deactivate(sid, es);
+        settle("closed", reason);
+      };
+      es.closeWithReason = closeWithReason;
+      es.close = () => closeWithReason("manual");
 
       es.onmessage = (e) => {
         if (eventSourceRef.current !== es) return;
@@ -1153,7 +1147,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           // auto-reconnect. Settle the Promise and manually reconnect for
           // already-running sessions.
           sharedCommandStream.deactivate(sid, es);
-          settle("closed");
+          settle("closed", "transport_error");
           if (eventSourceRef.current === es && agentRunningRef.current) {
             eventSourceRef.current = null;
             setTimeout(() => {
@@ -1171,17 +1165,44 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   }, [closeEvents, sharedCommandStream]);
 
   const ensureEventsConnected = useCallback(async (sid: string) => {
-    const current = eventSourceRef.current;
-    const pending = eventHandshakeRef.current;
-    const baseUrl = `/api/agent/${encodeURIComponent(sid)}/events?transport=delta`;
-    // Native OPEN may only mean the server sent its initial retry hint.
-    if (current?.readyState === EventSource.OPEN && pending?.source !== current
-      && (current.url.endsWith(baseUrl) || current.url.endsWith(`${baseUrl}&include=commands`))) return;
-    const result = await connectEvents(sid);
-    if (result.status === "connected" || result.source.readyState === EventSource.OPEN) return;
-    if (eventSourceRef.current === result.source) eventSourceRef.current = null;
-    result.source.close();
-    throw new EventStreamConnectionError(result.status);
+    const isReadyForSession = () => {
+      const current = eventSourceRef.current;
+      const pending = eventHandshakeRef.current;
+      const baseUrl = `/api/agent/${encodeURIComponent(sid)}/events?transport=delta`;
+      // Native OPEN may only mean the server sent its initial retry hint.
+      return Boolean(
+        current?.readyState === EventSource.OPEN
+        && pending?.source !== current
+        && (current.url.endsWith(baseUrl) || current.url.endsWith(`${baseUrl}&include=commands`)),
+      );
+    };
+    if (isReadyForSession()) return;
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      const result = await connectEvents(sid);
+      if (result.status === "connected" || result.source.readyState === EventSource.OPEN) return;
+      if (eventSourceRef.current === result.source) eventSourceRef.current = null;
+      result.source.close();
+      const canRetry = attempt === 1
+        && viewMountedRef.current
+        && sessionIdRef.current === sid
+        && shouldRetryEventStreamHandshake(result);
+      logEventStreamHandshakeFailure({
+        sid,
+        status: result.status,
+        reason: result.reason,
+        readyState: result.source.readyState,
+        attempt,
+        willRetry: canRetry,
+      });
+      if (!canRetry) throw new EventStreamConnectionError(result.status, result.reason);
+      if (result.reason === "transport_error" && EVENT_STREAM_RETRY_DELAY_MS > 0) {
+        await delay(EVENT_STREAM_RETRY_DELAY_MS);
+      }
+      if (!viewMountedRef.current || sessionIdRef.current !== sid) {
+        throw new EventStreamConnectionError(result.status, result.reason);
+      }
+      if (isReadyForSession()) return;
+    }
   }, [connectEvents]);
 
   const respondToExtensionUi = useCallback(async (
@@ -2111,11 +2132,16 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       // A late restore must not clear Stop's marker or reopen the event stream.
       const draft = await restore();
       assertCurrentRun();
+      let streamReady = false;
       do {
         // The previous run may finish naturally while restoring or connecting.
         // Only renew it after checking that Stop or a newer run did not win.
         submission = startRunIfIdle();
-        await ensureEventsConnected(sid);
+        streamReady = await observeEventStreamNonBlocking(
+          ensureEventsConnected,
+          sid,
+          () => viewMountedRef.current && sid === sessionIdRef.current && runId === promptRunIdRef.current && cancelledPromptRunIdRef.current !== runId,
+        );
         assertCurrentRun();
       } while (!agentRunningRef.current);
       // A busy session only accepts a queue-mode change here, not consumption.
@@ -2134,6 +2160,10 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       if (startsRun) preparingPromptRunIdRef.current = null;
       const updated = await send();
       if (submission) submission.pending = false;
+      if (!streamReady && viewMountedRef.current && sid === sessionIdRef.current && runId === promptRunIdRef.current && agentRunningRef.current) {
+        void ensureEventsConnected(sid).catch(() => {});
+        if (startsRun) void waitForPromptSettlement(sid, runId);
+      }
       return updated;
     } catch (error) {
       if (startsRun && sid === sessionIdRef.current && runId === promptRunIdRef.current) {
@@ -2513,6 +2543,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       suppressCompletionNotificationRef.current = false;
       dispatch({ type: "start" });
     }
+    let workflowStreamReady = !startsRun;
     try {
       if (action.action === "revise" && action.feedback !== undefined && submission) {
         const draft = { value: action.feedback, files: [], images: [] };
@@ -2524,7 +2555,13 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         // only a disk-backed session receipt can retire this recovery copy.
         await savePendingPrompt({ id: submission.idempotencyKey, scope: sid, branchAnchorId: entryIds.findLast(Boolean), message, draft });
       }
-      if (startsRun) await ensureEventsConnected(sid);
+      if (startsRun) {
+        workflowStreamReady = await observeEventStreamNonBlocking(
+          ensureEventsConnected,
+          sid,
+          () => viewMountedRef.current && sessionIdRef.current === sid && promptRunIdRef.current === runId && cancelledPromptRunIdRef.current !== runId,
+        );
+      }
       if (sessionIdRef.current !== sid || promptRunIdRef.current !== runId || (startsRun && cancelledPromptRunIdRef.current === runId)) throw new Error(t("chat.sendCancelled"));
       if (startsRun) preparingPromptRunIdRef.current = null;
       requestStarted = true;
@@ -2547,7 +2584,10 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         if (!requestStarted || definitivelyNotStarted) {
           suppressCompletionNotificationRef.current = true;
           void finishPromptWithoutStream(sid, runId);
-        } else void waitForPromptSettlement(sid, runId);
+        } else {
+          if (!workflowStreamReady && viewMountedRef.current) void ensureEventsConnected(sid).catch(() => {});
+          void waitForPromptSettlement(sid, runId);
+        }
       }
     }
   }, [closeEvents, ensureEventsConnected, entryIds, finishPromptWithoutStream, t, waitForPromptSettlement]);
@@ -2563,7 +2603,14 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     try {
       const sid = sessionIdRef.current ?? session?.id ?? await ensureNewSession();
       if (!sid) throw new Error("Unable to create a session for the shell command");
-      await ensureEventsConnected(sid);
+      const streamReady = await observeEventStreamNonBlocking(
+        ensureEventsConnected,
+        sid,
+        () => viewMountedRef.current && sessionIdRef.current === sid,
+      );
+      if (!streamReady && viewMountedRef.current && sessionIdRef.current === sid) {
+        void ensureEventsConnected(sid).catch(() => {});
+      }
       await sendAgentCommand(sid, {
         type: "bash",
         command,
@@ -2580,7 +2627,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       bashRunningRef.current = false;
       setPendingBash(null);
       setBashRunning(false);
-      closeEvents();
+      if (!agentRunningRef.current) closeEvents();
     }
   }, [addNotice, closeEvents, ensureEventsConnected, ensureNewSession, loadSession, opts.chatInputRef, promoteNewSession, session]);
   executeBashRef.current = executeBash;
@@ -2818,7 +2865,12 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     if (!sid) return false;
     return runModelChange(
       async () => {
-        await ensureEventsConnected(sid);
+        const streamReady = await observeEventStreamNonBlocking(
+          ensureEventsConnected,
+          sid,
+          () => sessionIdRef.current === sid,
+        );
+        if (!streamReady && sessionIdRef.current === sid) void ensureEventsConnected(sid).catch(() => {});
         try {
           let result: { compacted?: boolean } | undefined;
           try {
@@ -2854,7 +2906,14 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     setCompactError(null);
     setCompactResult(null);
     try {
-      await ensureEventsConnected(sid);
+      const streamReady = await observeEventStreamNonBlocking(
+        ensureEventsConnected,
+        sid,
+        () => viewMountedRef.current && sessionIdRef.current === sid,
+      );
+      if (!streamReady && viewMountedRef.current && sessionIdRef.current === sid) {
+        void ensureEventsConnected(sid).catch(() => {});
+      }
       const result = await sendAgentCommand<CompactCommandResult>(sid, { type: "compact" });
       setCompactResult(readCompactResult(result, "manual"));
       await loadSession(sid, true);
@@ -2943,7 +3002,14 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           setCompactionStartedAt(null);
           setCompactError(null);
           setCompactResult(null);
-          await ensureEventsConnected(sid);
+          const streamReady = await observeEventStreamNonBlocking(
+            ensureEventsConnected,
+            sid,
+            () => viewMountedRef.current && sessionIdRef.current === sid,
+          );
+          if (!streamReady && viewMountedRef.current && sessionIdRef.current === sid) {
+            void ensureEventsConnected(sid).catch(() => {});
+          }
           const result = await sendAgentCommand<CompactCommandResult>(sid, {
             type: "compact",
             ...(args ? { customInstructions: args } : {}),
@@ -3318,7 +3384,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       sessionLoadAbortRef.current?.abort();
       sessionLoadAbortRef.current = null;
       if (session) cancelPendingSessionPrefetch(session.id);
-      closeEvents(true);
+      closeEvents(true, "unmount");
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionLoadAttempt]);

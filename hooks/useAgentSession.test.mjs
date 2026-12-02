@@ -18,6 +18,12 @@ const { getAssistantErrorMessage } = await createJiti(import.meta.url).import(".
 const { interruptionFromCommandState } = await createJiti(import.meta.url).import("../lib/prompt-interruption.ts");
 const { classifyWorkflowLoadException, parseWorkflowLoadResponseError } = await createJiti(import.meta.url).import("../lib/workflow-client-error.ts");
 const { clearWorkflowSnapshotCache, mergeWorkflowSnapshot } = await createJiti(import.meta.url).import("../lib/workflow/client-cache.ts");
+const {
+  EventStreamConnectionError: RealEventStreamConnectionError,
+  logEventStreamHandshakeFailure,
+  observeEventStreamNonBlocking,
+  shouldRetryEventStreamHandshake,
+} = await createJiti(import.meta.url).import("./session/event-stream-connection.ts");
 
 const source = (await readFile(new URL("./useAgentSession.ts", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
 const commandSource = (await readFile(new URL("./useChatCommandOperations.ts", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
@@ -102,7 +108,8 @@ function sendHarness(overrides = {}) {
     nestedCallsStore: new NestedToolCallsStore(), statsRefreshSequence: { current: 0 }, buildLocalFilePrompt, useCallback: (callback) => callback, isNew: false, newSessionCwd: null, session: { id: "session" }, crypto: { randomUUID },
     t: (key) => key, userMessageKey: JSON.stringify, dispatch() {}, promoteNewSession() {}, addNotice() {}, closeEvents() {},
     ensureNewSession: async () => "session", ensureEventsConnected: async () => {}, waitForPromptSettlement() {},
-    uploadPromptMaterialFiles: async () => [], AgentCommandError: class extends Error {}, EventStreamConnectionError: class extends Error {},
+    observeEventStreamNonBlocking,
+    uploadPromptMaterialFiles: async () => [], AgentCommandError: class extends Error {}, EventStreamConnectionError: RealEventStreamConnectionError,
     savePendingPrompt: async (record) => { env.saved = structuredClone(record); }, sendAgentCommand: async () => {},
     submitChatCommand: async () => { throw new Error("Unexpected command submission in ordinary prompt test"); },
     persistentChatInputOptions, replaceFailedPromptMessage, workflowEnabled: true, workflowReady: true,
@@ -257,6 +264,7 @@ test("shell dispatch carries an explicit Agent selection to the server before ex
   const commands = [];
   const env = {
     useCallback: value => value, agentRunningRef: { current: false }, bashRunningRef: { current: false }, executeBashRef: {},
+    viewMountedRef: { current: true }, observeEventStreamNonBlocking,
     sessionIdRef: { current: "session" }, session: { id: "session" }, activityClockRef: {}, opts: {},
     setStatusClock() {}, setPendingBash() {}, setBashRunning() {}, ensureNewSession() {},
     ensureEventsConnected: async () => {}, sendAgentCommand: async (sid, command) => commands.push({ sid, command }),
@@ -266,9 +274,12 @@ test("shell dispatch carries an explicit Agent selection to the server before ex
   const run = new Function("env", `with(env) { ${js}; return executeBash; }`)(env);
   await run("echo selected", true, { mode: "agent" });
   await run("echo restored", false);
+  env.ensureEventsConnected = async () => { throw new RealEventStreamConnectionError("closed", "transport_error"); };
+  await run("echo fallback", false);
   assert.deepEqual(commands, [
     { sid: "session", command: { type: "bash", command: "echo selected", excludeFromContext: true, workflow: { mode: "agent" } } },
     { sid: "session", command: { type: "bash", command: "echo restored", excludeFromContext: false } },
+    { sid: "session", command: { type: "bash", command: "echo fallback", excludeFromContext: false } },
   ]);
 });
 
@@ -692,7 +703,7 @@ function queueResumeHarness() {
       draftRequested.resolve();
     }),
     sendAgentCommand: (...args) => h.env.sendAgentCommand(...args),
-    refresh: async () => {}, t: key => key, AgentCommandError: class extends Error {},
+    refresh: async () => {}, t: key => key, AgentCommandError: class extends Error {}, observeEventStreamNonBlocking,
     setRecords() {}, setStreamIntent() {}, mergeChatCommandViews: (_current, records) => records,
   };
   const callbacks = commandSource.slice(commandSource.indexOf("  const restore = useCallback"), commandSource.indexOf("  const edit = useCallback"));
@@ -1304,6 +1315,7 @@ test("model selection refreshes saved notices after success and keeps the reply 
   for (const compacted of [false, true]) {
     const events = [];
     const env = { useCallback: fn => fn, runModelChange, isNew: false, sessionIdRef: { current: "session" },
+      observeEventStreamNonBlocking,
       ensureEventsConnected: async () => {}, sendAgentCommand: async () => { events.push("saved"); return { compacted }; },
       setCurrentModelOverride: model => events.push(model), loadSession: async (sid, loading) => events.push({ sid, loading }),
       refreshContextUsage: async () => {}, agentRunningRef: { current: false }, bashRunningRef: { current: false }, closeEvents() {},
@@ -1406,6 +1418,7 @@ function coldEventStreamHarness() {
   const connect = source.slice(source.indexOf("  const closeEvents = useCallback"), source.indexOf("  const respondToExtensionUi = useCallback"));
   const sources = [];
   const messages = [];
+  const warnings = [];
   class EventSource {
     static CONNECTING = 0;
     static OPEN = 1;
@@ -1418,9 +1431,13 @@ function coldEventStreamHarness() {
       this.onmessage({ data: JSON.stringify({ type: "connected" }) });
     }
   }
-  class EventStreamConnectionError extends Error {}
+  const EventStreamConnectionError = RealEventStreamConnectionError;
   const env = {
     useCallback: callback => callback, EventSource, EventStreamConnectionError,
+    shouldRetryEventStreamHandshake,
+    logEventStreamHandshakeFailure: details => warnings.push(details),
+    delay: async () => {},
+    EVENT_STREAM_RETRY_DELAY_MS: 0,
     eventSourceRef: { current: null }, eventHandshakeRef: { current: null },
     viewMountedRef: { current: true }, agentRunningRef: { current: false },
     backgroundSubagentsRef: { current: false }, sessionIdRef: { current: "cold" },
@@ -1430,7 +1447,7 @@ function coldEventStreamHarness() {
     EVENT_STREAM_CONNECT_TIMEOUT_MS: 30_000,
   };
   const js = ts.transpileModule(connect, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
-  return { ...new Function("env", `with(env) { ${js}; return { connectEvents, ensureEventsConnected, closeEvents }; }`)(env), env, sources, messages, EventStreamConnectionError };
+  return { ...new Function("env", `with(env) { ${js}; return { connectEvents, ensureEventsConnected, closeEvents }; }`)(env), env, sources, messages, warnings, EventStreamConnectionError };
 }
 
 test("cold session hydration and first composer send share one pending event handshake", async () => {
@@ -1465,6 +1482,38 @@ test("cold session hydration and first composer send share one pending event han
   }
 });
 
+test("transient cold event-stream failure retries once before sending and connects live", async () => {
+  const stream = coldEventStreamHarness();
+  const calls = [];
+  const { run, env } = sendHarness({
+    session: { id: "cold" }, sessionIdRef: { current: "cold" },
+    EventStreamConnectionError: stream.EventStreamConnectionError,
+    ensureEventsConnected: stream.ensureEventsConnected,
+    sendAgentCommand: async (sid, command) => {
+      calls.push(["POST", sid, command.idempotencyKey]);
+      return { sessionId: sid, commandId: "receipt" };
+    },
+    waitForPromptSettlement: (sid, runId) => calls.push(["settle", sid, runId]),
+  });
+  const sending = run("transient cold drop");
+  await new Promise(resolve => setImmediate(resolve));
+  try {
+    assert.equal(stream.sources.length, 1);
+    stream.sources[0].readyState = 2;
+    stream.sources[0].onerror();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(stream.sources.length, 2, "a transient transport failure retries once before falling back");
+    assert.deepEqual(calls, []);
+    stream.sources[1].connected();
+    assert.equal(await sending, true);
+    assert.deepEqual(calls, [["POST", "cold", env.saved.id]]);
+    assert.deepEqual(stream.messages, ["cold"]);
+    assert.deepEqual(stream.warnings.map(item => ({ status: item.status, reason: item.reason, attempt: item.attempt, willRetry: item.willRetry })), [
+      { status: "closed", reason: "transport_error", attempt: 1, willRetry: true },
+    ]);
+  } finally { stream.closeEvents(true); }
+});
+
 test("first send submits once on a failed cold handshake and restarts only observation", async () => {
   const stream = coldEventStreamHarness();
   const calls = [];
@@ -1484,12 +1533,116 @@ test("first send submits once on a failed cold handshake and restarts only obser
     assert.equal(stream.sources.length, 1);
     stream.sources[0].readyState = 2;
     stream.sources[0].onerror();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(stream.sources.length, 2);
+    stream.sources[1].readyState = 2;
+    stream.sources[1].onerror();
     assert.equal(await sending, true);
     assert.deepEqual(calls, [["POST", "cold", env.saved.id], ["settle", "cold", 1, "receipt"]]);
-    assert.equal(stream.sources.length, 2);
-    stream.sources[1].connected();
+    assert.equal(stream.sources.length, 3);
+    stream.sources[2].connected();
     assert.deepEqual(stream.messages, ["cold"]);
+    assert.deepEqual(stream.warnings.map(item => ({ reason: item.reason, attempt: item.attempt, willRetry: item.willRetry })), [
+      { reason: "transport_error", attempt: 1, willRetry: true },
+      { reason: "transport_error", attempt: 2, willRetry: false },
+    ]);
   } finally { stream.closeEvents(true); }
+});
+
+test("event-stream close reasons distinguish manual/unmount stops from replacement", async () => {
+  for (const reason of ["manual", "unmount"]) {
+    const stream = coldEventStreamHarness();
+    const pending = stream.ensureEventsConnected("cold");
+    await new Promise(resolve => setImmediate(resolve));
+    if (reason === "unmount") stream.env.viewMountedRef.current = false;
+    stream.closeEvents(true, reason);
+    await assert.rejects(pending, error => error instanceof stream.EventStreamConnectionError && error.status === "closed" && error.reason === reason);
+    assert.equal(stream.sources.length, 1, `${reason} close must not trigger a retry`);
+  }
+
+  // Replacing an in-flight connection while staying on the same session follows the replacement cleanly.
+  const replaced = coldEventStreamHarness();
+  const pending = replaced.ensureEventsConnected("cold");
+  await new Promise(resolve => setImmediate(resolve));
+  replaced.closeEvents(true, "replaced");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(replaced.sources.length, 2);
+  replaced.sources[1].connected();
+  await pending;
+  assert.deepEqual(replaced.warnings.map(item => ({ reason: item.reason, willRetry: item.willRetry })), [
+    { reason: "replaced", willRetry: true },
+  ]);
+  replaced.closeEvents(true);
+});
+
+test("workflow, queued resume, model switch, and slash commands degrade non-blockingly on EventStreamConnectionError", async () => {
+  // 1. Workflow action starting a run still POSTs and restores observation when SSE fails.
+  let workflowConnectAttempts = 0;
+  let workflowPosted = 0;
+  const workflowHarness = promptSubmissionHarness({
+    ensureEventsConnected: async () => {
+      workflowConnectAttempts += 1;
+      if (workflowConnectAttempts === 1) throw new RealEventStreamConnectionError("closed", "transport_error");
+    },
+    fetch: async (_url, options) => {
+      if (options?.method === "POST") {
+        workflowPosted += 1;
+        return { ok: true, status: 200, json: async () => ({ snapshot: { sessionId: "session-a", mode: "goal" }, promptStarted: true, commandId: "cmd-wf" }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ running: true, state: { runtime: "idle" }, promptCommand: { commandId: "cmd-wf", status: "completed" } }) };
+    },
+  });
+  await workflowHarness.handleWorkflowAction({ action: "approve", runId: "plan", expectedRevision: 2 });
+  assert.equal(workflowPosted, 1);
+  assert.equal(workflowConnectAttempts, 2, "workflow action reopens observation in the background after POST");
+
+  // 2. Queued resume still sends mutation and restores observation when SSE fails.
+  let resumeConnectAttempts = 0;
+  let resumeSent = 0;
+  const resumeHarness = promptSubmissionHarness({
+    ensureEventsConnected: async () => {
+      resumeConnectAttempts += 1;
+      if (resumeConnectAttempts === 1) throw new RealEventStreamConnectionError("closed", "transport_error");
+    },
+  });
+  await resumeHarness.resumeQueuedInput(
+    { commandId: "queued-1", targetSessionId: "session-a", idempotencyKey: "idem-1", acceptedAt: 10 },
+    async () => ({ value: "hello", files: [], images: [] }),
+    async () => { resumeSent += 1; return { commandId: "queued-1", status: "queued" }; },
+  );
+  assert.equal(resumeSent, 1);
+  assert.equal(resumeConnectAttempts, 2, "queued resume reopens observation after sending mutation");
+
+  // 3. Cold-session model switch still runs set_model even if initial SSE handshake fails.
+  const { runModelChange } = await createJiti(import.meta.url).import("../lib/model-change-coordinator.ts");
+  const modelCallback = source.slice(source.indexOf("  const handleModelChange = useCallback"), source.indexOf("  const handleCompact = useCallback"));
+  const modelJs = ts.transpileModule(modelCallback, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  let modelConnectAttempts = 0;
+  const modelEvents = [];
+  const modelEnv = {
+    useCallback: fn => fn, runModelChange, isNew: false, sessionIdRef: { current: "session" },
+    observeEventStreamNonBlocking,
+    ensureEventsConnected: async () => {
+      modelConnectAttempts += 1;
+      throw new RealEventStreamConnectionError("closed", "transport_error");
+    },
+    sendAgentCommand: async (_sid, command) => { modelEvents.push(command.type); return { compacted: false }; },
+    setCurrentModelOverride: model => modelEvents.push(model),
+    loadSession: async () => {}, refreshContextUsage: async () => {},
+    agentRunningRef: { current: false }, bashRunningRef: { current: false }, closeEvents() {},
+    addNotice() {}, newSessionDefaultModel: null, setNewSessionModel() {}, t: key => key,
+  };
+  const changeModel = new Function("env", `with(env) { ${modelJs}; return handleModelChange; }`)(modelEnv);
+  assert.equal(await changeModel("openai", "gpt-5"), true);
+  assert.deepEqual(modelEvents, ["set_model", { provider: "openai", modelId: "gpt-5" }]);
+  assert.equal(modelConnectAttempts, 2);
+
+  // 4. observeEventStreamNonBlocking catches EventStreamConnectionError and rethrows unexpected errors.
+  assert.equal(await observeEventStreamNonBlocking(async () => { throw new RealEventStreamConnectionError("timeout", "timeout"); }, "s", () => true), false);
+  await assert.rejects(observeEventStreamNonBlocking(async () => { throw new Error("unexpected"); }, "s", () => true), /unexpected/);
+  assert.equal(await observeEventStreamNonBlocking(async () => { throw new Error("ignored-after-unmount"); }, "s", () => false), false);
+  assert.match(commandSource, /observeEventStreamNonBlocking\(initial\.connectModelEvents, sid/);
+  assert.match(commandSource, /if \(needsModelStream && !modelStreamReady\) void initial\.connectModelEvents\(sid\)\.catch/);
 });
 
 test("first-send recovery does not reopen after switch or admit a stopped preparation", async () => {

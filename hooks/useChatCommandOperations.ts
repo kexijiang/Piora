@@ -17,6 +17,7 @@ import { useI18n } from "./useI18n";
 import { isTerminalCommandStatus as terminal, mergeChatCommandViews, recoverChatCommandViews } from "@/lib/chat-command-views";
 import type { ChatStateBundle } from "@/lib/session-index/state-bundle-types";
 import { fetchChatCommandSnapshot, fetchChatStateBundle, type ChatCommandSnapshot } from "./session/session-state-client";
+import { observeEventStreamNonBlocking } from "./session/event-stream-connection";
 import { useCommandStreamLease } from "./session/useCommandStreamLease";
 
 interface Options {
@@ -336,7 +337,10 @@ export function useChatCommandOperations(options: Options) {
       setStreamIntent({ sessionId: sid });
       setRecords(current => current.map(record => record.idempotencyKey === id ? { ...record, targetSessionId: sid } : record));
       const materials = await initial.uploadFiles(files.filter(file => !file.path && file.text != null));
-      if (operation?.command.source !== "builtin" || operation.afterPrompt || !operation) await initial.connectModelEvents(sid);
+      const needsModelStream = operation?.command.source !== "builtin" || operation.afterPrompt || !operation;
+      const modelStreamReady = needsModelStream
+        ? await observeEventStreamNonBlocking(initial.connectModelEvents, sid, () => generation.current === currentGeneration)
+        : true;
       if (generation.current !== currentGeneration) return false;
       const localFiles = files.filter(file => file.path);
       const effectiveMessage = message;
@@ -348,6 +352,7 @@ export function useChatCommandOperations(options: Options) {
       if (generation.current !== currentGeneration) return true;
       setRecords(current => mergeChatCommandViews(current, [{ ...local, commandId: receipt.commandId, targetSessionId: sid, status: receipt.status, local: false }]));
       initial.onAccepted();
+      if (needsModelStream && !modelStreamReady) void initial.connectModelEvents(sid).catch(() => {});
       void refresh().catch(() => {});
       return true;
     } catch (error) {
@@ -394,7 +399,18 @@ export function useChatCommandOperations(options: Options) {
           assertCurrentConversation();
           return draft;
         }, send);
-        else { await latest.current.connectModelEvents(record.targetSessionId); updated = await send(); }
+        else {
+          const streamReady = await observeEventStreamNonBlocking(
+            latest.current.connectModelEvents,
+            record.targetSessionId,
+            () => generation.current === currentGeneration && sessionRef.current === record.targetSessionId,
+          );
+          assertCurrentConversation();
+          updated = await send();
+          if (!streamReady && generation.current === currentGeneration && sessionRef.current === record.targetSessionId) {
+            void latest.current.connectModelEvents(record.targetSessionId).catch(() => {});
+          }
+        }
       } else updated = await send();
       if (action === "cancel" && updated.status === "cancelled") await dismissPendingPrompt(record.idempotencyKey);
       if (sessionRef.current === record.targetSessionId) setRecords(current => mergeChatCommandViews(current, [updated]));
