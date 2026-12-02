@@ -663,7 +663,7 @@ export class BrowserAgentControl {
       const url = loaded?.url ?? parsed.url;
       const title = loaded?.title ?? parsed.title;
       const sensitive = sensitivePageNotice({ url, title, visibleText: parsed.visibleText, passwordField: parsed.passwordField });
-      let text = formatSnapshot({ ...parsed, notice });
+      let text = formatSnapshot({ ...parsed, ...(notice === undefined ? {} : { notice }) });
       if (sensitive) text += `\n${sensitive}`;
       return { action: "snapshot", tabId: tab.id, url, title, text, truncated: parsed.truncated, passwordField: parsed.passwordField };
     });
