@@ -136,7 +136,7 @@ npm run test:desktop:e2e -- --scenario harmony-mirror --timeout-ms 1200000 --ste
 
 ### 随身舱开发编译回归
 
-`node scripts/run-desktop-e2e.mjs --scenario companion-panel --step-timeout-ms 120000` 通过 `Ctrl+Space` 打开真实开发桌面随身舱，点击剪贴板并刷新，验证 Turbopack 下共享桌面模块的加载和页面渲染。使用独立 profile、端口与输出目录，不调用模型；不代表发布包、显示器热插拔或原生重启菜单验收。
+`node scripts/run-desktop-e2e.mjs --scenario companion-panel --step-timeout-ms 120000` 通过 `Ctrl+Space` 打开真实开发桌面随身舱，拖动待办手柄并刷新核对保存的顺序，再验证 Turbopack 下剪贴板共享模块的加载与刷新。场景使用隔离的配置、端口、输出目录和合成数据，覆盖无需模型的桌面交互。
 
 ### DSH Pet 桌面扩展
 
