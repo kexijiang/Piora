@@ -233,6 +233,8 @@ test("failed shell rows stay collapsed until their details are explicitly opened
   assert.match(commandLogSource, /lineNumbers\(\)/);
   assert.match(commandLogSource, /setSearchQuery/);
   assert.match(commandLogSource, /followingRef/);
+  assert.doesNotMatch(commandLogSource, /scrollIntoView:\s*true/);
+  assert.match(commandLogSource, /preventScroll:\s*true/);
 });
 
 test("collapses long user queries to an eight-line preview", () => {

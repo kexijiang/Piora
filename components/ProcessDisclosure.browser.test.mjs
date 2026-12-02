@@ -190,3 +190,161 @@ createRoot(document.getElementById("root")).render(<I18nProvider><App/></I18nPro
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("expanding a running command inside an active process keeps the outer chat viewport completely still", { timeout: 180000 }, async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "piora-command-disclosure-"));
+  let browser;
+  try {
+    await writeFile(path.join(directory, "loader.cjs"), `const ts=require(${JSON.stringify(require.resolve("typescript"))});module.exports=s=>ts.transpileModule(s,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText`);
+    await writeFile(path.join(directory, "css.cjs"), `module.exports=s=>"export default "+JSON.stringify(Object.fromEntries([...s.matchAll(/\\.([a-zA-Z][\\w-]*)/g)].map(m=>[m[1],m[1]])))`);
+    await writeFile(path.join(directory, "entry.tsx"), `
+import {useRef} from "react";
+import {createRoot} from "react-dom/client";
+import {I18nProvider} from "@/hooks/useI18n";
+import {ChatHistory} from "@/components/ChatHistory";
+import {useAgentSession} from "@/hooks/useAgentSession";
+const saved=[],ids=[];
+for(let i=0;i<16;i++) {
+  saved.push({role:"user",content:"历史问题 "+i,timestamp:1000+i*100},
+    {role:"assistant",content:[{type:"text",text:("已完成的历史回复 "+i+"\\n\\n").repeat(6)}],timestamp:1050+i*100});
+  ids.push("old-user-"+i,"old-answer-"+i);
+}
+saved.push({role:"user",content:"运行构建脚本",timestamp:10000});ids.push("current-user");
+saved.push({role:"assistant",content:[
+  {type:"toolCall",toolCallId:"cmd-done",toolName:"bash",input:{command:"echo prepared"}},
+  {type:"toolCall",toolCallId:"cmd-live",toolName:"bash",input:{command:"npm run test --verbose"}},
+],timestamp:10100});ids.push("current-assistant");
+saved.push({role:"toolResult",toolCallId:"cmd-done",isStreaming:false,content:[{type:"text",text:Array.from({length:30},(_,i)=>"done line "+i).join("\\n")}],details:{exitCode:0},timestamp:10200});ids.push("result-done");
+saved.push({role:"toolResult",toolCallId:"cmd-live",isStreaming:true,content:[{type:"text",text:Array.from({length:35},(_,i)=>"live line "+i).join("\\n")}],timestamp:10300});ids.push("result-live");
+window.saved=saved;window.ids=ids;window.sources=[];
+window.EventSource=class{static OPEN=1;static CLOSED=2;readyState=1;constructor(url){this.url=location.origin+url;window.sources.push(this);setTimeout(()=>this.onmessage?.({data:JSON.stringify({type:"connected"})}),0)}close(){this.readyState=2}};
+let liveLines=35;
+window.appendCommandOutput=()=>{
+  liveLines+=6;
+  const text=Array.from({length:liveLines},(_,i)=>"live line "+i).join("\\n");
+  window.sources.filter(s=>s.readyState===1&&s.url.includes("transport=delta")).forEach(s=>s.onmessage?.({data:JSON.stringify({
+    type:"tool_execution_update",toolCallId:"cmd-live",toolName:"bash",
+    partialResult:{content:[{type:"text",text}]},
+  })}));
+};
+const session={id:"fixture-cmd",cwd:"C:/fixture",name:"FixtureCmd",modified:"one"};
+function App(){
+  const state=useAgentSession({session,newSessionCwd:null}),history=useRef(null);
+  window.state=state;
+  return <main><div id="chat-scroll-container" className="overflow-y-auto" ref={state.scrollContainerRef}><div>{!state.loading&&<ChatHistory
+    messages={state.messages} entryIds={state.entryIds} compactProcess streamingMessage={state.streamState.streamingMessage}
+    busy={state.agentRunning} streaming={state.streamState.isStreaming} interruptionId={state.interruptedRunId} isNew={false} forkingEntryId={null} highlightedEntryId={null} lastUserMsgRef={state.lastUserMsgRef}
+    pendingScrollToUserRef={state.pendingScrollToUserRef} scrollContainer={state.scrollContainerRef} handleRef={history} sessionId="fixture-cmd" />}
+    {state.agentRunning&&<div data-chat-tail-spacer style={{height:560}}/>}</div></div></main>;
+}
+createRoot(document.getElementById("root")).render(<I18nProvider><App/></I18nProvider>);`);
+    const compiler = webpack({ mode: "development", target: "web", devtool: false,
+      entry: path.join(directory, "entry.tsx"), output: { path: directory, filename: "bundle.js", publicPath: "/" },
+      resolve: { extensions: [".tsx", ".ts", ".js"], modules: [path.join(repo, "node_modules"), "node_modules"], alias: { "@": repo } },
+      module: { rules: [{ test: /\.tsx?$/, exclude: /node_modules/, use: path.join(directory, "loader.cjs") }, { test: /\.css$/, use: path.join(directory, "css.cjs") }] },
+    });
+    await new Promise((resolve, reject) => compiler.run((error, stats) => compiler.close(() => error || stats.hasErrors() ? reject(error || new Error(stats.toString({ all: false, errors: true }))) : resolve())));
+    const css = (await readFile(path.join(repo, "node_modules/tailwindcss/preflight.css"), "utf8"))
+      + (await readFile(path.join(repo, "app/globals.css"), "utf8")).replace(/^@import.*$/gm, "");
+    browser = await chromium.launch({ channel: process.platform === "win32" ? "msedge" : "chromium", headless: true });
+    const page = await browser.newPage({ locale: "zh-CN", viewport: { width: 1000, height: 640 } });
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await page.route("http://127.0.0.1:38202/**", async route => {
+      const pathname = new URL(route.request().url()).pathname;
+      if (pathname === "/api/sessions/fixture-cmd") {
+        const context = await page.evaluate(() => ({ messages: window.saved, entryIds: window.ids }));
+        return route.fulfill({ json: { context, leafId: context.entryIds.at(-1), tree: [], info: { id: "fixture-cmd", cwd: "C:/fixture" } } });
+      }
+      if (pathname === "/api/agent/fixture-cmd" || pathname === "/api/sessions/fixture-cmd/state") {
+        return route.fulfill({ json: { running: true, state: { runtime: "running", isStreaming: true, isPromptRunning: true } } });
+      }
+      if (pathname.startsWith("/api/")) return route.fulfill({ json: { items: [], operations: [], commands: [], taskTimings: [], submissions: [], records: [], hasMore: false } });
+      if (pathname.endsWith(".js")) return route.fulfill({ contentType: "text/javascript", body: await readFile(path.join(directory, path.basename(pathname))) });
+      return route.fulfill({ contentType: "text/html", body: `<!doctype html><html><meta charset="utf-8"><style>${css}
+        body{margin:0;background:var(--bg);color:var(--text)}main{max-width:800px;margin:auto;height:100vh;display:flex;flex-direction:column}
+        #chat-scroll-container{overflow-y:auto;flex:1;min-height:0;padding:24px}
+        </style><div id="root"></div><script src="/bundle.js"></script></html>` });
+    });
+    await page.goto("http://127.0.0.1:38202/");
+    const commandToggle = page.locator(".command-execution-toggle").filter({ hasText: "npm run test --verbose" });
+    await commandToggle.waitFor();
+    // The lazy Markdown fallback is taller than the rendered history paragraphs.
+    // Let the historical rows finish rendering before measuring the disclosure.
+    await page.waitForFunction(() => {
+      const scroller = document.querySelector("#chat-scroll-container");
+      const history = [...scroller.querySelectorAll(".markdown-assistant-message")];
+      return scroller.scrollTop > 500 && history.length > 0 && history.every(message => message.querySelector("p"))
+        && window.sources?.some(s => s.url.includes("transport=delta"));
+    });
+    await commandToggle.scrollIntoViewIfNeeded();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
+    const before = await commandToggle.evaluate(button => {
+      const scroller = document.querySelector("#chat-scroll-container");
+      const card = button.closest(".command-execution-card");
+      const user = document.querySelector('[data-chat-entry-id="current-user"]');
+      window.__cmdFrames = [];
+      window.__cmdStop = false;
+      const readFrame = () => ({
+        scrollTop: scroller.scrollTop,
+        cardTop: card.getBoundingClientRect().top,
+        userTop: user.getBoundingClientRect().top,
+      });
+      const sample = () => {
+        window.__cmdFrames.push(readFrame());
+        if (!window.__cmdStop) requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+      return readFrame();
+    });
+
+    await commandToggle.click();
+    await page.locator(".command-execution-card.is-expanded .cm-scroller").waitFor();
+    await page.waitForFunction(() => {
+      const cm = document.querySelector(".command-execution-card.is-expanded .cm-scroller");
+      return Boolean(cm && cm.scrollHeight > cm.clientHeight + 40 && cm.scrollHeight - cm.clientHeight - cm.scrollTop <= 8);
+    });
+    await page.evaluate(() => window.appendCommandOutput());
+    await page.waitForFunction(() => document.querySelector(".command-execution-card.is-expanded .cm-content")?.textContent?.includes("live line 40"));
+    await page.waitForFunction(() => {
+      const cm = document.querySelector(".command-execution-card.is-expanded .cm-scroller");
+      return Boolean(cm && cm.scrollHeight - cm.clientHeight - cm.scrollTop <= 8);
+    });
+    await page.waitForTimeout(120);
+    const frames = await page.evaluate(() => { window.__cmdStop = true; return window.__cmdFrames; });
+    assert.ok(frames.length >= 5, "must sample frames across command expansion and live output");
+    for (const frame of frames) {
+      assert.ok(Math.abs(frame.scrollTop - before.scrollTop) <= 1.5, `outer scrollTop jumped from ${before.scrollTop} to ${frame.scrollTop}`);
+      assert.ok(Math.abs(frame.cardTop - before.cardTop) <= 1.5, `command card jumped from ${before.cardTop} to ${frame.cardTop}`);
+      assert.ok(Math.abs(frame.userTop - before.userTop) <= 1.5, `preceding message jumped from ${before.userTop} to ${frame.userTop}`);
+    }
+
+    // Collapsing the expanded command and expanding via the collapsed process preview must also keep the process heading anchored.
+    await commandToggle.click();
+    const processToggle = page.locator(".compact-process-toggle");
+    await processToggle.click();
+    await page.locator(".compact-process-preview .compact-command-expand").first().waitFor();
+    const previewBefore = await processToggle.evaluate(element => ({
+      top: element.getBoundingClientRect().top,
+      scrollTop: document.querySelector("#chat-scroll-container").scrollTop,
+    }));
+    await page.locator(".compact-process-preview .compact-command-expand").first().click();
+    await page.locator(".command-execution-card.is-expanded .cm-scroller").waitFor();
+    await page.waitForTimeout(120);
+    const previewAfter = await processToggle.evaluate(element => ({
+      top: element.getBoundingClientRect().top,
+      scrollTop: document.querySelector("#chat-scroll-container").scrollTop,
+      paused: window.state.liveOutputFollowPaused,
+    }));
+    assert.equal(previewAfter.paused, true, "expanding from the compact preview must pause live follow");
+    assert.ok(Math.abs(previewAfter.top - previewBefore.top) <= 2, `process heading jumped from ${previewBefore.top} to ${previewAfter.top}`);
+    assert.ok(Math.abs(previewAfter.scrollTop - previewBefore.scrollTop) <= 2, `outer scrollTop jumped from ${previewBefore.scrollTop} to ${previewAfter.scrollTop}`);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser?.close();
+    assert.equal(path.dirname(directory), path.resolve(tmpdir()));
+    assert.ok(path.basename(directory).startsWith("piora-command-disclosure-"));
+    await rm(directory, { recursive: true, force: true });
+  }
+});

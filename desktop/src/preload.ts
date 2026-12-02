@@ -195,7 +195,7 @@ const runtime = Object.freeze({
     return ipcRenderer.invoke("pi:companion-window-expanded", expanded) as Promise<boolean>;
   },
   moveCompanionWindow(input: {
-    kind: "walk" | "stop" | "drag-start" | "drag-move" | "drag-end";
+    kind: "walk" | "stop" | "drag-start" | "drag-move" | "drag-keepalive" | "drag-end";
     direction?: "left" | "right";
     pattern?: "line" | "arc" | "orbit";
     angleRadians?: number;
@@ -212,13 +212,17 @@ const runtime = Object.freeze({
       durationMs?: number;
     }>;
   },
-  onCompanionMotion(listener: (state: { moving: boolean; direction: "left" | "right" | null }) => void) {
+  onCompanionMotion(listener: (state: { moving: boolean; direction: "left" | "right" | null; dragEnded?: boolean }) => void) {
     const handler = (_event: Electron.IpcRendererEvent, state: unknown) => {
       if (!state || typeof state !== "object") return;
-      const candidate = state as { moving?: unknown; direction?: unknown };
+      const candidate = state as { moving?: unknown; direction?: unknown; dragEnded?: unknown };
       if (typeof candidate.moving !== "boolean") return;
       if (candidate.direction !== null && candidate.direction !== "left" && candidate.direction !== "right") return;
-      listener({ moving: candidate.moving, direction: candidate.direction });
+      listener({
+        moving: candidate.moving,
+        direction: candidate.direction,
+        ...(candidate.dragEnded === true ? { dragEnded: true } : {}),
+      });
     };
     ipcRenderer.on("pi:companion-motion-state", handler);
     return () => ipcRenderer.removeListener("pi:companion-motion-state", handler);

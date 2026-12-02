@@ -43,7 +43,10 @@ export function CompactProcessSummary({ group, onToggle, onInspectCommand }: { g
             {detail ? <span className="compact-process-step-detail" title={detail}>{detail}</span> : null}
             {block.type === "toolCall" ? <span className="compact-process-step-status">{t(step.status === "running" ? "command.status.running" : step.status === "unknown" ? "chat.processUnknown" : step.status === "error" ? "command.status.failed" : "chat.processStepDone")}</span> : null}
           </div>
-          {command && block.type === "toolCall" && step.status === "running" ? <button type="button" className="compact-command-expand" onClick={() => onInspectCommand(block.toolCallId)}>{t("chat.processExpandLog")}</button> : null}
+          {command && block.type === "toolCall" && step.status === "running" ? <button type="button" className="compact-command-expand" onClick={(event) => {
+            const anchor = event.currentTarget.closest<HTMLElement>(".compact-process-group")?.querySelector<HTMLElement>(".compact-process-toggle") ?? event.currentTarget;
+            togglePreservingScroll(anchor, () => onInspectCommand(block.toolCallId));
+          }}>{t("chat.processExpandLog")}</button> : null}
         </div>;
       })}
     </div> : null}

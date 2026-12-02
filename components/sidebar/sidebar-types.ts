@@ -66,7 +66,7 @@ declare global {
       setCompanionWindowAlwaysOnTop?: (alwaysOnTop: boolean) => Promise<boolean>;
       setCompanionWindowExpanded?: (expanded: boolean) => Promise<boolean>;
       moveCompanionWindow?: (input: {
-        kind: "walk" | "stop" | "drag-start" | "drag-move" | "drag-end";
+        kind: "walk" | "stop" | "drag-start" | "drag-move" | "drag-keepalive" | "drag-end";
         direction?: "left" | "right";
         pattern?: "line" | "arc" | "orbit";
         angleRadians?: number;
@@ -80,6 +80,7 @@ declare global {
       onCompanionMotion?: (listener: (state: {
         moving: boolean;
         direction: "left" | "right" | null;
+        dragEnded?: boolean;
       }) => void) => () => void;
       setCompanionMovementArea?: (area: "screen" | "bottom-right") => Promise<boolean>;
       resizeCompanion?: (kind: "start" | "move" | "end", corner?: string) => Promise<boolean>;

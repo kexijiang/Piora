@@ -46,7 +46,7 @@ import {
   type Session,
 } from "electron";
 import { autoUpdater } from "electron-updater";
-import { ScheduledDesktopUpdater, parseUpdateSchedule, type UpdateSchedule } from "./update-schedule.js";
+import { DEFAULT_UPDATE_SCHEDULE, ScheduledDesktopUpdater, parseUpdateSchedule, type UpdateSchedule } from "./update-schedule.js";
 import { readUpdateSchedule, writeUpdateSchedule } from "./desktop-state.js";
 import { writeLastLaunchedVersion } from "./desktop-state.js";
 import { createStartupWindow } from "./startup-coordinator.js";
@@ -253,7 +253,7 @@ let serverHostEntryPath: string | undefined;
 let piAgentDirectoryPath: string | undefined;
 let desktopBrowserManager: DesktopBrowserManager | undefined;
 let desktopUpdateController: DesktopUpdateController | undefined;
-let updateSchedule: UpdateSchedule = { enabled: false, time: "03:00" };
+let updateSchedule: UpdateSchedule = { ...DEFAULT_UPDATE_SCHEDULE };
 let scheduledUpdateTimer: NodeJS.Timeout | undefined;
 const updateBlockers = new Set<string>();
 let desktopUpdateState: DesktopUpdateState = {
@@ -707,7 +707,13 @@ function registerDesktopUpdateStateHandler(): void {
   ipcMain.removeHandler("pi:update-schedule-get");
   ipcMain.handle("pi:update-schedule-get", (event) => {
     if (!isTrustedMainWindowSender(event)) return null;
-    return { ...updateSchedule, supported: desktopUpdateState.status !== "unsupported", unsupportedReason: desktopUpdateState.unsupportedReason };
+    const supported = desktopUpdateState.status !== "unsupported";
+    return {
+      ...updateSchedule,
+      enabled: supported ? updateSchedule.enabled : false,
+      supported,
+      unsupportedReason: desktopUpdateState.unsupportedReason,
+    };
   });
   ipcMain.removeHandler("pi:update-schedule-set");
   ipcMain.handle("pi:update-schedule-set", (event, input: unknown) => {
@@ -1815,11 +1821,12 @@ async function waitForDesktopDevelopmentServer(url: URL, token: string): Promise
   logger?.info("Development page scripts and styles are ready", readiness);
 }
 
-function emitCompanionMotionState(direction: CompanionMotionDirection | null): void {
+function emitCompanionMotionState(direction: CompanionMotionDirection | null, dragEnded = false): void {
   if (!companionWindow || companionWindow.isDestroyed()) return;
   companionWindow.webContents.send(COMPANION_MOTION_STATE_CHANNEL, {
     moving: direction !== null,
     direction,
+    ...(dragEnded ? { dragEnded: true } : {}),
   });
 }
 
@@ -1937,29 +1944,48 @@ function startCompanionWindowMotion(input: {
 function startCompanionWindowDrag(): boolean {
   if (!companionWindow || companionWindow.isDestroyed()) return false;
   stopCompanionWindowMotion();
+  try {
+    const startingBounds = companionWindow.getBounds();
+    const workArea = screen.getDisplayMatching(startingBounds).workArea;
+    companionDragState = {
+      pointerStart: screen.getCursorScreenPoint(),
+      startingBounds,
+      workArea,
+    };
+    companionWindowGuard?.setDragging(true);
+    return true;
+  } catch (error) {
+    companionDragState = undefined;
+    logger?.warn("Unable to start companion drag", error);
+    return false;
+  }
+}
+
+function keepCompanionWindowDragAlive(): boolean {
+  if (!companionDragState || !companionWindow || companionWindow.isDestroyed()) return false;
   companionWindowGuard?.setDragging(true);
-  companionDragState = {
-    pointerStart: screen.getCursorScreenPoint(),
-    startingBounds: companionWindow.getBounds(),
-    workArea: screen.getDisplayMatching(companionWindow.getBounds()).workArea,
-  };
   return true;
 }
 
 function updateCompanionWindowDrag(): boolean {
   if (!companionDragState || !companionWindow || companionWindow.isDestroyed()) return false;
-  const pointer = screen.getCursorScreenPoint();
-  const display = screen.getDisplayNearestPoint(pointer);
-  const target = dragCompanionBounds(
-    companionDragState.startingBounds,
-    companionDragState.pointerStart,
-    pointer,
-    display.workArea,
-  );
-  companionWindowGuard?.setDragging(true);
-  const placed = companionWindowGuard?.place(target);
-  if (placed) positionCompanionBubble(placed);
-  return Boolean(placed);
+  try {
+    const pointer = screen.getCursorScreenPoint();
+    const display = screen.getDisplayNearestPoint(pointer);
+    const target = dragCompanionBounds(
+      companionDragState.startingBounds,
+      companionDragState.pointerStart,
+      pointer,
+      display.workArea,
+    );
+    const placed = companionWindowGuard?.placeDrag(target);
+    if (placed) positionCompanionBubble(placed);
+    return Boolean(placed);
+  } catch (error) {
+    companionWindowGuard?.setDragging(true);
+    logger?.warn("Skipped companion drag move", error);
+    return false;
+  }
 }
 
 async function saveCompanionMovementArea(): Promise<void> {
@@ -1981,7 +2007,7 @@ function finishCompanionWindowDrag(): boolean {
     void saveCompanionMovementArea();
   }
   companionDragState = undefined;
-  companionWindowGuard?.setDragging(false);
+  if (!companionResize) companionWindowGuard?.setDragging(false);
   return hadDrag;
 }
 
@@ -2070,7 +2096,13 @@ function createCompanionWindow(url: URL, log: Logger): BrowserWindow {
   installRendererDiagnostics(window, "Companion", log);
   protectTransparentCompanion(window);
   companionWindowGuard = guardCompanionWindow(window, screen, { width: Math.round(156 * companionScale), height: Math.round(184 * companionScale) }, Date.now,
-    error => logger?.warn("Skipped companion window update", error));
+    error => logger?.warn("Skipped companion window update", error),
+    () => {
+      if (!companionDragState && !companionResize) return;
+      companionDragState = undefined;
+      companionResize = undefined;
+      emitCompanionMotionState(null, true);
+    });
   window.webContents.setZoomFactor(1);
   void window.webContents.setVisualZoomLevelLimits(1, 1);
 
@@ -2368,9 +2400,12 @@ function handleDisplayConfigurationChanged(): void {
   if (mainWindow) reconcileWindowToDisplays(mainWindow, { width: 640, height: 480 });
   if (companionWindow && !companionWindow.isDestroyed()) {
     stopCompanionWindowMotion();
-    finishCompanionWindowDrag();
+    const endedDrag = finishCompanionWindowDrag();
+    const endedResize = Boolean(companionResize);
+    companionResize = undefined;
     companionWindowGuard?.reset();
     companionWindowGuard?.sync();
+    if (endedDrag || endedResize) emitCompanionMotionState(null, true);
     positionCompanionBubble();
   }
 }
@@ -2685,6 +2720,7 @@ function registerCompanionWindowHandlers(): void {
     const request = input as Record<string, unknown>;
     if (request.kind === "stop") return { ok: stopCompanionWindowMotion() };
     if (request.kind === "drag-end") return { ok: finishCompanionWindowDrag() };
+    if (request.kind === "drag-keepalive") return { ok: keepCompanionWindowDragAlive() };
     if (request.kind === "drag-start" || request.kind === "drag-move") {
       return {
         ok: request.kind === "drag-start"
@@ -2747,10 +2783,11 @@ function registerCompanionWindowHandlers(): void {
       return true;
     }
     if (kind === "end") {
+      const hadResize = Boolean(companionResize);
       companionResize = undefined;
-      companionWindowGuard?.setDragging(false);
-      if (logger) writeCompanionScale(app.getPath("userData"), companionScale, logger);
-      return true;
+      if (hadResize && !companionDragState) companionWindowGuard?.setDragging(false);
+      if (hadResize && logger) writeCompanionScale(app.getPath("userData"), companionScale, logger);
+      return hadResize;
     }
     if (kind !== "move" || !companionResize) return false;
     const { point, bounds, corner: handle } = companionResize;
@@ -2760,8 +2797,8 @@ function registerCompanionWindowHandlers(): void {
     // The visible stage is 132 x 143 DIP inside the 156 x 184 window.
     const delta = ((cursor.x - point.x) * sx * 132 + (cursor.y - point.y) * sy * 143) / ((sx * 132) ** 2 + (sy * 143) ** 2);
     const scale = Math.max(0.5, Math.min(3, bounds.width / 156 + delta));
-    resizeCompanion(scale, { x: Math.round(bounds.x + (sx < 0 ? 144 : sx > 0 ? 12 : 78) * (bounds.width / 156 - scale)), y: Math.round(bounds.y + (sy < 0 ? 177 : sy > 0 ? 34 : 105.5) * (bounds.width / 156 - scale)) });
     companionWindowGuard?.setDragging(true);
+    resizeCompanion(scale, { x: Math.round(bounds.x + (sx < 0 ? 144 : sx > 0 ? 12 : 78) * (bounds.width / 156 - scale)), y: Math.round(bounds.y + (sy < 0 ? 177 : sy > 0 ? 34 : 105.5) * (bounds.width / 156 - scale)) });
     return true;
   });
   ipcMain.removeHandler(COMPANION_ACTION_CHANNEL);

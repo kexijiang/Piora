@@ -6,8 +6,6 @@
   user-select: none;
   color: var(--text);
   background: transparent;
-  -webkit-app-region: drag;
-  app-region: drag;
 }
 
 .dragSurface {
@@ -17,8 +15,6 @@
   align-items: center;
   justify-content: flex-end;
   flex-direction: column;
-  -webkit-app-region: drag;
-  app-region: drag;
 }
 
 .activityBubbles {

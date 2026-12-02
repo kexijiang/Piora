@@ -6,6 +6,11 @@ export interface UpdateSchedule {
   lastCompletedDay?: string;
 }
 
+export const DEFAULT_UPDATE_SCHEDULE: Readonly<UpdateSchedule> = Object.freeze({
+  enabled: true,
+  time: "03:00",
+});
+
 export function parseUpdateSchedule(value: unknown): UpdateSchedule {
   if (!value || typeof value !== "object") throw new Error("Invalid update schedule");
   const input = value as Record<string, unknown>;

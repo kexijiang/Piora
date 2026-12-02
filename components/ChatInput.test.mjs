@@ -564,3 +564,28 @@ test("renders ImageUnsupportedComposerWarning guidance cleanly", async () => {
   assert.match(html, /去模型配置/);
   assert.match(html, /移除图片/);
 });
+
+test("ModelChoices collapses all provider groups by default while marking the active provider", async () => {
+  const { ModelChoices } = await jiti.import("./chat-input/ModelChoices.tsx");
+  const html = renderToStaticMarkup(
+    React.createElement(
+      I18nProvider,
+      null,
+      React.createElement(ModelChoices, {
+        groups: [
+          { provider: "deepseek", options: [{ provider: "deepseek", modelId: "deepseek-r1", name: "DeepSeek R1" }] },
+          { provider: "openai", options: [{ provider: "openai", modelId: "gpt-5", name: "GPT-5" }] },
+        ],
+        model: { provider: "deepseek", modelId: "deepseek-r1" },
+        showFilter: true,
+        filter: "",
+        onFilterChange() {},
+        onSelectModel() {},
+      }),
+    ),
+  );
+  assert.equal((html.match(/aria-expanded="false"/g) ?? []).length, 2);
+  assert.doesNotMatch(html, /aria-expanded="true"/);
+  assert.doesNotMatch(html, /role="menuitemradio"/);
+  assert.match(html, /aria-current="true"[^>]*aria-expanded="false"[^>]*title="deepseek"/);
+});

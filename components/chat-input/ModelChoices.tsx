@@ -39,7 +39,6 @@ export function ModelChoices({ groups, model, showFilter, filter, onFilterChange
   const listRef = useRef<HTMLDivElement>(null);
   const id = useId();
   const isFiltering = Boolean(filter.trim());
-  const defaultProvider = groups.find(group => group.provider === model?.provider)?.provider ?? groups[0]?.provider;
 
   function setExpanded(provider: string, expanded: boolean) {
     const next = new Map(providerExpansion).set(provider, expanded);
@@ -83,7 +82,7 @@ export function ModelChoices({ groups, model, showFilter, filter, onFilterChange
       {groups.length === 0 ? (
         <div className="model-settings-empty">{isFiltering ? t("chat.noMatchingModels") : t("chat.noModels")}</div>
       ) : groups.map(({ provider, options }, index) => {
-        const expanded = isFiltering || (providerExpansion.get(provider) ?? provider === defaultProvider);
+        const expanded = isFiltering || (providerExpansion.get(provider) ?? false);
         const isCurrent = provider === model?.provider;
         const nameId = `${id}-provider-${index}`;
         const optionsId = `${nameId}-models`;

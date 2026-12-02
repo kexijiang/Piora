@@ -12,8 +12,17 @@ export function sanitizeCompanionHitRegion(input: unknown, size: { width: number
   return right > x && bottom > y ? { x, y, width: right - x, height: bottom - y } : null;
 }
 
+export const COMPANION_DRAG_LEASE_MS = 1_500;
+
 /** Fixed DIP geometry and native cursor polling; no accumulating forwarded mouse hooks. */
-export function guardCompanionWindow(window: BrowserWindow, screen: Screen, size: { width: number; height: number }, now = Date.now, onError: (error: unknown) => void = () => {}) {
+export function guardCompanionWindow(
+  window: BrowserWindow,
+  screen: Screen,
+  size: { width: number; height: number },
+  now = Date.now,
+  onError: (error: unknown) => void = () => {},
+  onDragExpired: () => void = () => {},
+) {
   let region: Rectangle | null = null;
   let regionAt = 0;
   let dragAt: number | null = null;
@@ -30,6 +39,13 @@ export function guardCompanionWindow(window: BrowserWindow, screen: Screen, size
   const setIgnoring = (next: boolean) => {
     if (next === ignoring || window.isDestroyed()) return;
     window.setIgnoreMouseEvents(next); ignoring = next;
+  };
+  const isDragActive = () => {
+    if (dragAt === null) return false;
+    if (now() - dragAt < COMPANION_DRAG_LEASE_MS) return true;
+    dragAt = null;
+    protect(onDragExpired);
+    return false;
   };
   const placeUnsafe = (point: { x: number; y: number }) => {
     if (window.isDestroyed()) return;
@@ -49,18 +65,30 @@ export function guardCompanionWindow(window: BrowserWindow, screen: Screen, size
     return fitted;
   };
   const place = (point: { x: number; y: number }) => protect(() => placeUnsafe(point));
-  const reset = () => protect(() => { region = null; dragAt = null; setIgnoring(true); });
+  const reset = () => protect(() => {
+    const hadDrag = dragAt !== null;
+    region = null;
+    dragAt = null;
+    setIgnoring(true);
+    if (hadDrag) onDragExpired();
+  });
   const sync = () => protect(() => {
     if (window.isDestroyed()) return;
+    if (!window.isVisible()) {
+      if (dragAt !== null) { dragAt = null; protect(onDragExpired); }
+      setIgnoring(true);
+      return;
+    }
+    // Keep pointer capture alive for the full drag lease even if a transient
+    // bounds/display read fails or hit-region heartbeats pause during dragging.
+    if (isDragActive()) { setIgnoring(false); return; }
     const bounds = place(window.getBounds());
-    if (bounds && window.isVisible() && dragAt !== null && now() - dragAt < 1500) { setIgnoring(false); return; }
-    if (!bounds || !window.isVisible() || !region || now() - regionAt > 1500) { setIgnoring(true); return; }
+    if (!bounds || !region || now() - regionAt > COMPANION_DRAG_LEASE_MS) { setIgnoring(true); return; }
     const pointer = screen.getCursorScreenPoint();
     const x = pointer.x - bounds.x, y = pointer.y - bounds.y;
     const inWindow = x >= 0 && y >= 0 && x < size.width && y < size.height;
-    const dragging = dragAt !== null && now() - dragAt < 1500;
     const hit = x >= region.x && y >= region.y && x < region.x + region.width && y < region.y + region.height;
-    setIgnoring(!(inWindow && (dragging || hit)));
+    setIgnoring(!(inWindow && hit));
   });
   const timer = setInterval(sync, 50);
   timer.unref();
@@ -74,10 +102,35 @@ export function guardCompanionWindow(window: BrowserWindow, screen: Screen, size
     setSize(next: { width: number; height: number }, point: { x: number; y: number } = window.getBounds()) {
       if (!validCompanionRectangle({ x: 0, y: 0, ...next })) return;
       size = { ...next };
-      reset();
+      region = null;
+      if (isDragActive()) {
+        protect(() => { if (!window.isDestroyed() && window.isVisible()) setIgnoring(false); });
+      } else {
+        dragAt = null;
+        protect(() => setIgnoring(true));
+      }
       return place(point);
     },
-    setDragging(active: boolean) { dragAt = active ? now() : null; sync(); },
+    setDragging(active: boolean) {
+      if (active) {
+        dragAt = now();
+        protect(() => {
+          if (window.isDestroyed()) return;
+          setIgnoring(!window.isVisible());
+        });
+        return;
+      }
+      dragAt = null;
+      sync();
+    },
+    placeDrag(point: { x: number; y: number }) {
+      dragAt = now();
+      protect(() => {
+        if (window.isDestroyed()) return;
+        setIgnoring(!window.isVisible());
+      });
+      return place(point) ?? place(point);
+    },
     updateHitRegion(input: unknown) {
       region = sanitizeCompanionHitRegion(input, size); regionAt = now(); sync(); return region !== null;
     },

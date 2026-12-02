@@ -236,7 +236,7 @@ export default function CompanionModelPet(props: CompanionModelPetProps) {
           eye.rotateX(gaze.eyesY * 0.06 * (1 - closure));
         }
         renderer!.render(scene, camera);
-        if (current.onHitRegionChange && now - lastHit >= 250) {
+        if (current.onHitRegionChange && !current.dragging && now - lastHit >= 250) {
           lastHit = now;
           renderer!.getDrawingBufferSize(bufferSize);
           const width = bufferSize.x, height = bufferSize.y;

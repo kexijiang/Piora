@@ -85,6 +85,10 @@ export function DesktopCompanionWindow() {
   const [visibleFrameIndex, setVisibleFrameIndex] = useState(0);
   const [modelHitRegion, setModelHitRegion] = useState<NormalizedCompanionHitRegion | null>(null);
   const [dragging, setDragging] = useState(false);
+  const petButtonRef = useRef<HTMLButtonElement>(null);
+  const dragMoveInFlightRef = useRef(false);
+  const dragMoveQueuedRef = useRef(false);
+  const dragMoveRafRef = useRef<number | null>(null);
   const hitRegions = useCompanionHitRegions(activePet?.model3d
     ? { url: activePet.model3d.previewUrl }
     : activePet?.atlasUrl
@@ -112,6 +116,8 @@ export function DesktopCompanionWindow() {
   const overlaySequenceRef = useRef(0);
   const speechRequestRef = useRef(0);
   const [selected, setSelected] = useState(false);
+  const selectedRef = useRef(false);
+  const publishHitTestRef = useRef<() => void>(() => {});
   const resizePointer = useRef<number | null>(null);
   const clickTimerRef = useRef<number | null>(null);
   const startupDecisionRef = useRef(false);
@@ -140,9 +146,56 @@ export function DesktopCompanionWindow() {
     moved: boolean;
   } | null>(null);
 
+  const cancelScheduledDragMove = useCallback(() => {
+    dragMoveQueuedRef.current = false;
+    if (dragMoveRafRef.current !== null) {
+      window.cancelAnimationFrame(dragMoveRafRef.current);
+      dragMoveRafRef.current = null;
+    }
+  }, []);
+
+  const flushDragMove = useCallback(() => {
+    const dispatch = () => {
+      if (!pointerDragRef.current?.moved || dragMoveInFlightRef.current) return;
+      dragMoveQueuedRef.current = false;
+      dragMoveInFlightRef.current = true;
+      void window.piDesktop?.moveCompanionWindow?.({ kind: "drag-move" })
+        .catch(() => undefined)
+        .finally(() => {
+          dragMoveInFlightRef.current = false;
+          if (dragMoveQueuedRef.current && pointerDragRef.current?.moved) dispatch();
+        });
+    };
+    dispatch();
+  }, []);
+
+  const scheduleDragMove = useCallback(() => {
+    dragMoveQueuedRef.current = true;
+    if (dragMoveInFlightRef.current || dragMoveRafRef.current !== null) return;
+    dragMoveRafRef.current = window.requestAnimationFrame(() => {
+      dragMoveRafRef.current = null;
+      flushDragMove();
+    });
+  }, [flushDragMove]);
+
+  const resetLocalDrag = useCallback((notifyMain: boolean) => {
+    const drag = pointerDragRef.current;
+    if (!drag) return null;
+    pointerDragRef.current = null;
+    cancelScheduledDragMove();
+    setDragging(false);
+    const button = petButtonRef.current;
+    if (button && button.hasPointerCapture(drag.pointerId)) {
+      try { button.releasePointerCapture(drag.pointerId); } catch { /* pointer capture already ended */ }
+    }
+    if (notifyMain) void window.piDesktop?.moveCompanionWindow?.({ kind: "drag-end" }).catch(() => {});
+    return drag;
+  }, [cancelScheduledDragMove]);
+
   useEffect(() => () => {
     if (clickTimerRef.current !== null) window.clearTimeout(clickTimerRef.current);
-  }, []);
+    cancelScheduledDragMove();
+  }, [cancelScheduledDragMove]);
 
   const react = useCallback(async (kind: string) => {
     overlaySequenceRef.current += 1;
@@ -338,12 +391,18 @@ export function DesktopCompanionWindow() {
   useEffect(() => {
     const update = () => {
       if (resizePointer.current !== null) void window.piDesktop?.resizeCompanion?.("move");
-      const pet = document.querySelector<Element>(selected ? "[data-testid='companion-selection']" : "[data-testid='companion-pet-viewport']");
+      const activeDrag = pointerDragRef.current;
+      if (activeDrag) {
+        if (activeDrag.moved) flushDragMove();
+        else void window.piDesktop?.moveCompanionWindow?.({ kind: "drag-keepalive" }).catch(() => {});
+      }
+      const pet = document.querySelector<Element>(selectedRef.current ? "[data-testid='companion-selection']" : "[data-testid='companion-pet-viewport']");
       const rect = pet?.getBoundingClientRect();
       const region = rect && rect.width > 0 && rect.height > 0 && document.visibilityState === "visible"
         ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null;
       void window.piDesktop?.setCompanionHitTest?.(region).catch(() => {});
     };
+    publishHitTestRef.current = update;
     // Publish fresh local geometry even when the sprite moves under a stationary
     // cursor. The main process owns hit testing and expires stalled renderers.
     update();
@@ -356,11 +415,20 @@ export function DesktopCompanionWindow() {
       document.removeEventListener("visibilitychange", update);
       void window.piDesktop?.setCompanionHitTest?.(null).catch(() => {});
     };
+  }, [flushDragMove]);
+
+  useEffect(() => {
+    selectedRef.current = selected;
+    publishHitTestRef.current();
   }, [selected]);
 
   useEffect(() => window.piDesktop?.onCompanionMotion?.((state) => {
     setMotionDirection(state.moving ? state.direction : null);
-  }), []);
+    if (state.dragEnded) {
+      resetLocalDrag(false);
+      resizePointer.current = null;
+    }
+  }), [resetLocalDrag]);
 
   useEffect(() => {
     const channel = new BroadcastChannel("pi-companion-runtime-v1");
@@ -587,12 +655,7 @@ export function DesktopCompanionWindow() {
   const endPointerDrag = useCallback((event: ReactPointerEvent<HTMLButtonElement>, cancelled: boolean) => {
     const drag = pointerDragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
-    pointerDragRef.current = null;
-    setDragging(false);
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-    void window.piDesktop?.moveCompanionWindow?.({ kind: "drag-end" });
+    resetLocalDrag(true);
     if (!cancelled && !drag.moved) {
       setSelected(true);
       if (clickTimerRef.current !== null) window.clearTimeout(clickTimerRef.current);
@@ -601,19 +664,27 @@ export function DesktopCompanionWindow() {
         void react("poke");
       }, 220);
     }
-  }, [react]);
+  }, [react, resetLocalDrag]);
 
   const handlePetPointerDown = useCallback((event: ReactPointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0) return;
-    pointerDragRef.current = {
+    if (pointerDragRef.current) resetLocalDrag(true);
+    const drag = {
       pointerId: event.pointerId,
       startX: event.screenX,
       startY: event.screenY,
       moved: false,
     };
+    pointerDragRef.current = drag;
     event.currentTarget.setPointerCapture(event.pointerId);
-    void window.piDesktop?.moveCompanionWindow?.({ kind: "drag-start" });
-  }, []);
+    void window.piDesktop?.moveCompanionWindow?.({ kind: "drag-start" })
+      .then((result) => {
+        if (result && !result.ok && pointerDragRef.current === drag) resetLocalDrag(false);
+      })
+      .catch(() => {
+        if (pointerDragRef.current === drag) resetLocalDrag(false);
+      });
+  }, [resetLocalDrag]);
 
   const handlePetPointerEnter = useCallback(() => {
     pointerOverPetRef.current = true;
@@ -627,19 +698,35 @@ export function DesktopCompanionWindow() {
   const handlePetPointerMove = useCallback((event: ReactPointerEvent<HTMLButtonElement>) => {
     const drag = pointerDragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
+    if ((event.buttons & 1) === 0) {
+      endPointerDrag(event, false);
+      return;
+    }
     const distance = Math.hypot(event.screenX - drag.startX, event.screenY - drag.startY);
     if (!drag.moved && distance < PET_DRAG_THRESHOLD_PX) return;
+    const startingDrag = !drag.moved;
     drag.moved = true;
     setDragging(true);
-    void window.piDesktop?.moveCompanionWindow?.({ kind: "drag-move" });
-  }, []);
+    if (startingDrag) flushDragMove();
+    else scheduleDragMove();
+  }, [endPointerDrag, flushDragMove, scheduleDragMove]);
 
   useEffect(() => {
-    const dismiss = () => { setSelected(false); resizePointer.current = null; void window.piDesktop?.resizeCompanion?.("end"); };
-    const key = (event: KeyboardEvent) => { if (event.key === "Escape") dismiss(); };
+    const dismiss = () => {
+      setSelected(false);
+      if (resizePointer.current !== null) {
+        resizePointer.current = null;
+        void window.piDesktop?.resizeCompanion?.("end");
+      }
+    };
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      dismiss();
+      resetLocalDrag(true);
+    };
     window.addEventListener("blur", dismiss); window.addEventListener("keydown", key);
     return () => { window.removeEventListener("blur", dismiss); window.removeEventListener("keydown", key); };
-  }, []);
+  }, [resetLocalDrag]);
 
   return (
     <main onPointerDown={(event) => { if (event.target === event.currentTarget) setSelected(false); }} className={styles.window} aria-label={t("companion.desktopMode")} data-testid="desktop-companion-window">
@@ -716,6 +803,7 @@ export function DesktopCompanionWindow() {
             />
           </svg>}
           <button
+            ref={petButtonRef}
             className={styles.pet}
             style={hitRegionStyle}
             type="button"

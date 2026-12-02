@@ -22,12 +22,17 @@ async function verifyModelProviderChoices(page, trigger, locale) {
   const focused = locator => locator.evaluate(element => document.activeElement === element);
 
   assert.equal(await deepseek.count(), 1, "each provider has an interactive heading");
-  assert.equal(await deepseek.getAttribute("aria-expanded"), "true");
+  assert.equal(await deepseek.getAttribute("aria-expanded"), "false");
   assert.equal(await deepseek.getAttribute("aria-current"), "true");
   assert.equal(await alpha.getAttribute("aria-expanded"), "false");
   assert.equal(await beta.getAttribute("aria-expanded"), "false");
-  assert.equal(await choices.count(), 1, "only the current provider's models are shown by default");
+  assert.equal(await choices.count(), 0, "all providers are collapsed by default");
+
+  await deepseek.click();
+  assert.equal(await deepseek.getAttribute("aria-expanded"), "true");
+  assert.equal(await choices.count(), 1, "expanding the current provider reveals its models");
   assert.equal(await choices.first().getAttribute("aria-checked"), "true");
+  assert.equal(await panel.locator(".model-settings-choice .model-default-badge").count(), 0, "model choices also omit the redundant badge");
 
   await alpha.click();
   assert.equal(await choices.count(), 17, "multiple providers can be open together");
@@ -70,7 +75,7 @@ async function verifyModelProviderChoices(page, trigger, locale) {
   await search.waitFor();
   assert.equal(await focused(search), true);
   assert.equal(await alpha.getAttribute("aria-expanded"), "true");
-  assert.equal(await deepseek.getAttribute("aria-expanded"), "false", "reopening remembers an explicit collapse of the current provider");
+  assert.equal(await deepseek.getAttribute("aria-expanded"), "false", "reopening remembers provider expansion preferences");
 
   await search.fill("Beacon 7");
   await page.keyboard.press("ArrowDown");
@@ -258,8 +263,7 @@ createRoot(document.getElementById("root")).render(<App/>);`);
       await modelTrigger.click();
       await page.locator(".model-settings-popover").waitFor();
       await page.getByRole("menuitem", { name: locale === "zh-CN" ? /^模型/ : /^Model/ }).click();
-      await page.locator(".model-settings-choice").first().waitFor();
-      assert.equal(await page.locator(".model-settings-choice .model-default-badge").count(), 0, "model choices also omit the redundant badge");
+      await page.locator(".model-settings-provider").first().waitFor();
       await verifyModelProviderChoices(page, modelTrigger, locale);
       await page.setViewportSize({ width: 390, height: 800 });
       const desktopConversationWidth = await conversation.evaluate(section => section.style.width);

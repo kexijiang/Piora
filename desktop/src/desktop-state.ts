@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Logger } from "./logger.js";
-import { parseUpdateSchedule, type UpdateSchedule } from "./update-schedule.js";
+import { DEFAULT_UPDATE_SCHEDULE, parseUpdateSchedule, type UpdateSchedule } from "./update-schedule.js";
 
 interface DesktopState {
   lastLaunchedVersion?: string;
@@ -25,7 +25,7 @@ export function writeLastLaunchedVersion(directory: string, version: string, log
 
 export function readUpdateSchedule(directory: string, logger: Logger): UpdateSchedule {
   try { return parseUpdateSchedule(readDesktopState(directory, logger).updateSchedule); }
-  catch { return { enabled: false, time: "03:00" }; }
+  catch { return { ...DEFAULT_UPDATE_SCHEDULE }; }
 }
 
 export function writeUpdateSchedule(directory: string, schedule: UpdateSchedule, logger: Logger): boolean {

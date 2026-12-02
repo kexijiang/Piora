@@ -3124,7 +3124,7 @@ select:focus-visible,
 
 .command-log-frame { position: relative; min-height: 40px; background: transparent; }
 .command-log-editor .cm-editor { background: transparent; color: var(--text); font-size: var(--text-sm); }
-.command-log-editor .cm-scroller { max-height: min(320px, 48vh); overflow: auto; font-family: var(--font-code-family); line-height: 1.6; }
+.command-log-editor .cm-scroller { max-height: min(320px, 48vh); overflow: auto; overscroll-behavior-y: contain; overflow-anchor: none; font-family: var(--font-code-family); line-height: 1.6; }
 .command-log-editor .cm-content { padding-block: 10px; }
 .command-log-editor .command-log-error-line { background: color-mix(in srgb, var(--status-failed) 10%, transparent); border-left: 2px solid var(--status-failed); }
 .command-log-editor .cm-line { padding-inline: 10px; }
@@ -3136,10 +3136,13 @@ select:focus-visible,
 .command-status-details { color: var(--text-muted); }
 /* Expanded details have a surface; collapsed process rows stay borderless. */
 .chat-disclosure.command-execution-card.is-expanded {
-  margin-block: 6px; overflow: hidden; border: 1px solid var(--border); border-radius: 9px;
+  margin: 0 0 6px; overflow: hidden; border: 1px solid var(--border); border-radius: 9px;
   background: color-mix(in srgb, var(--text) 2%, var(--bg));
 }
-.chat-disclosure.command-execution-card.is-expanded > .chat-disclosure-header { padding-inline: 6px; }
+.chat-disclosure.command-execution-card.is-expanded > .chat-disclosure-header { padding-inline: 0; }
+.compact-command-card .chat-disclosure.command-execution-card.is-expanded > .chat-disclosure-header > .chat-disclosure-trigger {
+  min-height: 29px; padding: 4px 3px 5px;
+}
 .chat-disclosure.command-execution-card.is-expanded > .chat-disclosure-content { padding: 0; border-top: 1px solid var(--border); }
 .command-execution-card.is-expanded .chat-disclosure-status { flex-wrap: wrap; justify-content: flex-end; }
 .command-execution-card.is-expanded .command-status-badge { padding: 2px 6px; border-radius: 5px; background: color-mix(in srgb, currentColor 9%, transparent); }

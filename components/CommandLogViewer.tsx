@@ -42,10 +42,19 @@ interface Props {
   onOverflowChange?: (overflows: boolean) => void;
 }
 
+function scrollLogToEnd(view: EditorView) {
+  view.requestMeasure({
+    read: () => Math.max(0, view.scrollDOM.scrollHeight - view.scrollDOM.clientHeight),
+    write: (top) => { view.scrollDOM.scrollTop = top; },
+  });
+}
+
 export function CommandLogViewer({ output, wrap, streaming = false, searchText = "", searchRequest = 0, endRequest = 0, ariaLabel, onFollowChange, onOverflowChange }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const followingRef = useRef(streaming);
+  const streamingRef = useRef(streaming);
+  streamingRef.current = streaming;
   const outputRef = useRef(output);
   outputRef.current = output;
   const onFollowChangeRef = useRef(onFollowChange);
@@ -91,10 +100,21 @@ export function CommandLogViewer({ output, wrap, streaming = false, searchText =
     // resizing can all turn a short log into a scrollable one.
     const observer = new ResizeObserver(() => {
       onOverflowChangeRef.current?.(view.scrollDOM.scrollHeight > view.scrollDOM.clientHeight + 1);
+      if (streamingRef.current && followingRef.current) {
+        const maxScrollTop = Math.max(0, view.scrollDOM.scrollHeight - view.scrollDOM.clientHeight);
+        if (Math.abs(view.scrollDOM.scrollTop - maxScrollTop) > 0.5) {
+          view.scrollDOM.scrollTop = maxScrollTop;
+        }
+      }
     });
     observer.observe(view.scrollDOM);
     observer.observe(view.contentDOM);
-    if (initialOptionsRef.current.streaming) view.dispatch({ selection: { anchor: view.state.doc.length }, scrollIntoView: true });
+    // Scroll only CodeMirror's own scroller; CodeMirror's built-in scroll-into-view
+    // walks outer ancestors and jumps the conversation viewport when expanding a live card.
+    if (initialOptionsRef.current.streaming) {
+      view.dispatch({ selection: { anchor: view.state.doc.length } });
+      scrollLogToEnd(view);
+    }
     return () => { observer.disconnect(); viewRef.current = null; view.destroy(); };
   }, [ariaLabel, wrapCompartment]);
 
@@ -106,8 +126,9 @@ export function CommandLogViewer({ output, wrap, streaming = false, searchText =
     const follow = streaming && followingRef.current;
     view.dispatch({
       changes: { from: 0, to: view.state.doc.length, insert: document },
-      ...(follow ? { selection: { anchor: document.length }, scrollIntoView: true } : {}),
+      ...(follow ? { selection: { anchor: document.length } } : {}),
     });
+    if (follow) scrollLogToEnd(view);
   }, [output, streaming]);
 
   useEffect(() => {
@@ -134,14 +155,10 @@ export function CommandLogViewer({ output, wrap, streaming = false, searchText =
     if (!view) return;
     followingRef.current = true;
     onFollowChangeRef.current?.(true);
-    view.dispatch({ selection: { anchor: view.state.doc.length }, scrollIntoView: true });
-    // The last cursor position may leave the content's bottom padding below
-    // the viewport. An explicit jump should reach the actual end of the log.
-    view.requestMeasure({
-      read: () => view.scrollDOM.scrollHeight,
-      write: (height) => { view.scrollDOM.scrollTop = height; },
-    });
-    view.focus();
+    view.dispatch({ selection: { anchor: view.state.doc.length } });
+    // Jump only CodeMirror's own viewport without scrolling outer ancestors.
+    scrollLogToEnd(view);
+    view.contentDOM.focus({ preventScroll: true });
   }, [endRequest]);
 
   return <div ref={hostRef} className="command-log-editor" />;

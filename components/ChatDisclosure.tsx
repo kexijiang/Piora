@@ -69,7 +69,10 @@ export function ChatDisclosure({ expanded, onExpandedChange, label, icon, descri
       <div className="chat-disclosure-header">
         <ChatDisclosureTrigger label={label} icon={icon} description={description} metadata={metadata}
           className={triggerClassName} expanded={expanded} aria-controls={contentId}
-          onClick={(event) => togglePreservingScroll(event.currentTarget, () => onExpandedChange(!expanded))} />
+          onClick={(event) => {
+            const trigger = event.currentTarget;
+            togglePreservingScroll(trigger.closest<HTMLElement>(".chat-disclosure") ?? trigger, () => onExpandedChange(!expanded));
+          }} />
         {actions ? <div className="chat-disclosure-actions">{actions}</div> : null}
       </div>
       {expanded ? <div id={contentId} className={`chat-disclosure-content ${contentClassName}`.trim()}>{children}</div> : null}
