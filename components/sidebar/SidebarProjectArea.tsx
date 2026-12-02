@@ -21,7 +21,7 @@ interface Props {
   selectedSessionId: string | null; runningSessionIds: Set<string>; unreadSessionIds: Set<string>;
   moveTargets: SessionMoveTarget[];
   setSelectedCwd: Dispatch<SetStateAction<string | null>>;
-  handleSelectSessionFromList: (session: SessionInfo) => void; handleNewSessionInProject: (cwd: string) => void;
+  handleSelectSessionFromList: (session: SessionInfo) => void; handleNewSessionInProject: (cwd: string, projectRoot: string) => void;
   loadSessions: (showLoading?: boolean) => Promise<void>; handleSessionDeletedWithUndo: (session: SessionInfo) => void;
   sessionFlags: SessionFlags;
   patchSessionFlag: (session: SessionInfo, patch: { pinned?: boolean; archived?: boolean }) => Promise<void>;
@@ -231,7 +231,7 @@ export function SidebarProjectArea(props: Props) {
               });
             }}
             onSelectSession={handleSelectSessionFromList}
-            onNewSession={handleNewSessionInProject}
+            onNewSession={(cwd) => handleNewSessionInProject(cwd, group.projectRoot)}
             onRenamed={() => loadSessions()}
             onSessionDeleted={handleSessionDeletedWithUndo}
             sessionFlags={sessionFlags}

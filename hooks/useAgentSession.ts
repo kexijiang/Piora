@@ -3358,7 +3358,11 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       if (!liveOutputFollowRef.current) return;
       scrollToBottom("instant");
     };
-    const stopObservingLayout = observeChatBottomLayout(container, pinLiveOutputToBottom);
+    const stopObservingLayout = observeChatBottomLayout(
+      container,
+      pinLiveOutputToBottom,
+      () => liveOutputFollowRef.current,
+    );
     pinLiveOutputToBottom();
     return stopObservingLayout;
   }, [viewVisible, agentRunning, bashRunning, liveOutputAutoScrollEnabled, loading, scrollToBottom]);

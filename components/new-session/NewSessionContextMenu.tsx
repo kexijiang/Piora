@@ -7,13 +7,9 @@ import { useI18n } from "@/hooks/useI18n";
 import type { GitBranchesResponse } from "@/lib/git-branches";
 import { getProjectLabel } from "@/lib/session-project-groups";
 import { AliIcon } from "../AliIcon";
+import type { ProjectChoice } from "../new-session-types";
 import { ContextSearchList } from "./ContextSearchList";
 import styles from "./NewSessionContextMenu.module.css";
-
-export interface ProjectChoice {
-  root: string;
-  cwd: string;
-}
 
 export interface WorktreeChoice {
   branch: string | null;

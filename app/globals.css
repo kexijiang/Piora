@@ -5717,6 +5717,15 @@ span.linenumber {
 }
 
 .thinking-block-content { color: var(--text-muted); }
+.thinking-block-content.is-streaming {
+  max-height: min(220px, 32vh);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  overflow-anchor: none;
+  padding-right: 4px;
+  scrollbar-width: thin;
+}
+.thinking-block-body { min-width: 0; }
 .thinking-block-content.is-error { color: var(--status-failed); }
 .thinking-block-status { display: block; font-size: var(--text-sm); line-height: 1.6; }
 .markdown-thinking { color: var(--text-muted); font-size: calc(var(--chat-font-size) * 0.893); line-height: 1.6; }

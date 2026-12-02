@@ -2,7 +2,7 @@
 
 > Deterministically generated from the committed npm lockfile. Do not edit by hand; run `npm run licenses:generate`.
 
-Lockfile SHA-256: `ff276269bde730bcc9af0aeafd39b76e0718d4b26c2a926b5329a0caac78f1f7`
+Lockfile SHA-256: `aac0109c322b92483330b82bf39c980b43b7893dabd6348aad29d333b2abe9b9`
 
 Unique locked packages: **1261**. Runtime packages: **757**. Build/development-only packages: **504**.
 
@@ -14,7 +14,7 @@ Every locked package declares a license.
 
 | Package | Version | Declared license | Optional |
 | --- | --- | --- | --- |
-| `7z-bin` | `26.6.0` | MIT | No |
+| `7z-bin` | `26.6.1` | MIT | No |
 | `@antfu/install-pkg` | `1.1.0` | MIT | No |
 | `@anthropic-ai/sdk` | `0.129.0` | MIT | No |
 | `@aws-sdk/client-bedrock-runtime` | `3.1127.0` | Apache-2.0 | No |
@@ -120,26 +120,26 @@ Every locked package declares a license.
 | `@img/sharp-win32-x64` | `0.35.6` | Apache-2.0 AND LGPL-3.0-or-later | Yes |
 | `@isaacs/nonrecursive-glob-match` | `1.1.0` | BlueOak-1.0.0 | No |
 | `@js-sdsl/ordered-map` | `4.4.2` | MIT | No |
-| `@koromix/koffi-android-arm64` | `3.3.8` | MIT | Yes |
-| `@koromix/koffi-android-x64` | `3.3.8` | MIT | Yes |
-| `@koromix/koffi-darwin-arm64` | `3.3.8` | MIT | Yes |
-| `@koromix/koffi-darwin-x64` | `3.3.8` | MIT | Yes |
-| `@koromix/koffi-freebsd-arm64` | `3.3.8` | MIT | Yes |
-| `@koromix/koffi-freebsd-ia32` | `3.3.8` | MIT | Yes |
-| `@koromix/koffi-freebsd-x64` | `3.3.8` | MIT | Yes |
-| `@koromix/koffi-linux-arm` | `3.3.8` | MIT | Yes |
-| `@koromix/koffi-linux-arm64` | `3.3.8` | MIT | Yes |
-| `@koromix/koffi-linux-ia32` | `3.3.8` | MIT | Yes |
-| `@koromix/koffi-linux-loong64` | `3.3.8` | MIT | Yes |
-| `@koromix/koffi-linux-ppc64` | `3.3.8` | MIT | Yes |
-| `@koromix/koffi-linux-riscv64` | `3.3.8` | MIT | Yes |
-| `@koromix/koffi-linux-x64` | `3.3.8` | MIT | Yes |
-| `@koromix/koffi-openbsd-arm64` | `3.3.8` | MIT | Yes |
-| `@koromix/koffi-openbsd-ia32` | `3.3.8` | MIT | Yes |
-| `@koromix/koffi-openbsd-x64` | `3.3.8` | MIT | Yes |
-| `@koromix/koffi-win32-arm64` | `3.3.8` | MIT | Yes |
-| `@koromix/koffi-win32-ia32` | `3.3.8` | MIT | Yes |
-| `@koromix/koffi-win32-x64` | `3.3.8` | MIT | Yes |
+| `@koromix/koffi-android-arm64` | `3.4.0` | MIT | Yes |
+| `@koromix/koffi-android-x64` | `3.4.0` | MIT | Yes |
+| `@koromix/koffi-darwin-arm64` | `3.4.0` | MIT | Yes |
+| `@koromix/koffi-darwin-x64` | `3.4.0` | MIT | Yes |
+| `@koromix/koffi-freebsd-arm64` | `3.4.0` | MIT | Yes |
+| `@koromix/koffi-freebsd-ia32` | `3.4.0` | MIT | Yes |
+| `@koromix/koffi-freebsd-x64` | `3.4.0` | MIT | Yes |
+| `@koromix/koffi-linux-arm` | `3.4.0` | MIT | Yes |
+| `@koromix/koffi-linux-arm64` | `3.4.0` | MIT | Yes |
+| `@koromix/koffi-linux-ia32` | `3.4.0` | MIT | Yes |
+| `@koromix/koffi-linux-loong64` | `3.4.0` | MIT | Yes |
+| `@koromix/koffi-linux-ppc64` | `3.4.0` | MIT | Yes |
+| `@koromix/koffi-linux-riscv64` | `3.4.0` | MIT | Yes |
+| `@koromix/koffi-linux-x64` | `3.4.0` | MIT | Yes |
+| `@koromix/koffi-openbsd-arm64` | `3.4.0` | MIT | Yes |
+| `@koromix/koffi-openbsd-ia32` | `3.4.0` | MIT | Yes |
+| `@koromix/koffi-openbsd-x64` | `3.4.0` | MIT | Yes |
+| `@koromix/koffi-win32-arm64` | `3.4.0` | MIT | Yes |
+| `@koromix/koffi-win32-ia32` | `3.4.0` | MIT | Yes |
+| `@koromix/koffi-win32-x64` | `3.4.0` | MIT | Yes |
 | `@lezer/common` | `1.5.2` | MIT | No |
 | `@lezer/cpp` | `1.1.6` | MIT | No |
 | `@lezer/css` | `1.3.6` | MIT | No |
@@ -157,7 +157,7 @@ Every locked package declares a license.
 | `@lezer/sass` | `1.1.0` | MIT | No |
 | `@lezer/xml` | `1.0.6` | MIT | No |
 | `@lezer/yaml` | `1.0.4` | MIT | No |
-| `@lobehub/icons` | `6.20.0` | MIT | No |
+| `@lobehub/icons` | `6.21.0` | MIT | No |
 | `@marijn/find-cluster-break` | `1.0.4` | MIT | No |
 | `@mermaid-js/parser` | `2.0.1` | MIT | No |
 | `@microsoft/winappcli` | `0.8.0` | MIT | Yes |
@@ -192,7 +192,7 @@ Every locked package declares a license.
 | `@smithy/node-http-handler` | `4.12.1` | Apache-2.0 | No |
 | `@smithy/signature-v4` | `5.7.4` | Apache-2.0 | No |
 | `@smithy/types` | `4.19.0` | Apache-2.0 | No |
-| `@sqlite.org/sqlite-wasm` | `3.53.4-build2` | Apache-2.0 | No |
+| `@sqlite.org/sqlite-wasm` | `3.54.1-build1` | Apache-2.0 | No |
 | `@stablelib/base64` | `1.0.1` | MIT | No |
 | `@swc/helpers` | `0.5.23` | Apache-2.0 | No |
 | `@types/d3` | `7.4.3` | MIT | No |
@@ -288,7 +288,7 @@ Every locked package declares a license.
 | `bowser` | `2.14.1` | MIT | No |
 | `brace-expansion` | `2.1.7` | MIT | No |
 | `brace-expansion` | `5.0.12` | MIT | No |
-| `brace-expansion` | `5.1.0` | MIT | No |
+| `brace-expansion` | `5.1.2` | MIT | No |
 | `buffer` | `6.0.3` | MIT | No |
 | `buffer-crc32` | `1.0.0` | MIT | No |
 | `buffer-equal-constant-time` | `1.0.1` | BSD-3-Clause | No |
@@ -505,7 +505,7 @@ Every locked package declares a license.
 | `jws` | `4.0.1` | MIT | No |
 | `katex` | `0.19.1` | MIT | No |
 | `khroma` | `2.1.0` | MIT | No |
-| `koffi` | `3.3.8` | MIT | No |
+| `koffi` | `3.4.0` | MIT | No |
 | `layout-base` | `1.0.2` | MIT | No |
 | `layout-base` | `2.0.1` | MIT | No |
 | `lazy-val` | `1.0.5` | MIT | No |
@@ -622,7 +622,7 @@ Every locked package declares a license.
 | `picocolors` | `1.1.1` | ISC | No |
 | `pkce-challenge` | `5.0.1` | MIT | No |
 | `pkg-types` | `1.3.1` | MIT | No |
-| `playwright-core` | `1.65.1` | Apache-2.0 | No |
+| `playwright-core` | `1.65.2` | Apache-2.0 | No |
 | `points-on-curve` | `0.2.0` | MIT | No |
 | `points-on-path` | `0.2.1` | MIT | No |
 | `polished` | `4.3.1` | MIT | No |

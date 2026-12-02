@@ -111,6 +111,7 @@ function App(){
   window.think=()=>setDraft({role:"assistant",content:[{type:"thinking",thinking:"正在验证新输出"},{type:"text",text:"正在流式生成的正式回复"}],timestamp:Date.now()});
   window.finish=()=>{setDraft(null);finish(true)}; window.waitForUser=()=>{finish(false);setAttention(true)};
   window.reason=()=>setDraft({role:"assistant",content:[{type:"thinking",thinking:"LIVE_REASONING"}],timestamp:Date.now()});
+  window.streamThinking=(thinking)=>setDraft({role:"assistant",content:[{type:"thinking",thinking}],timestamp:Date.now()});
   window.answer=()=>setDraft({role:"assistant",content:[{type:"thinking",thinking:"LIVE_REASONING"},{type:"text",text:"LIVE_FINAL_ANSWER"}],timestamp:Date.now()});
   window.fail=()=>{setFailed(true);finish(true)};
   window.revealEntry=(id)=>history.current.revealEntry(id);
@@ -338,6 +339,44 @@ createRoot(document.getElementById("root")).render(location.search.includes("pag
     await automatic.evaluate(()=>window.reason());
     await automatic.getByText('LIVE_REASONING',{exact:true}).waitFor();
     assert.equal(await automatic.locator('.thinking-block-trigger').last().getAttribute('aria-expanded'),'true');
+    const makeThinkingLines = (count) => Array.from({ length: count }, (_, index) => `思考步骤 ${index + 1}：分析当前布局与滚动行为。`).join("\n\n");
+    await automatic.evaluate((text) => window.streamThinking(text), makeThinkingLines(20));
+    const thinkingViewport = automatic.locator('.thinking-block-content.is-streaming').last();
+    await thinkingViewport.getByText('思考步骤 20：分析当前布局与滚动行为。', { exact: true }).waitFor();
+    await automatic.waitForFunction(() => {
+      const box = document.querySelector('.thinking-block-content.is-streaming');
+      return Boolean(box && box.scrollHeight > box.clientHeight + 80 && Math.abs(box.scrollHeight - box.clientHeight - box.scrollTop) <= 2);
+    });
+    const streamingMetrics = await thinkingViewport.evaluate((box) => ({
+      clientHeight: box.clientHeight,
+      scrollHeight: box.scrollHeight,
+      scrollTop: box.scrollTop,
+    }));
+    assert.ok(streamingMetrics.clientHeight <= 222, `streaming thinking must keep a bounded height: ${JSON.stringify(streamingMetrics)}`);
+    await thinkingViewport.hover();
+    await automatic.mouse.wheel(0, -180);
+    await automatic.waitForFunction(() => {
+      const box = document.querySelector('.thinking-block-content.is-streaming');
+      return Boolean(box && box.scrollHeight - box.clientHeight - box.scrollTop > 40);
+    });
+    const pausedThinkingTop = await thinkingViewport.evaluate((box) => box.scrollTop);
+    await automatic.evaluate((text) => window.streamThinking(text), makeThinkingLines(24));
+    await thinkingViewport.getByText('思考步骤 24：分析当前布局与滚动行为。', { exact: true }).waitFor();
+    await automatic.waitForTimeout(80);
+    const afterPausedGrowth = await thinkingViewport.evaluate((box) => box.scrollTop);
+    assert.ok(Math.abs(afterPausedGrowth - pausedThinkingTop) <= 2, `scrolling up inside thinking must pause auto-follow: ${pausedThinkingTop} -> ${afterPausedGrowth}`);
+    await thinkingViewport.hover();
+    await automatic.mouse.wheel(0, 1200);
+    await automatic.waitForFunction(() => {
+      const box = document.querySelector('.thinking-block-content.is-streaming');
+      return Boolean(box && Math.abs(box.scrollHeight - box.clientHeight - box.scrollTop) <= 2);
+    });
+    await automatic.evaluate((text) => window.streamThinking(text), makeThinkingLines(27));
+    await thinkingViewport.getByText('思考步骤 27：分析当前布局与滚动行为。', { exact: true }).waitFor();
+    await automatic.waitForFunction(() => {
+      const box = document.querySelector('.thinking-block-content.is-streaming');
+      return Boolean(box && Math.abs(box.scrollHeight - box.clientHeight - box.scrollTop) <= 2);
+    });
     await automatic.evaluate(()=>window.answer());
     await automatic.getByText('LIVE_FINAL_ANSWER',{exact:true}).waitFor();
     await automatic.waitForFunction(()=>document.querySelectorAll('.thinking-block-trigger')[1]?.getAttribute('aria-expanded')==='false');

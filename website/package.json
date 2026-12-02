@@ -21,27 +21,27 @@
     "react-dom": "19.3.1"
   },
   "overrides": {
-    "sharp": "0.35.5",
-    "source-map-js": "1.2.2"
+    "sharp": "0.35.6",
+    "source-map-js": "1.2.4"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "1.64.0",
-    "@cloudflare/workers-types": "5.20261016.1",
+    "@cloudflare/vite-plugin": "1.70.2",
+    "@cloudflare/workers-types": "5.20261201.1",
     "@openai/sites-vite-plugin": "^0.2.0",
-    "@tailwindcss/postcss": "4.3.3",
-    "@types/node": "26.6.5",
-    "@types/react": "19.3.0",
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
-    "@vitejs/plugin-react": "6.1.2",
-    "@vitejs/plugin-rsc": "0.5.38",
-    "eslint": "10.13.0",
-    "eslint-config-next": "16.4.2",
+    "@vitejs/plugin-react": "6.3.0",
+    "@vitejs/plugin-rsc": "0.5.41",
+    "eslint": "10.16.0",
+    "eslint-config-next": "16.4.6",
     "react-server-dom-webpack": "19.3.1",
-    "tailwindcss": "4.3.3",
+    "tailwindcss": "4.3.5",
     "typescript": "npm:@typescript/typescript6@6.0.2",
-    "vinext": "1.2.1",
-    "vite": "8.3.4",
-    "wrangler": "4.151.1",
+    "vinext": "1.4.7",
+    "vite": "8.4.0",
+    "wrangler": "4.170.0",
     "@typescript/native": "npm:typescript@7.0.2"
   },
   "type": "module"

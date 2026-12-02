@@ -1,9 +1,25 @@
 "use client";
 
-import { useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { createCompanionId, MAX_COMPANION_TODOS, type CompanionTodo } from "@/lib/companion-store";
 import { AliIcon } from "./AliIcon";
 import styles from "./CompanionTodoList.module.css";
+
+type Point = { x: number; y: number };
+type DropTarget = { id: string; position: "before" | "after" };
+type TodoDrag = { id: string; pointerId: number; startY: number; point: Point | null };
+
+function findDropTarget(list: HTMLDivElement | null, { x, y }: Point, sourceId: string): DropTarget | null {
+  const row = list?.ownerDocument.elementFromPoint(x, y)?.closest<HTMLElement>("[data-todo-id]");
+  const id = row?.dataset.todoId;
+  if (!row || row.parentElement !== list || !id || id === sourceId) return null;
+  const bounds = row.getBoundingClientRect();
+  return { id, position: y < bounds.top + bounds.height / 2 ? "before" : "after" };
+}
+
+function keepMatchingTarget(current: DropTarget | null, next: DropTarget | null) {
+  return current?.id === next?.id && current?.position === next?.position ? current : next;
+}
 
 export function CompanionTodoList({ todos, busy, onChange }: {
   todos: CompanionTodo[]; busy: boolean;
@@ -17,12 +33,38 @@ export function CompanionTodoList({ todos, busy, onChange }: {
   const [editText, setEditText] = useState("");
   const [removed, setRemoved] = useState<{ todo: CompanionTodo; index: number } | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
-  const [dropTarget, setDropTarget] = useState<{ id: string; position: "before" | "after" } | null>(null);
+  const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
   const [orderNotice, setOrderNotice] = useState("");
-  const dragId = useRef<string | null>(null);
+  const drag = useRef<TodoDrag | null>(null);
+  const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const active = todos.filter((todo) => !todo.completed).length;
   const visible = todos.filter((todo) => (showCompleted || !todo.completed) && todo.text.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+
+  useEffect(() => {
+    const scroller = list.current?.closest<HTMLElement>('[role="tabpanel"]');
+    if (!dragging || !scroller) return;
+    let frame: number;
+    const scrollAtEdge = () => {
+      const current = drag.current;
+      if (!current?.point) return;
+      const { x, y } = current.point;
+      const bounds = scroller.getBoundingClientRect();
+      if (x >= bounds.left && x < bounds.right && y >= bounds.top && y < bounds.bottom) {
+        const previous = scroller.scrollTop;
+        if (y - bounds.top < 24) scroller.scrollTop -= 10;
+        else if (bounds.bottom - y < 24) scroller.scrollTop += 10;
+        if (scroller.scrollTop !== previous) {
+          const target = findDropTarget(list.current, current.point, current.id);
+          setDropTarget(existing => keepMatchingTarget(existing, target));
+        }
+      }
+      frame = requestAnimationFrame(scrollAtEdge);
+    };
+    frame = requestAnimationFrame(scrollAtEdge);
+    return () => cancelAnimationFrame(frame);
+  }, [dragging]);
+
   const add = async () => {
     const text = draft.trim();
     if (busy || !text || todos.length >= MAX_COMPANION_TODOS) return;
@@ -37,8 +79,16 @@ export function CompanionTodoList({ todos, busy, onChange }: {
     if (!editing || !editText.trim() || busy) return;
     if (await update(editing, { text: editText.trim() })) setEditing(null);
   };
-  const clearDrag = () => { dragId.current = null; setDragging(null); setDropTarget(null); };
-  const move = async (sourceId: string, targetId: string, position: "before" | "after") => {
+  const clearDrag = (pointerId: number) => {
+    const current = drag.current;
+    if (!current || current.pointerId !== pointerId) return null;
+    drag.current = null;
+    setDragging(null);
+    setDropTarget(null);
+    if (list.current?.hasPointerCapture(pointerId)) list.current.releasePointerCapture(pointerId);
+    return current;
+  };
+  const move = async (sourceId: string, targetId: string, position: DropTarget["position"]) => {
     if (busy || editing || sourceId === targetId) return;
     if (await onChange((current) => {
       const source = current.find(todo => todo.id === sourceId);
@@ -49,7 +99,31 @@ export function CompanionTodoList({ todos, busy, onChange }: {
       return next;
     })) setOrderNotice("已调整待办顺序");
   };
-  const dropPosition = (event: DragEvent<HTMLElement>) => event.clientY < event.currentTarget.getBoundingClientRect().top + event.currentTarget.clientHeight / 2 ? "before" as const : "after" as const;
+  const startDrag = (event: PointerEvent<HTMLButtonElement>, id: string) => {
+    if (busy || editing || drag.current || !event.isPrimary || event.button !== 0 || !list.current) return;
+    // Keep the release in this list instead of starting a native drag from the desktop window.
+    list.current.setPointerCapture(event.pointerId);
+    drag.current = { id, pointerId: event.pointerId, startY: event.clientY, point: null };
+  };
+  const trackDrag = (event: PointerEvent<HTMLDivElement>) => {
+    const current = drag.current;
+    if (!current || event.pointerId !== current.pointerId) return;
+    if (!current.point) {
+      if (Math.abs(event.clientY - current.startY) < 4) return;
+      setDragging(current.id);
+    }
+    const point = { x: event.clientX, y: event.clientY };
+    current.point = point;
+    const target = findDropTarget(event.currentTarget, point, current.id);
+    setDropTarget(existing => keepMatchingTarget(existing, target));
+  };
+  const finishDrag = (event: PointerEvent<HTMLDivElement>) => {
+    const current = clearDrag(event.pointerId);
+    if (!current?.point) return;
+    const target = findDropTarget(event.currentTarget, { x: event.clientX, y: event.clientY }, current.id);
+    if (target) void move(current.id, target.id, target.position);
+  };
+
   return <section className={styles.todos} aria-label="我的待办">
     <header className={styles.heading}><div><h1>待办</h1><p>{active} 项待办 · {todos.length - active} 项已完成</p></div><button type="button" aria-pressed={showCompleted} onClick={() => setShowCompleted(!showCompleted)}>{showCompleted ? "隐藏已完成" : "查看已完成"}</button></header>
     <form className={styles.capture} onSubmit={(event) => { event.preventDefault(); void add(); }}>
@@ -59,32 +133,20 @@ export function CompanionTodoList({ todos, busy, onChange }: {
     </form>
     <p className={styles.hint}>{todos.length >= MAX_COMPANION_TODOS ? "清单已满 100 项，移除不需要的待办后继续添加。" : "开启铃铛，宠物每隔 30–60 分钟轻声提醒一件事。专注与安静时段不打扰。"}</p>
     {todos.length > 5 || query ? <input className={styles.search} aria-label="搜索待办" placeholder="在清单中查找…" value={query} onChange={(event) => setQuery(event.target.value)} /> : null}
-    <div className={styles.list}>{visible.map((todo, index) => <article className={styles.row} data-todo-id={todo.id} data-done={todo.completed} data-dragging={dragging === todo.id} data-drop-position={dropTarget?.id === todo.id ? dropTarget.position : undefined} key={todo.id}
-      onDragOver={(event) => {
-        if (busy || editing || !dragId.current || dragId.current === todo.id) return;
-        event.preventDefault(); event.dataTransfer.dropEffect = "move";
-        const position = dropPosition(event);
-        setDropTarget(current => current?.id === todo.id && current.position === position ? current : { id: todo.id, position });
-      }}
-      onDragLeave={event => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDropTarget(current => current?.id === todo.id ? null : current); }}
-      onDrop={(event) => {
-        const sourceId = dragId.current;
-        if (!sourceId) return;
-        event.preventDefault();
-        const position = dropPosition(event);
-        clearDrag(); void move(sourceId, todo.id, position);
+    <div ref={list} className={styles.list} onPointerMove={trackDrag} onPointerUp={finishDrag}
+      onPointerCancel={event => clearDrag(event.pointerId)}
+      onLostPointerCapture={event => { if (event.target === event.currentTarget) clearDrag(event.pointerId); }}
+      onKeyDown={event => {
+        if (event.key === "Escape" && drag.current) {
+          clearDrag(drag.current.pointerId);
+          event.preventDefault();
+        }
       }}>
-      <button className={styles.dragHandle} type="button" aria-label={`排序：${todo.text}`} title="拖动调整顺序，或按 Alt+↑/↓" disabled={busy || editing !== null} draggable={!busy && editing === null}
-        onDragStart={event => {
-          if (busy || editing) { event.preventDefault(); return; }
-          dragId.current = todo.id; setDragging(todo.id); setDropTarget(null);
-          event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("application/x-piora-todo", todo.id);
-          const row = event.currentTarget.closest("article");
-          if (row) event.dataTransfer.setDragImage(row, 12, row.clientHeight / 2);
-        }}
-        onDragEnd={clearDrag}
+      {visible.map((todo, index) => <article className={styles.row} data-todo-id={todo.id} data-done={todo.completed} data-dragging={dragging === todo.id} data-drop-position={dropTarget?.id === todo.id ? dropTarget.position : undefined} key={todo.id}>
+      <button className={styles.dragHandle} type="button" aria-label={`排序：${todo.text}`} title="拖动调整顺序，或按 Alt+↑/↓" disabled={busy || editing !== null}
+        onPointerDown={event => startDrag(event, todo.id)}
         onKeyDown={event => {
-          if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+          if (drag.current || !event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
           event.preventDefault();
           const target = visible[index + (event.key === "ArrowUp" ? -1 : 1)];
           if (target) void move(todo.id, target.id, event.key === "ArrowUp" ? "before" : "after");

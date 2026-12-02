@@ -1630,12 +1630,13 @@ test("keeps live session output pinned to the newest content before paint", asyn
   assert.match(livePinSource, /if \(!viewVisible \|\| !liveOutputAutoScrollEnabled \|\| \(!agentRunning && !bashRunning\) \|\| loading\) return/);
   assert.match(livePinSource, /scrollToBottom\("instant"\)/);
   assert.match(livePinSource, /if \(!liveOutputFollowRef\.current\) return/);
-  assert.match(livePinSource, /const stopObservingLayout = observeChatBottomLayout\(container, pinLiveOutputToBottom\);\s*pinLiveOutputToBottom\(\);\s*return stopObservingLayout/);
+  assert.match(livePinSource, /const stopObservingLayout = observeChatBottomLayout\(\s*container,\s*pinLiveOutputToBottom,\s*\(\) => liveOutputFollowRef\.current,\s*\);\s*pinLiveOutputToBottom\(\);\s*return stopObservingLayout/);
   assert.doesNotMatch(livePinSource, /requestAnimationFrame|setTimeout/);
   const followSource = await readFile(new URL("../lib/chat-bottom-follow.ts", import.meta.url), "utf8");
-  assert.match(followSource, /new ResizeObserver\(pin\)/);
-  assert.match(followSource, /container\.addEventListener\("load", pin, true\)/);
-  assert.match(followSource, /resize\.disconnect\(\);\s*container\.removeEventListener\("load", pin, true\)/);
+  assert.match(followSource, /registerBottomFollower\(container, \{ isActive: isFollowing, pin: update \}\)/);
+  assert.match(followSource, /new ResizeObserver\(update\)/);
+  assert.match(followSource, /container\.addEventListener\("load", update, true\)/);
+  assert.match(followSource, /unregister\?\.\(\);\s*resize\.disconnect\(\);\s*container\.removeEventListener\("load", update, true\)/);
   assert.match(source, /completionScrollAllowedRef\.current && liveOutputAutoScrollEnabled/);
 });
 
