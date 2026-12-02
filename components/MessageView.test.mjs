@@ -26,6 +26,7 @@ const messageImageSource = readFileSync(new URL("./MessageImage.tsx", import.met
 const userMessageViewSource = readFileSync(new URL("./message-view/UserMessageView.tsx", import.meta.url), "utf8");
 const messageViewSource = [
   readFileSync(new URL("./MessageView.tsx", import.meta.url), "utf8"),
+  readFileSync(new URL("./message-view/ThinkingBlock.tsx", import.meta.url), "utf8"),
   readFileSync(new URL("./message-view/shared.ts", import.meta.url), "utf8"),
   userMessageViewSource,
   readFileSync(new URL("./message-view/ToolCallBlock.tsx", import.meta.url), "utf8"),
@@ -421,8 +422,20 @@ test("renders thinking as an accessible disclosure whose content uses Markdown",
   assert.match(html, /class="[^"]*\bthinking-block-trigger\b[^"]*"/);
   assert.match(html, /aria-expanded="false"/);
   assert.match(html, /aria-controls="[^"]+"/);
+  assert.doesNotMatch(html, /thinking-block-content is-streaming/);
   assert.match(thinkingBlockSource, /<MarkdownBody className="markdown-thinking"[^>]*>\{display\.content\}<\/MarkdownBody>/);
   assert.doesNotMatch(thinkingBlockSource, /whiteSpace:\s*"pre-wrap"/);
+
+  const streamingHtml = renderMessage({
+    role: "assistant",
+    provider: "openai",
+    model: "gpt-test",
+    content: [{ type: "thinking", thinking: "step 1\nstep 2" }],
+  }, { isStreaming: true });
+  assert.match(streamingHtml, /aria-expanded="true"/);
+  assert.match(streamingHtml, /class="thinking-block-content is-streaming"/);
+  assert.match(streamingHtml, /data-thinking-streaming="true"/);
+  assert.match(globalCss, /\.thinking-block-content\.is-streaming\s*\{[^}]*max-height:[^;]+;[^}]*overflow-y:\s*auto;[^}]*overscroll-behavior-y:\s*contain;/s);
 });
 
 test("renders file edits as a collapsed change card with line stats", () => {
