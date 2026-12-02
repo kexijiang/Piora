@@ -53,7 +53,7 @@ function App(){const[selectedSession,setSelectedSession]=useState(sessions.a),[s
   const isRunning = id => id === "b" || runningTasks.some(task => task.id === id && task.runtime === "running");
   const selectedSessionIdRef=useRef(null);selectedSessionIdRef.current=selectedSession.id;
   const workspaceNavigationVersionRef=useRef(0),suppressCwdBumpRef=useRef(false),chatInputRef=useRef(null);
-  const isMobile=false,setSettingsDialogOpen=noop,setHistoryDialogOpen=noop,setHistoryLocation=noop,setSelectedRoom=noop,setActiveTopPanel=noop,setNewSessionCwd=noop,setNewSessionInitialModel=noop,setNewSessionInitialPrompt=noop,setSystemPrompt=noop,setInitialSessionRestored=noop,setSidebarOpen=noop;
+  const isMobile=false,setSettingsDialogOpen=noop,setHistoryDialogOpen=noop,setHistoryLocation=noop,setSelectedRoom=noop,setLauncherRequest=noop,setActiveTopPanel=noop,setNewSessionCwd=noop,setNewSessionInitialModel=noop,setNewSessionInitialPrompt=noop,setSystemPrompt=noop,setInitialSessionRestored=noop,setSidebarOpen=noop;
   const replaceUrlWithoutNextNavigation=url=>history.replaceState(null,"",url);
   const select=${selection};
   return <><nav>{Object.keys(sessions).map(id=><button key={id} data-target={id} data-running={isRunning(id)} onClick={()=>void select(sessions[id])}>Chat {id}</button>)}</nav>
