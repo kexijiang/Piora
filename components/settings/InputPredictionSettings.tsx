@@ -3,7 +3,10 @@
 import { useEffect, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import { usePredictionSettings } from "@/hooks/useInputPrediction";
-import { defaultPredictionSettings, readPredictionSettings, savePredictionSettings } from "@/lib/input-prediction";
+import {
+  defaultPredictionSettings, MAX_PREDICTION_CHARACTERS, MAX_PREDICTION_PROMPT_LENGTH,
+  readPredictionSettings, savePredictionSettings,
+} from "@/lib/input-prediction";
 import { fetchModelCatalog, type ModelCatalogEntry } from "@/lib/model-catalog-client";
 import { SettingsModal, SettingsRow, SettingsSwitch } from "./SettingsPrimitives";
 import styles from "./SettingsPrimitives.module.css";
@@ -53,6 +56,8 @@ export function InputPredictionSettings({ cwd }: { cwd?: string }) {
   const description = t("prediction.description");
   const selected = draft.model ? modelValue(draft.model) : "";
   const validTimeout = Number.isInteger(draft.timeoutMs) && draft.timeoutMs >= 5_000 && draft.timeoutMs <= 120_000;
+  const validLength = Number.isInteger(draft.maxCharacters)
+    && draft.maxCharacters >= 1 && draft.maxCharacters <= MAX_PREDICTION_CHARACTERS;
   return (
     <>
       <SettingsRow
@@ -76,7 +81,7 @@ export function InputPredictionSettings({ cwd }: { cwd?: string }) {
             {project && cwd ? (
               <button type="button" className={styles.button} onClick={() => persist(true)}>{t("prediction.useGlobal")}</button>
             ) : <span />}
-            <button type="button" className={styles.buttonPrimary} disabled={!validTimeout || (draft.enabled && !draft.model)}
+            <button type="button" className={styles.buttonPrimary} disabled={!validTimeout || !validLength || (draft.enabled && !draft.model)}
               onClick={() => persist()}>{t("prediction.save")}</button>
           </>
         }
@@ -110,6 +115,24 @@ export function InputPredictionSettings({ cwd }: { cwd?: string }) {
               return <option key={value} value={value}>{model.provider} / {model.name}</option>;
             })}
           </select>
+        </label>
+        <label className={styles.field}>
+          <span className={styles.fieldLabel}>{t("prediction.maxCharacters", { max: MAX_PREDICTION_CHARACTERS })}</span>
+          <input className={styles.input} type="number" min={1} max={MAX_PREDICTION_CHARACTERS} step={1}
+            value={Number.isNaN(draft.maxCharacters) ? "" : draft.maxCharacters}
+            onChange={event => {
+              const maxCharacters = event.currentTarget.valueAsNumber;
+              setDraft(current => ({ ...current, maxCharacters }));
+            }} />
+        </label>
+        <label className={styles.field}>
+          <span className={styles.fieldLabel}>{t("prediction.prompt")}</span>
+          <textarea className={styles.input} rows={4} maxLength={MAX_PREDICTION_PROMPT_LENGTH} style={{ resize: "vertical" }}
+            value={draft.prompt} placeholder={t("prediction.promptPlaceholder")}
+            onChange={event => {
+              const prompt = event.currentTarget.value;
+              setDraft(current => ({ ...current, prompt }));
+            }} />
         </label>
         <label className={styles.field}>
           <span className={styles.fieldLabel}>{t("prediction.timeout")}</span>

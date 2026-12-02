@@ -603,7 +603,7 @@ export function CodeBlock({ code, lang, headerAction }: CodeBlockProps) {
         customStyle={{
           margin: 0,
           padding: "11px 13px",
-          fontSize: "var(--code-font-size)",
+          fontSize: "inherit",
           lineHeight: "var(--editor-code-line-height)",
           fontFamily: "var(--font-code-family)",
           fontWeight: 400,

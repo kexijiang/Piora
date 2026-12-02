@@ -595,7 +595,10 @@ function ReviewTopBar({ status, mode, setMode, busy, onRefresh, branches, curren
     <div ref={branchPickerRef} className={styles.branchPicker}>
       <button type="button" className={styles.reviewHeading} aria-haspopup="listbox" aria-expanded={branchMenuOpen} disabled={busy || branches.length === 0} onClick={() => setBranchMenuOpen((open) => !open)}>
         <span className={styles.branchBadge}><AliIcon name="branches" size={13} /></span>
-        <span><b>{switchingBranch ?? currentBranch ?? status.branch ?? t("review.workingTree")}</b><small>{switchingBranch ? t("review.switchingBranch") : t("review.changes", { count: status.files.length })}</small></span>
+        <span className={styles.reviewHeadingText}>
+          <b>{switchingBranch ?? currentBranch ?? status.branch ?? t("review.workingTree")}</b>
+          <small>{switchingBranch ? t("review.switchingBranch") : t("review.changes", { count: status.files.length })}</small>
+        </span>
         <AliIcon name={branchMenuOpen ? "arrowup" : "arrowdown"} size={11} />
       </button>
       {branchMenuOpen ? <div className={styles.branchMenu} role="listbox" aria-label={t("review.branchMenu")}>

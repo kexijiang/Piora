@@ -21,7 +21,7 @@ import {I18nProvider} from '@/hooks/useI18n';import {RoomSidebarSection} from '@
 window.events={restored:0,done:0,selected:0};
 function App(){const[key,setKey]=useState(0);const[mounted,setMounted]=useState(true);return <I18nProvider>
 <button onClick={()=>setKey(k=>k+1)}>Refresh fixture</button><button onClick={()=>setMounted(v=>!v)}>Toggle fixture</button>
-<input aria-label="Chat draft"/><aside style={{width:260}}>{mounted&&<RoomSidebarSection sessions={[]} selectedSessionId={null} selectedRoomId={null} activeProjectRoot="F:/fixture" initialRoomId="room" refreshKey={key} onSelectRoom={(_room,restore)=>{window.events[restore?'restored':'selected']++}} onInitialRestoreDone={()=>window.events.done++}/>}</aside></I18nProvider>};
+<input aria-label="Chat draft"/><aside style={{width:180,height:"100vh",overflow:"auto",transform:"translateZ(0)"}}>{mounted&&<RoomSidebarSection sessions={[]} selectedSessionId={null} selectedRoomId={null} activeProjectRoot="F:/fixture" initialRoomId="room" refreshKey={key} onSelectRoom={(_room,restore)=>{window.events[restore?'restored':'selected']++}} onInitialRestoreDone={()=>window.events.done++}/>}</aside></I18nProvider>};
 createRoot(document.getElementById('root')).render(<App/>);`);
   const compiler = webpack({ mode: "development", target: "web", devtool: false,
     entry: path.join(directory, "entry.tsx"), output: { path: directory, filename: "bundle.js" },
@@ -127,9 +127,18 @@ for (const locale of ["en", "zh-CN"]) {
       await alert.waitFor({ state: "detached" });
 
       state.mode = "network"; await refresh(); await alert.waitFor();
+      await page.setViewportSize({ width: 1180, height: 850 });
       await section.locator("button[aria-expanded]").first().hover();
       await section.getByRole("button", { name: locale === "en" ? "New group" : "新建群聊", exact: true }).click();
       const dialog = page.getByRole("dialog");
+      assert.equal(await dialog.evaluate(element => element.parentElement.parentElement === document.body), true);
+      const desktopBox = await dialog.boundingBox();
+      assert.ok(desktopBox.width >= 760 && Math.abs(desktopBox.x + desktopBox.width / 2 - 590) <= 1,
+        "the creation form is centered in the viewport and wider than the sidebar");
+      await page.setViewportSize({ width: 420, height: 740 });
+      const narrowBox = await dialog.boundingBox();
+      assert.ok(narrowBox.width > 360 && narrowBox.x >= 0 && narrowBox.x + narrowBox.width <= 420,
+        "the creation form fits a narrow application window");
       assert.equal(await dialog.getByRole("alert").count(), 0, "list failures must not become creation errors");
       await dialog.getByRole("button", { name: locale === "en" ? "Create group" : "创建群聊", exact: true }).click();
       await dialog.getByRole("alert").filter({ hasText: "Creation fixture rejected" }).waitFor();

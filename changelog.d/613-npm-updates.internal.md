@@ -1,0 +1,1 @@
+- 更新 Markdown 编辑器、Mermaid、Sharp、Undici、WebSocket 与构建依赖，同步桌面打包校验及 PostCSS 所需依赖。

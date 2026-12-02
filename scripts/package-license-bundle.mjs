@@ -62,7 +62,7 @@ const REVIEWED_RUNTIME_REPLACEMENTS = Object.freeze([
     lockedName: "undici",
     lockedVersion: "8.10.2",
     installedName: "undici",
-    installedVersion: "8.13.1",
+    installedVersion: "8.14.0",
     mechanism: "scripts/patch-bundled-dependencies.mjs",
   }),
 ]);

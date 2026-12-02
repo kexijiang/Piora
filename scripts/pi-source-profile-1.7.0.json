@@ -13,5 +13,5 @@
     "sha256": "bf9d21f031da8ca3cfdd4548933cf82a90f1f1afc469adbc8068698ae693b0c6"
   },
   "upstreamLockUndici": "8.12.4",
-  "effectiveUndici": "8.13.1"
+  "effectiveUndici": "8.14.0"
 }

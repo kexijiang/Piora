@@ -138,8 +138,8 @@ export async function patchBundledUndici(root = projectRoot, sourceRoot = root) 
     root,
     sourceRoot,
     packageName: "undici",
-    patchedVersion: "8.13.1",
-    acceptedBundledVersions: new Set(["8.5.0", "8.9.0", "8.10.2", "8.12.2", "8.12.3", "8.12.4", "8.13.1"]),
+    patchedVersion: "8.14.0",
+    acceptedBundledVersions: new Set(["8.5.0", "8.9.0", "8.10.2", "8.12.2", "8.12.3", "8.12.4", "8.13.1", "8.14.0"]),
   });
 }
 

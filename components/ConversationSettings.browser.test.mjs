@@ -17,7 +17,7 @@ test('one chat settings page preserves controls, legacy entries and searchable t
     await writeFile(path.join(directory, 'ts.cjs'), `const ts=require(${JSON.stringify(require.resolve('typescript'))});module.exports=s=>ts.transpileModule(s,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText`);
     await writeFile(path.join(directory, 'css.cjs'), `module.exports=function(s){const prefix=require('node:path').basename(this.resourcePath).replace(/\\W/g,'_');const names=Object.fromEntries([...s.matchAll(/\\.([a-zA-Z][\\w-]*)/g)].map(m=>[m[1],prefix+'_'+m[1]]));const css=s.replace(/\\.([a-zA-Z][\\w-]*)/g,(_,n)=>'.'+names[n]);return 'const style=document.createElement("style");style.textContent='+JSON.stringify(css)+';document.head.append(style);export default '+JSON.stringify(names)}`);
     await writeFile(path.join(directory, 'entry.tsx'), `import{useState}from'react';import{createRoot}from'react-dom/client';import{I18nProvider}from'@/hooks/useI18n';import{SettingsDialog}from'@/components/SettingsDialog';import{ToolPermissionControl}from'@/components/ToolPermissionControl';const noop=()=>{};function App(){const[key,setKey]=useState('prompts');const[hasDesktop,setHasDesktop]=useState(false);window.openPage=setKey;window.setDesktopFixture=setHasDesktop;return <I18nProvider><ToolPermissionControl state={{mode:"auto",revision:1}} onChange={noop}/><SettingsDialog open activeKey={key} onActiveKeyChange={setKey} onClose={noop} conversation={{systemPrompt:'Example system prompt',onSystemPromptSaved:noop,notificationEnabled:false,notificationCapability:'unsupported',onNotificationToggle:noop}} desktop={{available:hasDesktop}}/></I18nProvider>}createRoot(document.getElementById('root')).render(<App/>);`);
-    const compiler = webpack({ mode: 'development', target: 'web', devtool: false, entry: path.join(directory, 'entry.tsx'), output: { path: directory, filename: 'bundle.js' }, resolve: { extensions: ['.tsx', '.ts', '.js'], modules: [path.join(repo, 'node_modules')], alias: { '@': repo } }, module: { rules: [{ test: /\.tsx?$/, exclude: /node_modules/, use: path.join(directory, 'ts.cjs') }, { test: /\.css$/, use: path.join(directory, 'css.cjs') }] } });
+    const compiler = webpack({ mode: 'development', target: 'web', devtool: false, entry: path.join(directory, 'entry.tsx'), output: { path: directory, filename: 'bundle.js' }, resolve: { extensions: ['.tsx', '.ts', '.js'], modules: [path.join(repo, 'node_modules'), 'node_modules'], alias: { '@': repo } }, module: { rules: [{ test: /\.tsx?$/, exclude: /node_modules/, use: path.join(directory, 'ts.cjs') }, { test: /\.css$/, use: path.join(directory, 'css.cjs') }] } });
     await new Promise((resolve, reject) => compiler.run((error, stats) => compiler.close(() => error || stats.hasErrors() ? reject(error || new Error(stats.toString({ all: false, errors: true }))) : resolve())));
     const css = (await readFile(path.join(repo, 'app/globals.css'), 'utf8')).replace(/^@import.*$/gm, '');
     browser = await chromium.launch({ channel: process.platform === 'win32' ? 'msedge' : 'chromium', headless: true });
@@ -145,11 +145,23 @@ test('one chat settings page preserves controls, legacy entries and searchable t
     const savePrediction = predictionPanel.getByRole('button', { name: '保存输入预测设置' });
     assert.equal(await savePrediction.isDisabled(), true);
     await predictionPanel.getByLabel('预测模型').selectOption({ label: 'fixture / Small' });
+    const predictionLength = predictionPanel.getByLabel('最大字数');
+    const predictionPrompt = predictionPanel.getByLabel('自定义提示词');
+    assert.equal(await predictionLength.inputValue(), '50');
+    assert.equal(await predictionPrompt.inputValue(), '');
+    await predictionLength.fill('51');
+    assert.equal(await savePrediction.isDisabled(), true);
+    await predictionLength.fill('32');
+    await predictionPrompt.fill('给出一句可以直接发送的追问。');
     await savePrediction.click();
     await prediction.getByText('已开启', { exact: true }).waitFor();
     await page.reload();
     await page.getByRole('button', { name: '对话与任务', exact: true }).click();
     await prediction.getByText('已开启', { exact: true }).waitFor();
+    await prediction.getByRole('button', { name: '配置输入预测' }).click();
+    assert.equal(await predictionLength.inputValue(), '32');
+    assert.equal(await predictionPrompt.inputValue(), '给出一句可以直接发送的追问。');
+    await predictionPanel.getByRole('button', { name: '关闭', exact: true }).click();
 
     await page.getByText('请求超时、重试与上下文压缩', { exact: true }).click();
     const compaction = page.locator('[data-settings-id="models.compaction"]');

@@ -13,6 +13,7 @@ import { generateLicenseInventory } from "./generate-license-inventory.mjs";
 import { generatePackageLicenseBundle } from "./package-license-bundle.mjs";
 import { verifyPackagedClipboard } from "./verify-packaged-clipboard.mjs";
 import { verifyPackagedShell } from "./verify-packaged-shell.mjs";
+import { verifyPackagedNextVersion } from "./packaged-next-version.mjs";
 import { verifyPackagedHarmonyLogAssets } from "./verify-packaged-harmony-logs.mjs";
 import { verifyBrandStartupAssets } from "./verify-brand-startup-assets.mjs";
 import { verifyPiEmbeddedDependencies } from "./verify-pi-embedded-dependencies.mjs";
@@ -837,7 +838,7 @@ async function stopChild(child) {
 export async function verifyPackagedBundledDependencies(runtimeWebRoot) {
   const patchedBundledDependencies = [
     { name: "brace-expansion", version: "5.1.0" },
-    { name: "undici", version: "8.13.1" },
+    { name: "undici", version: "8.14.0" },
   ];
   for (const expected of patchedBundledDependencies) {
     const codingAgentRoot = join(runtimeWebRoot, "node_modules", "@earendil-works", "pi-coding-agent");
@@ -1003,6 +1004,7 @@ async function main() {
   for (const requiredPath of requiredPaths) {
     await assertFile(join(runtimeWebRoot, requiredPath));
   }
+  await verifyPackagedNextVersion(runtimeWebRoot, join(projectRoot, "package-lock.json"));
   const requirePackagedRuntime = createRequire(join(runtimeWebRoot, "package.json"));
   const packagedTypeScript = requirePackagedRuntime("typescript");
   if (typeof packagedTypeScript.createLanguageService !== "function"
