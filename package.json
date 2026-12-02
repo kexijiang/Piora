@@ -30,6 +30,8 @@
     "node": ">=22.19.0"
   },
   "overrides": {
+    "archiver-utils@5.0.2": { "glob": "14.0.6" },
+    "@earendil-works/pi-coding-agent@1.7.0": { "minimatch": "11.0.9" },
     "cross-spawn@^7": "7.1.2",
     "@babel/core": "7.29.7",
     "minimatch@10.2.5": {
@@ -39,11 +41,11 @@
     "js-yaml": "4.3.2",
     "postcss": "$postcss",
     "proxy-addr": "2.0.8",
-    "nanoid": "3.3.18",
-    "sharp@0.34.5": "0.35.5",
+    "nanoid": "3.3.20",
+    "sharp@0.34.5": "0.35.6",
     "shell-quote": "1.12.0",
     "smol-toml": "1.9.1",
-    "source-map-js": "1.2.2",
+    "source-map-js": "1.2.4",
     "undici": "$undici",
     "xmldom": "npm:@xmldom/xmldom@0.9.12",
     "minimatch@10.2.6": {
@@ -163,7 +165,7 @@
     "koffi": "3.3.8",
     "mammoth": "^1.13.0",
     "mediabunny": "1.66.5",
-    "mermaid": "^12.2.0",
+    "mermaid": "^12.4.1",
     "next": "^16.4.2",
     "node-pty": "1.1.0",
     "opencc-js": "^1.4.2",
@@ -184,13 +186,13 @@
     "rrule": "^2.8.1",
     "sharp": "^0.35.5",
     "ssh2": "^1.17.0",
-    "tar": "7.5.24",
+    "tar": "8.0.5",
     "three": "^0.187.0",
     "turndown": "^7.2.4",
     "turndown-plugin-gfm": "^1.0.2",
     "typebox": "1.4.7",
     "typescript": "npm:@typescript/typescript6@6.0.2",
-    "undici": "8.13.1",
+    "undici": "8.14.0",
     "unified": "^11.0.5",
     "ws": "^8.22.0",
     "yauzl": "3.4.0"

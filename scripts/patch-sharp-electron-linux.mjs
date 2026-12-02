@@ -36,11 +36,11 @@ export async function patchSharpElectronLinux(root, { restore = false } = {}) {
     const platform = name.slice(6);
     const vipsDirectory = join(scope, `sharp-libvips-${platform}`);
     const vipsManifest = JSON.parse(await readFile(join(vipsDirectory, "package.json"), "utf8"));
-    if (manifest.name !== `@img/${name}` || manifest.version !== "0.35.5" || vipsManifest.version !== "1.3.4") {
+    if (manifest.name !== `@img/${name}` || manifest.version !== "0.35.6" || vipsManifest.version !== "1.3.5") {
       throw new Error(`Review sharp GLib isolation for ${manifest.name}@${manifest.version}, libvips ${vipsManifest.version}`);
     }
     const addon = join(directory, "lib", `sharp-${platform}-${manifest.version}.node`);
-    const vips = join(vipsDirectory, "lib", "libvips-cpp.so.8.18.7");
+    const vips = join(vipsDirectory, "lib", "libvips-cpp.so.8.18.8");
     let exports;
     try { exports = symbols(vips); } catch (error) {
       throw new Error("Linux sharp isolation requires binutils and patchelf >= 0.19.2; see README.md", { cause: error });
