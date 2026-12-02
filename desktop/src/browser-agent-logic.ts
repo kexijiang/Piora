@@ -214,11 +214,13 @@ export function formatSnapshot(input: {
   truncated?: boolean;
   passwordField?: boolean;
   notice?: string;
+  visibleFrame?: boolean;
 }): string {
   const elements = input.nodes.map((node) => formatSnapshotNode(node));
   const passwordField = input.passwordField === true || input.nodes.some((node) => node.password === true || node.type === "password");
   let text = `${input.title || "Untitled"}\n${input.url || ""}\n\nInteractive elements:\n${elements.join("\n") || "(none)"}`;
   if (input.notice) text += `\n${input.notice}`;
+  if (input.visibleFrame) text += "\nEmbedded frame controls are not available in this snapshot. If the requested control is inside a frame, ask the user to operate it via wait_for_user (purpose: confirmation), then take a fresh snapshot.";
   if (input.truncated) text += "\n… snapshot truncated";
   if (passwordField) text += `\n${PASSWORD_HINT}`;
   return text;
@@ -245,14 +247,22 @@ export const SNAPSHOT_COLLECT_SCRIPT = `(() => {
   let truncated = false;
   const width = window.innerWidth || ${AGENT_VIEWPORT.width};
   const height = window.innerHeight || ${AGENT_VIEWPORT.height};
-  const elements = document.querySelectorAll(selectors);
-  for (const element of elements) {
-    if (nodes.length >= maxNodes) { truncated = true; break; }
+  const isVisible = (element) => {
     const style = getComputedStyle(element);
-    if (style.display === "none" || style.visibility === "hidden") continue;
+    if (style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse") return false;
     const rect = element.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) continue;
-    if (rect.bottom < 0 || rect.right < 0 || rect.top > height || rect.left > width) continue;
+    return rect.width > 0 && rect.height > 0 && rect.bottom >= 0 && rect.right >= 0 && rect.top <= height && rect.left <= width;
+  };
+  let visibleFrame = false;
+  for (const frame of document.querySelectorAll("iframe, frame")) {
+    if ((frame.tagName === "IFRAME" || frame.tagName === "FRAME") && isVisible(frame)) {
+      visibleFrame = true;
+      break;
+    }
+  }
+  for (const element of document.querySelectorAll(selectors)) {
+    if (nodes.length >= maxNodes) { truncated = true; break; }
+    if (!isVisible(element)) continue;
     const tag = element.tagName.toLowerCase();
     const type = String(element.getAttribute("type") || "").toLowerCase();
     const password = type === "password";
@@ -270,7 +280,7 @@ export const SNAPSHOT_COLLECT_SCRIPT = `(() => {
     nodes.push({ ref, tag, role, type, name, password });
   }
   const visibleText = String((document.body && document.body.innerText) || "").replace(/\\s+/g, " ").trim().slice(0, 4000);
-  return { title: document.title || "", url: String(location.href || ""), nodes, truncated, passwordField, visibleText };
+  return { title: document.title || "", url: String(location.href || ""), nodes, truncated, passwordField, visibleText, visibleFrame };
 })()`;
 
 export const SCROLL_FUNCTION_SOURCE = `function pioraScroll(args) {

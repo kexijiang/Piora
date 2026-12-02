@@ -663,7 +663,7 @@ export class BrowserAgentControl {
       const url = loaded?.url ?? parsed.url;
       const title = loaded?.title ?? parsed.title;
       const sensitive = sensitivePageNotice({ url, title, visibleText: parsed.visibleText, passwordField: parsed.passwordField });
-      let text = formatSnapshot({ title: parsed.title, url: parsed.url, nodes: parsed.nodes, truncated: parsed.truncated, passwordField: parsed.passwordField, ...(notice ? { notice } : {}) });
+      let text = formatSnapshot({ ...parsed, notice });
       if (sensitive) text += `\n${sensitive}`;
       return { action: "snapshot", tabId: tab.id, url, title, text, truncated: parsed.truncated, passwordField: parsed.passwordField };
     });
@@ -1421,7 +1421,7 @@ function eventRecord(event: ReturnType<typeof buildKeyDispatchEvents>[number]): 
   };
 }
 
-function parseSnapshot(raw: unknown): { title: string; url: string; nodes: SnapshotNode[]; truncated: boolean; passwordField: boolean; visibleText: string } {
+function parseSnapshot(raw: unknown): { title: string; url: string; nodes: SnapshotNode[]; truncated: boolean; passwordField: boolean; visibleText: string; visibleFrame: boolean } {
   const value = raw as {
     title?: unknown;
     url?: unknown;
@@ -1429,6 +1429,7 @@ function parseSnapshot(raw: unknown): { title: string; url: string; nodes: Snaps
     truncated?: unknown;
     passwordField?: unknown;
     visibleText?: unknown;
+    visibleFrame?: unknown;
   } | null;
   if (!value || typeof value !== "object" || !Array.isArray(value.nodes)) throw new Error("Snapshot failed.");
   const nodes: SnapshotNode[] = [];
@@ -1451,6 +1452,7 @@ function parseSnapshot(raw: unknown): { title: string; url: string; nodes: Snaps
     nodes,
     truncated: value.truncated === true,
     passwordField: value.passwordField === true,
+    visibleFrame: value.visibleFrame === true,
     visibleText: typeof value.visibleText === "string" ? value.visibleText.slice(0, 4000) : "",
   };
 }

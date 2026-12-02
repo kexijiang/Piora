@@ -42,10 +42,12 @@ export function managedTeamStartOptions(
 ): Omit<RpcSessionStartOptions, "runtimeProfile"> {
   return {
     ...base,
+    initializeEmptyManagedModel: true,
     ...(profile.toolPolicy.mode === "allowlist"
       ? { toolNames: [...new Set([...profile.toolPolicy.toolNames, "piora_room"])] }
       : {}),
     ...(profile.modelPolicy.mode === "pinned" ? {
+      allowModelFallback: false,
       initialModel: { provider: profile.modelPolicy.provider, modelId: profile.modelPolicy.modelId },
       thinkingLevel: profile.modelPolicy.thinkingLevel,
     } : {}),

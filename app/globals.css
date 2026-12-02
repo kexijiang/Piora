@@ -4035,7 +4035,8 @@ select:focus-visible,
    eight-pixel gutters, so closing either side panel removes its gutter too. */
 @media (min-width: 960px) {
   .app-shell {
-    padding: 8px;
+    --workspace-shell-inset: 8px;
+    padding: var(--workspace-shell-inset);
     background: color-mix(in srgb, var(--bg) 90%, var(--bg-panel)) !important;
   }
 
@@ -4099,7 +4100,8 @@ select:focus-visible,
 .app-shell.desktop-chrome {
   --desktop-titlebar-height: 36px;
   position: relative;
-  padding-top: var(--desktop-titlebar-height);
+  /* Keep the wide shell’s inset below the renderer-owned title strip. */
+  padding-top: calc(var(--desktop-titlebar-height) + var(--workspace-shell-inset, 0px));
 }
 
 .app-shell.desktop-chrome .desktop-titlebar {

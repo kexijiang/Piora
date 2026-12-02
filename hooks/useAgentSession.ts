@@ -575,6 +575,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const [capabilitiesSaving, setCapabilitiesSaving] = useState(false);
 
   const eventSourceRef = useRef<EventSource | null>(null);
+  const eventHandshakeRef = useRef<{ sid: string; source: EventSource; ready: Promise<EventStreamConnectionResult> } | null>(null);
   const sessionIdRef = useRef<string | null>(session?.id ?? null);
   useRetainSessionSwitchView(sessionIdRef, { data, leafId: activeLeafId, messages, entryIds, streamingMessage: streamState.streamingMessage }, session?.id);
   const applyInlineWorkflow = useCallback((
@@ -1099,6 +1100,9 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const connectEvents = useCallback(function connectEvents(
     sid: string,
   ): Promise<EventStreamConnectionResult> {
+    const pending = eventHandshakeRef.current;
+    if (pending && pending.sid === sid && pending.source === eventSourceRef.current
+      && pending.source.readyState !== EventSource.CLOSED) return pending.ready;
     closeEvents(true);
     const es = new EventSource(`/api/agent/${encodeURIComponent(sid)}/events?transport=delta&include=commands`);
     const nativeClose = es.close.bind(es);
@@ -1110,12 +1114,13 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     sharedCommandStream.activate(sid, es);
     const decodeEvent = createAgentEventDecoder();
 
-    return new Promise((resolve) => {
+    const ready = new Promise<EventStreamConnectionResult>((resolve) => {
       let settled = false;
       const settle = (status: EventStreamConnectionStatus) => {
         if (settled) return;
         settled = true;
         clearTimeout(timeout);
+        if (eventHandshakeRef.current?.source === es) eventHandshakeRef.current = null;
         resolve({ status, source: es });
       };
       const timeout = setTimeout(() => settle("timeout"), EVENT_STREAM_CONNECT_TIMEOUT_MS);
@@ -1161,12 +1166,17 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         // connection must be ready before they continue.
       };
     });
+    eventHandshakeRef.current = { sid, source: es, ready };
+    return ready;
   }, [closeEvents, sharedCommandStream]);
 
   const ensureEventsConnected = useCallback(async (sid: string) => {
     const current = eventSourceRef.current;
+    const pending = eventHandshakeRef.current;
     const baseUrl = `/api/agent/${encodeURIComponent(sid)}/events?transport=delta`;
-    if (current?.readyState === EventSource.OPEN && (current.url.endsWith(baseUrl) || current.url.endsWith(`${baseUrl}&include=commands`))) return;
+    // Native OPEN may only mean the server sent its initial retry hint.
+    if (current?.readyState === EventSource.OPEN && pending?.source !== current
+      && (current.url.endsWith(baseUrl) || current.url.endsWith(`${baseUrl}&include=commands`))) return;
     const result = await connectEvents(sid);
     if (result.status === "connected" || result.source.readyState === EventSource.OPEN) return;
     if (eventSourceRef.current === result.source) eventSourceRef.current = null;
@@ -2346,13 +2356,25 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       }
     };
     const observePrompt = async (sid: string) => {
-      if (!viewMountedRef.current) return;
-      try { await ensureEventsConnected(sid); }
-      catch (error) {
-        // Unmount closes the pending SSE handshake. The captured submission
-        // still belongs to sid and must reach the server after navigation.
-        if (viewMountedRef.current) throw error;
+      if (!viewMountedRef.current) return false;
+      try {
+        await ensureEventsConnected(sid);
+        return true;
+      } catch (error) {
+        // A captured submission still belongs to sid after navigation. A
+        // failed observation is not a failed admission: POST starts the
+        // runtime independently and uses the original durable idempotency key.
+        if (viewMountedRef.current && !(error instanceof EventStreamConnectionError)) throw error;
+        return false;
       }
+    };
+    let promptStreamReady = false;
+    const restorePromptObservation = (sid: string) => {
+      if (!viewMountedRef.current || sessionIdRef.current !== sid || !isCurrentPrompt() || !agentRunningRef.current) return;
+      // Reopen observation, not the POST. The receipt/state poll also handles
+      // a prompt that finishes before the event stream can return.
+      void ensureEventsConnected(sid).catch(() => {});
+      void waitForPromptSettlement(sid, promptRunId);
     };
 
     try {
@@ -2372,7 +2394,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           await savePendingPrompt({ ...recovery, scope: sid });
           if (!isCurrentPrompt()) return false;
           promoteNewSession(0, displayMessage.slice(0, 2_000));
-          await observePrompt(sid);
+          promptStreamReady = await observePrompt(sid);
           if (!isCurrentPrompt()) return false;
           preparingPromptRunIdRef.current = null;
           cancelPreparedPromptRef.current = null;
@@ -2380,13 +2402,14 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         }
       } else if (session) {
         sentSessionId = session.id;
-        await observePrompt(session.id);
+        promptStreamReady = await observePrompt(session.id);
         if (!isCurrentPrompt()) return false;
         preparingPromptRunIdRef.current = null;
         cancelPreparedPromptRef.current = null;
         await sendPrompt(session.id, promptMaterials);
       }
-      if (viewMountedRef.current && isCurrentPrompt() && isSlashCommandPrompt && sentSessionId) {
+      if (sentSessionId && !promptStreamReady) restorePromptObservation(sentSessionId);
+      else if (viewMountedRef.current && isCurrentPrompt() && isSlashCommandPrompt && sentSessionId) {
         void waitForPromptSettlement(sentSessionId, promptRunId);
       }
       return isCurrentPrompt() && promptRequestStarted;
@@ -2399,7 +2422,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       // server confirms idle so a real run cannot continue unseen.
       const definitivelyRejected = e instanceof AgentCommandError && e.status >= 400 && e.status < 500;
       if (promptRequestStarted && sentSessionId && !definitivelyRejected) {
-        void waitForPromptSettlement(sentSessionId, promptRunId);
+        if (!promptStreamReady) restorePromptObservation(sentSessionId);
+        else void waitForPromptSettlement(sentSessionId, promptRunId);
         return false;
       }
       agentRunningRef.current = false;

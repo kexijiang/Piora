@@ -1402,12 +1402,121 @@ test("visible termination precedes a stalled history reload and is idempotent", 
   assert.equal(calls.some((call) => Array.isArray(call) && call[0] === "replySettling" && call[1] === false), false, "old hydration must not enable suggestions for a newer run");
 });
 
+function coldEventStreamHarness() {
+  const connect = source.slice(source.indexOf("  const closeEvents = useCallback"), source.indexOf("  const respondToExtensionUi = useCallback"));
+  const sources = [];
+  const messages = [];
+  class EventSource {
+    static CONNECTING = 0;
+    static OPEN = 1;
+    static CLOSED = 2;
+    readyState = EventSource.CONNECTING;
+    constructor(url) { this.url = url; sources.push(this); }
+    close() { this.readyState = EventSource.CLOSED; }
+    connected() {
+      this.readyState = EventSource.OPEN;
+      this.onmessage({ data: JSON.stringify({ type: "connected" }) });
+    }
+  }
+  class EventStreamConnectionError extends Error {}
+  const env = {
+    useCallback: callback => callback, EventSource, EventStreamConnectionError,
+    eventSourceRef: { current: null }, eventHandshakeRef: { current: null },
+    viewMountedRef: { current: true }, agentRunningRef: { current: false },
+    backgroundSubagentsRef: { current: false }, sessionIdRef: { current: "cold" },
+    applyConnectedStateRef: { current: (sid) => messages.push(sid) }, handleAgentEventRef: { current: null },
+    createAgentEventDecoder: () => event => event,
+    sharedCommandStream: { activate() {}, deactivate() {}, emitError() {} },
+    EVENT_STREAM_CONNECT_TIMEOUT_MS: 30_000,
+  };
+  const js = ts.transpileModule(connect, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
+  return { ...new Function("env", `with(env) { ${js}; return { connectEvents, ensureEventsConnected, closeEvents }; }`)(env), env, sources, messages, EventStreamConnectionError };
+}
+
+test("cold session hydration and first composer send share one pending event handshake", async () => {
+  const stream = coldEventStreamHarness();
+  const posts = [];
+  const { run, env } = sendHarness({
+    session: { id: "cold" }, sessionIdRef: { current: "cold" },
+    EventStreamConnectionError: stream.EventStreamConnectionError,
+    ensureEventsConnected: stream.ensureEventsConnected,
+    sendAgentCommand: async (sid, command) => { posts.push([sid, command.idempotencyKey]); },
+  });
+  // Runtime recovery and a send reach the actual connection callbacks before
+  // the server delivers the cold session's connected frame.
+  for (const readyState of [0, 1]) {
+    const hydration = stream.connectEvents("cold");
+    stream.sources.at(-1).readyState = readyState; // HTTP OPEN can precede the application frame.
+    env.agentRunningRef.current = false;
+    posts.length = 0;
+    stream.messages.length = 0;
+    const sending = run("first while cold");
+    await new Promise(resolve => setImmediate(resolve));
+    try {
+      assert.equal(stream.sources.length, readyState + 1);
+      assert.equal(stream.sources.at(-1).readyState, readyState);
+      assert.deepEqual(posts, []);
+      stream.sources.at(-1).connected();
+      assert.equal((await hydration).status, "connected");
+      assert.equal(await sending, true);
+      assert.deepEqual(posts, [["cold", env.saved.id]]);
+      assert.deepEqual(stream.messages, ["cold"]);
+    } finally { stream.closeEvents(true); }
+  }
+});
+
+test("first send submits once on a failed cold handshake and restarts only observation", async () => {
+  const stream = coldEventStreamHarness();
+  const calls = [];
+  const { run, env } = sendHarness({
+    session: { id: "cold" }, sessionIdRef: { current: "cold" },
+    EventStreamConnectionError: stream.EventStreamConnectionError,
+    ensureEventsConnected: stream.ensureEventsConnected,
+    sendAgentCommand: async (sid, command) => {
+      calls.push(["POST", sid, command.idempotencyKey]);
+      return { sessionId: sid, commandId: "receipt" };
+    },
+    waitForPromptSettlement: (sid, runId) => calls.push(["settle", sid, runId, env.promptSubmissionRef.current.commandId]),
+  });
+  const sending = run("first while cold");
+  await new Promise(resolve => setImmediate(resolve));
+  try {
+    assert.equal(stream.sources.length, 1);
+    stream.sources[0].readyState = 2;
+    stream.sources[0].onerror();
+    assert.equal(await sending, true);
+    assert.deepEqual(calls, [["POST", "cold", env.saved.id], ["settle", "cold", 1, "receipt"]]);
+    assert.equal(stream.sources.length, 2);
+    stream.sources[1].connected();
+    assert.deepEqual(stream.messages, ["cold"]);
+  } finally { stream.closeEvents(true); }
+});
+
+test("first-send recovery does not reopen after switch or admit a stopped preparation", async () => {
+  for (const boundary of ["navigate", "stop"]) {
+    let close;
+    const calls = [];
+    const h = sendHarness({
+      ensureEventsConnected: () => new Promise((_resolve, reject) => { close = reject; }),
+      sendAgentCommand: async (sid, command) => { calls.push(["POST", sid, command.idempotencyKey]); },
+      waitForPromptSettlement: () => calls.push(["settle"]),
+    });
+    const sending = h.run("retain original");
+    await new Promise(resolve => setImmediate(resolve));
+    if (boundary === "navigate") h.env.viewMountedRef.current = false;
+    else h.env.cancelledPromptRunIdRef.current = h.env.promptRunIdRef.current;
+    close(new h.env.EventStreamConnectionError("closed"));
+    assert.equal(await sending, boundary === "navigate");
+    assert.deepEqual(calls, boundary === "navigate" ? [["POST", "session", h.env.saved.id]] : []);
+  }
+});
+
 test("cancelled preparation and replaced SSE connections cannot restart a prompt", () => {
   const sendSource = source.slice(source.indexOf("const handleSend"), source.indexOf("const executeBash ="));
   assert.match(sendSource, /await uploadPromptMaterialFiles\(materialFiles\)[\s\S]*?if \(!isCurrentPrompt\(\)\) return/);
   assert.match(sendSource, /await observePrompt\(sid\);\s*if \(!isCurrentPrompt\(\)\) return/);
   assert.match(sendSource, /await observePrompt\(session.id\);\s*if \(!isCurrentPrompt\(\)\) return/);
-  assert.match(sendSource, /try \{ await ensureEventsConnected\(sid\); \}[\s\S]*?if \(viewMountedRef.current\) throw error/);
+  assert.match(sendSource, /if \(viewMountedRef.current && !\(error instanceof EventStreamConnectionError\)\) throw error/);
   assert.match(source, /if \(eventSourceRef.current !== es\) return/);
   assert.match(source, /if \(cancelledPromptRunIdRef.current === promptRunIdRef.current\) return/);
 });
@@ -1733,7 +1842,7 @@ test("queue submissions reuse only the matching open model event stream", async 
   const callback = source.slice(source.indexOf("  const ensureEventsConnected = useCallback"), source.indexOf("  const respondToExtensionUi = useCallback"));
   const calls = [];
   const original = { readyState: 1, url: 'http://localhost/api/agent/session/events?transport=delta', close() { calls.push('closed-original'); } };
-  const env = { editedBranchRef: { current: null }, activeLeafId: null, data: null, entryIds: [], useCallback: callback => callback, EventSource: { OPEN: 1 }, eventSourceRef: { current: original },
+  const env = { editedBranchRef: { current: null }, activeLeafId: null, data: null, entryIds: [], useCallback: callback => callback, EventSource: { OPEN: 1 }, eventSourceRef: { current: original }, eventHandshakeRef: { current: null },
     connectEvents: async sid => { calls.push(sid); return { status: 'connected', source: { readyState: 1 } }; },
     EventStreamConnectionError: Error,
   };
@@ -1828,7 +1937,7 @@ test("edit then failed send and repeated reload retain the new branch and only i
 
 test("editing a failed prompt replaces its visible row even when the replacement send fails", async () => {
   const failed = { role: "user", clientPromptId: "original", content: "before", sendError: "error" };
-  const h = sendHarness({ messages: [failed, { role: "user", clientPromptId: "unrelated", content: "before", sendError: "error" }], entryIds: ["", ""], ensureEventsConnected: async () => { throw new Error("still unavailable"); } });
+  const h = sendHarness({ messages: [failed, { role: "user", clientPromptId: "unrelated", content: "before", sendError: "error" }], entryIds: ["", ""], sendAgentCommand: async () => { throw Object.assign(new h.env.AgentCommandError("still unavailable"), { status: 409 }); } });
   assert.equal(await h.run("after", undefined, undefined, undefined, ["original"]), false);
   assert.equal(h.env.messages.length, 2);
   assert.equal(h.env.messages[0].content, "after");

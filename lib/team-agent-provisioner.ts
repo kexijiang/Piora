@@ -18,6 +18,7 @@ function sessionOptions(profile: TeamAgentProfile) {
     ? [...new Set([...profile.toolPolicy.toolNames, "piora_room"])]
     : undefined;
   return {
+    initializeEmptyManagedModel: true,
     ...(toolNames ? { toolNames } : {}),
     ...(profile.modelPolicy.mode === "pinned" ? {
       allowModelFallback: false,

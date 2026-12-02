@@ -299,11 +299,28 @@ export async function startRpcSession(
       environment: process.env,
     });
     const pendingModel = readPendingSessionModel(sessionId);
-    const initial = sessionFile && !pendingModel
+    // Room isolation persists a file before any prompt. Opening that file
+    // is not the same as restoring conversation history: without an explicit
+    // model the SDK would use its legacy defaults outside Piora's visible scope.
+    const managedBranch = sessionFile && !pendingModel && options.initializeEmptyManagedModel
+      ? sessionManager.getBranch()
+      : undefined;
+    const initializeEmptyManagedModel = managedBranch
+      && !managedBranch.some((entry) => entry.type === "message");
+    const recordedModel = initializeEmptyManagedModel
+      ? managedBranch.findLast((entry) => entry.type === "model_change")
+      : undefined;
+    // Preserve a valid pre-prompt choice; an old or removed channel is not a pin.
+    const availableRecordedModel = recordedModel
+      && scope.visible.some((model) => model.provider === recordedModel.provider && model.id === recordedModel.modelId)
+      ? { provider: recordedModel.provider, modelId: recordedModel.modelId }
+      : undefined;
+    const requestedModel = pendingModel ?? initialModel ?? availableRecordedModel;
+    const initial = sessionFile && !pendingModel && !initializeEmptyManagedModel
       ? { scopedModels: [...scope.scopedModels] }
       : selectInitialModelScope(scope, {
           allowUnavailableRequestedModel: options.allowModelFallback !== false && readModelFallbackConfig().enabled,
-          ...(pendingModel ? { requestedModel: pendingModel } : initialModel ? { requestedModel: initialModel } : {}),
+          ...(requestedModel ? { requestedModel } : {}),
           ...(preferredDefault ? { defaultModel: preferredDefault } : {}),
           ...(thinkingLevel ? { thinkingLevel } : {}),
         });
