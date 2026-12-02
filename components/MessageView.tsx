@@ -10,12 +10,8 @@ import { WORKFLOW_INCOMPLETE_RESUME_CUSTOM_TYPE } from "@/lib/workflow/goal-cont
 import { GoalAchievedBadge } from "./workflow/GoalAchievedBadge";
 import {
   getAssistantErrorMessage,
-  getThinkingBlockDisplay,
   isAssistantAborted,
   isEmptyThinkingBlock,
-  shouldSubscribeToThinkingLoad,
-  subscribeToThinkingLoad,
-  type ThinkingLoadState,
 } from "@/lib/message-display";
 import { modelTimeoutDisplay } from "@/lib/model-timeout-display";
 import { processTimeRange } from "@/lib/process-duration";
@@ -23,7 +19,6 @@ import { summarizeProviderError } from "@/lib/provider-payload";
 import { formatStatusDuration } from "@/lib/status-duration";
 import { isSubagentTool, hasSubagentProjection, projectSubagentDetail, type SubagentDetail } from "@/lib/subagent-types";
 import { taskElapsedMs, type TaskTiming } from "@/lib/task-timing";
-import { thinkingPreview } from "@/lib/thinking-preview";
 import type {
   AgentMessage,
   AssistantContentBlock,
@@ -38,12 +33,10 @@ import type {
 } from "@/lib/types";
 import { AliIcon } from "./AliIcon";
 import { ChatContentContextMenu } from "./ChatContentContextMenu";
-import { ChatDisclosure } from "./ChatDisclosure";
 import { LazyMarkdownBody as MarkdownBody } from "./LazyMarkdownBody";
 import { ProcessStack } from "./ProcessStack";
 import { SubagentTaskCard } from "./SubagentTaskCard";
 import { SubagentCompletionCard } from "./subagents/SubagentCompletionCard";
-import { useVirtualRowToggle } from "./VirtualRowState";
 import { BashExecutionView, CompactionMessageView, CustomMessageView } from "./message-view/CustomMessageViews";
 import {
   formatTime,
@@ -51,9 +44,9 @@ import {
   haveSameRelevantToolResults,
   HistoryModeContext,
   HistoryVersionContext,
-  loadThinkingContent,
   ToolRunActiveContext,
 } from "./message-view/shared";
+import { ThinkingBlock } from "./message-view/ThinkingBlock";
 import { ToolCallBlock } from "./message-view/ToolCallBlock";
 import { UserMessageView } from "./message-view/UserMessageView";
 import { DeferredEntryContent } from "./message-view/DeferredEntryContent";
@@ -732,82 +725,4 @@ function BlockView({
 
 function TextBlock({ block, isStreaming, cwd, onOpenFile }: { block: TextContent; isStreaming?: boolean; cwd?: string; onOpenFile?: (filePath: string) => void }) {
   return <MarkdownBody className="markdown-assistant-message" isStreaming={isStreaming} cwd={cwd} onOpenFile={onOpenFile}>{block.text}</MarkdownBody>;
-}
-
-function ThinkingBlock({
-  block,
-  duration,
-  isStreaming,
-  cwd,
-  onOpenFile,
-  sessionId,
-  entryId,
-  blockIndex,
-}: {
-  block: ThinkingContent;
-  duration?: number;
-  isStreaming?: boolean;
-  cwd?: string;
-  onOpenFile?: (filePath: string) => void;
-  sessionId?: string;
-  entryId?: string;
-  blockIndex: number;
-}) {
-  const { t } = useI18n();
-  const [expanded, setExpanded] = useVirtualRowToggle(`thinking:${blockIndex}`, Boolean(isStreaming));
-  const wasThinking = useRef(Boolean(isStreaming));
-  useEffect(() => {
-    const thinking = Boolean(isStreaming);
-    if (wasThinking.current !== thinking) {
-      wasThinking.current = thinking;
-      setExpanded(thinking);
-    }
-  }, [isStreaming, setExpanded]);
-  const historyVersion = useContext(HistoryVersionContext);
-  const [loadState, setLoadState] = useState<ThinkingLoadState | null>(null);
-  const sourceKey = sessionId && entryId ? `${sessionId}:${entryId}:${blockIndex}:${historyVersion ?? "chat"}` : null;
-  const loadStateRef = useRef(loadState);
-  const currentSourceKeyRef = useRef(sourceKey);
-  loadStateRef.current = loadState;
-  currentSourceKeyRef.current = sourceKey;
-
-  useEffect(() => {
-    if (!expanded || !block.deferred || !sourceKey || !sessionId || !entryId) return;
-    const existing = loadStateRef.current;
-    if (!shouldSubscribeToThinkingLoad(sourceKey, existing)) return;
-
-    return subscribeToThinkingLoad(
-      sourceKey,
-      loadThinkingContent(sessionId, entryId, blockIndex, historyVersion),
-      () => currentSourceKeyRef.current === sourceKey,
-      setLoadState,
-    );
-  }, [block.deferred, blockIndex, entryId, expanded, sessionId, sourceKey, historyVersion]);
-
-  const display = block.deferred && !sourceKey
-    ? { status: "error" as const, error: t("i18n.thinkingUnavailable") }
-    : getThinkingBlockDisplay(block, sourceKey, loadState);
-
-  return (
-    <ChatDisclosure
-      className="thinking-block"
-      triggerClassName="thinking-block-trigger"
-      expanded={expanded}
-      onExpandedChange={setExpanded}
-      icon="brain"
-      label={t("i18n.thinking")}
-      description={!expanded && display.status === "content" ? thinkingPreview(display.content, isStreaming) : undefined}
-      metadata={duration !== undefined ? `${duration}s` : undefined}
-    >
-      <div className={`thinking-block-content${display.status === "error" ? " is-error" : ""}`}>
-        {display.status === "loading"
-          ? <span className="thinking-block-status">{t("i18n.loadingThinking")}</span>
-          : display.status === "error"
-            ? <span className="thinking-block-status">{display.error}</span>
-            : display.status === "content"
-              ? <MarkdownBody className="markdown-thinking" isStreaming={isStreaming} cwd={cwd} onOpenFile={onOpenFile}>{display.content}</MarkdownBody>
-              : null}
-      </div>
-    </ChatDisclosure>
-  );
 }
