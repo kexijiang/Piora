@@ -329,17 +329,17 @@ export const SessionSidebar = memo(forwardRef<SessionSidebarHandle, Props>(funct
     }
   }, [loadSessions]);
 
-  const handleNewSessionInProject = useCallback((cwd: string) => {
-    const root = projectRootFor(cwd);
-    if (root) setCollapsedProjectKeys(previous => {
+  const handleNewSessionInProject = useCallback((cwd: string, projectRoot?: string) => {
+    const root = projectRoot ?? projectRootFor(cwd) ?? cwd;
+    setCollapsedProjectKeys(previous => {
       if (!previous.has(root)) return previous;
       const next = new Set(previous);
       next.delete(root);
       return next;
     });
-    // Pi will be spawned lazily when the user sends the first message.
-    onNewSession?.(createTemporarySessionId(), cwd);
-  }, [onNewSession, projectRootFor, setCollapsedProjectKeys]);
+    if (onRequestNewSession) onRequestNewSession({ cwd, root });
+    else onNewSession?.(createTemporarySessionId(), cwd);
+  }, [onNewSession, onRequestNewSession, projectRootFor, setCollapsedProjectKeys]);
 
   const selectedProject = projectRootFor(selectedCwd);
   const activeSessions = useMemo(() => {

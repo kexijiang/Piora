@@ -71,12 +71,17 @@ function App(){
   const [,setSettingsDialogOpen]=React.useState(false),[,setHistoryDialogOpen]=React.useState(false),[,setHistoryLocation]=React.useState(null);
   const [,setActiveTopPanel]=React.useState(null),[,setNewSessionInitialModel]=React.useState(null),[,setNewSessionInitialPrompt]=React.useState(null);
   const [,setFocusedEntryId]=React.useState(null),[,setSystemPrompt]=React.useState(null),[,setInitialSessionRestored]=React.useState(true),[,setSidebarOpen]=React.useState(true);
+  const [launcherRequest,setLauncherRequest]=React.useState(null),[,setOnboardingProjectCwd]=React.useState(null),[,setOnboardingProjectPickerRequestKey]=React.useState(0);
+  const [,setInitialCwdError]=React.useState(null),[,setInitialCwdStatus]=React.useState('idle');
   const translate=React.useCallback(key=>key,[]);
   const requestConfirmation=()=>new Promise(resolve=>{window.confirmations.push(resolve)});
   const handleCwdChange=React.useCallback(${callbacks.get("handleCwdChange")},[activeFileTabId,fileTabs,rightPanelTab,selectedRoom,selectedSession,translate]);
   const handleSelectSession=React.useCallback(${callbacks.get("handleSelectSession")},[isMobile]);
   const handleNewSession=React.useCallback(${callbacks.get("handleNewSession")},[isMobile]);
-  window.navigation=()=>({id:selectedSession?.id??null,cwd:activeCwd,project:activeProjectRoot,sessionKey,newSessionCwd,tabs:fileTabs.map(tab=>tab.id)});
+  const handleRequestNewSession=React.useCallback(${callbacks.get("handleRequestNewSession")},[isMobile]);
+  const handleNewSessionLaunch=React.useCallback(${callbacks.get("handleNewSessionLaunch")},[activeCwd,fileTabs,handleNewSession]);
+  window.navigation=()=>({id:selectedSession?.id??null,cwd:activeCwd,project:activeProjectRoot,sessionKey,newSessionCwd,launcherRequest,tabs:fileTabs.map(tab=>tab.id)});
+  window.submitNewProjectChat=()=>handleNewSessionLaunch({cwd:launcherRequest.project.cwd,projectRoot:launcherRequest.project.root,prompt:{id:'fixture-launch',message:'Hello'}});
   window.startCwdChange=(cwd)=>{window.pendingCwdChange=handleCwdChange(cwd,cwd)};
   window.makeDirty=()=>setFileTabs([{id:'dirty',filePath:'F:\\\\Alpha\\\\edited.ts',isDirty:true}]);
   window.makeClean=()=>setFileTabs([]);
@@ -85,7 +90,7 @@ function App(){
   const gitStatus={isGitRepository:true,repositoryRoot:checkout,files:[],additions:3,deletions:1,branch:checkout?.includes('layout-check')?'layout-check':checkout?.includes('feature')?'feature':'main'};
   return <I18nProvider><aside style={{width:320,height:800}}><SessionSidebar selectedSessionId={selectedSession?.id??null}
     selectedCwd={selectedSession?.projectless?null:selectedSession?.cwd??newSessionCwd??null} activeProjectRoot={activeProjectRoot} onSelectSession={handleSelectSession}
-    onNewSession={handleNewSession} onCwdChange={handleCwdChange} /></aside>
+    onNewSession={handleNewSession} onRequestNewSession={handleRequestNewSession} onCwdChange={handleCwdChange} /></aside>
     <main>{checkout&&!checkout.includes('Notes')&&!selectedSession?.projectless&&<GitToolsPopover key={checkout} cwd={checkout} status={gitStatus} onOpenChanges={()=>{window.openedChanges=true}} onOpenCommit={()=>{window.openedCommit=true}} onSelectWorktree={path=>handleNewSession('worktree-fixture',path)}/>}<output>{selectedSession?selectedSession.name:'New session'}</output><textarea key={sessionKey} aria-label="composer" defaultValue={selectedSession?.id??'new'}/></main></I18nProvider>
 }
 createRoot(document.getElementById('root')).render(<App/>);`);
@@ -275,5 +280,39 @@ createRoot(document.getElementById('root')).render(<App/>);`);
   await page.getByRole('treeitem',{name:'Beta existing chat',exact:true}).click();
   await page.waitForFunction(()=>window.navigation().id==='b');
   assert.deepEqual(await page.evaluate(()=>window.panel()),{open:true,tab:'files'});
+
+  const worktree = sessions.find(session => session.id === "aw");
+  await page.getByRole("treeitem", { name: worktree.name, exact: true }).click();
+  await page.getByRole("button", { name: `New session in ${worktree.cwd}`, exact: true }).click();
+  await page.waitForFunction(cwd => window.navigation().launcherRequest?.project?.cwd === cwd, worktree.cwd);
+  const scopedDraft = await page.evaluate(() => window.navigation());
+  assert.deepEqual(scopedDraft.launcherRequest.project, { cwd: worktree.cwd, root: worktree.projectRoot });
+  assert.equal(scopedDraft.newSessionCwd, null);
+  assert.equal(new URL(page.url()).searchParams.has("session"), false);
+
+  const betaMenu = page.getByRole("button", { name: "Project menu for Beta", exact: true });
+  const betaName = betaMenu.locator("xpath=ancestor::section[@data-project-drag-root][1]").getByRole("button", { name: "Beta", exact: true });
+  await betaName.hover();
+  await betaMenu.click();
+  await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+  await page.waitForFunction(() => window.navigation().launcherRequest?.project?.root === "F:\\Beta");
+  const menuDraft = await page.evaluate(() => window.navigation().launcherRequest);
+  assert.ok(menuDraft.key > scopedDraft.launcherRequest.key);
+  await page.getByRole("button", { name: "New chat", exact: true }).first().click();
+  assert.equal(await page.evaluate(() => window.navigation().launcherRequest), null);
+
+  await page.getByRole("treeitem", { name: "Alpha existing chat", exact: true }).click();
+  await page.waitForFunction(() => window.navigation().project === "F:\\Alpha");
+  await page.evaluate(() => window.makeDirty());
+  await betaName.hover();
+  await page.getByRole("button", { name: "New session in F:\\Beta", exact: true }).click();
+  await page.waitForFunction(() => window.navigation().launcherRequest?.project?.root === "F:\\Beta");
+  const earlierConfirmations = await page.evaluate(() => window.confirmations.length);
+  await page.evaluate(() => window.submitNewProjectChat());
+  await page.waitForFunction(count => window.confirmations.length > count, earlierConfirmations);
+  assert.deepEqual(await page.evaluate(() => window.navigation().tabs), ["dirty"]);
+  await page.evaluate(() => window.confirmations.at(-1)(false));
+  await page.waitForFunction(() => window.navigation().project === "F:\\Beta");
+  assert.deepEqual(await page.evaluate(() => window.navigation().tabs), ["dirty"]);
   assert.deepEqual(errors,[]);
 });

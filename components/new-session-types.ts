@@ -3,6 +3,11 @@ import type { AttachedImage } from "./ChatInput";
 import type { SystemPromptSelection } from "@/lib/system-prompt-types";
 import type { ChatInputOptions } from "@/lib/chat-command-types";
 
+export interface ProjectChoice {
+  root: string;
+  cwd: string;
+}
+
 export interface NewSessionInitialPrompt {
   permissionMode?: import("@/lib/tool-permission-policy").PermissionMode;
   id: string;

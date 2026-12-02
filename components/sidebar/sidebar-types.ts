@@ -1,6 +1,7 @@
 import type { SessionInfo } from "@/lib/types";
 import type { CollaborationRoom } from "@/lib/room-types";
 import type { SettingsKey } from "@/lib/settings-search";
+import type { ProjectChoice } from "../new-session-types";
 
 declare global {
   interface Window {
@@ -228,7 +229,7 @@ export interface SessionSidebarProps {
   initialRoomId?: string | null;
   onInitialRoomRestoreDone?: () => void;
   onNewSession?: (sessionId: string, cwd: string) => void;
-  onRequestNewSession?: () => void;
+  onRequestNewSession?: (project?: ProjectChoice) => void;
   initialSessionId?: string | null;
   skipInitialProjectSelection?: boolean;
   onInitialRestoreDone?: () => void;

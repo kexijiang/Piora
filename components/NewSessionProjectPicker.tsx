@@ -25,9 +25,9 @@ import {
 } from "./ChatInput";
 import { DirectoryPicker } from "./DirectoryPicker";
 import { NewSessionLauncher } from "./NewSessionLauncher";
-import { NewSessionContextMenu, type ProjectChoice, type WorktreeChoice } from "./new-session/NewSessionContextMenu";
+import { NewSessionContextMenu, type WorktreeChoice } from "./new-session/NewSessionContextMenu";
 import { HIDDEN_PROJECTS_STORAGE_KEY, REMEMBERED_PROJECTS_STORAGE_KEY, loadStoredStringSet } from "./sidebar/sidebar-utils";
-import type { NewSessionLaunch } from "./new-session-types";
+import type { NewSessionLaunch, ProjectChoice } from "./new-session-types";
 import styles from "./NewSessionProjectPicker.module.css";
 import { SystemPromptSelector } from "./SystemPromptSelector";
 import { savePendingPrompt } from "@/lib/prompt-recovery";
@@ -44,6 +44,7 @@ function createLaunchId(): string {
 export function NewSessionProjectPicker({
   activeCwd,
   activeProjectRoot,
+  initialProject = null,
   chatInputRef,
   onLaunch,
   onProjectSelected,
@@ -51,6 +52,7 @@ export function NewSessionProjectPicker({
 }: {
   activeCwd?: string | null;
   activeProjectRoot?: string | null;
+  initialProject?: ProjectChoice | null;
   chatInputRef?: RefObject<ChatInputHandle | null>;
   onLaunch: (request: NewSessionLaunch) => void;
   onProjectSelected?: (cwd: string | null) => void;
@@ -74,7 +76,7 @@ export function NewSessionProjectPicker({
   const [projectlessCwd, setProjectlessCwd] = useState<string | null>(null);
   const [projectlessError, setProjectlessError] = useState<string | null>(null);
   const [projectlessReloadKey, setProjectlessReloadKey] = useState(0);
-  const [selectedProject, setSelectedProject] = useState<ProjectChoice | null>(null);
+  const [selectedProject, setSelectedProject] = useState(initialProject);
   const [addedProjects, setAddedProjects] = useState<ProjectChoice[]>([]);
   const [worktree, setWorktree] = useState<WorktreeChoice | null>(null);
   const [gitBusy, setGitBusy] = useState(false);
@@ -168,16 +170,19 @@ export function NewSessionProjectPicker({
 
   const projects = useMemo<ProjectChoice[]>(() => {
     const { hidden, remembered } = projectRegistry;
+    const activeProject = initialProject
+      ? { cwd: initialProject.cwd, projectRoot: initialProject.root }
+      : activeCwd ? { cwd: activeCwd, projectRoot: activeProjectRoot } : null;
     const groups = buildSessionProjectGroups(
       sessions.filter((session) => !session.projectless),
-      activeCwd ? { cwd: activeCwd, projectRoot: activeProjectRoot } : null,
+      activeProject,
       [...remembered].map((cwd) => ({ cwd })),
     );
     const choices = new Map(groups.filter((group) => !hidden.has(group.projectRoot))
       .map((group) => [group.projectRoot, { root: group.projectRoot, cwd: group.preferredCwd }]));
     for (const project of addedProjects) choices.set(project.root, project);
     return [...choices.values()];
-  }, [activeCwd, activeProjectRoot, addedProjects, projectRegistry, sessions]);
+  }, [activeCwd, activeProjectRoot, addedProjects, initialProject, projectRegistry, sessions]);
 
   const selectedModel = useMemo(() => {
     const match = models.find((model) => `${model.provider}/${model.id}` === selectedModelKey);

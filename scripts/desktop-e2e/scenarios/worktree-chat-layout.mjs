@@ -11,7 +11,7 @@ export const worktreeChatLayout = {
   id: "worktree-chat-layout",
   mode: "scripted-model",
   scope: "Windows Electron, real Git checkouts and session files, isolated profile and loopback model",
-  coverage: ["docked and overlay file panels across projects and restart", "Markdown row edges", "new conversation in a linked checkout", "long model name and Dream focus ring", "open Pocket with the keyboard shortcut and switch its header tabs"],
+  coverage: ["docked and overlay file panels across projects and restart", "Markdown row edges", "shared new conversation screen with a preselected linked checkout", "long model name and Dream focus ring", "open Pocket with the keyboard shortcut and switch its header tabs"],
   limits: ["live provider", "release packaging"],
   async prepare(context) {
     const { paths, directory, report } = context;
@@ -104,9 +104,20 @@ export const worktreeChatLayout = {
     let createdId;
     await step("create-send-and-reload-linked-session", async () => {
       await openSidebar();
+      const launcher = page.getByRole("main", { name: /^(Start a new task|开始新任务)$/ });
+      await page.getByRole("button", { name: /^(New chat|新对话)$/ }).first().click();
+      await launcher.getByRole("button", { name: /^(Choose project|选择项目)$/ }).waitFor();
+      const heading = await launcher.getByRole("heading", { level: 1 }).innerText();
+      await open(linked);
       const add = project().getByRole("button", { name: new RegExp("feature-worktree.*(新建会话|$)") });
       await add.click();
-      const composer = page.locator(".chat-composer-textarea");
+      const projectChoice = launcher.getByRole("button", { name: /^(Change project|更改项目)/ });
+      await projectChoice.waitFor();
+      assert.equal(await projectChoice.getAttribute("title"), repo);
+      assert.equal(await launcher.getByRole("heading", { level: 1 }).innerText(), heading);
+      await launcher.getByRole("button", { name: /^(More project settings|更多项目设置)$/ }).waitFor();
+      assert.equal(new URL(page.url()).searchParams.has("session"), false);
+      const composer = launcher.locator(".chat-composer-textarea");
       await composer.fill("Linked worktree first message");
       // The new checkout resolves its own model list after the draft is already editable.
       const send = page.getByRole("button", { name: /^(Send|发送)$/ }).and(page.locator(":enabled"));
