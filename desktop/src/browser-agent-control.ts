@@ -14,6 +14,7 @@ import {
   ISOLATED_WORLD_ID,
   InFlightCounter,
   MANUAL_BROWSER_SESSION_ID,
+  MAX_SNAPSHOT_NODES,
   NAVIGATION_TIMEOUT_MS,
   PASSWORD_FOCUS_UNCONFIRMED_ERROR,
   REFS_INVALID_ERROR,
@@ -45,6 +46,24 @@ import {
   type OwnedTabCandidate,
   type SnapshotNode,
 } from "./browser-agent-logic.js";
+import {
+  FRAME_DETACHED_ERROR,
+  MAX_SNAPSHOT_FRAMES,
+  buildElementCenterScript,
+  buildFrameUploadTargetScript,
+  buildSnapshotCollectScript,
+  deriveFrameOrigin,
+  formatFrameList,
+  formatFrameNavigationToken,
+  formatMultiFrameSnapshot,
+  parseElementRef,
+  parseFrameNavigationToken,
+  resolveFrameTarget,
+  safeBrowserRef,
+  type FrameDescriptor,
+  type FrameSnapshotSection,
+} from "./browser/frame-logic.js";
+import { BrowserFrameRegistry, type CdpEventPayload } from "./browser/frame-registry.js";
 
 export interface BrowserAgentTabState extends OwnedTabCandidate {
   vaultProtected?: boolean;
@@ -99,10 +118,10 @@ export interface BrowserAgentHost {
   debuggerAttach(tabId: string, version: string): void;
   debuggerDetach(tabId: string): void;
   debuggerIsAttached(tabId: string): boolean;
-  debuggerSend(tabId: string, method: string, params?: Record<string, unknown>): Promise<unknown>;
+  debuggerSend(tabId: string, method: string, params?: Record<string, unknown>, sessionId?: string): Promise<unknown>;
   onTabEvent(
     tabId: string,
-    event: "render-process-gone" | "debugger-detach" | "destroyed" | "file-chooser-opened",
+    event: "render-process-gone" | "debugger-detach" | "destroyed" | "file-chooser-opened" | "cdp-event",
     handler: (payload?: unknown) => void,
   ): () => void;
   pushActivity(activity: BrowserAgentActivity): void;
@@ -113,6 +132,7 @@ export interface BrowserAgentRequest {
   sessionId: string;
   action: string;
   tabId?: string;
+  frame?: string;
   url?: string;
   selector?: string;
   ref?: string;
@@ -160,8 +180,10 @@ interface CommandEntry {
 }
 
 interface FileChooserEvent {
+  frameId?: string;
   backendNodeId?: number;
   mode?: string;
+  sessionId?: string;
 }
 
 interface TabMeta {
@@ -171,17 +193,10 @@ interface TabMeta {
 }
 
 const ACTIONS = new Set([
-  "open", "back", "forward", "reload", "snapshot", "click", "upload", "type", "press", "scroll",
+  "open", "back", "forward", "reload", "frames", "snapshot", "click", "upload", "type", "press", "scroll",
   "screenshot", "tabs", "new_tab", "switch_tab", "close_tab", "idle", "session_closed", "evaluate",
   "recover_login", "evaluate_check", "wait_begin", "wait_check", "wait_end",
 ]);
-
-function safeRef(value: string | undefined): string | undefined {
-  if (!value) return undefined;
-  const ref = value.trim();
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(ref)) throw new Error("Invalid element ref.");
-  return ref;
-}
 
 function limited(value: unknown, max: number): string | undefined {
   if (typeof value !== "string") return undefined;
@@ -208,6 +223,7 @@ export class BrowserAgentControl {
   private readonly waitIds = new Map<string, string>();
   private readonly loginWaits = new Map<string, { tabId: string; before: BrowserLoginState | null; candidateUrl: string; candidateSince: number; samples: number }>();
   private readonly interactionWaits: BrowserInteractionWaits;
+  private readonly frames: BrowserFrameRegistry;
   private readonly meta = new Map<string, TabMeta>();
   private readonly lastUsed = new Map<string, number>();
   private readonly lastRequestAt = new Map<string, number>();
@@ -227,6 +243,15 @@ export class BrowserAgentControl {
     this.host = host;
     this.interactionWaits = new BrowserInteractionWaits((tabId, script) => this.runTabOp(tabId,
       () => this.host.executeIsolated(tabId, ISOLATED_WORLD_ID, script), 500, "Browser interaction observation timed out"), () => this.host.now());
+    this.frames = new BrowserFrameRegistry({
+      send: (tabId, method, params, sessionId) => this.command(tabId, method, params ?? {}, sessionId),
+      onCdpEvent: (tabId, handler) => this.host.onTabEvent(tabId, "cdp-event", (payload) => {
+        if (payload && typeof payload === "object" && typeof (payload as { method?: unknown }).method === "string") {
+          handler(payload as CdpEventPayload);
+        }
+      }),
+      log: this.host.log,
+    });
     this.cdpTimeoutMs = options.cdpTimeoutMs ?? CDP_TIMEOUT_MS;
     this.navigationTimeoutMs = options.navigationTimeoutMs ?? NAVIGATION_TIMEOUT_MS;
     this.idleUnloadMs = options.idleUnloadMs ?? IDLE_UNLOAD_MS;
@@ -356,6 +381,7 @@ export class BrowserAgentControl {
       for (const unsubscribe of unsubs) unsubscribe();
     }
     this.unsubscribers.clear();
+    this.frames.clearAll();
   }
 
   /** Shared protection rules for manual cleanup and capacity reclamation. */
@@ -384,6 +410,7 @@ export class BrowserAgentControl {
       const tab = this.tab(id);
       if (!tab) continue;
       this.detachQuiet(id);
+      this.frames.clearTab(id);
       this.host.closeTab(id);
       this.agentOpenedDelete(id);
       this.lastUsed.delete(id);
@@ -409,6 +436,7 @@ export class BrowserAgentControl {
       if (this.waiting.has(sessionId) && this.agentTabs.get(sessionId) === tab.id) continue;
       if (this.sessionActive.get(sessionId) === true && this.agentTabs.get(sessionId) === tab.id) continue;
       this.detachQuiet(tab.id);
+      this.frames.clearTab(tab.id);
       this.host.discardTab(tab.id);
       const meta = this.metaOf(tab.id);
       meta.refsInvalid = true;
@@ -464,6 +492,16 @@ export class BrowserAgentControl {
     const signal = controller.signal;
     this.bumpRequests(request.sessionId, 1);
     try {
+      if (request.action === "upload") {
+        try {
+          const value = await this.dispatch(request, signal);
+          this.throwIfAborted(signal);
+          return value;
+        } catch (error) {
+          this.throwIfAborted(signal);
+          throw error;
+        }
+      }
       return await new Promise((resolve, reject) => {
         const onAbort = () => reject(abortReason(signal, "Browser action aborted"));
         if (signal.aborted) {
@@ -515,6 +553,8 @@ export class BrowserAgentControl {
         return this.closeTab(request);
       case "tabs":
         return this.listSessionTabs(request.sessionId);
+      case "frames":
+        return this.listFrames(request, signal);
       case "snapshot":
         return this.snapshot(request, signal);
       case "screenshot":
@@ -550,6 +590,7 @@ export class BrowserAgentControl {
     this.rememberAgentTab(request.sessionId, tab.id);
     const notice = await this.prepare(tab.id, request.sessionId, signal);
     await this.finishNavigation(tab.id, () => this.host.loadURL(tab.id, url));
+    this.frames.invalidateSnapshot(tab.id);
     this.metaOf(tab.id).refsInvalid = false;
     this.throwIfAborted(signal);
     this.publish(request.sessionId);
@@ -625,6 +666,7 @@ export class BrowserAgentControl {
     const closingId = target.id;
     await this.releaseHold(closingId);
     this.detachQuiet(closingId);
+    this.frames.clearTab(closingId);
     this.host.closeTab(closingId);
     this.agentOpenedDelete(closingId);
     if (this.agentTabs.get(request.sessionId) === closingId) {
@@ -650,27 +692,166 @@ export class BrowserAgentControl {
     return { action: "tabs", tabs, tabId: current ?? null, text: lines.join("\n") || "No tabs", count: tabs.length };
   }
 
+  private async listFrames(request: BrowserAgentRequest, signal: AbortSignal): Promise<unknown> {
+    return this.withOwnedTab(request, signal, async (tab) => {
+      const discovered = await this.frames.discoverFrames(tab.id);
+      this.throwIfAborted(signal);
+      const loaded = this.tab(tab.id) ?? tab;
+      const frames = discovered ?? [this.syntheticMainFrame(loaded)];
+      const title = loaded.title || "Untitled";
+      const url = loaded.url || frames[0]?.url || "";
+      return {
+        action: "frames",
+        tabId: tab.id,
+        url,
+        title,
+        frames,
+        count: frames.length,
+        text: `${title}\n${url}\n\nFrames:\n${formatFrameList(frames)}`,
+      };
+    });
+  }
+
   private async snapshot(request: BrowserAgentRequest, signal: AbortSignal): Promise<unknown> {
     return this.withOwnedTab(request, signal, async (tab) => {
-      const raw = await this.isolated(tab.id, SNAPSHOT_COLLECT_SCRIPT);
+      const discovered = await this.frames.discoverFrames(tab.id);
       this.throwIfAborted(signal);
-      const parsed = parseSnapshot(raw);
       const meta = this.metaOf(tab.id);
       const notice = meta.reloadedNotice ? RELOAD_NOTICE : undefined;
+      const loaded = this.tab(tab.id) ?? tab;
+
+      if (!discovered) {
+        if (request.frame) resolveFrameTarget([this.syntheticMainFrame(loaded)], { frame: request.frame });
+        const raw = await this.isolated(tab.id, SNAPSHOT_COLLECT_SCRIPT);
+        this.throwIfAborted(signal);
+        const parsed = parseSnapshot(raw);
+        meta.reloadedNotice = false;
+        meta.refsInvalid = false;
+        const url = loaded.url || parsed.url;
+        const title = loaded.title || parsed.title;
+        const sensitive = sensitivePageNotice({ url, title, visibleText: parsed.visibleText, passwordField: parsed.passwordField });
+        let text = formatSnapshot({ ...parsed, ...(notice === undefined ? {} : { notice }) });
+        if (sensitive) text += `\n${sensitive}`;
+        return { action: "snapshot", tabId: tab.id, url, title, text, truncated: parsed.truncated, passwordField: parsed.passwordField };
+      }
+
+      const collectSection = async (frame: FrameDescriptor, maxNodes: number, useLegacyMainScript: boolean): Promise<FrameSnapshotSection & { visibleFrame: boolean }> => {
+        if (frame.id !== "f0" && frame.url.startsWith("chrome-error://")) {
+          const reason = "error page";
+          frame.inaccessibleReason = reason;
+          return { frame, title: "", url: frame.url, nodes: [], truncated: false, passwordField: false, visibleText: "", visibleFrame: false, inaccessibleReason: reason };
+        }
+        const script = useLegacyMainScript
+          ? SNAPSHOT_COLLECT_SCRIPT
+          : buildSnapshotCollectScript({ maxNodes, refPrefix: frame.id === "f0" ? "" : `${frame.id}:` });
+        try {
+          const raw = frame.id === "f0"
+            ? await this.isolated(tab.id, script)
+            : await this.frames.executeIsolated(tab.id, frame, script);
+          this.throwIfAborted(signal);
+          const parsed = parseSnapshot(raw);
+          return { frame, ...parsed };
+        } catch (error) {
+          if (signal.aborted) throw error;
+          if (frame.id === "f0") throw error;
+          const reason = shortFrameError(error);
+          frame.inaccessibleReason = reason;
+          return { frame, title: "", url: frame.url, nodes: [], truncated: false, passwordField: false, visibleText: "", visibleFrame: false, inaccessibleReason: reason };
+        }
+      };
+
+      const sections: Array<FrameSnapshotSection & { visibleFrame: boolean }> = [];
+      let scopedFrame: FrameDescriptor | undefined;
+      let truncated = false;
+      let framesTruncated = false;
+
+      if (request.frame) {
+        scopedFrame = resolveFrameTarget(discovered, { frame: request.frame }).frame;
+        const section = await collectSection(scopedFrame, MAX_SNAPSHOT_NODES, scopedFrame.id === "f0");
+        sections.push(section);
+        truncated = section.truncated;
+      } else if (discovered.length <= 1 && discovered[0]) {
+        const section = await collectSection(discovered[0], MAX_SNAPSHOT_NODES, true);
+        sections.push(section);
+        truncated = section.truncated;
+      } else {
+        const mainFrame = discovered[0]!;
+        const mainSection = await collectSection(mainFrame, MAX_SNAPSHOT_NODES, false);
+        sections.push(mainSection);
+        truncated = mainSection.truncated;
+        let remaining = Math.max(0, MAX_SNAPSHOT_NODES - mainSection.nodes.length);
+        const visibleChildren = discovered.filter((candidate) => candidate.id !== "f0" && candidate.visible);
+        framesTruncated = visibleChildren.length > MAX_SNAPSHOT_FRAMES - 1;
+        for (const child of visibleChildren.slice(0, MAX_SNAPSHOT_FRAMES - 1)) {
+          this.throwIfAborted(signal);
+          if (remaining <= 0) {
+            truncated = true;
+            break;
+          }
+          const section = await collectSection(child, remaining, false);
+          sections.push(section);
+          remaining = Math.max(0, remaining - section.nodes.length);
+          if (section.truncated) truncated = true;
+        }
+      }
+
       meta.reloadedNotice = false;
       meta.refsInvalid = false;
-      const loaded = this.tab(tab.id);
-      const url = loaded?.url ?? parsed.url;
-      const title = loaded?.title ?? parsed.title;
-      const sensitive = sensitivePageNotice({ url, title, visibleText: parsed.visibleText, passwordField: parsed.passwordField });
-      let text = formatSnapshot({ ...parsed, ...(notice === undefined ? {} : { notice }) });
-      if (sensitive) text += `\n${sensitive}`;
-      return { action: "snapshot", tabId: tab.id, url, title, text, truncated: parsed.truncated, passwordField: parsed.passwordField };
+      const freshTab = this.tab(tab.id) ?? loaded;
+      const url = freshTab.url || sections[0]?.url || "";
+      const title = freshTab.title || sections[0]?.title || "";
+      const passwordField = sections.some((section) => section.passwordField);
+      const visibleText = sections.map((section) => section.visibleText).filter(Boolean).join("\n").slice(0, 4000);
+      const sensitiveNotice = sensitivePageNotice({ url, title, visibleText, passwordField });
+      const text = formatMultiFrameSnapshot({
+        title,
+        url,
+        frames: discovered,
+        sections,
+        ...(scopedFrame ? { scopedFrame } : {}),
+        truncated,
+        framesTruncated,
+        passwordField,
+        ...(notice !== undefined ? { notice } : {}),
+        ...(sensitiveNotice !== undefined ? { sensitiveNotice } : {}),
+        ...(discovered.length <= 1 && sections[0]?.visibleFrame ? { mainVisibleFrame: true } : {}),
+      });
+      return {
+        action: "snapshot",
+        tabId: tab.id,
+        url,
+        title,
+        text,
+        truncated,
+        passwordField,
+        ...(discovered.length > 1 ? { frames: discovered } : {}),
+      };
     });
   }
 
   private async evaluateCheck(request: BrowserAgentRequest, signal: AbortSignal): Promise<unknown> {
     return this.withOwnedTab(request, signal, async (tab) => {
+      if (request.frame) {
+        const discovered = await this.frames.discoverFrames(tab.id);
+        this.throwIfAborted(signal);
+        const frames = discovered ?? [this.syntheticMainFrame(tab)];
+        const { frame } = resolveFrameTarget(frames, { frame: request.frame });
+        if (frame.id !== "f0") {
+          const href = await this.frames.executeIsolated(tab.id, frame, "String(location.href || '')");
+          this.throwIfAborted(signal);
+          const currentUrl = typeof href === "string" && href ? href : frame.url;
+          frame.url = currentUrl;
+          const navigationToken = formatFrameNavigationToken(this.host.navigationToken(tab.id), frame);
+          return {
+            action: "evaluate_check",
+            allowed: true,
+            url: currentUrl,
+            tabId: tab.id,
+            frameId: frame.id,
+            navigationToken,
+          };
+        }
+      }
       const decision = await this.inspectEvaluateTarget(tab.id);
       this.throwIfAborted(signal);
       const navigationToken = this.host.navigationToken(tab.id);
@@ -691,18 +872,50 @@ export class BrowserAgentControl {
     const token = request.navigationToken?.trim() ?? "";
     if (!token) throw new Error(EVALUATE_PAGE_CHANGED_ERROR);
     const expression = request.text;
+    const parsedToken = parseFrameNavigationToken(token);
     return this.withOwnedTab(request, signal, async (tab) => {
-      await this.inspectEvaluateTarget(tab.id);
-      this.throwIfAborted(signal);
-      if (navigationTokenTabId(token) !== tab.id || this.host.navigationToken(tab.id) !== token) {
-        throw new Error(EVALUATE_PAGE_CHANGED_ERROR);
+      let value: unknown;
+      if (parsedToken.cdpFrameId) {
+        if (navigationTokenTabId(parsedToken.baseToken) !== tab.id || this.host.navigationToken(tab.id) !== parsedToken.baseToken) {
+          throw new Error(EVALUATE_PAGE_CHANGED_ERROR);
+        }
+        const discovered = await this.frames.discoverFrames(tab.id);
+        this.throwIfAborted(signal);
+        const frame = discovered?.find((candidate) => candidate.cdpFrameId === parsedToken.cdpFrameId);
+        if (!frame) throw new Error(EVALUATE_PAGE_CHANGED_ERROR);
+        if (request.frame) {
+          const requested = resolveFrameTarget(discovered!, { frame: request.frame }).frame;
+          if (requested.cdpFrameId !== frame.cdpFrameId) throw new Error(EVALUATE_PAGE_CHANGED_ERROR);
+        }
+        if (parsedToken.loaderId && frame.loaderId !== parsedToken.loaderId) {
+          throw new Error(EVALUATE_PAGE_CHANGED_ERROR);
+        }
+        const liveHref = await this.frames.executeIsolated(tab.id, frame, "String(location.href || '')").catch(() => null);
+        this.throwIfAborted(signal);
+        const currentFrameUrl = typeof liveHref === "string" && liveHref ? liveHref : frame.url;
+        if (parsedToken.frameUrl !== undefined && currentFrameUrl !== parsedToken.frameUrl) {
+          throw new Error(EVALUATE_PAGE_CHANGED_ERROR);
+        }
+        value = await this.frames.executeMain(tab.id, frame, expression);
+      } else {
+        if (request.frame) {
+          const lower = request.frame.trim().toLowerCase();
+          if (lower !== "main" && lower !== "top" && lower !== "f0") {
+            throw new Error(EVALUATE_PAGE_CHANGED_ERROR);
+          }
+        }
+        await this.inspectEvaluateTarget(tab.id);
+        this.throwIfAborted(signal);
+        if (navigationTokenTabId(token) !== tab.id || this.host.navigationToken(tab.id) !== token) {
+          throw new Error(EVALUATE_PAGE_CHANGED_ERROR);
+        }
+        value = await this.runTabOp(
+          tab.id,
+          () => this.host.executeMain!(tab.id, expression),
+          this.cdpTimeoutMs,
+          "Browser tab script timed out",
+        );
       }
-      const value = await this.runTabOp(
-        tab.id,
-        () => this.host.executeMain!(tab.id, expression),
-        this.cdpTimeoutMs,
-        "Browser tab script timed out",
-      );
       this.throwIfAborted(signal);
       const loaded = this.tab(tab.id);
       let text = "undefined";
@@ -752,7 +965,10 @@ export class BrowserAgentControl {
     this.loginWaits.delete(request.sessionId);
     this.interactionWaits.delete(request.sessionId);
     const tabId = this.agentTabs.get(request.sessionId) ?? null;
-    if (wasWaiting && tabId) this.metaOf(tabId).refsInvalid = true;
+    if (wasWaiting && tabId) {
+      this.metaOf(tabId).refsInvalid = true;
+      this.frames.invalidateSnapshot(tabId);
+    }
     this.publish(request.sessionId);
     return { action: "wait_end", tabId, waiting: false, text: "Browser wait ended. Take a new snapshot before continuing." };
   }
@@ -815,7 +1031,11 @@ export class BrowserAgentControl {
   private async click(request: BrowserAgentRequest, signal: AbortSignal): Promise<unknown> {
     return this.withOwnedTab(request, signal, async (tab) => {
       this.assertRefs(tab.id, request);
-      const point = await this.elementPoint(tab.id, request);
+      const resolved = await this.resolveActionFrame(tab.id, request);
+      this.throwIfAborted(signal);
+      const point = resolved.isMain
+        ? await this.elementPoint(tab.id, request, resolved.localRef)
+        : await this.frameElementPoint(tab.id, resolved.frame, resolved.frames, request, resolved.localRef);
       this.throwIfAborted(signal);
       await this.clickPoint(tab.id, point);
       this.throwIfAborted(signal);
@@ -823,10 +1043,14 @@ export class BrowserAgentControl {
     });
   }
 
-  private async clickPoint(tabId: string, point: { x: number; y: number }): Promise<void> {
-    await this.inputCommand(tabId, "Input.dispatchMouseEvent", { ...point, type: "mouseMoved", button: "none", clickCount: 0 });
-    await this.inputCommand(tabId, "Input.dispatchMouseEvent", { ...point, type: "mousePressed", button: "left", clickCount: 1 });
-    await this.inputCommand(tabId, "Input.dispatchMouseEvent", { ...point, type: "mouseReleased", button: "left", clickCount: 1 });
+  private async clickPoint(tabId: string, point: { x: number; y: number; sessionId?: string }, signal?: AbortSignal): Promise<void> {
+    const { x, y, sessionId } = point;
+    if (signal) this.throwIfAborted(signal);
+    await this.inputCommand(tabId, "Input.dispatchMouseEvent", { x, y, type: "mouseMoved", button: "none", clickCount: 0 }, sessionId);
+    if (signal) this.throwIfAborted(signal);
+    await this.inputCommand(tabId, "Input.dispatchMouseEvent", { x, y, type: "mousePressed", button: "left", clickCount: 1 }, sessionId);
+    if (signal) this.throwIfAborted(signal);
+    await this.inputCommand(tabId, "Input.dispatchMouseEvent", { x, y, type: "mouseReleased", button: "left", clickCount: 1 }, sessionId);
   }
 
   private async upload(request: BrowserAgentRequest, signal: AbortSignal): Promise<unknown> {
@@ -836,49 +1060,141 @@ export class BrowserAgentControl {
     return this.withOwnedTab(request, signal, async (tab) => {
       const tabId = tab.id;
       this.assertRefs(tabId, request);
-      if (tab.url !== url) throw new Error(UPLOAD_PAGE_CHANGED_ERROR);
+      const resolved = await this.resolveActionFrame(tabId, request);
+      this.throwIfAborted(signal);
+      if (resolved.isMain) {
+        if (tab.url !== url) throw new Error(UPLOAD_PAGE_CHANGED_ERROR);
+      } else if (tab.url !== url && resolved.frame.url !== url) {
+        throw new Error(UPLOAD_PAGE_CHANGED_ERROR);
+      }
       if (this.uploadingTabs.has(tabId)) throw new Error("An upload is already selecting files in this tab.");
+      this.throwIfAborted(signal);
       const token = this.host.navigationToken(tabId);
       const assertCurrent = () => {
         this.throwIfAborted(signal);
         if (this.host.navigationToken(tabId) !== token) throw new Error(UPLOAD_PAGE_CHANGED_ERROR);
       };
-      const targetScript = uploadTargetInvocation({ url, ...(ref ? { ref } : {}), ...(selector ? { selector } : {}) });
+      const localRef = resolved.localRef;
+      const targetScript = resolved.isMain
+        ? uploadTargetInvocation({ url, ...(localRef ? { ref: localRef } : {}), ...(selector ? { selector } : {}) })
+        : buildFrameUploadTargetScript({ frameUrl: resolved.frame.url, ...(localRef ? { ref: localRef } : {}), ...(selector ? { selector } : {}) });
+      const childSessionId = resolved.isMain ? undefined : resolved.frame.cdpSessionId;
+      const expectedFrameId = resolved.isMain
+        ? this.frames.cachedFrames(tabId).find((frame) => frame.id === "f0")?.cdpFrameId
+        : resolved.frame.cdpFrameId;
+      const matchesChooser = (event: FileChooserEvent | null | undefined): boolean => {
+        if (!event || typeof event !== "object") return false;
+        if (childSessionId) {
+          if (event.sessionId && event.sessionId !== childSessionId) return false;
+          if (!event.sessionId && event.frameId !== expectedFrameId) return false;
+        } else if (event.sessionId) {
+          return false;
+        }
+        if (expectedFrameId && event.frameId && event.frameId !== expectedFrameId) {
+          return false;
+        }
+        return true;
+      };
+      let rootInterceptEnabled = false;
+      let childInterceptEnabled = false;
+      let forceDetached = false;
+      let abortTimer: unknown = null;
+      const abortForceDetachMs = Math.min(250, this.cdpTimeoutMs);
+      const clearAbortTimer = () => {
+        if (abortTimer !== null) {
+          this.clearTimer(abortTimer);
+          abortTimer = null;
+        }
+      };
+      const forceDetach = () => {
+        clearAbortTimer();
+        if (forceDetached) return;
+        forceDetached = true;
+        this.detachQuiet(tabId);
+        this.onDebuggerDetach(tabId);
+      };
+      const onAbort = () => {
+        if (forceDetached || abortTimer !== null) return;
+        const timer = setTimeout(() => {
+          abortTimer = null;
+          forceDetach();
+        }, abortForceDetachMs);
+        const handle = timer as { unref?: () => void };
+        handle.unref?.();
+        abortTimer = timer;
+      };
       this.uploadingTabs.add(tabId);
+      signal.addEventListener("abort", onAbort, { once: true });
       try {
         await this.command(tabId, "Page.enable", {});
         assertCurrent();
+        rootInterceptEnabled = true;
         await this.command(tabId, "Page.setInterceptFileChooserDialog", { enabled: true });
+        if (childSessionId) {
+          await this.command(tabId, "Page.enable", {}, childSessionId).catch(() => undefined);
+          assertCurrent();
+          childInterceptEnabled = true;
+          await this.command(tabId, "Page.setInterceptFileChooserDialog", { enabled: true }, childSessionId).catch(() => undefined);
+        }
         const chooser = await captureFileChooser<FileChooserEvent>(
-          accept => this.host.onTabEvent(tabId, "file-chooser-opened", payload => accept(payload as FileChooserEvent)),
+          accept => this.host.onTabEvent(tabId, "file-chooser-opened", (payload) => {
+            const event = payload as FileChooserEvent;
+            if (matchesChooser(event)) accept(event);
+          }),
           async () => {
             assertCurrent();
-            const target = await this.isolated(tabId, targetScript, true) as { click?: boolean; error?: string } | null;
+            const target = (resolved.isMain
+              ? await this.isolated(tabId, targetScript, true)
+              : await this.frames.executeIsolated(tabId, resolved.frame, targetScript, true)) as { click?: boolean; error?: string } | null;
             if (target?.error) throw new Error(target.error);
             if (typeof target?.click !== "boolean") throw new Error("Could not inspect the upload control.");
             if (target.click) {
-              const point = await this.elementPoint(tabId, request);
+              const point = resolved.isMain
+                ? await this.elementPoint(tabId, request, localRef)
+                : await this.frameElementPoint(tabId, resolved.frame, resolved.frames, request, localRef);
               assertCurrent();
-              await this.clickPoint(tabId, point);
+              await this.clickPoint(tabId, point, signal);
             }
           },
           signal,
         );
+        if (!matchesChooser(chooser)) {
+          throw new Error(UPLOAD_PAGE_CHANGED_ERROR);
+        }
         if (typeof chooser?.backendNodeId !== "number" || chooser.backendNodeId <= 0) {
           throw new Error("The picker has no HTML file input. Target a standard file upload control.");
         }
         if (files.length > 1 && chooser.mode !== "selectMultiple") throw new Error("This upload control accepts one file at a time.");
         assertCurrent();
-        await this.command(tabId, "DOM.setFileInputFiles", { backendNodeId: chooser.backendNodeId, files });
+        const fileSessionId = childSessionId ?? chooser.sessionId;
+        await this.command(tabId, "DOM.setFileInputFiles", { backendNodeId: chooser.backendNodeId, files }, fileSessionId);
         return this.pageResult(request, tabId, browserUploadNotice(files.length));
       } finally {
         try {
-          await this.command(tabId, "Page.setInterceptFileChooserDialog", { enabled: false });
-        } catch {
-          // Ending the debugger session also resets chooser interception.
-          this.detachQuiet(tabId);
-          this.onDebuggerDetach(tabId);
+          if (!forceDetached) {
+            let cleanupFailed = false;
+            if (childSessionId && childInterceptEnabled) {
+              try {
+                await this.command(tabId, "Page.setInterceptFileChooserDialog", { enabled: false }, childSessionId);
+              } catch {
+                cleanupFailed = true;
+              }
+            }
+            if (rootInterceptEnabled && !forceDetached) {
+              try {
+                await this.command(tabId, "Page.setInterceptFileChooserDialog", { enabled: false });
+              } catch {
+                cleanupFailed = true;
+              }
+            }
+            if (cleanupFailed && !forceDetached) {
+              // Ending the debugger session also resets chooser interception.
+              forceDetach();
+            }
+          }
         } finally {
+          clearAbortTimer();
+          signal.removeEventListener("abort", onAbort);
           this.uploadingTabs.delete(tabId);
         }
       }
@@ -889,27 +1205,78 @@ export class BrowserAgentControl {
     if (request.text === undefined) throw new Error("type requires text");
     return this.withOwnedTab(request, signal, async (tab) => {
       this.assertRefs(tab.id, request);
-      if (request.ref || request.selector) {
-        const focused = await this.isolated(tab.id, focusInvocation({
-          ...(request.ref ? { ref: request.ref } : {}),
-          ...(request.selector ? { selector: request.selector } : {}),
-        }));
-        const result = focused as { ok?: boolean; error?: string; password?: boolean; type?: string; tag?: string };
-        if (result && result.ok === false) throw new Error(result.error || "Element ref was not found. Take a new snapshot.");
-        if (referencedTypeTargetIsFrame(result)) throw new Error(PASSWORD_FOCUS_UNCONFIRMED_ERROR);
-      } else {
-        let active: unknown;
-        try {
-          active = await this.isolated(tab.id, ACTIVE_ELEMENT_PASSWORD_SCRIPT);
-        } catch {
-          throw new Error(PASSWORD_FOCUS_UNCONFIRMED_ERROR);
+      const resolved = await this.resolveActionFrame(tab.id, request);
+      this.throwIfAborted(signal);
+      let inputSessionId: string | undefined;
+      if (resolved.isMain) {
+        if (resolved.localRef || request.selector) {
+          const focused = await this.isolated(tab.id, focusInvocation({
+            ...(resolved.localRef ? { ref: resolved.localRef } : {}),
+            ...(request.selector ? { selector: request.selector } : {}),
+            forType: true,
+          }));
+          const result = focused as { ok?: boolean; error?: string; password?: boolean; type?: string; tag?: string } | null;
+          if (!result || result.ok === false) throw new Error(result?.error || "Element ref was not found. Take a new snapshot.");
+          if (referencedTypeTargetIsFrame(result)) throw new Error(PASSWORD_FOCUS_UNCONFIRMED_ERROR);
+        } else {
+          let active: unknown;
+          try {
+            active = await this.isolated(tab.id, ACTIVE_ELEMENT_PASSWORD_SCRIPT);
+          } catch {
+            throw new Error(PASSWORD_FOCUS_UNCONFIRMED_ERROR);
+          }
+          let focus = unreferencedTypeFocus(active);
+          if (focus === "unconfirmed" && active && typeof active === "object" && (active as { reason?: unknown }).reason === "inaccessible-frame") {
+            const discovered = await this.frames.discoverFrames(tab.id).catch(() => null);
+            if (discovered && discovered.length > 1) {
+              active = await this.frames.probeFocusedChildFrame(tab.id, discovered).catch(() => active);
+              focus = unreferencedTypeFocus(active);
+            }
+          }
+          if (focus !== "ok" && focus !== "password") throw new Error(PASSWORD_FOCUS_UNCONFIRMED_ERROR);
         }
-        const focus = unreferencedTypeFocus(active);
-        if (focus !== "ok" && focus !== "password") throw new Error(PASSWORD_FOCUS_UNCONFIRMED_ERROR);
+      } else {
+        if (resolved.localRef || request.selector) {
+          await this.frames.scrollAncestorsIntoView(tab.id, resolved.frame, resolved.frames);
+          const located = await this.frames.executeIsolated(tab.id, resolved.frame, buildElementCenterScript({
+            ...(resolved.localRef ? { ref: resolved.localRef } : {}),
+            ...(request.selector ? { selector: request.selector } : {}),
+            scrollIntoView: true,
+          })) as { ok?: boolean; error?: string; x?: number; y?: number; width?: number; height?: number; tag?: string } | null;
+          if (!located || located.ok === false) throw new Error(located?.error || "Element ref was not found. Take a new snapshot.");
+          if (referencedTypeTargetIsFrame(located)) throw new Error(PASSWORD_FOCUS_UNCONFIRMED_ERROR);
+          if (!Number.isFinite(located.x) || !Number.isFinite(located.y) || (located.width ?? 1) <= 0 || (located.height ?? 1) <= 0) {
+            throw new Error("Element is not visible.");
+          }
+          // Clicking the projected viewport point transfers Chromium's browser-level focus into an OOPIF.
+          const projected = await this.frames.projectPointToViewport(tab.id, resolved.frame, { x: located.x!, y: located.y! }, resolved.frames);
+          const clickTarget = this.selectProjectedPoint(tab.id, projected);
+          await this.clickPoint(tab.id, clickTarget);
+          const focused = await this.frames.executeIsolated(tab.id, resolved.frame, focusInvocation({
+            ...(resolved.localRef ? { ref: resolved.localRef } : {}),
+            ...(request.selector ? { selector: request.selector } : {}),
+            forType: true,
+          })) as { ok?: boolean; error?: string; tag?: string } | null;
+          if (!focused || focused.ok === false) throw new Error(focused?.error || "Element ref was not found. Take a new snapshot.");
+          if (referencedTypeTargetIsFrame(focused)) throw new Error(PASSWORD_FOCUS_UNCONFIRMED_ERROR);
+          inputSessionId = clickTarget.sessionId ?? resolved.frame.cdpSessionId;
+        } else {
+          let active: unknown;
+          try {
+            active = await this.frames.executeIsolated(tab.id, resolved.frame, ACTIVE_ELEMENT_PASSWORD_SCRIPT);
+          } catch {
+            throw new Error(PASSWORD_FOCUS_UNCONFIRMED_ERROR);
+          }
+          const focus = unreferencedTypeFocus(active);
+          if (focus !== "ok" && focus !== "password") throw new Error(PASSWORD_FOCUS_UNCONFIRMED_ERROR);
+          inputSessionId = resolved.frame.cdpSessionId;
+        }
       }
-      await this.inputCommand(tab.id, "Input.insertText", { text: request.text });
+      await this.inputCommand(tab.id, "Input.insertText", { text: request.text }, inputSessionId);
       if (request.submit) {
-        for (const event of buildKeyDispatchEvents("Enter")) await this.inputCommand(tab.id, "Input.dispatchKeyEvent", eventRecord(event));
+        for (const event of buildKeyDispatchEvents("Enter")) {
+          await this.inputCommand(tab.id, "Input.dispatchKeyEvent", eventRecord(event), inputSessionId);
+        }
       }
       this.throwIfAborted(signal);
       return this.pageResult(request, tab.id);
@@ -930,9 +1297,14 @@ export class BrowserAgentControl {
   private async scroll(request: BrowserAgentRequest, signal: AbortSignal): Promise<unknown> {
     return this.withOwnedTab(request, signal, async (tab) => {
       this.assertRefs(tab.id, request);
-      const intoView = Boolean(request.ref || request.selector) && request.deltaY === undefined && request.deltaX === undefined;
+      const resolved = await this.resolveActionFrame(tab.id, request);
+      this.throwIfAborted(signal);
+      const intoView = Boolean(resolved.localRef || request.selector) && request.deltaY === undefined && request.deltaX === undefined;
+      if (!resolved.isMain && intoView) {
+        await this.frames.scrollAncestorsIntoView(tab.id, resolved.frame, resolved.frames);
+      }
       const script = scrollInvocation({
-        ...(request.ref ? { ref: request.ref } : {}),
+        ...(resolved.localRef ? { ref: resolved.localRef } : {}),
         ...(request.selector ? { selector: request.selector } : {}),
         ...(request.x !== undefined ? { x: request.x } : {}),
         ...(request.y !== undefined ? { y: request.y } : {}),
@@ -940,7 +1312,9 @@ export class BrowserAgentControl {
         deltaY: intoView ? 0 : request.deltaY ?? 720,
         intoView,
       });
-      const raw = await this.isolated(tab.id, script);
+      const raw = resolved.isMain
+        ? await this.isolated(tab.id, script)
+        : await this.frames.executeIsolated(tab.id, resolved.frame, script);
       this.throwIfAborted(signal);
       const result = raw as { ok?: boolean; error?: string };
       if (result && result.ok === false) throw new Error(result.error || "Scroll failed.");
@@ -955,6 +1329,7 @@ export class BrowserAgentControl {
         else if (request.action === "forward") await this.host.goForward(tab.id);
         else await this.host.reload(tab.id);
       });
+      this.frames.invalidateSnapshot(tab.id);
       this.metaOf(tab.id).refsInvalid = true;
       this.metaOf(tab.id).reloadedNotice = true;
       this.throwIfAborted(signal);
@@ -988,6 +1363,7 @@ export class BrowserAgentControl {
     for (const tab of tabs) {
       await this.releaseHold(tab.id);
       this.detachQuiet(tab.id);
+      this.frames.clearTab(tab.id);
       this.host.closeTab(tab.id);
       this.agentOpenedDelete(tab.id);
     }
@@ -1047,6 +1423,7 @@ export class BrowserAgentControl {
     const tab = this.tab(tabId);
     if (tab?.unloaded) {
       await this.runTabOp(tabId, () => this.host.restoreTab(tabId), this.navigationTimeoutMs, "Navigation timed out after 30 seconds.");
+      this.frames.invalidateSnapshot(tabId);
       meta.refsInvalid = true;
       meta.reloadedNotice = true;
       this.metrics.delete(tabId);
@@ -1215,13 +1592,79 @@ export class BrowserAgentControl {
     return tab;
   }
 
-  private async elementPoint(tabId: string, request: BrowserAgentRequest): Promise<{ x: number; y: number }> {
-    if (!request.ref && !request.selector) {
+  private async resolveActionFrame(
+    tabId: string,
+    request: BrowserAgentRequest,
+  ): Promise<
+    | { isMain: true; localRef?: string }
+    | { isMain: false; frame: FrameDescriptor; frames: readonly FrameDescriptor[]; localRef?: string }
+  > {
+    const parsed = parseElementRef(request.ref);
+    if (!request.frame && !parsed?.frameId) {
+      return parsed ? { isMain: true, localRef: parsed.localRef } : { isMain: true };
+    }
+    const targetInput = {
+      ...(request.frame ? { frame: request.frame } : {}),
+      ...(request.ref ? { ref: request.ref } : {}),
+    };
+    if (parsed?.frameId) {
+      const cached = this.frames.cachedFrames(tabId);
+      if (cached.length === 0) {
+        throw new Error(`Frame ${parsed.frameId} from ref ${request.ref} is not available; run snapshot again.`);
+      }
+      try {
+        const resolved = resolveFrameTarget(cached, targetInput);
+        if (resolved.frame.id === "f0") {
+          return resolved.localRef ? { isMain: true, localRef: resolved.localRef } : { isMain: true };
+        }
+        return {
+          isMain: false,
+          frame: resolved.frame,
+          frames: cached,
+          ...(resolved.localRef ? { localRef: resolved.localRef } : {}),
+        };
+      } catch (error) {
+        if (/conflicts with|matched multiple frames/i.test(error instanceof Error ? error.message : String(error))) {
+          throw error;
+        }
+        throw new Error(`Frame ${parsed.frameId} from ref ${request.ref} is no longer available; run snapshot again.`);
+      }
+    }
+    const discovered = await this.frames.discoverFrames(tabId);
+    const frames = discovered ?? [this.syntheticMainFrame(this.tab(tabId))];
+    const resolved = resolveFrameTarget(frames, targetInput);
+    if (resolved.frame.id === "f0") {
+      return resolved.localRef ? { isMain: true, localRef: resolved.localRef } : { isMain: true };
+    }
+    return {
+      isMain: false,
+      frame: resolved.frame,
+      frames,
+      ...(resolved.localRef ? { localRef: resolved.localRef } : {}),
+    };
+  }
+
+  private syntheticMainFrame(tab?: BrowserAgentTabState): FrameDescriptor {
+    const url = tab?.url ?? "";
+    return {
+      id: "f0",
+      cdpFrameId: tab?.id ?? "main",
+      depth: 0,
+      name: "",
+      url,
+      origin: deriveFrameOrigin(url),
+      crossOrigin: false,
+      visible: true,
+    };
+  }
+
+  private async elementPoint(tabId: string, request: BrowserAgentRequest, localRef = request.ref): Promise<{ x: number; y: number }> {
+    if (!localRef && !request.selector) {
       if (request.x !== undefined && request.y !== undefined) return { x: request.x, y: request.y };
       throw new Error("This browser action requires selector or ref.");
     }
     const raw = await this.isolated(tabId, elementCenterInvocation({
-      ...(request.ref ? { ref: request.ref } : {}),
+      ...(localRef ? { ref: localRef } : {}),
       ...(request.selector ? { selector: request.selector } : {}),
     }));
     const point = raw as { ok?: boolean; error?: string; x?: number; y?: number; width?: number; height?: number };
@@ -1231,6 +1674,56 @@ export class BrowserAgentControl {
     // The DOM reports CSS pixels. Chromium dispatches pointer input in the scaled preview surface.
     const scale = this.host.deviceInputScale?.(tabId) ?? 1;
     return { x: Math.round(point.x! * scale), y: Math.round(point.y! * scale) };
+  }
+
+  private async frameElementPoint(
+    tabId: string,
+    frame: FrameDescriptor,
+    frames: readonly FrameDescriptor[],
+    request: BrowserAgentRequest,
+    localRef?: string,
+  ): Promise<{ x: number; y: number; sessionId?: string }> {
+    let localPoint: { x: number; y: number };
+    if (!localRef && !request.selector) {
+      if (request.x !== undefined && request.y !== undefined) {
+        localPoint = { x: request.x, y: request.y };
+      } else {
+        throw new Error("This browser action requires selector or ref.");
+      }
+    } else {
+      await this.frames.scrollAncestorsIntoView(tabId, frame, frames);
+      const raw = await this.frames.executeIsolated(tabId, frame, buildElementCenterScript({
+        ...(localRef ? { ref: localRef } : {}),
+        ...(request.selector ? { selector: request.selector } : {}),
+        scrollIntoView: true,
+      }));
+      const point = raw as { ok?: boolean; error?: string; x?: number; y?: number; width?: number; height?: number } | null;
+      if (!point || point.ok === false) throw new Error(point?.error || "Element ref was not found. Take a new snapshot.");
+      if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) throw new Error("Element is not visible.");
+      if ((point.width ?? 1) <= 0 || (point.height ?? 1) <= 0) throw new Error("Element is not visible.");
+      localPoint = { x: point.x!, y: point.y! };
+    }
+    const projected = await this.frames.projectPointToViewport(tabId, frame, localPoint, frames);
+    return this.selectProjectedPoint(tabId, projected);
+  }
+
+  private selectProjectedPoint(
+    tabId: string,
+    projected: { x: number; y: number; sessionPoint?: { sessionId: string; x: number; y: number } },
+  ): { x: number; y: number; sessionId?: string } {
+    const scale = this.host.deviceInputScale?.(tabId) ?? 1;
+    const target = projected.sessionPoint;
+    if (target?.sessionId) {
+      return {
+        x: Math.round(target.x * scale),
+        y: Math.round(target.y * scale),
+        sessionId: target.sessionId,
+      };
+    }
+    return {
+      x: Math.round(projected.x * scale),
+      y: Math.round(projected.y * scale),
+    };
   }
 
   private pageResult(request: BrowserAgentRequest, tabId: string, notice?: string): unknown {
@@ -1246,17 +1739,22 @@ export class BrowserAgentControl {
     };
   }
 
-  private async inputCommand(tabId: string, method: string, params: Record<string, unknown>): Promise<unknown> {
+  private async inputCommand(tabId: string, method: string, params: Record<string, unknown>, sessionId?: string): Promise<unknown> {
     this.inflight.increment(tabId);
     try {
-      return await this.command(tabId, method, params);
+      return await this.command(tabId, method, params, sessionId);
     } finally {
       this.inflight.decrement(tabId);
     }
   }
 
-  private command(tabId: string, method: string, params: Record<string, unknown>): Promise<unknown> {
-    return this.runTabOp(tabId, () => this.host.debuggerSend(tabId, method, params), this.cdpTimeoutMs, `CDP command timed out: ${method}`);
+  private command(tabId: string, method: string, params: Record<string, unknown>, sessionId?: string): Promise<unknown> {
+    return this.runTabOp(
+      tabId,
+      () => (sessionId ? this.host.debuggerSend(tabId, method, params, sessionId) : this.host.debuggerSend(tabId, method, params)),
+      this.cdpTimeoutMs,
+      `CDP command timed out: ${method}`,
+    );
   }
 
   private async inspectEvaluateTarget(tabId: string): Promise<{ url: string }> {
@@ -1340,6 +1838,7 @@ export class BrowserAgentControl {
 
   private onRendererGone(tabId: string): void {
     this.rejectTabCommands(tabId, new Error(RENDERER_CRASHED_ERROR));
+    this.frames.clearTab(tabId);
     this.metrics.delete(tabId);
     this.presented.delete(tabId);
     const sessionId = this.tab(tabId)?.sessionId;
@@ -1348,6 +1847,7 @@ export class BrowserAgentControl {
 
   private onDebuggerDetach(tabId: string): void {
     this.rejectTabCommands(tabId, new Error("Browser tab is closed."));
+    this.frames.clearTab(tabId);
     this.metrics.delete(tabId);
     this.presented.delete(tabId);
   }
@@ -1457,6 +1957,14 @@ function parseSnapshot(raw: unknown): { title: string; url: string; nodes: Snaps
   };
 }
 
+function shortFrameError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  const cleaned = message.replace(/\s+/g, " ").trim();
+  if (!cleaned) return "unreadable";
+  if (cleaned === FRAME_DETACHED_ERROR) return "detached";
+  return cleaned.slice(0, 140);
+}
+
 function normalizeRequest(message: unknown): BrowserAgentRequest | null {
   if (!message || typeof message !== "object") return null;
   const candidate = message as Record<string, unknown>;
@@ -1466,13 +1974,15 @@ function normalizeRequest(message: unknown): BrowserAgentRequest | null {
   if (typeof candidate.action !== "string" || !ACTIONS.has(candidate.action)) return null;
   const request: BrowserAgentRequest = { requestId: candidate.requestId, sessionId: candidate.sessionId.trim(), action: candidate.action };
   const tabId = limited(candidate.tabId, 128);
+  const frame = limited(candidate.frame, 512);
   const url = limited(candidate.url, 16_384);
   const selector = limited(candidate.selector, 2_000);
-  const ref = safeRef(typeof candidate.ref === "string" ? candidate.ref : undefined);
+  const ref = safeBrowserRef(typeof candidate.ref === "string" ? candidate.ref : undefined);
   const text = typeof candidate.text === "string" ? candidate.text : undefined;
   if (text !== undefined && text.length > 100_000) throw new Error("Browser argument is too long.");
   const key = limited(candidate.key, 64);
   if (tabId) request.tabId = tabId;
+  if (frame) request.frame = frame;
   if (url) request.url = url;
   if (selector) request.selector = selector;
   if (ref) request.ref = ref;

@@ -1667,16 +1667,32 @@ export class DesktopBrowserManager {
         if (!tab || !this.liveContents(tab)) return false;
         return tab.view.webContents.debugger.isAttached();
       },
-      debuggerSend: (tabId: string, method: string, params?: Record<string, unknown>) => (
-        this.credentialGuardedRead(tabId, contents => contents.debugger.sendCommand(method, params))
+      debuggerSend: (tabId: string, method: string, params?: Record<string, unknown>, sessionId?: string) => (
+        this.credentialGuardedRead(tabId, contents => (
+          sessionId
+            ? contents.debugger.sendCommand(method, params, sessionId)
+            : contents.debugger.sendCommand(method, params)
+        ))
       ),
-      onTabEvent: (tabId: string, event: "render-process-gone" | "debugger-detach" | "destroyed" | "file-chooser-opened", handler: (payload?: unknown) => void) => {
+      onTabEvent: (tabId: string, event: "render-process-gone" | "debugger-detach" | "destroyed" | "file-chooser-opened" | "cdp-event", handler: (payload?: unknown) => void) => {
         const tab = this.findTab(tabId);
         if (!tab || tab.unloaded) return () => undefined;
         const contents = tab.view.webContents;
         if (event === "file-chooser-opened") {
-          const listener = (_event: Event, method: string, params: unknown) => {
-            if (method === "Page.fileChooserOpened") handler(params);
+          const listener = (_event: Event, method: string, params: unknown, sessionId?: string) => {
+            if (method === "Page.fileChooserOpened") {
+              const payload = params && typeof params === "object"
+                ? { ...(params as Record<string, unknown>), ...(sessionId ? { sessionId } : {}) }
+                : params;
+              handler(payload);
+            }
+          };
+          contents.debugger.on("message", listener);
+          return () => { if (!contents.isDestroyed()) contents.debugger.off("message", listener); };
+        }
+        if (event === "cdp-event") {
+          const listener = (_event: Event, method: string, params: unknown, sessionId?: string) => {
+            handler({ method, params, ...(sessionId ? { sessionId } : {}) });
           };
           contents.debugger.on("message", listener);
           return () => { if (!contents.isDestroyed()) contents.debugger.off("message", listener); };
