@@ -34,7 +34,7 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.1.2",
     "@vitejs/plugin-rsc": "0.5.38",
-    "eslint": "10.13.0",
+    "eslint": "10.16.0",
     "eslint-config-next": "16.4.2",
     "react-server-dom-webpack": "19.3.1",
     "tailwindcss": "4.3.3",
