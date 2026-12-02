@@ -2,9 +2,9 @@
 
 > Deterministically generated from the committed npm lockfile. Do not edit by hand; run `npm run licenses:generate`.
 
-Lockfile SHA-256: `2d1b9e2e01f40682f3a44ee8c3c313a682bca9463f309ae839fea3648ba952ff`
+Lockfile SHA-256: `a612447beb091131f6dd08f1452d69db115ab5b0a4f4412f59cacbd315afd0c5`
 
-Unique locked packages: **1275**. Runtime packages: **774**. Build/development-only packages: **501**.
+Unique locked packages: **1276**. Runtime packages: **774**. Build/development-only packages: **502**.
 
 This source inventory records lockfile package-declared license labels plus exact version-scoped reviewed declarations before reviewed postinstall replacements. The packaged application additionally contains a build-derived SBOM, the final package-copy inventory, every published LICENSE/LICENCE/COPYING/NOTICE file, and version-scoped reviewed upstream fallbacks when a compiled npm package omits its required license text. A runtime package marked `UNDECLARED` fails generation.
 
@@ -58,7 +58,7 @@ Every locked package declares a license.
 | `@codemirror/lang-json` | `6.0.2` | MIT | No |
 | `@codemirror/lang-less` | `6.0.2` | MIT | No |
 | `@codemirror/lang-liquid` | `6.3.2` | MIT | No |
-| `@codemirror/lang-markdown` | `6.5.2` | MIT | No |
+| `@codemirror/lang-markdown` | `6.5.3` | MIT | No |
 | `@codemirror/lang-php` | `6.0.2` | MIT | No |
 | `@codemirror/lang-python` | `6.2.1` | MIT | No |
 | `@codemirror/lang-rust` | `6.0.2` | MIT | No |
@@ -92,32 +92,32 @@ Every locked package declares a license.
 | `@iconify/types` | `2.0.0` | MIT | No |
 | `@iconify/utils` | `3.1.1` | MIT | No |
 | `@img/colour` | `1.1.0` | MIT | No |
-| `@img/sharp-darwin-arm64` | `0.35.5` | Apache-2.0 | Yes |
-| `@img/sharp-darwin-x64` | `0.35.5` | Apache-2.0 | Yes |
-| `@img/sharp-freebsd-wasm32` | `0.35.5` | Apache-2.0 | Yes |
-| `@img/sharp-libvips-darwin-arm64` | `1.3.4` | LGPL-3.0-or-later | Yes |
-| `@img/sharp-libvips-darwin-x64` | `1.3.4` | LGPL-3.0-or-later | Yes |
-| `@img/sharp-libvips-linux-arm` | `1.3.4` | LGPL-3.0-or-later | Yes |
-| `@img/sharp-libvips-linux-arm64` | `1.3.4` | LGPL-3.0-or-later | Yes |
-| `@img/sharp-libvips-linux-ppc64` | `1.3.4` | LGPL-3.0-or-later | Yes |
-| `@img/sharp-libvips-linux-riscv64` | `1.3.4` | LGPL-3.0-or-later | Yes |
-| `@img/sharp-libvips-linux-s390x` | `1.3.4` | LGPL-3.0-or-later | Yes |
-| `@img/sharp-libvips-linux-x64` | `1.3.4` | LGPL-3.0-or-later | Yes |
-| `@img/sharp-libvips-linuxmusl-arm64` | `1.3.4` | LGPL-3.0-or-later | Yes |
-| `@img/sharp-libvips-linuxmusl-x64` | `1.3.4` | LGPL-3.0-or-later | Yes |
-| `@img/sharp-linux-arm` | `0.35.5` | Apache-2.0 | Yes |
-| `@img/sharp-linux-arm64` | `0.35.5` | Apache-2.0 | Yes |
-| `@img/sharp-linux-ppc64` | `0.35.5` | Apache-2.0 | Yes |
-| `@img/sharp-linux-riscv64` | `0.35.5` | Apache-2.0 | Yes |
-| `@img/sharp-linux-s390x` | `0.35.5` | Apache-2.0 | Yes |
-| `@img/sharp-linux-x64` | `0.35.5` | Apache-2.0 | Yes |
-| `@img/sharp-linuxmusl-arm64` | `0.35.5` | Apache-2.0 | Yes |
-| `@img/sharp-linuxmusl-x64` | `0.35.5` | Apache-2.0 | Yes |
-| `@img/sharp-wasm32` | `0.35.5` | Apache-2.0 AND LGPL-3.0-or-later AND MIT | Yes |
-| `@img/sharp-webcontainers-wasm32` | `0.35.5` | Apache-2.0 | Yes |
-| `@img/sharp-win32-arm64` | `0.35.5` | Apache-2.0 AND LGPL-3.0-or-later | Yes |
-| `@img/sharp-win32-ia32` | `0.35.5` | Apache-2.0 AND LGPL-3.0-or-later | Yes |
-| `@img/sharp-win32-x64` | `0.35.5` | Apache-2.0 AND LGPL-3.0-or-later | Yes |
+| `@img/sharp-darwin-arm64` | `0.35.6` | Apache-2.0 | Yes |
+| `@img/sharp-darwin-x64` | `0.35.6` | Apache-2.0 | Yes |
+| `@img/sharp-freebsd-wasm32` | `0.35.6` | Apache-2.0 | Yes |
+| `@img/sharp-libvips-darwin-arm64` | `1.3.5` | LGPL-3.0-or-later | Yes |
+| `@img/sharp-libvips-darwin-x64` | `1.3.5` | LGPL-3.0-or-later | Yes |
+| `@img/sharp-libvips-linux-arm` | `1.3.5` | LGPL-3.0-or-later | Yes |
+| `@img/sharp-libvips-linux-arm64` | `1.3.5` | LGPL-3.0-or-later | Yes |
+| `@img/sharp-libvips-linux-ppc64` | `1.3.5` | LGPL-3.0-or-later | Yes |
+| `@img/sharp-libvips-linux-riscv64` | `1.3.5` | LGPL-3.0-or-later | Yes |
+| `@img/sharp-libvips-linux-s390x` | `1.3.5` | LGPL-3.0-or-later | Yes |
+| `@img/sharp-libvips-linux-x64` | `1.3.5` | LGPL-3.0-or-later | Yes |
+| `@img/sharp-libvips-linuxmusl-arm64` | `1.3.5` | LGPL-3.0-or-later | Yes |
+| `@img/sharp-libvips-linuxmusl-x64` | `1.3.5` | LGPL-3.0-or-later | Yes |
+| `@img/sharp-linux-arm` | `0.35.6` | Apache-2.0 | Yes |
+| `@img/sharp-linux-arm64` | `0.35.6` | Apache-2.0 | Yes |
+| `@img/sharp-linux-ppc64` | `0.35.6` | Apache-2.0 | Yes |
+| `@img/sharp-linux-riscv64` | `0.35.6` | Apache-2.0 | Yes |
+| `@img/sharp-linux-s390x` | `0.35.6` | Apache-2.0 | Yes |
+| `@img/sharp-linux-x64` | `0.35.6` | Apache-2.0 | Yes |
+| `@img/sharp-linuxmusl-arm64` | `0.35.6` | Apache-2.0 | Yes |
+| `@img/sharp-linuxmusl-x64` | `0.35.6` | Apache-2.0 | Yes |
+| `@img/sharp-wasm32` | `0.35.6` | Apache-2.0 AND LGPL-3.0-or-later AND MIT | Yes |
+| `@img/sharp-webcontainers-wasm32` | `0.35.6` | Apache-2.0 | Yes |
+| `@img/sharp-win32-arm64` | `0.35.6` | Apache-2.0 AND LGPL-3.0-or-later | Yes |
+| `@img/sharp-win32-ia32` | `0.35.6` | Apache-2.0 AND LGPL-3.0-or-later | Yes |
+| `@img/sharp-win32-x64` | `0.35.6` | Apache-2.0 AND LGPL-3.0-or-later | Yes |
 | `@isaacs/cliui` | `8.0.2` | ISC | No |
 | `@isaacs/fs-minipass` | `4.0.1` | ISC | No |
 | `@isaacs/nonrecursive-glob-match` | `1.1.0` | BlueOak-1.0.0 | No |
@@ -558,7 +558,7 @@ Every locked package declares a license.
 | `media-typer` | `1.1.1` | MIT | No |
 | `mediabunny` | `1.66.5` | MPL-2.0 | No |
 | `merge-descriptors` | `2.0.0` | MIT | No |
-| `mermaid` | `12.3.0` | MIT | No |
+| `mermaid` | `12.4.1` | MIT | No |
 | `micromark` | `4.0.2` | MIT | No |
 | `micromark-core-commonmark` | `2.0.3` | MIT | No |
 | `micromark-extension-gfm` | `3.0.0` | MIT | No |
@@ -601,7 +601,7 @@ Every locked package declares a license.
 | `moment` | `2.31.0` | MIT | No |
 | `ms` | `2.1.3` | MIT | No |
 | `nan` | `2.28.0` | MIT | Yes |
-| `nanoid` | `3.3.18` | MIT | No |
+| `nanoid` | `3.3.20` | MIT | No |
 | `negotiator` | `1.1.0` | MIT | No |
 | `next` | `16.4.6` | MIT | No |
 | `node-addon-api` | `7.1.1` | MIT | No |
@@ -638,7 +638,7 @@ Every locked package declares a license.
 | `points-on-path` | `0.2.1` | MIT | No |
 | `polished` | `4.3.1` | MIT | No |
 | `portfinder` | `1.0.38` | MIT | No |
-| `postcss` | `8.5.33` | MIT | No |
+| `postcss` | `8.5.34` | MIT | No |
 | `prismjs` | `1.30.0` | MIT | No |
 | `process` | `0.11.10` | MIT | No |
 | `process-nextick-args` | `2.0.1` | MIT | No |
@@ -690,7 +690,7 @@ Every locked package declares a license.
 | `serve-static` | `2.2.1` | MIT | No |
 | `setimmediate` | `1.0.5` | MIT | No |
 | `setprototypeof` | `1.2.0` | ISC | No |
-| `sharp` | `0.35.5` | Apache-2.0 | No |
+| `sharp` | `0.35.6` | Apache-2.0 | No |
 | `shebang-command` | `2.0.0` | MIT | No |
 | `shebang-regex` | `3.0.0` | MIT | No |
 | `shell-quote` | `1.12.0` | MIT | No |
@@ -702,7 +702,7 @@ Every locked package declares a license.
 | `signal-exit` | `3.0.7` | ISC | No |
 | `signal-exit` | `4.1.0` | ISC | No |
 | `source-map` | `0.6.1` | BSD-3-Clause | No |
-| `source-map-js` | `1.2.2` | BSD-3-Clause | No |
+| `source-map-js` | `1.2.4` | BSD-3-Clause | No |
 | `source-map-support` | `0.5.21` | MIT | No |
 | `space-separated-tokens` | `2.0.2` | MIT | No |
 | `sprintf-js` | `1.0.3` | BSD-3-Clause | No |
@@ -747,7 +747,7 @@ Every locked package declares a license.
 | `typescript` | `6.0.2` | Apache-2.0 | No |
 | `ufo` | `1.6.4` | MIT | No |
 | `underscore` | `1.13.8` | MIT | No |
-| `undici` | `8.13.1` | MIT | No |
+| `undici` | `8.14.0` | MIT | No |
 | `undici-types` | `5.26.5` | MIT | No |
 | `undici-types` | `8.9.0` | MIT | No |
 | `unified` | `11.0.5` | MIT | No |
@@ -773,7 +773,7 @@ Every locked package declares a license.
 | `wrap-ansi` | `8.1.0` | MIT | No |
 | `wrap-ansi-cjs` | `7.0.0` | MIT | No |
 | `wrappy` | `1.0.2` | ISC | No |
-| `ws` | `8.23.0` | MIT | No |
+| `ws` | `8.23.1` | MIT | No |
 | `xmlbuilder` | `10.1.1` | MIT | No |
 | `xmlbuilder2` | `3.1.1` | MIT | No |
 | `xmldom` | `0.9.12` | MIT | No |
@@ -835,7 +835,7 @@ Archive SHA-256: `02fe458be20493fbdf43f61ea20610b811ee6c738ab1676c61b9cfcd1a33c8
 | `@emnapi/wasi-threads` | `1.2.3` | MIT | Yes |
 | `@eslint-community/eslint-utils` | `4.9.1` | MIT | No |
 | `@eslint-community/regexpp` | `4.12.2` | MIT | No |
-| `@eslint/config-array` | `0.23.6` | Apache-2.0 | No |
+| `@eslint/config-array` | `0.23.7` | Apache-2.0 | No |
 | `@eslint/config-helpers` | `0.7.0` | Apache-2.0 | No |
 | `@eslint/core` | `1.2.1` | Apache-2.0 | No |
 | `@eslint/object-schema` | `3.0.5` | Apache-2.0 | No |
@@ -1032,7 +1032,7 @@ Archive SHA-256: `02fe458be20493fbdf43f61ea20610b811ee6c738ab1676c61b9cfcd1a33c8
 | `es-to-primitive` | `1.3.0` | MIT | No |
 | `es6-error` | `4.1.1` | MIT | Yes |
 | `escape-string-regexp` | `4.0.0` | MIT | No |
-| `eslint` | `10.15.0` | MIT | No |
+| `eslint` | `10.16.0` | MIT | No |
 | `eslint-config-next` | `16.4.6` | MIT | No |
 | `eslint-import-resolver-node` | `0.3.9` | MIT | No |
 | `eslint-import-resolver-typescript` | `3.10.1` | ISC | No |
@@ -1176,6 +1176,7 @@ Archive SHA-256: `02fe458be20493fbdf43f61ea20610b811ee6c738ab1676c61b9cfcd1a33c8
 | `mimic-response` | `3.1.0` | MIT | No |
 | `minimatch` | `10.2.5` | BlueOak-1.0.0 | No |
 | `minimatch` | `11.0.8` | BlueOak-1.0.0 | No |
+| `minimatch` | `11.0.9` | BlueOak-1.0.0 | No |
 | `minimatch` | `3.1.5` | ISC | No |
 | `minimist` | `1.2.8` | MIT | No |
 | `napi-postinstall` | `0.3.4` | MIT | No |
