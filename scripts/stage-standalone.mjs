@@ -78,6 +78,7 @@ const assets = [
     // adding a transitive helper cannot silently break only packaged builds.
     ["Piora runtime support modules", "lib"],
     ["Browser agent upload helpers", "desktop/src/browser-agent-logic.ts"],
+    ["Browser agent frame helpers", "desktop/src/browser/frame-logic.ts"],
     ["Browser login observation", "desktop/src/browser-login.ts"],
     ["Browser login recovery", "desktop/src/browser-login-recovery.ts"],
     ["Piora analytics shared store", "desktop/src/analytics-store.mts"],
@@ -404,6 +405,10 @@ async function main() {
     // Telemetry is reached transitively from source-loaded first-party
     // extensions, independently of the Webpack copy of this dependency.
     join(projectRoot, "node_modules", "diff"),
+    // Source-loaded first-party extensions (e.g. extensions/piora-browser.ts)
+    // resolve the root typebox package directly, independently of Pi SDK's
+    // nested copy.
+    join(projectRoot, "node_modules", "typebox"),
     // sharp resolves its versioned native bindings and optional platform
     // packages dynamically; the static trace can omit those binaries.
     join(projectRoot, "node_modules", "sharp"),

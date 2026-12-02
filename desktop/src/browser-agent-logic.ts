@@ -330,15 +330,44 @@ export function scrollInvocation(args: {
 
 /**
  * Isolated-world check used when type has no ref or selector.
- * `{ password: false }` only after a readable non-password element (or no focus).
- * A frame whose document throws or is null stays unconfirmed (`password: null`).
+ * `{ password: false }` only after a readable editable non-password element.
+ * Non-editable focus, no focus, or an inaccessible frame stays unconfirmed (`password: null`).
  */
 export const ACTIVE_ELEMENT_PASSWORD_SCRIPT = `(() => {
+  const nonTextInputTypes = new Set([
+    "button",
+    "submit",
+    "reset",
+    "checkbox",
+    "radio",
+    "file",
+    "image",
+    "range",
+    "color",
+    "hidden",
+  ]);
   const isPasswordInput = (element) => {
     if (!element || element.nodeType !== 1) return false;
     if (String(element.tagName || "").toLowerCase() !== "input") return false;
     const type = String((element.getAttribute && element.getAttribute("type")) || element.type || "").toLowerCase();
     return type === "password";
+  };
+  const isEditableTextTarget = (element) => {
+    if (!element || element.nodeType !== 1) return false;
+    const tag = String(element.tagName || "").toLowerCase();
+    if (tag === "textarea") {
+      return !element.disabled && !element.readOnly;
+    }
+    if (tag === "input") {
+      if (element.disabled || element.readOnly) return false;
+      const type = String(element.type || (element.getAttribute && element.getAttribute("type")) || "text").toLowerCase();
+      return !nonTextInputTypes.has(type);
+    }
+    if (typeof element.isContentEditable === "boolean") return element.isContentEditable;
+    const contentEditable = element.getAttribute && element.getAttribute("contenteditable");
+    if (contentEditable === null || contentEditable === undefined) return false;
+    const normalized = String(contentEditable).toLowerCase();
+    return normalized === "" || normalized === "true" || normalized === "plaintext-only";
   };
   const frameFocus = (frame) => {
     try {
@@ -350,7 +379,7 @@ export const ACTIVE_ELEMENT_PASSWORD_SCRIPT = `(() => {
     }
   };
   let current = document.activeElement || null;
-  if (!current) return { password: false };
+  if (!current) return { password: null, reason: "no-focus" };
   for (let depth = 0; current && depth < 8; depth += 1) {
     const shadow = current.shadowRoot;
     if (shadow && shadow.activeElement && shadow.activeElement !== current) {
@@ -365,11 +394,12 @@ export const ACTIVE_ELEMENT_PASSWORD_SCRIPT = `(() => {
         current = nested.child;
         continue;
       }
-      return { password: false };
+      return { password: null, reason: "no-focus" };
     }
     break;
   }
   if (!current || current.nodeType !== 1) return { password: null, reason: "unconfirmed" };
+  if (!isEditableTextTarget(current)) return { password: null, reason: "non-editable" };
   return { password: isPasswordInput(current) };
 })()`;
 
@@ -390,8 +420,101 @@ export function referencedTypeTargetIsFrame(result: unknown): boolean {
   return normalized === "iframe" || normalized === "frame";
 }
 
-export function focusInvocation(args: { ref?: string; selector?: string }): string {
-  return `(() => {\nconst args = ${JSON.stringify(args)};\n${REF_LOOKUP_SOURCE}\nconst target = args.ref ? pioraRefElement(args.ref) : args.selector ? document.querySelector(args.selector) : null;\nif (!target) return { ok: false, error: ${JSON.stringify(REF_NOT_FOUND_ERROR)} };\nconst tag = String(target.tagName || "").toLowerCase();\nconst type = String((target.getAttribute && target.getAttribute("type")) || "").toLowerCase();\nconst password = type === "password";\nif (target.focus) target.focus();\nif (!password && typeof target.select === "function") target.select();\nconst rect = target.getBoundingClientRect();\nreturn { ok: true, x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, width: rect.width, height: rect.height, type: type, password: password, tag: tag };\n})()`;
+export function focusInvocation(args: { ref?: string; selector?: string; forType?: boolean }): string {
+  return `(() => {
+const args = ${JSON.stringify(args)};
+${REF_LOOKUP_SOURCE}
+const target = args.ref ? pioraRefElement(args.ref) : args.selector ? document.querySelector(args.selector) : null;
+if (!target) return { ok: false, error: ${JSON.stringify(REF_NOT_FOUND_ERROR)} };
+const tag = String(target.tagName || "").toLowerCase();
+const type = String((target.getAttribute && target.getAttribute("type")) || "").toLowerCase();
+const password = type === "password";
+if (!args.forType) {
+  if (target.focus) target.focus();
+  if (!password && typeof target.select === "function") target.select();
+  const rect = target.getBoundingClientRect();
+  return { ok: true, x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, width: rect.width, height: rect.height, type: type, password: password, tag: tag };
+}
+if (tag === "iframe" || tag === "frame") {
+  const rect = target.getBoundingClientRect();
+  return { ok: true, x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, width: rect.width, height: rect.height, type: type, password: password, tag: tag };
+}
+const nonTextInputTypes = new Set([
+  "button", "submit", "reset", "checkbox", "radio", "file", "image", "range", "color", "hidden",
+]);
+const isPasswordInput = (element) => {
+  if (!element || element.nodeType !== 1) return false;
+  if (String(element.tagName || "").toLowerCase() !== "input") return false;
+  const inputType = String((element.getAttribute && element.getAttribute("type")) || element.type || "").toLowerCase();
+  return inputType === "password";
+};
+const isEditableTextTarget = (element) => {
+  if (!element || element.nodeType !== 1) return false;
+  const elementTag = String(element.tagName || "").toLowerCase();
+  if (elementTag === "textarea") return !element.disabled && !element.readOnly;
+  if (elementTag === "input") {
+    if (element.disabled || element.readOnly) return false;
+    const inputType = String(element.type || (element.getAttribute && element.getAttribute("type")) || "text").toLowerCase();
+    return !nonTextInputTypes.has(inputType);
+  }
+  if (typeof element.isContentEditable === "boolean") return element.isContentEditable;
+  const contentEditable = element.getAttribute && element.getAttribute("contenteditable");
+  if (contentEditable === null || contentEditable === undefined) return false;
+  const normalized = String(contentEditable).toLowerCase();
+  return normalized === "" || normalized === "true" || normalized === "plaintext-only";
+};
+const isInside = (container, node) => {
+  let current = node;
+  for (let depth = 0; current && depth < 16; depth += 1) {
+    if (current === container) return true;
+    if (typeof container.contains === "function" && container.contains(current)) return true;
+    const root = current.getRootNode && current.getRootNode();
+    if (root && root.host && root.host !== current) {
+      current = root.host;
+      continue;
+    }
+    break;
+  }
+  return false;
+};
+let editable = null;
+if (isEditableTextTarget(target)) {
+  editable = target;
+  if (editable.focus) editable.focus();
+} else {
+  let active = document.activeElement || null;
+  for (let depth = 0; active && depth < 8; depth += 1) {
+    const shadow = active.shadowRoot;
+    if (shadow && shadow.activeElement && shadow.activeElement !== active) {
+      active = shadow.activeElement;
+      continue;
+    }
+    break;
+  }
+  if (active && isInside(target, active) && isEditableTextTarget(active)) {
+    editable = active;
+  }
+}
+if (!editable) return { ok: false, error: "Target element is not editable." };
+const editableTag = String(editable.tagName || "").toLowerCase();
+const editableType = String((editable.getAttribute && editable.getAttribute("type")) || "").toLowerCase();
+const editablePassword = isPasswordInput(editable);
+if (!editablePassword) {
+  if (typeof editable.select === "function") {
+    editable.select();
+  } else if (typeof window.getSelection === "function" && typeof document.createRange === "function") {
+    const selection = window.getSelection();
+    if (selection) {
+      const range = document.createRange();
+      range.selectNodeContents(editable);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+  }
+}
+const rect = editable.getBoundingClientRect();
+return { ok: true, x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, width: rect.width, height: rect.height, type: editableType, password: editablePassword, tag: editableTag };
+})()`;
 }
 
 export function elementCenterInvocation(args: { ref?: string; selector?: string }): string {
