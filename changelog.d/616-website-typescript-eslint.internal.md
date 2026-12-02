@@ -1,1 +1,0 @@
-- 更新官网 TypeScript ESLint 到兼容现有稳定编译器的 8.72.0；保留各规则插件要求的 minimatch 主版本。
