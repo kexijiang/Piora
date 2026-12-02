@@ -50,6 +50,7 @@ All notable changes to Piora are documented here. The project follows [Semantic 
 - 更新 Markdown 编辑器、Mermaid、Sharp、Undici、WebSocket 与构建依赖，同步桌面打包校验及 PostCSS 所需依赖。
 - 更新官网构建工具链间接依赖 Terser，保持发布版本和压缩配置不变。
 - 更新官网 TypeScript ESLint 到兼容现有稳定编译器的 8.72.0；保留各规则插件要求的 minimatch 主版本。
+- 隔离嵌套 iframe 浏览器集成测试的会话状态目录，使其可以在干净的 Windows CI 环境运行。
 - 修复桌面浏览器快照的可选提示字段类型错误，恢复 Windows 构建和自动化测试。
 - 升级桌面端的模型品牌图标、SQLite WASM、原生调用库、路径匹配、内嵌浏览器依赖及鸿蒙日志归档工具；归档工具仍使用校验值不变的 7-Zip 26.06 Windows x64 二进制。
 - 将日常修复统一到主分支，并明确已有开发分支通过合并请求收尾，减少已完成的修复遗漏在分支上的情况。
