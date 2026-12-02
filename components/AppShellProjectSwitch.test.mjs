@@ -64,7 +64,7 @@ function createSelectionHarness(selectedId, {
     window: { history, location, requestAnimationFrame: (callback) => frameCallbacks.push(callback) },
   };
   for (const name of [
-    "setSettingsDialogOpen", "setHistoryDialogOpen", "setHistoryLocation", "setSelectedRoom",
+    "setSettingsDialogOpen", "setHistoryDialogOpen", "setHistoryLocation", "setSelectedRoom", "setLauncherRequest",
     "setActiveTopPanel", "setNewSessionCwd", "setNewSessionInitialModel", "setNewSessionInitialPrompt",
     "setSelectedSession", "setFocusedEntryId", "setSessionKey", "setSystemPrompt",
     "setInitialSessionRestored", "setSidebarOpen",
@@ -196,6 +196,7 @@ test("clicking another session immediately selects it, updates the URL and close
   assert.equal(new URL(harness.location.href).searchParams.get("session"), session.id);
   assert.equal(harness.context.selectedSessionIdRef.current, session.id);
   assert.deepEqual(harness.calls.get("setSelectedSession"), [session]);
+  assert.deepEqual(harness.calls.get("setLauncherRequest"), [null]);
   assert.equal(harness.calls.get("setSessionKey").length, 1);
   assert.equal(harness.calls.get("setSessionKey")[0](4), 5);
   assert.deepEqual(harness.calls.get("setSidebarOpen"), [false]);

@@ -14,7 +14,7 @@ import { useApplicationShortcuts } from "@/hooks/useApplicationShortcuts";
 import { SessionSidebar, type SessionSidebarHandle } from "./SessionSidebar";
 import { ChatWindow, type TaskControls } from "./ChatWindow";
 import { NewSessionProjectPicker } from "./NewSessionProjectPicker";
-import type { NewSessionInitialPrompt, NewSessionLaunch } from "./new-session-types";
+import type { NewSessionInitialPrompt, NewSessionLaunch, ProjectChoice } from "./new-session-types";
 import type { Tab } from "./TabBar";
 import type { RightPanelHandle } from "./workspace/RightPanel";
 import { rightPanelLayoutScope, useRightPanelLayout } from "@/hooks/useRightPanelLayout";
@@ -277,6 +277,7 @@ export function AppShell() {
   const [newSessionCwd, setNewSessionCwd] = useState<string | null>(null);
   const [newSessionInitialModel, setNewSessionInitialModel] = useState<{ provider: string; modelId: string } | null>(null);
   const [newSessionInitialPrompt, setNewSessionInitialPrompt] = useState<NewSessionInitialPrompt | null>(null);
+  const [launcherRequest, setLauncherRequest] = useState<{ key: number; project: ProjectChoice } | null>(null);
   const [initialCwdStatus, setInitialCwdStatus] = useState<"idle" | "validating" | "ready" | "error">(
     () => initialNavigation.requestedCwd ? "validating" : "idle",
   );
@@ -1003,6 +1004,7 @@ export function AppShell() {
     setSettingsDialogOpen(false);
     if (!isRestore) { setHistoryDialogOpen(false); setHistoryLocation({ open: false, leafId: null, entryId: null }); }
     setSelectedRoom(null);
+    setLauncherRequest(null);
     if (!isRestore && selectedSessionIdRef.current === session.id) {
       setActiveTopPanel(null);
       if (entryId) setFocusedEntryId(entryId);
@@ -1152,6 +1154,7 @@ export function AppShell() {
     setSettingsDialogOpen(false);
     setSelectedRoom(null);
     setSelectedSession(null);
+    setLauncherRequest(null);
     setNewSessionCwd(cwd);
     setNewSessionInitialModel(initialModel ?? null);
     setNewSessionInitialPrompt(initialPrompt ?? null);
@@ -1162,7 +1165,7 @@ export function AppShell() {
     replaceUrlWithoutNextNavigation("/");
   }, [isMobile]);
 
-  const handleRequestNewSession = useCallback(() => {
+  const handleRequestNewSession = useCallback((project?: ProjectChoice) => {
     workspaceNavigationVersionRef.current++;
     setSettingsDialogOpen(false);
     setSelectedRoom(null);
@@ -1170,7 +1173,9 @@ export function AppShell() {
     setNewSessionCwd(null);
     setNewSessionInitialModel(null);
     setNewSessionInitialPrompt(null);
-    setOnboardingProjectCwd(null);
+    setLauncherRequest((previous) => project ? { key: (previous?.key ?? 0) + 1, project } : null);
+    setOnboardingProjectCwd(project?.cwd ?? null);
+    setOnboardingProjectPickerRequestKey(0);
     setInitialCwdError(null);
     setInitialCwdStatus("idle");
     setInitialSessionRestored(true);
@@ -1183,17 +1188,23 @@ export function AppShell() {
 
   const handleNewSessionLaunch = useCallback((request: NewSessionLaunch) => {
     if (request.projectRoot) {
-      if (activeCwd !== request.cwd) suppressCwdBumpRef.current = true;
-      activeProjectRootRef.current = request.projectRoot;
-      setActiveProjectRoot(request.projectRoot);
-      setActiveCwd(request.cwd);
+      const currentProject = activeProjectRootRef.current;
+      // Let the sidebar's cwd transition handle unsaved files when a draft changes projects.
+      if (!currentProject || currentProject === request.projectRoot || !fileTabs.some(tab => tab.isDirty)) {
+        if (activeCwd !== request.cwd) suppressCwdBumpRef.current = true;
+        activeProjectRootRef.current = request.projectRoot;
+        setActiveProjectRoot(request.projectRoot);
+        setActiveCwd(request.cwd);
+      } else {
+        suppressCwdBumpRef.current = false;
+      }
     } else {
       activeProjectRootRef.current = null;
       setActiveProjectRoot(null);
       setActiveCwd(null);
     }
     handleNewSession(`project-picker-${Date.now()}`, request.cwd, request.model, request.prompt);
-  }, [activeCwd, handleNewSession]);
+  }, [activeCwd, fileTabs, handleNewSession]);
 
   const claimNewSessionInitialPrompt = useCallback((promptId: string): boolean => {
     if (lastClaimedInitialPromptRef.current === promptId) return false;
@@ -1206,6 +1217,7 @@ export function AppShell() {
     workspaceNavigationVersionRef.current++;
     setSettingsDialogOpen(false);
     setSelectedSession(null);
+    setLauncherRequest(null);
     setNewSessionCwd(null);
     setNewSessionInitialModel(null);
     setNewSessionInitialPrompt(null);
@@ -1923,8 +1935,8 @@ export function AppShell() {
 
   const handleNewSessionInCurrentProject = useCallback(() => {
     if (!currentProjectCwd) return;
-    handleNewSession(`project-menu-${Date.now()}`, currentProjectCwd);
-  }, [currentProjectCwd, handleNewSession]);
+    handleRequestNewSession({ cwd: currentProjectCwd, root: currentProjectPath ?? currentProjectCwd });
+  }, [currentProjectCwd, currentProjectPath, handleRequestNewSession]);
 
 
   useEffect(() => {
@@ -3182,8 +3194,10 @@ export function AppShell() {
               </div>
             ) : showPlaceholder ? (
               <NewSessionProjectPicker
+                key={launcherRequest?.key}
                 activeCwd={activeCwd}
                 activeProjectRoot={activeProjectRoot}
+                initialProject={launcherRequest?.project}
                 chatInputRef={chatInputRef}
                 onLaunch={handleNewSessionLaunch}
                 onProjectSelected={setOnboardingProjectCwd}

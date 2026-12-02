@@ -113,9 +113,11 @@ test("global new-session actions open the project-selectable launcher", () => {
   assert.match(requestHandler, /setSelectedSession\(null\)/);
   assert.match(requestHandler, /setNewSessionCwd\(null\)/);
   assert.match(requestHandler, /setInitialSessionRestored\(true\)/);
+  assert.match(requestHandler, /setLauncherRequest\([\s\S]*?project \? \{[^}]*project \} : null/);
   assert.doesNotMatch(requestHandler, /chat-workspace|handleNewSession/);
   assert.match(shell, /case "new-session":\s*handleRequestNewSession\(\)/);
-  assert.match(shell, /<NewSessionProjectPicker[\s\S]*?activeCwd=\{activeCwd\}/);
+  assert.match(shell, /<NewSessionProjectPicker[\s\S]*?activeCwd=\{activeCwd\}[\s\S]*?initialProject=\{launcherRequest\?\.project\}/);
+  assert.match(shell, /const handleNewSessionInCurrentProject[\s\S]*?handleRequestNewSession\(\{ cwd: currentProjectCwd, root: currentProjectPath \?\? currentProjectCwd \}\)/);
   assert.match(navigation, /if \(onRequestNewSession\) \{\s*onRequestNewSession\(\)/);
 });
 
@@ -123,7 +125,8 @@ test("new conversations default to projectless and keep workspace selection opti
   assert.match(chatInput, /const accepted = [\s\S]*?await onSend\(/);
   assert.match(chatInput, /clearSubmittedDraft\(\);[\s\S]*?if \(accepted === false\) \{ restoreSubmittedDraft\(\); return; \}/);
   assert.match(picker, /fetch\("\/api\/chat-workspace"/);
-  assert.match(picker, /const \[selectedProject, setSelectedProject\] = useState<ProjectChoice \| null>\(null\)/);
+  assert.match(picker, /initialProject = null/);
+  assert.match(picker, /const \[selectedProject, setSelectedProject\] = useState\(initialProject\)/);
   assert.match(picker, /const cwd = selectedProject\?\.cwd \?\? projectlessCwd/);
   assert.match(picker, /let projectRoot = selectedProject\?\.root \?\? null/);
   assert.match(contextMenu, /onClick=\{\(\) => choose\(null\)\}/);
