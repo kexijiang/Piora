@@ -30,6 +30,8 @@
     "node": ">=22.19.0"
   },
   "overrides": {
+    "archiver-utils@5.0.2": { "glob": "14.0.6" },
+    "@earendil-works/pi-coding-agent@1.7.0": { "minimatch": "11.0.9" },
     "cross-spawn@^7": "7.1.2",
     "@babel/core": "7.29.7",
     "minimatch@10.2.5": {
@@ -184,7 +186,7 @@
     "rrule": "^2.8.1",
     "sharp": "^0.35.5",
     "ssh2": "^1.17.0",
-    "tar": "7.5.24",
+    "tar": "8.0.5",
     "three": "^0.187.0",
     "turndown": "^7.2.4",
     "turndown-plugin-gfm": "^1.0.2",
