@@ -213,6 +213,7 @@ import {useRef} from "react";
 import {createRoot} from "react-dom/client";
 import {I18nProvider} from "@/hooks/useI18n";
 import {ChatHistory} from "@/components/ChatHistory";
+import {ChatTailSpacer} from "@/components/ChatTailSpacer";
 import {useAgentSession} from "@/hooks/useAgentSession";
 const saved=[],ids=[];
 for(let i=0;i<16;i++) {
@@ -242,11 +243,15 @@ const session={id:"fixture-cmd",cwd:"C:/fixture",name:"FixtureCmd",modified:"one
 function App(){
   const state=useAgentSession({session,newSessionCwd:null}),history=useRef(null);
   window.state=state;
-  return <main><div id="chat-scroll-container" className="overflow-y-auto" ref={state.scrollContainerRef}><div>{!state.loading&&<ChatHistory
-    messages={state.messages} entryIds={state.entryIds} compactProcess streamingMessage={state.streamState.streamingMessage}
-    busy={state.agentRunning} streaming={state.streamState.isStreaming} interruptionId={state.interruptedRunId} isNew={false} forkingEntryId={null} highlightedEntryId={null} lastUserMsgRef={state.lastUserMsgRef}
-    pendingScrollToUserRef={state.pendingScrollToUserRef} scrollContainer={state.scrollContainerRef} handleRef={history} sessionId="fixture-cmd" />}
-    {state.agentRunning&&<div data-chat-tail-spacer style={{height:560}}/>}</div></div></main>;
+  return <main><div id="chat-scroll-container" className="overflow-y-auto" ref={state.scrollContainerRef}>
+    <div data-chat-content="" style={{display:"flow-root"}}>{!state.loading&&<ChatHistory
+      messages={state.messages} entryIds={state.entryIds} compactProcess streamingMessage={state.streamState.streamingMessage}
+      busy={state.agentRunning} streaming={state.streamState.isStreaming} interruptionId={state.interruptedRunId} isNew={false} forkingEntryId={null} highlightedEntryId={null} lastUserMsgRef={state.lastUserMsgRef}
+      pendingScrollToUserRef={state.pendingScrollToUserRef} scrollContainer={state.scrollContainerRef} handleRef={history} sessionId="fixture-cmd" />}</div>
+    {state.agentRunning&&<ChatTailSpacer scrollContainer={state.scrollContainerRef} lastUserMsgRef={state.lastUserMsgRef}
+      pinnedScrollTopRef={state.liveTailPinnedScrollTopRef} pendingScrollToUserRef={state.pendingScrollToUserRef}
+      syncKey={state.messages.length} onSpacerReady={state.retryPendingScrollToUser}/>}
+  </div></main>;
 }
 createRoot(document.getElementById("root")).render(<I18nProvider><App/></I18nProvider>);`);
     const compiler = webpack({ mode: "development", target: "web", devtool: false,
@@ -336,6 +341,22 @@ createRoot(document.getElementById("root")).render(<I18nProvider><App/></I18nPro
     const processToggle = page.locator(".compact-process-toggle");
     await processToggle.click();
     const inspect = page.locator(".compact-process-preview .compact-command-expand").first();
+    await inspect.waitFor();
+    // Scroll as a reader before clicking the bottom control. Playwright's implicit
+    // scrollIntoView can be undone by the previous collapse's virtual anchor.
+    await page.locator("#chat-scroll-container").hover({ position: { x: 20, y: 400 } });
+    await page.mouse.wheel(0, 120);
+    await page.waitForFunction(() => {
+      const scroller = document.getElementById("chat-scroll-container");
+      const spacer = scroller.querySelector("[data-chat-tail-spacer]");
+      const button = scroller.querySelector(".compact-process-preview .compact-command-expand");
+      if (!spacer || !button) return false;
+      const atBottom = Math.abs(scroller.scrollHeight - spacer.offsetHeight - scroller.clientHeight - scroller.scrollTop) <= 2;
+      const paddingBottom = parseFloat(getComputedStyle(scroller).paddingBottom);
+      const viewport = scroller.getBoundingClientRect();
+      const trigger = button.getBoundingClientRect();
+      return atBottom && trigger.top >= viewport.top && trigger.bottom <= viewport.bottom - paddingBottom + 1;
+    });
     await inspect.evaluate(button => {
       button.addEventListener("click", () => {
         const scroller = document.getElementById("chat-scroll-container");
@@ -347,7 +368,9 @@ createRoot(document.getElementById("root")).render(<I18nProvider><App/></I18nPro
       }, { capture: true, once: true });
     });
     await inspect.click();
-    await page.locator(".command-execution-card.is-expanded .cm-scroller").waitFor();
+    assert.ok(await page.evaluate(() => window.__previewBefore), "the compact preview button receives the click");
+    assert.equal(await processToggle.getAttribute("aria-expanded"), "true");
+    await page.locator('[data-command-id="cmd-live"].is-expanded .cm-scroller').waitFor();
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const preview = await processToggle.evaluate(element => {
       const scroller = document.getElementById("chat-scroll-container");
