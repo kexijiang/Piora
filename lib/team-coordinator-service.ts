@@ -1,5 +1,4 @@
 import { createHash, randomUUID } from "node:crypto";
-import { resolve } from "node:path";
 import { appendRoomMessage, findRoomMessage, findRoomMessageByCorrelationId, getRoom } from "./room-store";
 import { isCurrentRoomQuestion } from "./room-question";
 import { getSessionMessageRouter, type SessionMessageRouter } from "./session-message-router";
@@ -10,6 +9,8 @@ import {
   resolveTeamExecutionContext,
 } from "./team-execution-secrets";
 import { TeamError } from "./team-errors";
+import { activeDispatch, chooseTaskMember } from "./team/assignment";
+import { publishVisibleMilestones } from "./team/milestones";
 import { deriveReadyTaskIds, isTerminalTeamRun } from "./team-run-reducer";
 import { getTeamRunStore, type CreateTeamRunInput, type TeamRunStore } from "./team-run-store";
 import {
@@ -51,70 +52,12 @@ function hashToken(token: string): string {
   return createHash("sha256").update(token, "utf8").digest("hex");
 }
 
-function activeDispatch(dispatch: TeamDispatchState): boolean {
-  return ["requested", "accepted", "queued", "running"].includes(dispatch.status);
-}
-
 function nextDispatchAttempt(state: TeamRunState, purpose: TeamExecutionContext["purpose"], taskId: string, memberId?: string): number {
   return Math.max(0, ...Object.values(state.activeDispatches)
     .filter((dispatch) => dispatch.purpose === purpose && dispatch.taskId === taskId
       && (dispatch.retryGeneration ?? 0) === (state.retryGeneration ?? 0)
       && (!memberId || dispatch.memberId === memberId))
     .map((dispatch) => dispatch.attempt)) + 1;
-}
-
-function memberLoad(state: TeamRunState, memberId: string): number {
-  return Object.values(state.activeDispatches).filter((dispatch) => dispatch.memberId === memberId && activeDispatch(dispatch)).length;
-}
-
-function capabilityScore(task: TeamTask, member: RoomMemberV3, state: TeamRunState): number {
-  if (member.binding.status !== "ready" || memberLoad(state, member.memberId) > 0) return Number.NEGATIVE_INFINITY;
-  const available = new Set(member.profile.capabilities);
-  const matched = task.requiredCapabilities.filter((capability) => available.has(capability)).length;
-  if (task.assignmentMode === "fixed" && task.preferredMemberId !== member.memberId) return Number.NEGATIVE_INFINITY;
-  const coverage = task.requiredCapabilities.length === 0 ? 1 : matched / task.requiredCapabilities.length;
-  const preferred = task.preferredMemberId === member.memberId ? 50 : 0;
-  const roleFit = member.profile.role === "worker" ? 20 : member.profile.role === "coordinator" ? 5 : 0;
-  const workspace = member.profile.workspacePolicy.mode === "dedicated_worktree" ? 20 : 5;
-  return coverage * 100 + preferred + roleFit + workspace - memberLoad(state, member.memberId) * 40;
-}
-
-function normalizedWorkspace(member: RoomMemberV3): string | undefined {
-  const cwd = member.binding.cwd ?? member.binding.projectRoot;
-  if (!cwd) return undefined;
-  const normalized = resolve(cwd);
-  return process.platform === "win32" ? normalized.toLocaleLowerCase() : normalized;
-}
-
-function hasWorkspaceConflict(room: CollaborationRoomV3, state: TeamRunState, candidate: RoomMemberV3): boolean {
-  if (candidate.profile.workspacePolicy.mode === "read_only") return false;
-  const target = normalizedWorkspace(candidate);
-  if (!target) return false;
-  for (const dispatch of Object.values(state.activeDispatches)) {
-    if (!activeDispatch(dispatch) || dispatch.purpose !== "task" || dispatch.memberId === candidate.memberId) continue;
-    const holder = room.members.find((member) => member.memberId === dispatch.memberId);
-    if (holder && holder.profile.workspacePolicy.mode !== "read_only" && normalizedWorkspace(holder) === target) return true;
-  }
-  return false;
-}
-
-function chooseTaskMember(room: CollaborationRoomV3, state: TeamRunState, task: TeamTask): RoomMemberV3 | undefined {
-  const candidates = room.members
-    .map((member) => ({ member, score: hasWorkspaceConflict(room, state, member) ? Number.NEGATIVE_INFINITY : capabilityScore(task, member, state) }))
-    .filter((candidate) => Number.isFinite(candidate.score));
-  const exactMatches = task.requiredCapabilities.length === 0 ? candidates : candidates.filter(({ member }) => {
-    const available = new Set(member.profile.capabilities);
-    return task.requiredCapabilities.every((capability) => available.has(capability));
-  });
-  // Capability tags rank automatic assignments, but they must not make a
-  // newly-created team unusable. Prefer an exact specialist whenever one is
-  // available, then fall back to a ready generalist without asking the user
-  // to edit low-level profile metadata.
-  return (exactMatches.length > 0 ? exactMatches : candidates)
-    .sort((left, right) => right.score - left.score
-      || memberLoad(state, left.member.memberId) - memberLoad(state, right.member.memberId)
-      || left.member.joinedAt - right.member.joinedAt
-      || left.member.memberId.localeCompare(right.member.memberId))[0]?.member;
 }
 
 function dispatchPrompt(purpose: TeamExecutionContext["purpose"], task?: TeamTask): string {
@@ -137,96 +80,6 @@ export class TeamCoordinatorService {
     this.router = options.router ?? getSessionMessageRouter();
     this.now = options.now ?? Date.now;
     this.uuid = options.uuid ?? randomUUID;
-  }
-
-  private publishRoomStatus(
-    state: TeamRunState,
-    correlationSuffix: string,
-    content: string,
-    member?: RoomMemberV3,
-    linkage?: { taskId: string; targetMemberIds: string[] },
-  ): void {
-    const correlationId = `team:${state.id}:${correlationSuffix}`;
-    if (findRoomMessageByCorrelationId(state.roomId, correlationId)) return;
-    appendRoomMessage(state.roomId, {
-      authorKind: member ? "session" : "system",
-      authorId: member?.binding.sessionId ?? "piora",
-      authorName: member?.profile.name ?? "Piora",
-      content,
-      correlationId,
-      teamRunId: state.id,
-      ...linkage,
-      ...(correlationSuffix.startsWith("task:") && correlationSuffix.endsWith(":started") || correlationSuffix.startsWith("review:") && correlationSuffix.endsWith(":requested")
-        ? { kind: "handoff" as const } : {}),
-    });
-  }
-
-  private publishVisibleMilestones(state: TeamRunState, room: CollaborationRoomV3): void {
-    const coordinator = room.members.find((member) => member.memberId === state.coordinatorMemberId);
-    const coordinatorName = coordinator?.profile.name ?? "协调者";
-    if (state.plan) {
-      const taskLines = state.plan.taskIds.map((taskId, index) => `${index + 1}. ${state.tasks[taskId]?.title ?? taskId}`);
-      this.publishRoomStatus(
-        state,
-        `plan:${state.plan.revision}`,
-        [`团队计划已开始，共 ${taskLines.length} 项任务：`, "", ...taskLines].join("\n"),
-        coordinator,
-      );
-    }
-    for (const task of Object.values(state.tasks)) {
-      const member = room.members.find((candidate) => candidate.memberId === task.assignedMemberId);
-      const started = ["dispatching", "queued", "running", "submitted", "reviewing", "completed", "blocked", "failed", "changes_requested"].includes(task.status);
-      if (started && member) {
-        this.publishRoomStatus(
-          state,
-          `task:${task.id}:attempt:${task.attempt}:started`,
-          `@${member.profile.name} 请开始执行：**${task.title}**\n\n${task.description}`,
-          coordinator,
-          { taskId: task.id, targetMemberIds: [member.memberId] },
-        );
-      }
-      if (task.submission && member) {
-        this.publishRoomStatus(
-          state,
-          `task:${task.id}:submitted:${task.submission.submittedAt}`,
-          `@${coordinatorName} 我已完成并提交：**${task.title}**\n\n${task.submission.summary}`,
-          member,
-        );
-      }
-      if (task.status === "completed") {
-        this.publishRoomStatus(
-          state,
-          `task:${task.id}:completed`,
-          `已确认完成：**${task.title}**${task.submission?.summary ? `\n\n${task.submission.summary}` : ""}`,
-          coordinator,
-        );
-      }
-    }
-    for (const dispatch of Object.values(state.activeDispatches)) {
-      if (dispatch.purpose !== "review") continue;
-      const task = state.tasks[dispatch.taskId];
-      const reviewer = room.members.find((member) => member.memberId === dispatch.memberId);
-      const worker = task ? room.members.find((member) => member.memberId === task.assignedMemberId) : undefined;
-      if (!task || !reviewer) continue;
-      this.publishRoomStatus(
-        state,
-        `review:${dispatch.dispatchId}:requested`,
-        `@${reviewer.profile.name} 请现在审查 ${worker?.profile.name ?? "执行者"} 已提交的：**${task.title}**\n\n编码任务已提交，审查从此刻开始。`,
-        coordinator,
-        { taskId: task.id, targetMemberIds: [reviewer.memberId] },
-      );
-    }
-    for (const decision of Object.values(state.reviewDecisions)) {
-      const task = state.tasks[decision.taskId];
-      const reviewer = room.members.find((member) => member.memberId === decision.reviewerMemberId);
-      if (!task || !reviewer) continue;
-      this.publishRoomStatus(
-        state,
-        `review:${decision.id}:submitted`,
-        `@${coordinatorName} 审查已完成：**${task.title}**\n\n结论：${decision.verdict === "approved" ? "通过" : "需要修改"}\n\n${decision.summary}`,
-        reviewer,
-      );
-    }
   }
 
   async createRun(input: CreateTeamRunInput): Promise<TeamRunState> {
@@ -619,7 +472,7 @@ export class TeamCoordinatorService {
     let state = this.store.getTeamRun(roomId, teamRunId);
     if (state.stopRequested) return state;
     const room = getRoom(roomId);
-    this.publishVisibleMilestones(state, room);
+    publishVisibleMilestones(state, room);
     if (isTerminalTeamRun(state)) return state;
 
     state = await this.recoverExpiredTasks(state, this.now());
@@ -627,7 +480,7 @@ export class TeamCoordinatorService {
     const promptPhaseResult = await this.reconcilePromptPhase(state, room);
     if (promptPhaseResult) return promptPhaseResult;
 
-    this.publishVisibleMilestones(state, room);
+    publishVisibleMilestones(state, room);
     state = await this.advanceTaskReviews(state, room);
     if (isTerminalTeamRun(state)) return state;
     state = await this.markReadyTasks(state);
@@ -643,7 +496,7 @@ export class TeamCoordinatorService {
     }
 
     state = await this.dispatchReadyTasks(state, room);
-    this.publishVisibleMilestones(state, room);
+    publishVisibleMilestones(state, room);
     const revisionBeforeDelivery = state.revision;
     await this.deliverPendingOutbox(roomId, teamRunId);
     state = this.store.getTeamRun(roomId, teamRunId);

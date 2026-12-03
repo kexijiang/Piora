@@ -97,7 +97,7 @@
     "pretest": "npm run build:harmony-worker && npm run build:desktop",
     "test": "node scripts/run-tests.mjs",
     "test:shell-resource": "node --test --test-concurrency=1 --test-name-pattern=\"clipboard copies on click|packaged Electron Shell opens|managed xterm handles|managed PTY preserves state|native PowerShell preserves\" lib/clipboard-click-browser.test.mjs lib/shell-packaging.test.mjs lib/shell-runtime.test.mjs lib/shell-surface-browser.test.mjs lib/native-terminal-browser.test.mjs",
-    "test:team": "node --test lib/team-*.test.mjs lib/runtime-evidence.test.mjs components/CollapsibleUserContent.test.mjs",
+    "test:team": "node --test lib/team-*.test.mjs lib/team/*.test.mjs lib/runtime-evidence.test.mjs components/CollapsibleUserContent.test.mjs",
     "test:team:acceptance": "node scripts/run-team-acceptance.mjs",
     "test:team:soak": "node scripts/run-team-soak.mjs",
     "build:harmony-worker": "tsc -p tsconfig.harmony-worker.json",

@@ -116,6 +116,8 @@ lib/
   room-store.ts              public facade barrel for room persistence; domain modules under lib/rooms/
   rooms/                     DAG-clean room storage, members, messages, tasks, and artifacts
   room-{coordinator,chat-routing,chat,types}.ts multi-agent room coordination and routing
+  team-*.ts                  TeamRun contracts, event store, reducer, coordinator, and tool entry points
+  team/                      TeamRun assignment, execution context, and room milestones
   harmony/                   runtime, device manager (+ manager/* controllers), HDC, artifact integrity/errors, UI tree, vision
   companion-pets.ts          public facade barrel for pet import/validation; modules under lib/companion/
   companion/                 pet manifest, sprite inspector, pet filesystem helpers, and pet installer

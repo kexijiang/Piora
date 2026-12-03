@@ -1,4 +1,5 @@
 # Piora Agent Team 完整实现设计
+> 自适应编排的新增契约见 [Agent Team v2 设计](./AGENT_TEAM_V2_ORCHESTRATION_DESIGN.md)。
 
 - 状态：Implementation Ready
 - 目标版本：Room schema v3 / TeamRun schema v1
