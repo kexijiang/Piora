@@ -17,6 +17,7 @@ import { dirname, join, resolve } from "node:path";
 import lockfile from "proper-lockfile";
 import { getRoom, getRoomsRoot } from "./room-store";
 import { TeamError } from "./team-errors";
+import { capturesTeamTaskHistory } from "./team/reducer-history";
 import { isTerminalTeamRun, reduceTeamRunEvent, replayTeamRunEvents } from "./team-run-reducer";
 import {
   TEAM_DEFAULTS,
@@ -68,6 +69,7 @@ function maxSerializedEventBytes(event: TeamRunEvent): number {
   // A structured plan contains the bounded definitions for as many as 64
   // tasks. It remains bounded as one atomic reducer transition.
   if (event.type === "plan.submitted") return 8 * 1024 * 1024;
+  if (event.type === "task.submitted") return 256 * 1024;
   return TEAM_DEFAULTS.maxEventBytes;
 }
 
@@ -403,6 +405,7 @@ export class TeamRunStore {
           actor: input.actor ?? { kind: "system", id: "piora" },
           ...(input.causationId ? { causationId: input.causationId } : {}),
           ...(input.correlationId ? { correlationId: input.correlationId } : {}),
+          ...(capturesTeamTaskHistory(input.event) ? { captureTaskHistory: true } : {}),
           event: input.event,
         };
         projection = reduceTeamRunEvent(projection, envelope);

@@ -6,6 +6,8 @@ export function teamAssignmentText(run: TeamRunState, taskId: string): string {
     id: task.id, title: task.title, description: task.description,
     acceptanceCriteria: task.acceptanceCriteria, status: task.status,
     dependsOn: task.dependsOn, submission: task.submission,
+    attempt: task.attempt, maxAttempts: task.maxAttempts, assignedMemberId: task.assignedMemberId,
+    history: task.history, coordinatorNotes: task.coordinatorNotes,
   }));
   return JSON.stringify({
     runId: run.id, objective: run.objective, phase: run.phase,

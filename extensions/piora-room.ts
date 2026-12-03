@@ -23,6 +23,7 @@ import { assertSharedRoomReplyAllowed } from "../lib/room-prompt-auth.ts";
 import { getActivePromptRun } from "../lib/prompt-run-registry.ts";
 import { getActiveTeamPromptContext } from "../lib/team-prompt-context.ts";
 import { buildDynamicTeamContext } from "../lib/team/context-builder.ts";
+import { TEAM_HANDOFF_LIMITS } from "../lib/team/handoff.ts";
 import { teamAssignmentText } from "../lib/team-assignment-view.ts";
 import {
   addTeamEvidence,
@@ -132,6 +133,13 @@ export default function pioraRoom(api: ExtensionAPI) {
       }), { minItems: 1, maxItems: 64 })),
       evidenceIds: Type.Optional(Type.Array(Type.String(), { maxItems: 256 })),
       artifactIds: Type.Optional(Type.Array(Type.String(), { maxItems: 200 })),
+      handoff: Type.Optional(Type.Object({
+        deliverables: Type.Array(Type.String({ minLength: 1, maxLength: TEAM_HANDOFF_LIMITS.itemCharacters }), { minItems: 1, maxItems: TEAM_HANDOFF_LIMITS.items }),
+        decisions: Type.Array(Type.String({ minLength: 1, maxLength: TEAM_HANDOFF_LIMITS.itemCharacters }), { maxItems: TEAM_HANDOFF_LIMITS.items }),
+        openIssues: Type.Array(Type.String({ minLength: 1, maxLength: TEAM_HANDOFF_LIMITS.itemCharacters }), { maxItems: TEAM_HANDOFF_LIMITS.items }),
+        notesForDownstream: Type.String({ maxLength: TEAM_HANDOFF_LIMITS.notesBytes }),
+        changedPaths: Type.Array(Type.String({ minLength: 1 }), { maxItems: TEAM_HANDOFF_LIMITS.paths }),
+      }, { additionalProperties: false })),
       evidenceKind: Type.Optional(Type.Union([Type.Literal("observation"), Type.Literal("review"), Type.Literal("integration")])),
       retryable: Type.Optional(Type.Boolean()),
       verdict: Type.Optional(Type.Union([Type.Literal("approved"), Type.Literal("changes_requested")])),
@@ -166,7 +174,9 @@ export default function pioraRoom(api: ExtensionAPI) {
       }
       if (params.action === "submit_task") {
         if (!params.summary || !params.evidenceIds || !params.artifactIds) throw new Error("summary, evidenceIds, and artifactIds are required.");
-        return textResult("Submitted the structured Team task result.", { state: await submitTeamTask(sessionId, toolCallId, { summary: params.summary, evidenceIds: params.evidenceIds, artifactIds: params.artifactIds }) });
+        return textResult("Submitted the structured Team task result.", { state: await submitTeamTask(sessionId, toolCallId, {
+          summary: params.summary, evidenceIds: params.evidenceIds, artifactIds: params.artifactIds, handoff: params.handoff,
+        }) });
       }
       if (params.action === "submit_review") {
         if (!params.verdict || !params.summary || !params.findings || !params.evidenceIds) throw new Error("verdict, summary, findings, and evidenceIds are required.");

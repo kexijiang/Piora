@@ -1,5 +1,13 @@
 import { appendRoomMessage, findRoomMessageByCorrelationId } from "../room-store";
-import type { CollaborationRoomV3, RoomMemberV3, TeamRunState } from "../team-types";
+import type { CollaborationRoomV3, RoomMemberV3, TeamRunState, TeamTaskHandoff } from "../team-types";
+
+function handoffMilestone(handoff: TeamTaskHandoff | undefined): string {
+  if (!handoff) return "";
+  return "\n\n" + [
+    ...handoff.deliverables.slice(0, 5).map((item) => `- ${item}`),
+    ...handoff.openIssues.slice(0, 3).map((item) => `⚠ ${item}`),
+  ].join("\n");
+}
 
 function publishRoomStatus(
   state: TeamRunState,
@@ -54,7 +62,7 @@ export function publishVisibleMilestones(state: TeamRunState, room: Collaboratio
       publishRoomStatus(
         state,
         `task:${task.id}:submitted:${task.submission.submittedAt}`,
-        `@${coordinatorName} 我已完成并提交：**${task.title}**\n\n${task.submission.summary}`,
+        `@${coordinatorName} 我已完成并提交：**${task.title}**\n\n${task.submission.summary}${handoffMilestone(task.submission.handoff)}`,
         member,
       );
     }

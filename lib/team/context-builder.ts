@@ -5,6 +5,7 @@ import { getActiveTeamPromptContext } from "../team-prompt-context";
 import { getTeamRun } from "../team-run-store";
 import type { CollaborationRoomV3, TeamRunState } from "../team-types";
 import { memberLoad } from "./assignment";
+import { buildHandoffLines, buildPreviousAttemptLines } from "./handoff-context";
 
 export function buildTeamRosterLines(room: CollaborationRoomV3, state: TeamRunState): string[] {
   const roster = room.members.map(({ memberId, profile, binding }) => JSON.stringify({
@@ -63,7 +64,7 @@ export function buildDynamicTeamContext(sessionId: string): { systemPrompt: stri
   const transcript: string[] = [];
   for (const message of messages.slice().reverse()) {
     const line = JSON.stringify({ seq: message.seq, sender: roomMessageSender(room, message), content: message.content });
-    const bytes = Buffer.byteLength(line, "utf8");
+    const bytes = Buffer.byteLength(line, "utf8") + (transcript.length ? 1 : 0);
     if (bytes > remaining) continue;
     remaining -= bytes;
     transcript.unshift(line);
@@ -85,6 +86,9 @@ export function buildDynamicTeamContext(sessionId: string): { systemPrompt: stri
         : [
           "publish_artifact contract: `content` is the artifact summary; sourcePath is optional and, when present, must stay inside this Session workspace.",
           "After publishing artifacts and adding evidence, pass their returned IDs to submit_task via artifactIds and evidenceIds.",
+          ...(context.purpose === "task" && Object.values(run.tasks).some((item) => item.dependsOn.includes(context.taskId))
+            ? ["Your task has dependents. submit_task requires a handoff with deliverables and non-empty notesForDownstream. Include relevant decisions, openIssues, and repository-relative changedPaths."]
+            : []),
         ];
   return {
     systemPrompt: stableTeamInstructions(room, member),
@@ -112,10 +116,13 @@ export function buildDynamicTeamContext(sessionId: string): { systemPrompt: stri
         `Current task: ${task?.description ?? context.purpose}`,
         "Acceptance criteria:",
         ...(task?.acceptanceCriteria.map((criterion) => `- ${criterion}`) ?? ["- Submit the required structured result."]),
-        "Completed dependencies:",
-        ...(dependencies.map((dependency) => `- ${dependency.title}: ${dependency.submission?.summary ?? dependency.status}`)),
+        ...(context.purpose === "task" ? buildHandoffLines(room, run, dependencies) : [
+          "Completed dependencies:",
+          ...dependencies.map((dependency) => `- ${dependency.title}: ${dependency.submission?.summary ?? dependency.status}`),
+        ]),
         `Workspace: ${member.binding.cwd ?? room.workspace.path}`,
         `Branch: ${member.binding.worktreeBranch ?? "(current branch)"}`,
+        ...(context.purpose === "task" && task && task.attempt > 1 ? buildPreviousAttemptLines(room, task) : []),
         "Previous review findings:",
         ...(reviews.flatMap((review) => review.findings.map((finding) => `- [${finding.severity}] ${finding.title}: ${finding.detail}`))),
         "Recent relevant room messages:",

@@ -141,6 +141,23 @@ export interface TeamTaskReviewPolicy {
   minimumApprovals: number;
 }
 
+export interface TeamTaskHandoff {
+  deliverables: string[];
+  decisions: string[];
+  openIssues: string[];
+  notesForDownstream: string;
+  changedPaths: string[];
+}
+
+export interface TeamTaskAttemptRecord {
+  attempt: number;
+  memberId: string;
+  outcome: "submitted" | "changes_requested" | "failed" | "blocked" | "interrupted" | "dispatch_failed";
+  reason: string;
+  lastProgress?: string;
+  at: number;
+}
+
 export interface TeamTask {
   schemaVersion: 1;
   id: string;
@@ -174,7 +191,11 @@ export interface TeamTask {
     evidenceIds: string[];
     artifactIds: string[];
     submittedAt: number;
+    handoff?: TeamTaskHandoff;
   };
+  history?: TeamTaskAttemptRecord[];
+  lastProgress?: string;
+  coordinatorNotes?: Array<{ planRevision: number; note: string; at: number }>;
   reviewRound: number;
   createdAt: number;
   updatedAt: number;
@@ -344,6 +365,8 @@ export interface TeamRunEventEnvelope {
   actor: TeamRunActor;
   causationId?: string;
   correlationId?: string;
+  /** Fresh task events opt in without changing the projection of previously persisted events. */
+  captureTaskHistory?: true;
   event: TeamRunEvent;
 }
 

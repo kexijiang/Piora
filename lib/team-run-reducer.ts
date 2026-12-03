@@ -1,5 +1,6 @@
 import type { TaskRunPhase, TaskRunState } from "./task-run";
 import { TeamError } from "./team-errors";
+import { recordTaskAttempt, recordTaskProgress } from "./team/reducer-history";
 import {
   TEAM_DEFAULTS,
   TEAM_RUN_SCHEMA_VERSION,
@@ -474,7 +475,10 @@ const TEAM_EVENT_HANDLERS: TeamEventHandlers = {
     task.lease.heartbeatAt = envelope.at;
     task.lease.expiresAt = event.expiresAt;
     task.updatedAt = envelope.at;
-    if (event.progress?.trim()) state.progressSummary = event.progress.trim();
+    if (event.progress?.trim()) {
+      state.progressSummary = event.progress.trim();
+      recordTaskProgress(task, state.progressSummary, envelope);
+    }
   },
   "task.evidence_added": (state, event, envelope) => {
     const task = requireTask(state, event.taskId);
@@ -510,6 +514,7 @@ const TEAM_EVENT_HANDLERS: TeamEventHandlers = {
     task.updatedAt = envelope.at;
     const dispatch = Object.values(state.activeDispatches).find((item) => item.taskId === task.id && item.attempt === task.attempt && item.purpose === "task");
     if (dispatch) updateDispatch(dispatch, envelope.at, { status: "completed" });
+    recordTaskAttempt(task, "submitted", event.submission.summary, envelope);
   },
   "task.review_requested": (state, event, envelope) => {
     const task = requireTask(state, event.taskId);
@@ -553,6 +558,7 @@ const TEAM_EVENT_HANDLERS: TeamEventHandlers = {
     task.updatedAt = envelope.at;
     state.phase = "running";
     state.progressSummary = requireText(event.reason, "Changes requested reason", 8_000);
+    recordTaskAttempt(task, "changes_requested", event.reason, envelope);
   },
   "task.completed": (state, event, envelope) => {
     const task = requireTask(state, event.taskId);
@@ -569,6 +575,7 @@ const TEAM_EVENT_HANDLERS: TeamEventHandlers = {
     task.lease = undefined;
     task.updatedAt = envelope.at;
     state.progressSummary = requireText(event.reason, "Blocked reason", 8_000);
+    recordTaskAttempt(task, "blocked", event.reason, envelope);
   },
   "task.failed": (state, event, envelope) => {
     const task = requireTask(state, event.taskId);
@@ -577,6 +584,7 @@ const TEAM_EVENT_HANDLERS: TeamEventHandlers = {
     task.lease = undefined;
     task.updatedAt = envelope.at;
     state.progressSummary = requireText(event.reason, "Task failure reason", 8_000);
+    recordTaskAttempt(task, "failed", event.reason, envelope);
   },
   "task.interrupted": (state, event, envelope) => {
     const task = requireTask(state, event.taskId);
@@ -585,6 +593,7 @@ const TEAM_EVENT_HANDLERS: TeamEventHandlers = {
     task.lease = undefined;
     task.updatedAt = envelope.at;
     state.progressSummary = requireText(event.reason, "Task interruption reason", 8_000);
+    recordTaskAttempt(task, "interrupted", event.reason, envelope);
   },
   "task.requeued": (state, event, envelope) => {
     const task = requireTask(state, event.taskId);
@@ -612,6 +621,7 @@ const TEAM_EVENT_HANDLERS: TeamEventHandlers = {
     const dispatch = requireDispatch(state, event.dispatchId, event.taskId);
     if (["completed", "failed", "interrupted"].includes(dispatch.status)) fail(`Dispatch ${dispatch.dispatchId} is already terminal.`);
     updateDispatch(dispatch, envelope.at, { status: "failed", errorCode: event.code, errorMessage: requireText(event.reason, "Dispatch failure reason", 8_000) });
+    if (task && dispatch.purpose === "task") recordTaskAttempt(task, "dispatch_failed", event.reason, envelope, dispatch);
     if (task && ["dispatching", "queued", "running"].includes(task.status)) {
       task.status = task.attempt < task.maxAttempts ? "ready" : "failed";
       task.lease = undefined;

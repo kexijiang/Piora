@@ -6,7 +6,8 @@ import { validateTeamPlan } from "./team-run-reducer";
 import { getTeamRunStore } from "./team-run-store";
 import { TeamError } from "./team-errors";
 import { getActivePromptRun } from "./prompt-run-registry";
-import type { AppendTeamEventInput, TeamPlan, TeamReviewDecision, TeamRunState, TeamTask } from "./team-types";
+import { validateHandoff } from "./team/handoff";
+import type { AppendTeamEventInput, TeamPlan, TeamReviewDecision, TeamRunState, TeamTask, TeamTaskHandoff } from "./team-types";
 
 export interface SubmitPlanInput {
   objective: string;
@@ -153,14 +154,23 @@ export async function publishTeamArtifact(sessionId: string, toolCallId: string,
   return { state, artifact };
 }
 
-export async function submitTeamTask(sessionId: string, toolCallId: string, input: { summary: string; evidenceIds: string[]; artifactIds: string[] }) {
+export async function submitTeamTask(sessionId: string, toolCallId: string, input: {
+  summary: string; evidenceIds: string[]; artifactIds: string[]; handoff?: TeamTaskHandoff;
+}) {
   const { context } = requireTeamToolContext(sessionId, toolCallId);
   if (context.purpose !== "task") throw new TeamError("TEAM_INVALID_CONTEXT", "Only the current task execution can submit a task.");
-  let state = getTeamRunStore().getTeamRun(context.roomId, context.teamRunId);
-  state = await appendLatestTeamEvents(state.roomId, state.id, () => [{
-    event: { type: "task.submitted", taskId: context.taskId, submission: { ...input, submittedAt: Date.now() } },
-    actor: { kind: "member", memberId: context.memberId, sessionId },
-  }]);
+  const state = await appendLatestTeamEvents(context.roomId, context.teamRunId, (current) => {
+    const task = current.tasks[context.taskId];
+    if (task?.lease?.dispatchId !== context.dispatchId) throw new TeamError("TEAM_LEASE_INVALID", "The task execution lease is no longer current.");
+    const handoff = validateHandoff(current, context.taskId, input.handoff);
+    return [{
+      event: { type: "task.submitted", taskId: context.taskId, submission: {
+        summary: input.summary, evidenceIds: input.evidenceIds, artifactIds: input.artifactIds, submittedAt: Date.now(),
+        ...(handoff ? { handoff } : {}),
+      } },
+      actor: { kind: "member", memberId: context.memberId, sessionId },
+    }];
+  });
   return reconcileAfterMutation(state.roomId, state.id, "task_changed");
 }
 
