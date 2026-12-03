@@ -11,22 +11,27 @@ export const CHAT_TAIL_SPACER_CHANGE_EVENT = "piora:chat-tail-spacer-change";
 
 export type ChatDisclosureDirection = "expand" | "collapse" | "unknown";
 
-export interface ChatDisclosureToggleDetail {
+export interface ChatDisclosureScope {
+  /** Stable container for the details or a fallback anchor. */
+  region?: HTMLElement | null;
+  /** Compact process group with details spread across sibling rows. */
+  groupKey?: string;
+  /** Command selected through the compact process preview. */
+  targetCommandId?: string;
+  /** Set to false to open in place while preserving the reading anchor. */
+  revealOnExpand?: boolean;
+}
+
+export interface ChatDisclosureToggleDetail extends ChatDisclosureScope {
   control: HTMLElement;
   anchor?: HTMLElement;
-  region?: HTMLElement | null;
-  groupKey?: string;
-  targetCommandId?: string;
   direction: ChatDisclosureDirection;
   wasNearBottom: boolean;
 }
 
-export interface ChatDisclosureSettleDetail {
+export interface ChatDisclosureSettleDetail extends ChatDisclosureScope {
   control: HTMLElement;
   anchor: HTMLElement | null;
-  region?: HTMLElement | null;
-  groupKey?: string;
-  targetCommandId?: string;
   direction: ChatDisclosureDirection;
   wasNearBottom: boolean;
   /** Settled top offset of `anchor` relative to the scroll container's viewport top. */
@@ -55,6 +60,7 @@ export interface DisclosureScrollAdjustmentInput {
   direction: ChatDisclosureDirection;
   /** Optional explicit bottom edge of the actual expanded details region in viewport coordinates. */
   afterDetailsBottom?: number | null;
+  revealOnExpand?: boolean;
   /** Replacement trigger to keep visible when collapsing swaps the original button. */
   afterReplacement?: Pick<DOMRectReadOnly, "top" | "bottom"> | null;
 }
@@ -141,6 +147,43 @@ export function computeLiveTailSpacerHeight({
   return Math.max(0, Math.ceil(requiredHeight - Math.max(0, contentScrollHeight)));
 }
 
+function escapeDisclosureKey(value: string): string {
+  if (typeof CSS !== "undefined" && typeof CSS.escape === "function") return CSS.escape(value);
+  return value.replace(/["\\]/g, "\\$&");
+}
+
+export function getChatDisclosureElements(
+  scroller: HTMLElement,
+  anchor: HTMLElement,
+  { region, groupKey, targetCommandId }: ChatDisclosureScope,
+): HTMLElement[] {
+  if (targetCommandId) {
+    const target = scroller.querySelector<HTMLElement>(`[data-command-id="${escapeDisclosureKey(targetCommandId)}"]`);
+    return target ? [anchor, target] : [anchor];
+  }
+  if (groupKey) {
+    return [anchor, ...scroller.querySelectorAll<HTMLElement>(`[data-process-group-key="${escapeDisclosureKey(groupKey)}"]`)];
+  }
+  return region?.isConnected && region !== anchor ? [anchor, region] : [anchor];
+}
+
+export function getChatDisclosureBottom(scroller: HTMLElement, anchor: HTMLElement, scope: ChatDisclosureScope): number | null {
+  const elements = getChatDisclosureElements(scroller, anchor, scope);
+  const last = elements.at(-1)!;
+  if (scope.targetCommandId && last === anchor) return null;
+  const wholeGroup = scope.groupKey && !scope.targetCommandId;
+  // A partially mounted group would keep scrolling as each new row entered the virtual window.
+  if (wholeGroup && (last.contains(anchor) || last.hasAttribute("data-process-join-after"))) return null;
+  const anchorRect = anchor.getBoundingClientRect();
+  let bottom = anchorRect.bottom;
+  for (const element of elements) {
+    const rect = element.getBoundingClientRect();
+    if (rect.height > 0) bottom = Math.max(bottom, rect.bottom);
+  }
+  if (wholeGroup && bottom - anchorRect.top > scroller.clientHeight) return null;
+  return bottom;
+}
+
 /**
  * Compute the exact post-toggle `scrollTop` for a chat disclosure:
  * 1. Preserves the clicked control's viewport Y position by default.
@@ -164,6 +207,7 @@ export function computeDisclosureScrollAdjustment({
   afterControlBottom,
   direction,
   afterDetailsBottom = null,
+  revealOnExpand = true,
   afterReplacement = null,
 }: DisclosureScrollAdjustmentInput): DisclosureScrollAdjustment {
   const anchorDelta = afterControlTop - beforeControlTop;
@@ -175,7 +219,7 @@ export function computeDisclosureScrollAdjustment({
   const projectedBottom = effectiveBottom - anchorDelta;
   let revealed = false;
 
-  if (direction === "expand" && projectedBottom > viewportBottom) {
+  if (direction === "expand" && revealOnExpand && projectedBottom > viewportBottom) {
     const overflowBottom = projectedBottom - viewportBottom;
     const maxHeaderLift = Math.max(0, projectedTop - viewportTop);
     if (overflowBottom > 0.5 && maxHeaderLift > 0.5) {

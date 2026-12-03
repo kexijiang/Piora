@@ -22,6 +22,7 @@ import {createRoot} from "react-dom/client";
 import {I18nProvider} from "@/hooks/useI18n";
 import {ChatHistory} from "@/components/ChatHistory";
 import {useAgentSession} from "@/hooks/useAgentSession";
+import {CHAT_DISCLOSURE_SETTLE_EVENT} from "@/lib/chat-scroll";
 const saved=[],ids=[];
 for(let i=0;i<30;i++) {
   saved.push({role:"user",content:"历史问题 "+i,timestamp:1000+i*100},
@@ -43,6 +44,7 @@ const session={id:"fixture",cwd:"C:/fixture",name:"Fixture",modified:"one"};
 function App(){
   const state=useAgentSession({session,newSessionCwd:null}),history=useRef(null);
   window.state=state;
+  window.disclosureSettleEvent=CHAT_DISCLOSURE_SETTLE_EVENT;
   window.reveal=()=>{state.pauseHistoryFollow();history.current.revealEntry("current-user")};
   window.resume=()=>state.handleScrollToBottom();
   return <main><button style={{position:"fixed",top:8,right:8}} onClick={()=>void state.handleAbort()}>停止任务</button><div id="chat-scroll-container" className="overflow-y-auto" ref={state.scrollContainerRef}><div>{!state.loading&&<ChatHistory
@@ -115,6 +117,11 @@ createRoot(document.getElementById("root")).render(<I18nProvider><App/></I18nPro
           const observer = new MutationObserver(() => { if (!heading.isConnected) window.probe.removedHeading = true; });
           observer.observe(scroller, { childList: true, subtree: true });
           window.stopProbe = () => observer.disconnect();
+          scroller.addEventListener(window.disclosureSettleEvent, () => {
+            const spacer = scroller.querySelector("[data-chat-tail-spacer]");
+            window.probe.pausedAtSettle = window.state.liveOutputFollowPaused;
+            window.probe.bottomGap = scroller.scrollHeight - spacer.offsetHeight - scroller.clientHeight - scroller.scrollTop;
+          }, { capture: true, once: true });
           const sample = () => {
             const rect = heading.getBoundingClientRect(), viewport = scroller.getBoundingClientRect();
             window.probe.frames.push({ top: rect.top, scrollTop: scroller.scrollTop, connected: heading.isConnected,
@@ -132,7 +139,11 @@ createRoot(document.getElementById("root")).render(<I18nProvider><App/></I18nPro
         else if (cycle === 2) await heading.press("Space");
         else await heading.click();
         assert.equal(await heading.getAttribute("aria-expanded"), String(expanded));
-        assert.equal(await page.evaluate(() => window.state.liveOutputFollowPaused), true, "manual disclosure pauses live following immediately");
+        const follow = await page.evaluate(() => ({ paused: window.state.liveOutputFollowPaused,
+          pausedAtSettle: window.probe.pausedAtSettle, bottomGap: window.probe.bottomGap }));
+        assert.equal(follow.pausedAtSettle, true, "manual disclosure pauses live following before settling");
+        const shouldResume = !expanded && cycle > 0 && follow.bottomGap <= 48;
+        assert.equal(follow.paused, !shouldResume, "only a collapse back at the real bottom resumes previous live following");
         await page.evaluate(() => window.advance());
         await page.waitForFunction(() => window.probe.frames.length === 24);
         const probe = await page.evaluate(() => { window.stopProbe(); return window.probe; });
@@ -320,26 +331,45 @@ createRoot(document.getElementById("root")).render(<I18nProvider><App/></I18nPro
       assert.ok(Math.abs(frame.userTop - before.userTop) <= 1.5, `preceding message jumped from ${before.userTop} to ${frame.userTop}`);
     }
 
-    // Collapsing the expanded command and expanding via the collapsed process preview must also keep the process heading anchored.
+    // Explicitly inspecting a log from the preview should reveal the command by just enough.
     await commandToggle.click();
     const processToggle = page.locator(".compact-process-toggle");
     await processToggle.click();
-    await page.locator(".compact-process-preview .compact-command-expand").first().waitFor();
-    const previewBefore = await processToggle.evaluate(element => ({
-      top: element.getBoundingClientRect().top,
-      scrollTop: document.querySelector("#chat-scroll-container").scrollTop,
-    }));
-    await page.locator(".compact-process-preview .compact-command-expand").first().click();
+    const inspect = page.locator(".compact-process-preview .compact-command-expand").first();
+    await inspect.evaluate(button => {
+      button.addEventListener("click", () => {
+        const scroller = document.getElementById("chat-scroll-container");
+        const heading = scroller.querySelector(".compact-process-toggle");
+        window.__previewBefore = {
+          top: heading.getBoundingClientRect().top - scroller.getBoundingClientRect().top,
+          scrollTop: scroller.scrollTop,
+        };
+      }, { capture: true, once: true });
+    });
+    await inspect.click();
     await page.locator(".command-execution-card.is-expanded .cm-scroller").waitFor();
-    await page.waitForTimeout(120);
-    const previewAfter = await processToggle.evaluate(element => ({
-      top: element.getBoundingClientRect().top,
-      scrollTop: document.querySelector("#chat-scroll-container").scrollTop,
-      paused: window.state.liveOutputFollowPaused,
-    }));
-    assert.equal(previewAfter.paused, true, "expanding from the compact preview must pause live follow");
-    assert.ok(Math.abs(previewAfter.top - previewBefore.top) <= 2, `process heading jumped from ${previewBefore.top} to ${previewAfter.top}`);
-    assert.ok(Math.abs(previewAfter.scrollTop - previewBefore.scrollTop) <= 2, `outer scrollTop jumped from ${previewBefore.scrollTop} to ${previewAfter.scrollTop}`);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const preview = await processToggle.evaluate(element => {
+      const scroller = document.getElementById("chat-scroll-container");
+      const viewport = scroller.getBoundingClientRect();
+      const command = scroller.querySelector('[data-command-id="cmd-live"]').getBoundingClientRect();
+      const heading = element.getBoundingClientRect();
+      return {
+        before: window.__previewBefore,
+        top: heading.top - viewport.top,
+        scrollTop: scroller.scrollTop,
+        viewportHeight: viewport.height,
+        commandExtent: command.bottom - heading.top,
+        bottomOverflow: command.bottom - viewport.bottom,
+        paused: window.state.liveOutputFollowPaused,
+      };
+    });
+    assert.equal(preview.paused, true, "expanding from the compact preview must pause live follow");
+    const expectedLift = preview.before.top + preview.commandExtent - preview.viewportHeight;
+    assert.ok(expectedLift > 2 && expectedLift < preview.before.top, "the command must need a partial viewport lift");
+    assert.ok(Math.abs(preview.before.top - preview.top - expectedLift) <= 2, JSON.stringify(preview));
+    assert.ok(Math.abs(preview.scrollTop - preview.before.scrollTop - expectedLift) <= 2, JSON.stringify(preview));
+    assert.ok(preview.top >= -1 && Math.abs(preview.bottomOverflow) <= 2, JSON.stringify(preview));
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();
