@@ -1,5 +1,6 @@
 import type { TaskRunPhase, TaskRunState } from "./task-run";
 import { TeamError } from "./team-errors";
+import { activeDispatchStatus, settleTaskDispatch, updateDispatch } from "./team/reducer-dispatch";
 import { recordTaskAttempt, recordTaskProgress } from "./team/reducer-history";
 import {
   TEAM_DEFAULTS,
@@ -182,14 +183,6 @@ function validatePlanGraphWithoutRoom(plan: TeamPlan, tasks: readonly TeamTask[]
     for (const reviewerId of task.reviewPolicy.reviewerMemberIds) memberIds.add(reviewerId);
   }
   validateTeamPlan(plan, { members: [...memberIds].map((memberId) => ({ memberId })) as CollaborationRoomV3["members"] }, tasks, runId);
-}
-
-function updateDispatch(dispatch: TeamDispatchState, at: number, patch: Partial<TeamDispatchState>): void {
-  Object.assign(dispatch, patch, { updatedAt: at });
-}
-
-function activeDispatchStatus(status: TeamDispatchState["status"]): boolean {
-  return ["requested", "accepted", "queued", "running"].includes(status);
 }
 
 function taskHasRuntimeVerification(state: TeamRunState, task: TeamTask): boolean {
@@ -571,6 +564,7 @@ const TEAM_EVENT_HANDLERS: TeamEventHandlers = {
   "task.blocked": (state, event, envelope) => {
     const task = requireTask(state, event.taskId);
     requireTaskStatus(task, ["running"], event.type);
+    settleTaskDispatch(state, task, event.dispatchId, envelope.at, "completed");
     task.status = "blocked";
     task.lease = undefined;
     task.updatedAt = envelope.at;
@@ -580,6 +574,7 @@ const TEAM_EVENT_HANDLERS: TeamEventHandlers = {
   "task.failed": (state, event, envelope) => {
     const task = requireTask(state, event.taskId);
     requireTaskStatus(task, ["dispatching", "queued", "running"], event.type);
+    settleTaskDispatch(state, task, event.dispatchId, envelope.at, "failed", event.reason);
     task.status = "failed";
     task.lease = undefined;
     task.updatedAt = envelope.at;

@@ -182,8 +182,8 @@ export async function settleTeamTask(sessionId: string, toolCallId: string, inpu
   if (!task) throw new TeamError("TEAM_TASK_NOT_FOUND", "Team task was not found.");
   const events: AppendTeamEventInput[] = [{
     event: input.status === "blocked"
-      ? { type: "task.blocked", taskId: context.taskId, reason: input.reason } as const
-      : { type: "task.failed", taskId: context.taskId, reason: input.reason, retryable: input.retryable ?? false } as const,
+      ? { type: "task.blocked", taskId: context.taskId, dispatchId: context.dispatchId, reason: input.reason } as const
+      : { type: "task.failed", taskId: context.taskId, dispatchId: context.dispatchId, reason: input.reason, retryable: input.retryable ?? false } as const,
     actor: { kind: "member", memberId: context.memberId, sessionId } as const,
   }];
   if (input.status === "failed" && input.retryable === true && task.attempt < task.maxAttempts) {

@@ -348,8 +348,8 @@ export type TeamRunEvent =
   | { type: "task.review_submitted"; taskId: string; decision: TeamReviewDecision }
   | { type: "task.changes_requested"; taskId: string; reason: string }
   | { type: "task.completed"; taskId: string }
-  | { type: "task.blocked"; taskId: string; reason: string }
-  | { type: "task.failed"; taskId: string; reason: string; retryable: boolean }
+  | { type: "task.blocked"; taskId: string; dispatchId?: string; reason: string }
+  | { type: "task.failed"; taskId: string; dispatchId?: string; reason: string; retryable: boolean }
   | { type: "task.interrupted"; taskId: string; reason: string }
   | { type: "task.requeued"; taskId: string; reason: string }
   | { type: "task.cancelled"; taskId: string; reason: string }
