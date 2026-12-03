@@ -133,6 +133,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       maxConcurrency?: number;
       leaseDurationMs?: number;
       adaptiveReplan?: boolean;
+      planApproval?: "never" | "auto" | "always";
       taskId?: string;
       title?: string;
       description?: string;
@@ -227,6 +228,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         maxConcurrency: body.maxConcurrency,
         leaseDurationMs: body.leaseDurationMs,
         adaptiveReplan: body.adaptiveReplan,
+        planApproval: body.planApproval,
         requestedBy: body.sessionId,
       }) });
     }

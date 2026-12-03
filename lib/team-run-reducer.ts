@@ -131,6 +131,9 @@ const TEAM_EVENT_HANDLERS: TeamEventHandlers = {
   },
   "plan.submitted": (state, event, envelope) => {
     if (state.phase !== "planning") fail(`Cannot submit a plan while run is ${state.phase}.`);
+    if (event.plan.revision !== (state.previousPlan?.revision ?? 0) + 1) {
+      throw new TeamError("TEAM_INVALID_PLAN", "Submitted plan revision must follow the previous version.");
+    }
     validatePlanGraphWithoutRoom(event.plan, event.tasks, state.id);
     if (Object.keys(state.tasks).length > 0) fail("A plan has already populated this TeamRun.");
     state.plan = structuredClone(event.plan);
@@ -285,7 +288,9 @@ const TEAM_EVENT_HANDLERS: TeamEventHandlers = {
     task.updatedAt = envelope.at;
   },
   "task.dispatch_requested": (state, event, envelope) => {
-    if (state.replan?.active) fail("Cannot dispatch new tasks during an active replan.");
+    if (state.replan?.active || state.waitingKind === "plan_approval" || state.waitingKind === "budget") {
+      fail("Cannot dispatch new tasks during a replan or a pending decision.");
+    }
     const task = requireTask(state, event.taskId);
     requireTaskStatus(task, ["ready"], event.type);
     if (event.dispatch.taskId !== task.id || event.dispatch.attempt !== task.attempt + 1 || event.dispatch.leaseTokenHash !== event.leaseTokenHash) {
@@ -554,7 +559,7 @@ export function reduceTeamRunEvent(current: TeamRunState | undefined, envelope: 
   state.revision = envelope.cursor;
   state.updatedAt = envelope.at;
   if ([
-    "planning.requested", "plan.submitted", "replan.requested", "plan.revised", "run.started", "run.resumed", "run.synthesis_requested",
+    "planning.requested", "plan.submitted", "plan.approved", "replan.requested", "plan.revised", "run.started", "run.resumed", "run.synthesis_requested",
     "task.ready", "task.dispatch_requested", "task.review_requested", "task.changes_requested", "task.requeued",
   ].includes(event.type)) state.schedulingSteps += 1;
   if (state.schedulingSteps > TEAM_DEFAULTS.maxRunSteps) {

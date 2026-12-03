@@ -55,6 +55,23 @@ function buildReplanLines(run: TeamRunState): string[] {
   ];
 }
 
+function buildPlanningLines(room: CollaborationRoomV3, run: TeamRunState): string[] {
+  return [
+    ...(room.coordination.planApproval === "never" ? [
+      "计划提交后由系统自动开始执行，不存在用户审批步骤。",
+      "不要告诉用户‘等待批准’或要求用户再次确认计划。",
+    ] : ["计划可能需要用户确认后才开始执行。系统会展示确认卡片，无需在回复里催促用户。"]),
+    "Mark tasks involving data deletion, release or CI configuration, broad refactors, or paid external resources as risk: high.",
+    "Set requestApproval=true if the user should explicitly confirm this plan.",
+    "能力标签只用于优先匹配；即使没有完全匹配的专长，也会回退给可用的通用执行者。",
+    "Use capability tags from the team roster in requiredCapabilities, unless the objective genuinely needs a capability the team lacks.",
+    "Set preferredMemberId only for work that clearly suits one member; use their exact memberId.",
+    "Keep independent tasks parallel and give each task a deliverable its dependents can use directly.",
+    "The system inserts integration work for changes made by multiple members in separate worktrees; add an integration task only for special requirements.",
+    ...(run.previousPlan ? [`Previous plan (revision ${run.previousPlan.revision}):`, JSON.stringify(run.previousPlan)] : []),
+  ];
+}
+
 export function buildTeamRosterLines(room: CollaborationRoomV3, state: TeamRunState): string[] {
   const roster = room.members.map(({ memberId, profile, binding }) => JSON.stringify({
     memberId, name: profile.name, role: profile.role, capabilities: profile.capabilities,
@@ -179,15 +196,7 @@ export function buildDynamicTeamContext(sessionId: string): { systemPrompt: stri
         ...(reviews.flatMap((review) => review.findings.map((finding) => `- [${finding.severity}] ${finding.title}: ${finding.detail}`))),
         "Recent relevant room messages:",
         ...(transcript.length > 0 ? transcript : ["(none)"]),
-        ...(context.purpose === "planning" ? [
-          "计划提交后由系统自动开始执行，不存在用户审批步骤。",
-          "不要告诉用户‘等待批准’或要求用户再次确认计划。",
-          "能力标签只用于优先匹配；即使没有完全匹配的专长，也会回退给可用的通用执行者。",
-          "Use capability tags from the team roster in requiredCapabilities, unless the objective genuinely needs a capability the team lacks.",
-          "Set preferredMemberId only for work that clearly suits one member; use their exact memberId.",
-          "Keep independent tasks parallel and give each task a deliverable its dependents can use directly.",
-          "The system inserts integration work for changes made by multiple members in separate worktrees; add an integration task only for special requirements.",
-        ] : []),
+        ...(context.purpose === "planning" ? buildPlanningLines(room, run) : []),
         ...actionContract,
         `Exact next required tool action: ${nextAction}`,
       ].join("\n"),

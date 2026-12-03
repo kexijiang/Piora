@@ -1,0 +1,71 @@
+.decisionCard {
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid color-mix(in srgb, #c18228 32%, var(--border));
+  border-radius: 8px;
+  background: color-mix(in srgb, #c18228 5%, var(--bg));
+  overflow-wrap: anywhere;
+}
+
+.decisionHeading,
+.decisionActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.decisionHeading {
+  justify-content: space-between;
+}
+
+.decisionStatus {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.decisionActions > button {
+  padding: 6px 11px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--text);
+  background: var(--bg);
+  font-size: var(--text-sm);
+}
+
+.decisionActions > .decisionPrimary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.decisionActions > button:disabled {
+  opacity: .6;
+  cursor: default;
+}
+
+.decisionFeedback {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+
+.decisionFeedback textarea {
+  width: 100%;
+  min-width: 0;
+  resize: vertical;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.decisionError {
+  margin: 0;
+  color: var(--danger, #be3030);
+  font-size: var(--text-sm);
+}

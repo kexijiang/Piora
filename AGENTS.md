@@ -139,6 +139,7 @@ components/
   MessageView.tsx           assistant/message orchestration; subcomponents under components/message-view/
   SessionSidebar.tsx        sidebar composition; details live under components/sidebar/
   Room*.tsx                 room navigation, settings, and multi-agent workspace
+  room-team/                Team run decision cards and workspace interactions
   Companion*.tsx            companion settings, pet renderer, and desktop companion window
   FileExplorer/FileViewer   allow-listed file navigation, editing, and previews (subcomponents under components/file-explorer/ and components/file-viewer/)
   Models/Extensions/Plugins/SkillsConfig model, extension, package, and skill settings (subcomponents under components/models-config/ and components/plugins-config/)

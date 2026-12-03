@@ -1,10 +1,12 @@
 import { TeamError } from "../team-errors";
 import type { ReplanTrigger, TeamReplanState, TeamRunEvent, TeamRunEventEnvelope, TeamRunState } from "../team-types";
 import { applyPlanRevision } from "./plan-revision";
+import { requireCurrentPlanApproval } from "./plan-approval";
 import { activeDispatchStatus, updateDispatch } from "./reducer-dispatch";
 import { requireText } from "./validation";
 
-type ReplanEventType = "replan.requested" | "replan.trigger_deferred" | "plan.revised" | "replan.resolved";
+type ReplanEventType = "replan.requested" | "replan.trigger_deferred" | "plan.revised" | "replan.resolved"
+  | "plan.approval_requested" | "plan.approved" | "plan.changes_requested";
 type ReplanHandlers = {
   [Type in ReplanEventType]: (
     state: TeamRunState, event: Extract<TeamRunEvent, { type: Type }>, envelope: TeamRunEventEnvelope,
@@ -35,6 +37,39 @@ export function replanTaskId(sequence: number): string {
 }
 
 export const REPLAN_EVENT_HANDLERS: ReplanHandlers = {
+  "plan.approval_requested": (state, event) => {
+    if (state.phase !== "planning" || state.plan?.revision !== event.revision) invalidTransition("Approval requires the current submitted plan.");
+    state.phase = "waiting_user";
+    state.waitingKind = "plan_approval";
+  },
+  "plan.approved": (state, event) => {
+    requireCurrentPlanApproval(state, event.revision);
+    state.phase = "running";
+    state.waitingKind = undefined;
+    state.waitingReason = undefined;
+    state.previousPlan = undefined;
+    state.approvedPlanRevision = event.revision;
+  },
+  "plan.changes_requested": (state, event) => {
+    const plan = requireCurrentPlanApproval(state, event.revision);
+    if (Object.values(state.tasks).some((task) => task.attempt > 0 || task.status !== "pending")) {
+      invalidTransition("A plan with started tasks requires a dynamic revision.");
+    }
+    state.previousPlan = {
+      revision: plan.revision, objective: plan.objective,
+      tasks: Object.values(state.tasks).map(({ id, title, description, dependsOn, risk }) => ({ id, title, description, dependsOn, risk })),
+    };
+    state.plan = undefined;
+    state.tasks = {};
+    state.successCriteria = [];
+    state.phase = "planning";
+    state.waitingKind = undefined;
+    state.waitingReason = undefined;
+    state.retryGeneration = (state.retryGeneration ?? 0) + 1;
+    const messageId = requireText(event.feedbackMessageId, "Plan feedback message id", 160);
+    state.guidance ??= [];
+    if (!state.guidance.some((item) => item.messageId === messageId)) state.guidance.push({ messageId });
+  },
   "replan.requested": (state, event, envelope) => {
     if (!canReplanInPhase(state) || state.replan?.active) invalidTransition("Cannot start another Team replan in the current state.");
     const replan: TeamReplanState = state.replan ??= { count: 0, sequence: 0, pendingTriggers: [], log: [] };

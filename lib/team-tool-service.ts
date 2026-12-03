@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { getTeamCoordinatorService } from "./team-coordinator-service";
-import { requireTeamToolContext } from "./team-prompt-context";
+import { requireTeamToolContext, validateTeamExecutionContext } from "./team-prompt-context";
 import { getRoom, publishRoomArtifact } from "./room-store";
 import { validateTeamPlan } from "./team-run-reducer";
 import { getTeamRunStore } from "./team-run-store";
@@ -8,6 +8,7 @@ import { TeamError } from "./team-errors";
 import { getActivePromptRun } from "./prompt-run-registry";
 import { validateHandoff } from "./team/handoff";
 import { buildPlanTask } from "./team/plan-task";
+import { planNeedsApproval } from "./team/plan-approval";
 import { integrationTaskId } from "./team/integration";
 import { appendLatestTeamEvents } from "./team/tool-events";
 import type { AppendTeamEventInput, PlanTaskDraft, TeamPlan, TeamReviewDecision, TeamRunState, TeamTaskHandoff } from "./team-types";
@@ -16,6 +17,7 @@ export { submitTeamReplan } from "./team/replan-tool";
 
 export interface SubmitPlanInput {
   objective: string;
+  requestApproval?: boolean;
   assumptions: string[];
   successCriteria: Array<{ id: string; description: string; required?: boolean }>;
   tasks: PlanTaskDraft[];
@@ -37,28 +39,31 @@ export async function submitTeamPlan(sessionId: string, toolCallId: string, inpu
   const room = getRoom(context.roomId);
   const member = room.members.find((candidate) => candidate.memberId === context.memberId)!;
   if (member.profile.role !== "coordinator" && member.profile.role !== "planner") throw new TeamError("TEAM_INVALID_CONTEXT", "Only a Coordinator or Planner can submit a plan.");
-  let state = getTeamRunStore().getTeamRun(context.roomId, context.teamRunId);
   const now = Date.now();
-  const taskIds = new Set(input.tasks.map((task) => `${state.id}:${task.id}`));
-  if (taskIds.has(integrationTaskId(state.id))) throw new TeamError("TEAM_INVALID_PLAN", "Use a non-reserved task id and the integration capability for an explicit integration task.");
+  const taskIds = new Set(input.tasks.map((task) => `${context.teamRunId}:${task.id}`));
+  if (taskIds.has(integrationTaskId(context.teamRunId))) throw new TeamError("TEAM_INVALID_PLAN", "Use a non-reserved task id and the integration capability for an explicit integration task.");
   if (taskIds.size !== input.tasks.length) throw new TeamError("TEAM_INVALID_PLAN", "Task slugs must be unique.");
-  const tasks = input.tasks.map((task) => buildPlanTask(state.id, task, taskIds, room.coordination, now));
-  const plan: TeamPlan = {
-    schemaVersion: 1,
-    revision: 1,
-    objective: state.objective,
-    assumptions: input.assumptions,
-    successCriteria: input.successCriteria.map((criterion) => ({ ...criterion, required: criterion.required ?? true, status: "pending", evidenceIds: [] })),
-    taskIds: tasks.map((task) => task.id),
-    submittedByMemberId: context.memberId,
-    createdAt: now,
-    updatedAt: now,
-  };
-  validateTeamPlan(plan, room, tasks, state.id);
-  state = await appendLatestTeamEvents(state.roomId, state.id, () => [
-    { event: { type: "plan.submitted", plan, tasks }, actor: { kind: "member", memberId: context.memberId, sessionId } },
-    { event: { type: "run.started" }, actor: { kind: "system", id: "piora" } },
-  ]);
+  const tasks = input.tasks.map((task) => buildPlanTask(context.teamRunId, task, taskIds, room.coordination, now));
+  const state = await appendLatestTeamEvents(context.roomId, context.teamRunId, (current) => {
+    validateTeamExecutionContext(context, sessionId);
+    const plan: TeamPlan = {
+      schemaVersion: 1,
+      revision: (current.previousPlan?.revision ?? 0) + 1,
+      ...(input.requestApproval === undefined ? {} : { requestApproval: input.requestApproval }),
+      objective: current.objective,
+      assumptions: input.assumptions,
+      successCriteria: input.successCriteria.map((criterion) => ({ ...criterion, required: criterion.required ?? true, status: "pending", evidenceIds: [] })),
+      taskIds: tasks.map((task) => task.id),
+      submittedByMemberId: context.memberId,
+      createdAt: now,
+      updatedAt: now,
+    };
+    validateTeamPlan(plan, room, tasks, current.id);
+    return [
+      { event: { type: "plan.submitted", plan, tasks }, actor: { kind: "member", memberId: context.memberId, sessionId } },
+      { event: planNeedsApproval(plan, tasks, room) ? { type: "plan.approval_requested", revision: plan.revision } : { type: "run.started" } },
+    ];
+  });
   return reconcileAfterMutation(state.roomId, state.id, "plan_submitted");
 }
 

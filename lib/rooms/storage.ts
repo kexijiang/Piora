@@ -308,6 +308,7 @@ function parseRoom(value: unknown): CollaborationRoom | null {
   room.coordination.maxTaskAttempts ||= TEAM_DEFAULTS.maxTaskAttempts;
   room.coordination.requireReviewForCodeChanges ??= TEAM_DEFAULTS.requireReviewForCodeChanges;
   room.coordination.adaptiveReplan = room.coordination.adaptiveReplan !== false;
+  if (!["never", "auto", "always"].includes(room.coordination.planApproval)) room.coordination.planApproval = "never";
   return attachRoomAliases(room);
 }
 

@@ -146,6 +146,7 @@ export default function pioraRoom(api: ExtensionAPI) {
       replyTo: Type.Optional(Type.String()),
       summary: Type.Optional(Type.String({ maxLength: 64_000 })),
       assumptions: Type.Optional(Type.Array(Type.String({ maxLength: 4_000 }), { maxItems: 64 })),
+      requestApproval: Type.Optional(Type.Boolean()),
       successCriteria: Type.Optional(Type.Array(successCriterionSchema, { maxItems: 64 })),
       tasks: Type.Optional(Type.Array(planTaskSchema, { minItems: 1, maxItems: 64 })),
       decision: Type.Optional(Type.Union([Type.Literal("revise"), Type.Literal("continue"), Type.Literal("ask_user"), Type.Literal("fail_run")])),
@@ -180,7 +181,10 @@ export default function pioraRoom(api: ExtensionAPI) {
       }
       if (params.action === "submit_plan") {
         if (!params.content || !params.assumptions || !params.successCriteria || !params.tasks) throw new Error("submit_plan requires `content` (the plan objective), assumptions, successCriteria, and tasks.");
-        const state = await submitTeamPlan(sessionId, toolCallId, { objective: params.content, assumptions: params.assumptions, successCriteria: params.successCriteria, tasks: params.tasks });
+        const state = await submitTeamPlan(sessionId, toolCallId, {
+          objective: params.content, assumptions: params.assumptions, successCriteria: params.successCriteria, tasks: params.tasks,
+          requestApproval: params.requestApproval,
+        });
         return textResult(`Submitted Team plan revision ${state.plan?.revision}.`, { state });
       }
       if (params.action === "submit_replan") {

@@ -1,4 +1,4 @@
-import type { TeamExecutionContext, TeamRunState, TeamTask } from "../team-types";
+import type { TeamExecutionContext, TeamPlanApprovalMode, TeamRunState, TeamTask } from "../team-types";
 
 export function nextDispatchAttempt(state: TeamRunState, purpose: TeamExecutionContext["purpose"], taskId: string, memberId?: string): number {
   return Math.max(0, ...Object.values(state.activeDispatches)
@@ -8,8 +8,14 @@ export function nextDispatchAttempt(state: TeamRunState, purpose: TeamExecutionC
     .map((dispatch) => dispatch.attempt)) + 1;
 }
 
-export function dispatchPrompt(purpose: TeamExecutionContext["purpose"], task?: TeamTask): string {
-  if (purpose === "planning") return "立即创建并提交结构化团队计划。使用 piora_room 的 submit_plan；计划提交后会自动执行，不需要用户批准，不要回复‘等待批准’。";
+export function planningDispatchPrompt(policy: TeamPlanApprovalMode): string {
+  return "立即创建并提交结构化团队计划。使用 piora_room 的 submit_plan；"
+    + (policy === "never"
+      ? "计划提交后会自动执行，不需要用户批准，不要回复‘等待批准’。"
+      : "系统会依据群设置判断是否需要确认，并展示确认卡片。");
+}
+
+export function dispatchPrompt(purpose: Exclude<TeamExecutionContext["purpose"], "planning">, task?: TeamTask): string {
   if (purpose === "review") return `Review task ${task?.id ?? ""} independently and submit the decision through piora_room submit_review.`;
   if (purpose === "synthesis") return "Synthesize the verified TeamRun delivery and call piora_room complete_run. Prose alone cannot complete the run.";
   if (purpose === "replan") return [

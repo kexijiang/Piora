@@ -4,6 +4,7 @@ import type { CollaborationRoom, RoomArtifact, RoomMember } from "@/lib/room-typ
 import type { TeamRunState } from "@/lib/team-types";
 import { useI18n } from "@/hooks/useI18n";
 import { AliIcon } from "./AliIcon";
+import { roomRunPhaseKey, roomWaitingActionKey } from "./room-team/waiting-copy";
 import styles from "./RoomWorkspace.module.css";
 
 export function RoomAvatar({ member, name, role, user, small }: { member?: RoomMember; name?: string; role?: RoomMember["profile"]["role"]; user?: boolean; small?: boolean }) {
@@ -11,8 +12,8 @@ export function RoomAvatar({ member, name, role, user, small }: { member?: RoomM
   return <span className={`${styles.avatar}${small ? ` ${styles.smallAvatar}` : ""}`} data-role={user ? "user" : role ?? member?.profile.role ?? "participant"} aria-hidden="true">{label.trim().slice(0, 1)}</span>;
 }
 
-export function RoomTaskSummary({ run, busy, onDetails, onAction, onAnswer }: {
-  run: TeamRunState; busy?: boolean; onDetails: () => void; onAction: (action: "resume" | "cancel") => void; onAnswer: () => void;
+export function RoomTaskSummary({ run, busy, onDetails, onAction, onWaitingAction }: {
+  run: TeamRunState; busy?: boolean; onDetails: () => void; onAction: (action: "resume" | "cancel") => void; onWaitingAction: () => void;
 }) {
   const { t } = useI18n();
   const tasks = Object.values(run.tasks);
@@ -21,13 +22,13 @@ export function RoomTaskSummary({ run, busy, onDetails, onAction, onAnswer }: {
   return <section className={styles.taskSummary} aria-label={run.objective} data-room-task-summary="">
     <span className={styles.taskIcon}><AliIcon name="file" size={22} /></span>
     <div className={styles.taskSummaryBody}>
-      <div className={styles.taskTitle}><strong>{run.objective.split("\n")[0]}</strong><span className={styles.badge} data-phase={run.phase}>{t(run.stopRequested ? "roomUx.stopping" : `roomUx.phase.${run.phase}`)}</span></div>
+      <div className={styles.taskTitle}><strong>{run.objective.split("\n")[0]}</strong><span className={styles.badge} data-phase={run.phase}>{t(roomRunPhaseKey(run))}</span></div>
       <small>{tasks.length ? t("roomUx.completedCount", { done, total: tasks.length }) : t("roomUx.waitingPlan")}</small>
       {tasks.length > 0 ? <progress max={tasks.length} value={done} aria-label={t("roomUx.completedCount", { done, total: tasks.length })} /> : null}
     </div>
     <div className={styles.taskSummaryActions}>
       <button type="button" className={styles.primaryButton} onClick={onDetails}>{t("roomUx.viewDetails")}</button>
-      {run.phase === "waiting_user" && !run.stopRequested ? <button type="button" onClick={onAnswer}>{t("roomUx.answer")}</button> : null}
+      {run.phase === "waiting_user" && !run.stopRequested ? <button type="button" onClick={onWaitingAction}>{t(roomWaitingActionKey(run))}</button> : null}
       {["interrupted", "failed"].includes(run.phase) && !run.stopRequested ? <button type="button" disabled={busy} onClick={() => onAction("resume")}>{t("roomUx.resume")}</button> : null}
       {!terminal ? <button type="button" disabled={busy} onClick={() => onAction("cancel")}>{t(run.stopRequested ? "roomUx.retryStop" : "roomUx.stop")}</button> : null}
     </div>

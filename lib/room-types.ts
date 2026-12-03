@@ -149,7 +149,7 @@ export interface RoomMessage {
   threadRootId?: string;
   teamRunId?: string;
   taskId?: string;
-  kind?: "message" | "handoff" | "question" | "delivery";
+  kind?: "message" | "handoff" | "question" | "delivery" | "plan_approval" | "budget_limit";
   targetMemberIds?: string[];
   attachments?: RoomAttachment[];
   /** Bounded automatic-routing metadata used to prevent reply storms. */

@@ -51,14 +51,19 @@ export async function createManagedRoom(input: ManagedRoomInput, dependencies = 
   try {
     const receiptPath = join(root, "receipt.json");
     const fingerprint = createHash("sha256").update(JSON.stringify({ ...input, cwd })).digest("hex");
-    type CreationReceipt = { roomId: string; fingerprint: string; memberIds: string[] };
+    type CreationReceipt = { roomId: string; fingerprint: string; memberIds: string[]; initialPlanApproval?: "auto" };
     const saved = existsSync(receiptPath) ? JSON.parse(readFileSync(receiptPath, "utf8")) as CreationReceipt : undefined;
     if (saved && saved.fingerprint !== fingerprint) throw new TeamError("TEAM_REVISION_CONFLICT", "创建内容已改变，请重新创建群聊。");
-    const receipt = saved ?? { roomId: randomUUID(), fingerprint, memberIds: normalized.map(() => randomUUID()) };
+    const receipt: CreationReceipt = saved ?? {
+      roomId: randomUUID(), fingerprint, memberIds: normalized.map(() => randomUUID()), initialPlanApproval: "auto",
+    };
     // Journal identity before the first Room mutation, so a process crash can resume the same room.
     const temporary = `${receiptPath}.tmp`;
-    writeFileSync(temporary, JSON.stringify(receipt), { mode: 0o600, flush: true });
-    renameSync(temporary, receiptPath);
+    const writeReceipt = () => {
+      writeFileSync(temporary, JSON.stringify(receipt), { mode: 0o600, flush: true });
+      renameSync(temporary, receiptPath);
+    };
+    writeReceipt();
     const project = await resolveProject(cwd);
     const leaderIndex = normalized.findIndex((profile) => profile.role === "coordinator");
     const leader = normalized[leaderIndex];
@@ -93,6 +98,14 @@ export async function createManagedRoom(input: ManagedRoomInput, dependencies = 
       room = updateRoomAgentBinding(room.id, actor, member.memberId, binding);
     }
     const actor = room.members.find((member) => member.memberId === room!.coordination.coordinatorMemberId)!.binding.sessionId;
-    return configureRoomCoordination(room.id, { mode: input.template === "project" ? "team" : "manual", coordinatorSessionId: actor, requestedBy: actor });
+    const configured = configureRoomCoordination(room.id, {
+      mode: input.template === "project" ? "team" : "manual", coordinatorSessionId: actor, requestedBy: actor,
+      planApproval: receipt.initialPlanApproval,
+    });
+    if (receipt.initialPlanApproval) {
+      delete receipt.initialPlanApproval;
+      writeReceipt();
+    }
+    return configured;
   } finally { await release(); }
 }

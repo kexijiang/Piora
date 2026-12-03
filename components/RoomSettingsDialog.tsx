@@ -3,6 +3,7 @@ import { APP_DISPLAY_NAME } from "@/lib/branding";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
+import { useI18n } from "@/hooks/useI18n";
 import {
   getRoomMemberName,
   getRoomMemberSessionId,
@@ -11,7 +12,7 @@ import {
   type RoomMember,
   type RoomMemberRole,
 } from "@/lib/room-types";
-import type { TeamAgentProfile, TeamThinkingLevel } from "@/lib/team-types";
+import type { TeamAgentProfile, TeamPlanApprovalMode, TeamThinkingLevel } from "@/lib/team-types";
 import type { SessionInfo } from "@/lib/types";
 import { AliIcon } from "./AliIcon";
 import { AITextAreaField } from "./AITextAreaField";
@@ -103,6 +104,7 @@ export function RoomSettingsDialog({
   onRoomDeleted: (roomId: string) => void;
   initialSection?: Section;
 }) {
+  const { t } = useI18n();
   const [section, setSection] = useState<Section>(initialSettingsSection(initialSection));
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
   const [audit, setAudit] = useState<RoomAuditEntry[]>([]);
@@ -120,6 +122,8 @@ export function RoomSettingsDialog({
   const [coordinationMode, setCoordinationMode] = useState(room.coordination.mode);
   const [coordinatorId, setCoordinatorId] = useState(actorSessionId(room) ?? "");
   const [maxConcurrency, setMaxConcurrency] = useState(room.coordination.maxConcurrency);
+  const [planApproval, setPlanApproval] = useState<TeamPlanApprovalMode>(() => room.coordination.planApproval ?? "never");
+  const [adaptiveReplan, setAdaptiveReplan] = useState(room.coordination.adaptiveReplan !== false);
   const [leaseMinutes, setLeaseMinutes] = useState(Math.round(room.coordination.leaseDurationMs / 60_000));
   const [removeConfirmId, setRemoveConfirmId] = useState<string | null>(null);
   const [advancedMemberIds, setAdvancedMemberIds] = useState<Set<string>>(new Set());
@@ -147,6 +151,8 @@ export function RoomSettingsDialog({
     setCoordinationMode(room.coordination.mode);
     setCoordinatorId(actorSessionId(room) ?? "");
     setMaxConcurrency(room.coordination.maxConcurrency);
+    setPlanApproval(room.coordination.planApproval ?? "never");
+    setAdaptiveReplan(room.coordination.adaptiveReplan !== false);
     setLeaseMinutes(Math.round(room.coordination.leaseDurationMs / 60_000));
   }, [room]);
 
@@ -386,6 +392,8 @@ export function RoomSettingsDialog({
     mode: coordinationMode,
     targetSessionId: coordinatorId,
     maxConcurrency,
+    planApproval,
+    adaptiveReplan,
     leaseDurationMs: leaseMinutes * 60_000,
   }, "编排策略已保存").catch(() => {});
 
@@ -508,6 +516,14 @@ export function RoomSettingsDialog({
                 <label className={styles.field}><span>运行模式</span><select value={coordinationMode} onChange={(event) => setCoordinationMode(event.target.value as "manual" | "team")}><option value="manual">自由群聊</option><option value="team">协调者编排</option></select></label>
                 <label className={styles.field}><span>协调智能体</span><select value={coordinatorId} onChange={(event) => setCoordinatorId(event.target.value)}>{room.members.map((member) => <option key={member.memberId} value={getRoomMemberSessionId(member)}>{getRoomMemberName(member)}</option>)}</select></label>
                 <div className={styles.agentGrid}><label className={styles.field}><span>最大并发</span><input type="number" min={1} max={16} value={maxConcurrency} onChange={(event) => setMaxConcurrency(Number(event.target.value))} /></label><label className={styles.field}><span>任务租约（分钟）</span><input type="number" min={1} max={60} value={leaseMinutes} onChange={(event) => setLeaseMinutes(Number(event.target.value))} /></label></div>
+                <label className={styles.field}><span>{t("roomUx.planApprovalPolicy")}</span>
+                  <select value={planApproval} onChange={(event) => setPlanApproval(event.target.value as TeamPlanApprovalMode)}>
+                    <option value="never">{t("roomUx.planApprovalNever")}</option>
+                    <option value="auto">{t("roomUx.planApprovalAuto")}</option>
+                    <option value="always">{t("roomUx.planApprovalAlways")}</option>
+                  </select>
+                </label>
+                <label><input type="checkbox" checked={adaptiveReplan} onChange={(event) => setAdaptiveReplan(event.target.checked)} /> {t("roomUx.adaptiveReplan")}</label>
                 <div className={styles.roleGuide}>{roleOptions.map((role) => <div key={role.value}><strong>{role.label}</strong><span>{role.detail}</span></div>)}</div>
                 <div className={styles.actions}><button type="button" className={styles.primary} disabled={Boolean(busy) || !coordinatorId} onClick={saveCoordination}>保存编排策略</button></div>
               </div>

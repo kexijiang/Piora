@@ -154,6 +154,7 @@ export function createRoom(input: {
       maxTaskAttempts: TEAM_DEFAULTS.maxTaskAttempts,
       requireReviewForCodeChanges: TEAM_DEFAULTS.requireReviewForCodeChanges,
       adaptiveReplan: true,
+      planApproval: "never",
     },
     workspace: { mode: "managed", path: paths.workspace, label: "共享工作区", instructions: "", defaultAgentWorkspace: "dedicated_worktree" },
     paths: { root: paths.root, shared: paths.shared, privateRoot: paths.privateRoot },
@@ -572,12 +573,14 @@ export function configureRoomCoordination(roomId: string, input: {
   maxConcurrency?: number;
   leaseDurationMs?: number;
   adaptiveReplan?: boolean;
+  planApproval?: CollaborationRoom["coordination"]["planApproval"];
   requestedBy?: string;
 }): CollaborationRoom {
   const room = getRoom(roomId);
   if (input.requestedBy) requireCoordinator(room, input.requestedBy);
   if (input.coordinatorSessionId) requireMember(room, input.coordinatorSessionId);
   if (input.adaptiveReplan !== undefined && typeof input.adaptiveReplan !== "boolean") throw new Error("adaptiveReplan must be a boolean.");
+  if (input.planApproval !== undefined && !["never", "auto", "always"].includes(input.planApproval)) throw new Error("Invalid plan approval policy.");
   const coordinator = input.coordinatorSessionId
     ? room.members.find((member) => member.sessionId === input.coordinatorSessionId)
     : room.members.find((member) => member.memberId === room.coordination.coordinatorMemberId);
@@ -588,6 +591,7 @@ export function configureRoomCoordination(roomId: string, input: {
     maxConcurrency: Math.max(1, Math.min(16, Math.floor(input.maxConcurrency ?? room.coordination?.maxConcurrency ?? 2))),
     leaseDurationMs: Math.max(30_000, Math.min(60 * 60_000, Math.floor(input.leaseDurationMs ?? room.coordination?.leaseDurationMs ?? 5 * 60_000))),
     adaptiveReplan: input.adaptiveReplan ?? room.coordination.adaptiveReplan,
+    planApproval: input.planApproval ?? room.coordination.planApproval,
   };
   attachRoomAliases(room);
   if (input.coordinatorSessionId) {

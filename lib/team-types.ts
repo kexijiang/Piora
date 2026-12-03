@@ -77,6 +77,8 @@ export interface RoomMemberV3 {
   joinedAt: number;
 }
 
+export type TeamPlanApprovalMode = "never" | "auto" | "always";
+
 export interface CollaborationRoomV3 {
   schemaVersion: 3;
   id: string;
@@ -98,6 +100,7 @@ export interface CollaborationRoomV3 {
     maxTaskAttempts: number;
     requireReviewForCodeChanges: boolean;
     adaptiveReplan: boolean;
+    planApproval: TeamPlanApprovalMode;
   };
   workspace: {
     mode: "managed" | "custom";
@@ -124,6 +127,7 @@ export interface TeamSuccessCriterion {
 export interface TeamPlan {
   schemaVersion: 1;
   revision: number;
+  requestApproval?: boolean;
   objective: string;
   assumptions: string[];
   successCriteria: TeamSuccessCriterion[];
@@ -318,6 +322,10 @@ export type ReplanTrigger =
 
 export type ReplanDecision = "revise" | "continue" | "ask_user" | "fail_run";
 
+export type TeamPlanApprovalDecision =
+  | { kind: "plan_approval"; revision: number; decision: "approve" }
+  | { kind: "plan_approval"; revision: number; decision: "revise"; feedback: string };
+
 export interface TeamReplanState {
   count: number;
   sequence: number;
@@ -346,6 +354,10 @@ export interface TeamRunState {
   coordinatorMemberId: string;
   sourceMessageId?: string;
   plan?: TeamPlan;
+  approvedPlanRevision?: number;
+  previousPlan?: Pick<TeamPlan, "revision" | "objective"> & {
+    tasks: Array<Pick<TeamTask, "id" | "title" | "description" | "dependsOn" | "risk">>;
+  };
   replan?: TeamReplanState;
   tasks: Record<string, TeamTask>;
   successCriteria: TeamSuccessCriterion[];
@@ -377,6 +389,9 @@ export type TeamRunEvent =
   | { type: "planning.requested"; dispatch: TeamDispatchState }
   | { type: "plan.submitted"; plan: TeamPlan; tasks: TeamTask[] }
   | { type: "plan.rejected"; reason: string }
+  | { type: "plan.approval_requested"; revision: number }
+  | { type: "plan.approved"; revision: number }
+  | { type: "plan.changes_requested"; revision: number; feedbackMessageId: string }
   | { type: "replan.requested"; dispatch: TeamDispatchState; trigger: ReplanTrigger; sequence: number }
   | { type: "replan.trigger_deferred"; trigger: ReplanTrigger }
   | { type: "plan.revised"; revision: number; reason: string; ops: TeamPlanRevisionOp[]; addedTasks: TeamTask[]; summaryLines?: string[]; defaultReviewerMemberIds?: string[] }

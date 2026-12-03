@@ -10,12 +10,13 @@ import {
 } from "./team-execution-secrets";
 import { TeamError } from "./team-errors";
 import { activeDispatch, chooseTaskMember } from "./team/assignment";
-import { dispatchPrompt, nextDispatchAttempt } from "./team/dispatch";
+import { dispatchPrompt, nextDispatchAttempt, planningDispatchPrompt } from "./team/dispatch";
 import { integrationTaskId, planIntegration } from "./team/integration";
 import { deliverRunMilestone, publishVisibleMilestones } from "./team/milestones";
 import { taskReachedRetryLimit } from "./team/plan-revision";
 import { canReplanInPhase } from "./team/reducer-replan";
 import { advancePendingReplan, detectReplanTrigger, recoverUnqueuedReplan, replanOrFallback, requestReplan } from "./team/replan-coordinator";
+import { applyRunDecision, type TeamRunDecision } from "./team/run-decisions";
 import { deriveReadyTaskIds, isTerminalTeamRun } from "./team-run-reducer";
 import { getTeamRunStore, type CreateTeamRunInput, type TeamRunStore } from "./team-run-store";
 import {
@@ -176,7 +177,7 @@ export class TeamCoordinatorService {
     }
     const { dispatch, context } = this.createDispatch(state, member, "__planning__", "planning", attempt);
     const next = await this.store.appendTeamRunEvents(state.roomId, state.id, state.revision, [{ type: "planning.requested", dispatch }]);
-    await this.queueDispatch(next, context, dispatchPrompt("planning"));
+    await this.queueDispatch(next, context, planningDispatchPrompt(room.coordination.planApproval));
     await this.deliverPendingOutbox(next.roomId, next.id);
     const current = this.store.getTeamRun(next.roomId, next.id);
     return activeDispatch(current.activeDispatches[dispatch.dispatchId]!) ? current : this.requestPlanning(current, room);
@@ -477,6 +478,14 @@ export class TeamCoordinatorService {
 
   reconcile(roomId: string, teamRunId: string, reason: ReconcileReason): Promise<TeamRunState> {
     return this.serialize(roomId, teamRunId, () => this.reconcileUnlocked(roomId, teamRunId, reason));
+  }
+
+  async decideRun(roomId: string, teamRunId: string, decision: TeamRunDecision): Promise<TeamRunState> {
+    return this.serialize(roomId, teamRunId, async () => {
+      const state = this.store.getTeamRun(roomId, teamRunId);
+      await applyRunDecision(this.store, state, decision);
+      return this.reconcileUnlocked(roomId, teamRunId, decision.decision === "revise" ? "plan_submitted" : "user_resumed");
+    });
   }
 
   async onUserGuidance(roomId: string, teamRunId: string, messageId: string, memberIds?: string[]): Promise<TeamRunState> {
