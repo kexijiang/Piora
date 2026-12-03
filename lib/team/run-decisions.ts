@@ -3,14 +3,19 @@ import { localRoomUserAuthor } from "../room-local-user";
 import { appendRoomMessage, findRoomMessageByCorrelationId, getRoom } from "../room-store";
 import { TeamError } from "../team-errors";
 import type { TeamRunStore } from "../team-run-store";
-import type { TeamPlanApprovalDecision, TeamRunState } from "../team-types";
+import type { TeamBudgetDecision, TeamPlanApprovalDecision, TeamRunState } from "../team-types";
+import { requireBudgetDecision } from "./budget";
 import { publishVisibleMilestones } from "./milestones";
 import { planApprovalCorrelation, requireCurrentPlanApproval } from "./plan-approval";
 
-export type TeamRunDecision = TeamPlanApprovalDecision;
+export type TeamRunDecision = TeamPlanApprovalDecision | TeamBudgetDecision;
 
 export function parseRunDecision(value: unknown): TeamRunDecision {
   const body = value as { kind?: unknown; revision?: unknown; decision?: unknown; feedback?: unknown } | null;
+  if (body?.kind === "budget") {
+    if (body.decision !== "extend" && body.decision !== "stop") throw new TeamError("TEAM_INVALID_INPUT", "请选择继续运行或停止。");
+    return { kind: body.kind, decision: body.decision };
+  }
   if (body?.kind !== "plan_approval") throw new TeamError("TEAM_INVALID_INPUT", "未知的运行决策类型。");
   const { revision, decision } = body;
   if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 1) {
@@ -27,8 +32,16 @@ export function parseRunDecision(value: unknown): TeamRunDecision {
   throw new TeamError("TEAM_INVALID_INPUT", "请选择批准或修改计划。");
 }
 
-export async function applyRunDecision(store: TeamRunStore, state: TeamRunState, input: TeamRunDecision): Promise<void> {
+export async function applyRunDecision(
+  store: TeamRunStore, state: TeamRunState, input: TeamRunDecision, cancelRun: () => Promise<TeamRunState>,
+): Promise<void | TeamRunState> {
   const { roomId, id: runId } = state;
+  if (input.kind === "budget") {
+    requireBudgetDecision(state);
+    if (input.decision === "stop") return cancelRun();
+    await store.appendTeamRunEvents(roomId, runId, state.revision, [{ type: "run.budget_extended" }]);
+    return;
+  }
   requireCurrentPlanApproval(state, input.revision);
   if (input.decision === "approve") {
     await store.appendTeamRunEvents(roomId, runId, state.revision, [{ type: "plan.approved", revision: input.revision }]);

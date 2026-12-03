@@ -3,7 +3,7 @@ import type { TeamExecutionContext, TeamPlanApprovalMode, TeamRunState, TeamTask
 export function nextDispatchAttempt(state: TeamRunState, purpose: TeamExecutionContext["purpose"], taskId: string, memberId?: string): number {
   return Math.max(0, ...Object.values(state.activeDispatches)
     .filter((dispatch) => dispatch.purpose === purpose && dispatch.taskId === taskId
-      && (dispatch.retryGeneration ?? 0) === (state.retryGeneration ?? 0)
+      && (purpose === "replan" || (dispatch.retryGeneration ?? 0) === (state.retryGeneration ?? 0))
       && (!memberId || dispatch.memberId === memberId))
     .map((dispatch) => dispatch.attempt)) + 1;
 }

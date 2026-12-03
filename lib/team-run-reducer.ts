@@ -1,5 +1,6 @@
 import type { TaskRunPhase, TaskRunState } from "./task-run";
 import { TeamError } from "./team-errors";
+import { initializeTeamRunBudget, recordBudgetDispatch } from "./team/budget";
 import { assertIntegrationDelivery } from "./team/integration";
 import { activeDispatchStatus, settleTaskDispatch, updateDispatch } from "./team/reducer-dispatch";
 import { recordTaskAttempt, recordTaskProgress } from "./team/reducer-history";
@@ -162,7 +163,8 @@ const TEAM_EVENT_HANDLERS: TeamEventHandlers = {
     if (!state.guidance.some((item) => item.messageId === messageId)) state.guidance.push({ messageId, ...(event.memberIds ? { memberIds: event.memberIds } : {}) });
   },
   "run.waiting_user": (state, event, envelope) => {
-    if (!["planning", "running", "reviewing", "integrating", "synthesizing"].includes(state.phase)) fail(`Cannot wait for user while run is ${state.phase}.`);
+    const draftBudget = state.phase === "draft" && event.waitingKind === "budget";
+    if (!draftBudget && !["planning", "running", "reviewing", "integrating", "synthesizing"].includes(state.phase)) fail(`Cannot wait for user while run is ${state.phase}.`);
     state.phase = "waiting_user";
     state.waitingReason = requireText(event.reason, "Waiting reason", 8_000);
     if (event.waitingKind !== undefined) state.waitingKind = event.waitingKind;
@@ -468,6 +470,7 @@ const TEAM_EVENT_HANDLERS: TeamEventHandlers = {
   "task.interrupted": (state, event, envelope) => {
     const task = requireTask(state, event.taskId);
     requireTaskStatus(task, ["dispatching", "queued", "running"], event.type);
+    settleTaskDispatch(state, task, event.dispatchId, envelope.at, "interrupted", event.reason);
     task.status = "interrupted";
     task.lease = undefined;
     task.updatedAt = envelope.at;
@@ -533,6 +536,7 @@ export function reduceTeamRunEvent(current: TeamRunState | undefined, envelope: 
         : { kind: "user", id: envelope.actor.kind === "user" ? envelope.actor.id : "piora" }),
       coordinatorMemberId: event.coordinatorMemberId,
       ...(event.sourceMessageId === undefined ? {} : { sourceMessageId: requireText(event.sourceMessageId, "Source message id", 160) }),
+      ...(event.budgetLimits === undefined ? {} : { budget: initializeTeamRunBudget(event.budgetLimits) }),
       tasks: {},
       successCriteria: [],
       activeDispatches: {},
@@ -568,6 +572,7 @@ export function reduceTeamRunEvent(current: TeamRunState | undefined, envelope: 
 
   const handler = TEAM_EVENT_HANDLERS[event.type as MutableTeamRunEvent["type"]];
   handler(state, event as never, envelope);
+  recordBudgetDispatch(state, event);
   return state;
 }
 

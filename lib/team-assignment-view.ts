@@ -12,7 +12,7 @@ export function teamAssignmentText(run: TeamRunState, taskId: string): string {
   }));
   return JSON.stringify({
     runId: run.id, objective: run.objective, phase: run.phase,
-    plan: run.plan, currentTaskId: taskId, tasks, replan: run.replan,
+    plan: run.plan, currentTaskId: taskId, tasks, replan: run.replan, budget: run.budget,
     artifacts: run.artifacts, evidence: run.evidence, reviewDecisions: run.reviewDecisions,
   }, null, 2);
 }

@@ -40,6 +40,8 @@ const copy = {
   waitingBudget: ["等待处理预算上限", "Waiting for a budget decision"],
   budgetTitle: ["已达到运行预算", "Run budget reached"], budgetExtend: ["继续", "Continue"], budgetStop: ["停止", "Stop"],
   budgetResolved: ["已处理预算上限", "Budget decision recorded"], budgetReview: ["处理预算上限", "Review budget limit"],
+  budgetTimeMinutes: ["最长运行时间（分钟）", "Maximum duration (minutes)"],
+  budgetDispatches: ["最多派单次数", "Maximum dispatches"], budgetUnlimited: ["0 表示不限", "0 means unlimited"],
   handoff: ["任务交接", "Work handoff"], viewTask: ["查看任务", "View task"], viewDetails: ["查看详情", "View details"], stop: ["停止", "Stop"],
   resume: ["继续处理", "Continue"], retry: ["重试未完成项", "Retry unfinished work"], fullObjective: ["查看完整目标", "View full objective"], completedCount: ["已完成 {done}/{total} 项", "{done}/{total} tasks completed"],
   waitingPlan: ["正在整理任务计划", "Preparing a task plan"], noPercent: ["正在准备工作", "Preparing work"],

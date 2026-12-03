@@ -134,6 +134,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       leaseDurationMs?: number;
       adaptiveReplan?: boolean;
       planApproval?: "never" | "auto" | "always";
+      budget?: { maxWallClockMs: number; maxDispatches: number };
       taskId?: string;
       title?: string;
       description?: string;
@@ -229,6 +230,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         leaseDurationMs: body.leaseDurationMs,
         adaptiveReplan: body.adaptiveReplan,
         planApproval: body.planApproval,
+        budget: body.budget,
         requestedBy: body.sessionId,
       }) });
     }

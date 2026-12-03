@@ -114,6 +114,7 @@ export interface CreateTeamRunInput {
   createdBy: { kind: "user" | "member"; id: string };
   teamRunId?: string;
   sourceMessageId?: string;
+  budgetLimits?: NonNullable<TeamRunState["budget"]>["limits"];
   at?: number;
   correlationId?: string;
 }
@@ -252,6 +253,7 @@ export class TeamRunStore {
           coordinatorMemberId: input.coordinatorMemberId,
           createdBy: input.createdBy,
           ...(input.sourceMessageId === undefined ? {} : { sourceMessageId: input.sourceMessageId }),
+          ...(input.budgetLimits === undefined ? {} : { budgetLimits: input.budgetLimits }),
         },
       };
       const projection = replayTeamRunEvents([envelope]);

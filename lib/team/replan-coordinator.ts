@@ -1,6 +1,7 @@
 import type { TeamCoordinatorService } from "../team-coordinator-service";
 import { TEAM_DEFAULTS, type CollaborationRoomV3, type ReplanTrigger, type TeamRunState } from "../team-types";
 import { activeDispatch } from "./assignment";
+import { isBudgetExceeded } from "./budget";
 import { dispatchPrompt, nextDispatchAttempt } from "./dispatch";
 import { publishVisibleMilestones } from "./milestones";
 import { taskReachedRetryLimit } from "./plan-revision";
@@ -50,6 +51,7 @@ export async function requestReplan(
     if (replanTriggerKey(state.replan.active.trigger) === key || state.replan.pendingTriggers.some((pending) => replanTriggerKey(pending) === key)) return state;
     return deps.store.appendTeamRunEvents(state.roomId, state.id, state.revision, [{ type: "replan.trigger_deferred", trigger }]);
   }
+  if (isBudgetExceeded(state, deps.now())) return state;
   if (options?.retrySequence === undefined && trigger.kind !== "user_guidance" && shouldFallbackToLegacy(state, room)) return undefined;
   const member = [state.coordinatorMemberId, room.coordination.plannerMemberId].flatMap((id) =>
     room.members.filter((candidate) => candidate.memberId === id && candidate.binding.status === "ready"))[0];
@@ -99,7 +101,9 @@ export async function replanOrFallback(
   retrySequence?: number,
 ): Promise<TeamRunState> {
   const result = await requestReplan(deps, state, room, trigger, { retrySequence });
-  return result ?? applyLegacyReplanFallback(deps, deps.store.getTeamRun(state.roomId, state.id), room, trigger);
+  if (result) return result;
+  const next = deps.store.getTeamRun(state.roomId, state.id);
+  return isBudgetExceeded(next, deps.now()) ? next : applyLegacyReplanFallback(deps, next, room, trigger);
 }
 
 export async function advancePendingReplan(

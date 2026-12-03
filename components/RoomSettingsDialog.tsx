@@ -13,6 +13,7 @@ import {
   type RoomMemberRole,
 } from "@/lib/room-types";
 import type { TeamAgentProfile, TeamPlanApprovalMode, TeamThinkingLevel } from "@/lib/team-types";
+import { defaultTeamBudget } from "@/lib/team/budget";
 import type { SessionInfo } from "@/lib/types";
 import { AliIcon } from "./AliIcon";
 import { AITextAreaField } from "./AITextAreaField";
@@ -124,6 +125,7 @@ export function RoomSettingsDialog({
   const [maxConcurrency, setMaxConcurrency] = useState(room.coordination.maxConcurrency);
   const [planApproval, setPlanApproval] = useState<TeamPlanApprovalMode>(() => room.coordination.planApproval ?? "never");
   const [adaptiveReplan, setAdaptiveReplan] = useState(room.coordination.adaptiveReplan !== false);
+  const [budget, setBudget] = useState(() => room.coordination.budget ?? defaultTeamBudget());
   const [leaseMinutes, setLeaseMinutes] = useState(Math.round(room.coordination.leaseDurationMs / 60_000));
   const [removeConfirmId, setRemoveConfirmId] = useState<string | null>(null);
   const [advancedMemberIds, setAdvancedMemberIds] = useState<Set<string>>(new Set());
@@ -153,6 +155,7 @@ export function RoomSettingsDialog({
     setMaxConcurrency(room.coordination.maxConcurrency);
     setPlanApproval(room.coordination.planApproval ?? "never");
     setAdaptiveReplan(room.coordination.adaptiveReplan !== false);
+    setBudget(room.coordination.budget ?? defaultTeamBudget());
     setLeaseMinutes(Math.round(room.coordination.leaseDurationMs / 60_000));
   }, [room]);
 
@@ -394,6 +397,7 @@ export function RoomSettingsDialog({
     maxConcurrency,
     planApproval,
     adaptiveReplan,
+    budget,
     leaseDurationMs: leaseMinutes * 60_000,
   }, "编排策略已保存").catch(() => {});
 
@@ -524,6 +528,18 @@ export function RoomSettingsDialog({
                   </select>
                 </label>
                 <label><input type="checkbox" checked={adaptiveReplan} onChange={(event) => setAdaptiveReplan(event.target.checked)} /> {t("roomUx.adaptiveReplan")}</label>
+                <div className={styles.agentGrid}>
+                  <label className={styles.field}><span>{t("roomUx.budgetTimeMinutes")}</span>
+                    <input type="number" min={0} step="any" value={budget.maxWallClockMs / 60_000}
+                      onChange={(event) => setBudget({ ...budget, maxWallClockMs: Math.round(Number(event.target.value) * 60_000) })} />
+                    <small>{t("roomUx.budgetUnlimited")}</small>
+                  </label>
+                  <label className={styles.field}><span>{t("roomUx.budgetDispatches")}</span>
+                    <input type="number" min={0} step={1} value={budget.maxDispatches}
+                      onChange={(event) => setBudget({ ...budget, maxDispatches: Number(event.target.value) })} />
+                    <small>{t("roomUx.budgetUnlimited")}</small>
+                  </label>
+                </div>
                 <div className={styles.roleGuide}>{roleOptions.map((role) => <div key={role.value}><strong>{role.label}</strong><span>{role.detail}</span></div>)}</div>
                 <div className={styles.actions}><button type="button" className={styles.primary} disabled={Boolean(busy) || !coordinatorId} onClick={saveCoordination}>保存编排策略</button></div>
               </div>

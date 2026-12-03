@@ -23,6 +23,7 @@ import { RoomActivityMessage } from "./RoomActivityMessage";
 import { RoomComposer, type RoomComposerHandle } from "./RoomComposer";
 import { RoomAvatar, RoomArtifactRows, RoomTaskSummary } from "./RoomUi";
 import { RoomLegacyTasks } from "./RoomLegacyTasks";
+import { BudgetLimitCard } from "./room-team/BudgetLimitCard";
 import { PlanApprovalCard } from "./room-team/PlanApprovalCard";
 import { requestRoomRunMutation } from "./room-team/run-request";
 import { isInteractiveRoomMessage, roomRunPhaseKey, roomWaitingActionKey } from "./room-team/waiting-copy";
@@ -224,6 +225,8 @@ export function RoomWorkspace({ initialRoom, onRoomChange, onRoomDeleted, onOpen
   const renderMessageBody = (message: RoomMessage, name: string, run: TeamRunState | undefined) => {
     if (message.kind === "plan_approval") return <PlanApprovalCard message={message} run={run} sessionId={actor}
       cwd={room.projectRoot} disabled={pendingAction} onRunChange={acceptRunMutation} onRefresh={() => { void data.refresh(); }} />;
+    if (message.kind === "budget_limit") return <BudgetLimitCard message={message} run={run} sessionId={actor}
+      disabled={pendingAction} onRunChange={acceptRunMutation} onRefresh={() => { void data.refresh(); }} />;
     const isQuestion = message.kind === "question" || message.correlationId?.includes(":question:");
     const isDelivery = message.kind === "delivery";
     const isUser = message.author.kind === "user";

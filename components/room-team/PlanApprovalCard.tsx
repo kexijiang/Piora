@@ -1,12 +1,12 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import type { RoomMessage } from "@/lib/room-types";
-import type { TeamPlanApprovalDecision, TeamRunState } from "@/lib/team-types";
+import type { TeamRunState } from "@/lib/team-types";
 import { planApprovalRevision } from "@/lib/team/plan-approval";
 import { LazyMarkdownBody as MarkdownBody } from "../LazyMarkdownBody";
-import { requestRoomRunMutation } from "./run-request";
+import { useRunDecision } from "./use-run-decision";
 import styles from "./room-team.module.css";
 
 export function PlanApprovalCard({ message, run, sessionId, cwd, disabled, onRunChange, onRefresh }: {
@@ -23,9 +23,6 @@ export function PlanApprovalCard({ message, run, sessionId, cwd, disabled, onRun
   const editingId = useId();
   const [editing, setEditing] = useState(false);
   const [feedback, setFeedback] = useState("");
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string>();
-  const requestInFlight = useRef(false);
   const revision = planApprovalRevision(run?.id ?? message.teamRunId ?? "", message.correlationId);
   const active = revision !== undefined && run?.phase === "waiting_user" && run.waitingKind === "plan_approval"
     && run.plan?.revision === revision && !run.stopRequested;
@@ -33,22 +30,9 @@ export function PlanApprovalCard({ message, run, sessionId, cwd, disabled, onRun
     : revision !== undefined && ((run?.previousPlan?.revision ?? 0) >= revision || (run?.approvedPlanRevision ?? 0) > revision) ? "roomUx.planApprovalRevised"
       : run?.phase === "cancelled" ? "roomUx.phase.cancelled" : undefined;
 
-  const act = async (action: "cancel" | TeamPlanApprovalDecision) => {
-    if (!run || !active || requestInFlight.current || disabled) return;
-    requestInFlight.current = true;
-    setPending(true);
-    setError(undefined);
-    try {
-      const updated = await requestRoomRunMutation(message.roomId, sessionId, run.id, action);
-      onRunChange(updated);
-    } catch (error) {
-      setError(error instanceof Error ? error.message : String(error));
-      onRefresh();
-    } finally {
-      requestInFlight.current = false;
-      setPending(false);
-    }
-  };
+  const { act, pending, error } = useRunDecision({
+    roomId: message.roomId, runId: run?.id, sessionId, locked: !active || Boolean(disabled), onRunChange, onRefresh,
+  });
 
   return <section className={styles.decisionCard} aria-labelledby={titleId} aria-busy={pending}>
     <div className={styles.decisionHeading}>

@@ -15,6 +15,8 @@ export const TEAM_DEFAULTS = {
   maxTaskAttemptsHardCap: 6,
   maxReviewRounds: 3,
   maxReplans: 4,
+  maxWallClockMs: 4 * 60 * 60_000,
+  maxDispatches: 80,
   requireReviewForCodeChanges: true,
   workerWorkspace: "dedicated_worktree",
   integration: "coordinator_integrates",
@@ -79,6 +81,11 @@ export interface RoomMemberV3 {
 
 export type TeamPlanApprovalMode = "never" | "auto" | "always";
 
+export interface TeamBudgetLimits {
+  maxWallClockMs: number;
+  maxDispatches: number;
+}
+
 export interface CollaborationRoomV3 {
   schemaVersion: 3;
   id: string;
@@ -101,6 +108,7 @@ export interface CollaborationRoomV3 {
     requireReviewForCodeChanges: boolean;
     adaptiveReplan: boolean;
     planApproval: TeamPlanApprovalMode;
+    budget: TeamBudgetLimits;
   };
   workspace: {
     mode: "managed" | "custom";
@@ -326,6 +334,8 @@ export type TeamPlanApprovalDecision =
   | { kind: "plan_approval"; revision: number; decision: "approve" }
   | { kind: "plan_approval"; revision: number; decision: "revise"; feedback: string };
 
+export type TeamBudgetDecision = { kind: "budget"; decision: "extend" | "stop" };
+
 export interface TeamReplanState {
   count: number;
   sequence: number;
@@ -359,6 +369,7 @@ export interface TeamRunState {
     tasks: Array<Pick<TeamTask, "id" | "title" | "description" | "dependsOn" | "risk">>;
   };
   replan?: TeamReplanState;
+  budget?: { dispatchCount: number; extensions: number; limits: TeamBudgetLimits };
   tasks: Record<string, TeamTask>;
   successCriteria: TeamSuccessCriterion[];
   activeDispatches: Record<string, TeamDispatchState>;
@@ -385,7 +396,7 @@ export type TeamRunActor =
   | { kind: "system"; id: "piora" };
 
 export type TeamRunEvent =
-  | { type: "run.created"; objective: string; coordinatorMemberId: string; createdBy?: TeamRunState["createdBy"]; sourceMessageId?: string }
+  | { type: "run.created"; objective: string; coordinatorMemberId: string; createdBy?: TeamRunState["createdBy"]; sourceMessageId?: string; budgetLimits?: TeamBudgetLimits }
   | { type: "planning.requested"; dispatch: TeamDispatchState }
   | { type: "plan.submitted"; plan: TeamPlan; tasks: TeamTask[] }
   | { type: "plan.rejected"; reason: string }
@@ -399,8 +410,9 @@ export type TeamRunEvent =
   | { type: "run.started" }
   | { type: "run.progressed"; summary: string }
   | { type: "run.guidance_added"; messageId: string; memberIds?: string[] }
-  | { type: "run.waiting_user"; reason: string; waitingKind?: TeamRunState["waitingKind"] }
+  | { type: "run.waiting_user"; reason: string; waitingKind?: "question" | "budget" }
   | { type: "run.resumed"; guidance?: string; answerMessageId?: string }
+  | { type: "run.budget_extended" }
   | { type: "run.synthesis_requested"; dispatch: TeamDispatchState }
   | { type: "run.completed"; summary: string; finalArtifactIds: string[]; successCriteriaEvidence?: Record<string, string[]> }
   | { type: "run.failed"; reason: string }
@@ -422,7 +434,7 @@ export type TeamRunEvent =
   | { type: "task.completed"; taskId: string }
   | { type: "task.blocked"; taskId: string; dispatchId?: string; reason: string }
   | { type: "task.failed"; taskId: string; dispatchId?: string; reason: string; retryable: boolean }
-  | { type: "task.interrupted"; taskId: string; reason: string }
+  | { type: "task.interrupted"; taskId: string; dispatchId?: string; reason: string }
   | { type: "task.requeued"; taskId: string; reason: string }
   | { type: "task.cancelled"; taskId: string; reason: string }
   | { type: "dispatch.failed"; dispatchId: string; taskId: string; code?: string; reason: string };

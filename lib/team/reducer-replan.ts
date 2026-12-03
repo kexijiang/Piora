@@ -1,12 +1,13 @@
 import { TeamError } from "../team-errors";
 import type { ReplanTrigger, TeamReplanState, TeamRunEvent, TeamRunEventEnvelope, TeamRunState } from "../team-types";
+import { extendRunBudget } from "./budget";
 import { applyPlanRevision } from "./plan-revision";
 import { requireCurrentPlanApproval } from "./plan-approval";
 import { activeDispatchStatus, updateDispatch } from "./reducer-dispatch";
 import { requireText } from "./validation";
 
 type ReplanEventType = "replan.requested" | "replan.trigger_deferred" | "plan.revised" | "replan.resolved"
-  | "plan.approval_requested" | "plan.approved" | "plan.changes_requested";
+  | "plan.approval_requested" | "plan.approved" | "plan.changes_requested" | "run.budget_extended";
 type ReplanHandlers = {
   [Type in ReplanEventType]: (
     state: TeamRunState, event: Extract<TeamRunEvent, { type: Type }>, envelope: TeamRunEventEnvelope,
@@ -37,6 +38,7 @@ export function replanTaskId(sequence: number): string {
 }
 
 export const REPLAN_EVENT_HANDLERS: ReplanHandlers = {
+  "run.budget_extended": (state) => extendRunBudget(state),
   "plan.approval_requested": (state, event) => {
     if (state.phase !== "planning" || state.plan?.revision !== event.revision) invalidTransition("Approval requires the current submitted plan.");
     state.phase = "waiting_user";
@@ -154,7 +156,7 @@ export function clearActiveReplan(state: TeamRunState, at: number, terminal = fa
   const dispatch = replan.active && state.activeDispatches[replan.active.dispatchId];
   if (dispatch && activeDispatchStatus(dispatch.status)) updateDispatch(dispatch, at, { status: "interrupted" });
   replan.active = undefined;
-  replan.retry = undefined;
+  if (state.waitingKind !== "budget" || terminal) replan.retry = undefined;
   if (terminal) replan.resumeWithReplan = undefined;
 }
 

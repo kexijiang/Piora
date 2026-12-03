@@ -13,6 +13,7 @@ import {
 import { readFile, readdir, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
+import { defaultTeamBudget, isTeamBudgetLimits } from "../team/budget";
 import lockfile from "proper-lockfile";
 import { createTeamAgentProfile, validateTeamAgentProfile } from "../team-agent-templates";
 import { TEAM_DEFAULTS, type TeamAgentRole } from "../team-types";
@@ -309,6 +310,7 @@ function parseRoom(value: unknown): CollaborationRoom | null {
   room.coordination.requireReviewForCodeChanges ??= TEAM_DEFAULTS.requireReviewForCodeChanges;
   room.coordination.adaptiveReplan = room.coordination.adaptiveReplan !== false;
   if (!["never", "auto", "always"].includes(room.coordination.planApproval)) room.coordination.planApproval = "never";
+  if (!isTeamBudgetLimits(room.coordination.budget)) room.coordination.budget = defaultTeamBudget();
   return attachRoomAliases(room);
 }
 

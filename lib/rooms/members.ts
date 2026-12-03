@@ -5,6 +5,7 @@ import { APP_DISPLAY_NAME } from "../branding";
 import type { CollaborationRoom, RoomMember, RoomMemberRole } from "../room-types";
 import { ROOM_SCHEMA_VERSION } from "../room-types";
 import { createTeamAgentProfile, validateTeamAgentProfile } from "../team-agent-templates";
+import { defaultTeamBudget, isTeamBudgetLimits } from "../team/budget";
 import { TEAM_DEFAULTS, type TeamAgentBinding, type TeamAgentProfile } from "../team-types";
 import { appendRoomMessage } from "./messages";
 import {
@@ -155,6 +156,7 @@ export function createRoom(input: {
       requireReviewForCodeChanges: TEAM_DEFAULTS.requireReviewForCodeChanges,
       adaptiveReplan: true,
       planApproval: "never",
+      budget: defaultTeamBudget(),
     },
     workspace: { mode: "managed", path: paths.workspace, label: "共享工作区", instructions: "", defaultAgentWorkspace: "dedicated_worktree" },
     paths: { root: paths.root, shared: paths.shared, privateRoot: paths.privateRoot },
@@ -574,6 +576,7 @@ export function configureRoomCoordination(roomId: string, input: {
   leaseDurationMs?: number;
   adaptiveReplan?: boolean;
   planApproval?: CollaborationRoom["coordination"]["planApproval"];
+  budget?: CollaborationRoom["coordination"]["budget"];
   requestedBy?: string;
 }): CollaborationRoom {
   const room = getRoom(roomId);
@@ -581,6 +584,7 @@ export function configureRoomCoordination(roomId: string, input: {
   if (input.coordinatorSessionId) requireMember(room, input.coordinatorSessionId);
   if (input.adaptiveReplan !== undefined && typeof input.adaptiveReplan !== "boolean") throw new Error("adaptiveReplan must be a boolean.");
   if (input.planApproval !== undefined && !["never", "auto", "always"].includes(input.planApproval)) throw new Error("Invalid plan approval policy.");
+  if (input.budget !== undefined && !isTeamBudgetLimits(input.budget)) throw new Error("Run budget limits must be non-negative integers.");
   const coordinator = input.coordinatorSessionId
     ? room.members.find((member) => member.sessionId === input.coordinatorSessionId)
     : room.members.find((member) => member.memberId === room.coordination.coordinatorMemberId);
@@ -592,6 +596,7 @@ export function configureRoomCoordination(roomId: string, input: {
     leaseDurationMs: Math.max(30_000, Math.min(60 * 60_000, Math.floor(input.leaseDurationMs ?? room.coordination?.leaseDurationMs ?? 5 * 60_000))),
     adaptiveReplan: input.adaptiveReplan ?? room.coordination.adaptiveReplan,
     planApproval: input.planApproval ?? room.coordination.planApproval,
+    budget: input.budget ?? room.coordination.budget,
   };
   attachRoomAliases(room);
   if (input.coordinatorSessionId) {

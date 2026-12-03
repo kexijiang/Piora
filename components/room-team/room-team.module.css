@@ -69,3 +69,8 @@
   color: var(--danger, #be3030);
   font-size: var(--text-sm);
 }
+
+.budgetMessage {
+  margin: 0;
+  line-height: 1.6;
+}

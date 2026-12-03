@@ -117,6 +117,9 @@ export function publishVisibleMilestones(state: TeamRunState, room: Collaboratio
   if (integration?.kind === "integration") {
     publishRoomStatus(state, "integration:planned", "已安排集成任务。执行者将汇集各成员的代码变更，并在目标工作区运行验证。", coordinator, { taskId: integration.id });
   }
+  if (state.phase === "waiting_user" && state.waitingKind === "budget" && state.budget && state.waitingReason) {
+    publishRoomStatus(state, `budget:${state.budget.extensions}`, state.waitingReason, undefined, { kind: "budget_limit" });
+  }
   if (state.phase === "waiting_user" && (state.waitingKind ?? "question") === "question" && state.waitingReason) {
     publishRoomStatus(state, `question:${state.retryGeneration ?? 0}`, `需要你的回答\n\n${state.waitingReason}`, undefined, {
       taskId: Object.values(state.tasks).find((task) => task.status === "blocked")?.id,

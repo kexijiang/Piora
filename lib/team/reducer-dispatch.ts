@@ -10,7 +10,7 @@ export function activeDispatchStatus(status: TeamDispatchState["status"]): boole
 }
 
 export function settleTaskDispatch(
-  state: TeamRunState, task: TeamTask, dispatchId: string | undefined, at: number, status: "completed" | "failed", reason?: string,
+  state: TeamRunState, task: TeamTask, dispatchId: string | undefined, at: number, status: "completed" | "failed" | "interrupted", reason?: string,
 ): void {
   if (dispatchId === undefined) return; // Earlier journals record dispatch settlement in a later event.
   const dispatch = state.activeDispatches[dispatchId];
@@ -18,5 +18,5 @@ export function settleTaskDispatch(
     || dispatch.attempt !== task.attempt || dispatch.memberId !== task.assignedMemberId || !activeDispatchStatus(dispatch.status)) {
     throw new TeamError("TEAM_LEASE_INVALID", "Task settlement requires its current execution lease.");
   }
-  updateDispatch(dispatch, at, { status, ...(status === "failed" ? { errorMessage: reason } : {}) });
+  updateDispatch(dispatch, at, { status, ...(status !== "completed" ? { errorMessage: reason } : {}) });
 }

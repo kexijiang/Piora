@@ -10,6 +10,7 @@ import {
 } from "./team-execution-secrets";
 import { TeamError } from "./team-errors";
 import { activeDispatch, chooseTaskMember } from "./team/assignment";
+import { budgetDispatchSlots, budgetWaitEvent, isBudgetExceeded } from "./team/budget";
 import { dispatchPrompt, nextDispatchAttempt, planningDispatchPrompt } from "./team/dispatch";
 import { integrationTaskId, planIntegration } from "./team/integration";
 import { deliverRunMilestone, publishVisibleMilestones } from "./team/milestones";
@@ -88,7 +89,9 @@ export class TeamCoordinatorService {
       if (TEAM_DEFAULTS.oneActiveRunPerRoom && active.length > 0) {
         throw new TeamError("TEAM_REVISION_CONFLICT", "当前协作空间已有运行中的团队任务。", { teamRunId: active[0]!.id });
       }
-      const state = await this.store.createTeamRun({ ...input, coordinatorMemberId: room.coordination.coordinatorMemberId });
+      const state = await this.store.createTeamRun({
+        ...input, coordinatorMemberId: room.coordination.coordinatorMemberId, budgetLimits: room.coordination.budget,
+      });
       return this.reconcile(state.roomId, state.id, "created");
     });
   }
@@ -166,6 +169,7 @@ export class TeamCoordinatorService {
   }
 
   private async requestPlanning(state: TeamRunState, room: CollaborationRoomV3): Promise<TeamRunState> {
+    if (isBudgetExceeded(state, this.now())) return state;
     const memberId = room.coordination.plannerMemberId ?? room.coordination.coordinatorMemberId;
     const member = room.members.find((candidate) => candidate.memberId === memberId);
     if (!member) throw new TeamError("TEAM_MEMBER_NOT_FOUND", "协作空间中没有可负责规划的智能体。");
@@ -195,6 +199,8 @@ export class TeamCoordinatorService {
   }
 
   private async requestReview(state: TeamRunState, room: CollaborationRoomV3, task: TeamTask): Promise<TeamRunState> {
+    const slots = budgetDispatchSlots(state, this.now());
+    if (slots === 0) return state;
     const configured = task.reviewPolicy.reviewerMemberIds.length > 0
       ? task.reviewPolicy.reviewerMemberIds
       : room.coordination.defaultReviewerMemberIds;
@@ -228,7 +234,7 @@ export class TeamCoordinatorService {
         reason: `任务“${task.title}”暂时没有可运行的智能体完成自动质量检查。请确认成员在线后重试；无需人工审批。`,
       }]);
     }
-    const work = reviewers.map((reviewer) => this.createDispatch(
+    const work = reviewers.slice(0, slots).map((reviewer) => this.createDispatch(
       state, reviewer, task.id, "review", nextDispatchAttempt(state, "review", task.id, reviewer.memberId),
     ));
     let next = await this.store.appendTeamRunEvents(state.roomId, state.id, state.revision, [{
@@ -240,6 +246,7 @@ export class TeamCoordinatorService {
   }
 
   private async requestSynthesis(state: TeamRunState, room: CollaborationRoomV3): Promise<TeamRunState> {
+    if (isBudgetExceeded(state, this.now())) return state;
     const member = room.members.find((candidate) => candidate.memberId === state.coordinatorMemberId);
     if (!member) throw new TeamError("TEAM_MEMBER_NOT_FOUND", "未找到协调智能体。");
     const attempt = nextDispatchAttempt(state, "synthesis", "__synthesis__", member.memberId);
@@ -320,7 +327,7 @@ export class TeamCoordinatorService {
     for (const task of Object.values(state.tasks)) {
       if (task.status !== "running" || !task.lease?.expiresAt || task.lease.expiresAt > now) continue;
       state = await this.store.appendTeamRunEvents(state.roomId, state.id, state.revision, [
-        { type: "task.interrupted", taskId: task.id, reason: "任务执行租约已过期。" },
+        { type: "task.interrupted", taskId: task.id, dispatchId: task.lease.dispatchId, reason: "任务执行租约已过期。" },
         ...(task.attempt < task.maxAttempts ? [{ type: "task.requeued", taskId: task.id, reason: "Retry after lease expiry." } as const] : []),
       ]);
     }
@@ -335,11 +342,12 @@ export class TeamCoordinatorService {
   }
 
   private async reconcilePromptPhase(state: TeamRunState, room: CollaborationRoomV3): Promise<TeamRunState | undefined> {
-    if (state.phase === "draft") return this.requestPlanning(state, room);
     if (state.phase === "waiting_user") {
       await this.deliverPendingOutbox(state.roomId, state.id);
       return this.store.getTeamRun(state.roomId, state.id);
     }
+    if (isBudgetExceeded(state, this.now())) return undefined;
+    if (state.phase === "draft") return this.requestPlanning(state, room);
     if (state.phase === "planning") {
       await this.deliverPendingOutbox(state.roomId, state.id);
       const refreshed = this.store.getTeamRun(state.roomId, state.id);
@@ -402,13 +410,41 @@ export class TeamCoordinatorService {
       .filter((task) => task.status === "ready")
       .sort((left, right) => right.priority - left.priority);
     for (const task of readyTasks) {
-      if (capacity <= 0) break;
+      if (capacity <= 0 || isBudgetExceeded(state, this.now())) break;
       const next = await this.dispatchTask(state, room, task);
       if (next.revision === state.revision) continue;
       state = next;
       capacity -= 1;
     }
     return state;
+  }
+
+  private async advanceReadyWork(state: TeamRunState, room: CollaborationRoomV3): Promise<TeamRunState> {
+    if (!canReplanInPhase(state)) return state;
+    state = await this.advanceTaskReviews(state, room);
+    if (!canReplanInPhase(state) || isBudgetExceeded(state, this.now())) return state;
+    state = await advancePendingReplan(this, state, room);
+    if (!canReplanInPhase(state) || state.replan?.active || isBudgetExceeded(state, this.now())) return state;
+    state = await this.markReadyTasks(state);
+
+    const activeTaskStatuses = ["dispatching", "queued", "running", "submitted", "reviewing"];
+    const stranded = Object.values(state.tasks).filter((task) => task.status === "ready" && !chooseTaskMember(room, state, task));
+    const hasActiveTask = Object.values(state.tasks).some((task) => activeTaskStatuses.includes(task.status));
+    if (stranded.length > 0 && !hasActiveTask) {
+      return this.store.appendTeamRunEvents(state.roomId, state.id, state.revision, [{
+        type: "run.interrupted",
+        reason: `当前没有在线的智能体可执行“${stranded.map((task) => task.title).join("、")}”。系统已保留进度；成员恢复在线后可重试运行。`,
+      }]);
+    }
+    return this.dispatchReadyTasks(state, room);
+  }
+
+  private async pauseExceededRun(state: TeamRunState, room: CollaborationRoomV3): Promise<TeamRunState> {
+    const event = budgetWaitEvent(state, this.now());
+    if (!event) return state;
+    const waiting = await this.store.appendTeamRunEvents(state.roomId, state.id, state.revision, [event]);
+    publishVisibleMilestones(waiting, room);
+    return waiting;
   }
 
   private async resolveStalledOrFinishedRun(state: TeamRunState, room: CollaborationRoomV3): Promise<TeamRunState | undefined> {
@@ -433,33 +469,17 @@ export class TeamCoordinatorService {
     const room = getRoom(roomId);
     publishVisibleMilestones(state, room);
     if (isTerminalTeamRun(state) || state.phase === "interrupted") return state;
+    const budgetExceeded = isBudgetExceeded(state, this.now());
     if (reason === "startup") state = await recoverUnqueuedReplan(this, state);
 
     state = await this.recoverExpiredTasks(state, this.now());
-    state = await this.markReadyTasks(state);
+    if (!budgetExceeded) state = await this.markReadyTasks(state);
     const promptPhaseResult = await this.reconcilePromptPhase(state, room);
-    if (promptPhaseResult) return promptPhaseResult;
+    if (promptPhaseResult) return this.pauseExceededRun(promptPhaseResult, room);
 
     publishVisibleMilestones(state, room);
-    state = await this.advanceTaskReviews(state, room);
-    if (!canReplanInPhase(state)) return state;
-    state = await advancePendingReplan(this, state, room);
-    if (!canReplanInPhase(state)) return state;
-    state = await this.markReadyTasks(state);
-
-    if (!state.replan?.active) {
-      const activeTaskStatuses = ["dispatching", "queued", "running", "submitted", "reviewing"];
-      const stranded = Object.values(state.tasks).filter((task) => task.status === "ready" && !chooseTaskMember(room, state, task));
-      const hasActiveTask = Object.values(state.tasks).some((task) => activeTaskStatuses.includes(task.status));
-      if (stranded.length > 0 && !hasActiveTask) {
-        return this.store.appendTeamRunEvents(roomId, teamRunId, state.revision, [{
-          type: "run.interrupted",
-          reason: `当前没有在线的智能体可执行“${stranded.map((task) => task.title).join("、")}”。系统已保留进度；成员恢复在线后可重试运行。`,
-        }]);
-      }
-
-      state = await this.dispatchReadyTasks(state, room);
-    }
+    state = await this.advanceReadyWork(state, room);
+    if (state.phase === "interrupted" || isTerminalTeamRun(state)) return state;
     publishVisibleMilestones(state, room);
     const revisionBeforeDelivery = state.revision;
     await this.deliverPendingOutbox(roomId, teamRunId);
@@ -468,12 +488,14 @@ export class TeamCoordinatorService {
       return this.reconcileUnlocked(roomId, teamRunId, "manual");
     }
 
+    if (isBudgetExceeded(state, this.now())) return this.pauseExceededRun(state, room);
+    if (!canReplanInPhase(state)) return state;
     const next = await this.resolveStalledOrFinishedRun(state, room) ?? state;
     const integrationId = integrationTaskId(teamRunId);
     if (!state.tasks[integrationId] && next.tasks[integrationId]?.status === "pending") {
       return this.reconcileUnlocked(roomId, teamRunId, "manual");
     }
-    return next;
+    return this.pauseExceededRun(next, room);
   }
 
   reconcile(roomId: string, teamRunId: string, reason: ReconcileReason): Promise<TeamRunState> {
@@ -483,7 +505,8 @@ export class TeamCoordinatorService {
   async decideRun(roomId: string, teamRunId: string, decision: TeamRunDecision): Promise<TeamRunState> {
     return this.serialize(roomId, teamRunId, async () => {
       const state = this.store.getTeamRun(roomId, teamRunId);
-      await applyRunDecision(this.store, state, decision);
+      const stopped = await applyRunDecision(this.store, state, decision, () => this.cancelRunUnlocked(roomId, teamRunId, "用户停止达到预算上限的团队任务。"));
+      if (stopped) return stopped;
       return this.reconcileUnlocked(roomId, teamRunId, decision.decision === "revise" ? "plan_submitted" : "user_resumed");
     });
   }
@@ -500,8 +523,9 @@ export class TeamCoordinatorService {
         (event.type === "replan.requested" || event.type === "replan.trigger_deferred")
         && event.trigger.kind === "user_guidance" && event.trigger.messageId === messageId
       ))) return state;
-      return await requestReplan(this, state, getRoom(roomId), { kind: "user_guidance", messageId })
-        ?? this.store.getTeamRun(roomId, teamRunId);
+      const room = getRoom(roomId);
+      const next = await requestReplan(this, state, room, { kind: "user_guidance", messageId }) ?? this.store.getTeamRun(roomId, teamRunId);
+      return this.pauseExceededRun(next, room);
     });
   }
 
@@ -526,15 +550,17 @@ export class TeamCoordinatorService {
   }
 
   async cancelRun(roomId: string, teamRunId: string, reason: string): Promise<TeamRunState> {
-    return this.serialize(roomId, teamRunId, async () => {
-      let state = this.store.getTeamRun(roomId, teamRunId);
-      if (isTerminalTeamRun(state)) return state;
-      if (!state.stopRequested) state = await this.store.appendTeamRunEvents(roomId, teamRunId, state.revision, [{ type: "run.stop_requested", reason }]);
-      const stopped = await Promise.allSettled(state.stopRequested!.commandIds.map((id) => this.router!.cancelCommand(id)));
-      if (stopped.some((result) => result.status === "rejected")) throw new TeamError("TEAM_INTERNAL_ERROR", "部分成员尚未确认停止，请重试停止。任务队列暂不推进。");
-      state = this.store.getTeamRun(roomId, teamRunId);
-      return this.store.appendTeamRunEvents(roomId, teamRunId, state.revision, [{ type: "run.cancelled", reason: state.stopRequested!.reason }]);
-    });
+    return this.serialize(roomId, teamRunId, () => this.cancelRunUnlocked(roomId, teamRunId, reason));
+  }
+
+  private async cancelRunUnlocked(roomId: string, teamRunId: string, reason: string): Promise<TeamRunState> {
+    let state = this.store.getTeamRun(roomId, teamRunId);
+    if (isTerminalTeamRun(state)) return state;
+    if (!state.stopRequested) state = await this.store.appendTeamRunEvents(roomId, teamRunId, state.revision, [{ type: "run.stop_requested", reason }]);
+    const stopped = await Promise.allSettled(state.stopRequested!.commandIds.map((id) => this.router!.cancelCommand(id)));
+    if (stopped.some((result) => result.status === "rejected")) throw new TeamError("TEAM_INTERNAL_ERROR", "部分成员尚未确认停止，请重试停止。任务队列暂不推进。");
+    state = this.store.getTeamRun(roomId, teamRunId);
+    return this.store.appendTeamRunEvents(roomId, teamRunId, state.revision, [{ type: "run.cancelled", reason: state.stopRequested!.reason }]);
   }
 
   async recoverAll(): Promise<void> {
@@ -583,7 +609,7 @@ export class TeamCoordinatorService {
             const task = current.tasks[dispatch.taskId];
             if (dispatch.purpose === "task" && task?.status === "running") {
               current = await this.store.appendTeamRunEvents(current.roomId, current.id, current.revision, [
-                { type: "task.interrupted", taskId: task.id, reason: "智能体回复结束，但没有提交结构化任务结果。" },
+                { type: "task.interrupted", taskId: task.id, dispatchId: dispatch.dispatchId, reason: "智能体回复结束，但没有提交结构化任务结果。" },
                 ...(task.attempt < task.maxAttempts ? [{ type: "task.requeued", taskId: task.id, reason: "Retry after missing structured submission." } as const] : []),
               ]);
             } else {
