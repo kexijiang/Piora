@@ -11,6 +11,7 @@ export function memberLoad(state: TeamRunState, memberId: string): number {
 
 function capabilityScore(task: TeamTask, member: RoomMemberV3, state: TeamRunState): number {
   if (member.binding.status !== "ready" || memberLoad(state, member.memberId) > 0) return Number.NEGATIVE_INFINITY;
+  if (task.kind === "integration" && member.profile.workspacePolicy.mode === "read_only") return Number.NEGATIVE_INFINITY;
   const available = new Set(member.profile.capabilities);
   const matched = task.requiredCapabilities.filter((capability) => available.has(capability)).length;
   if (task.assignmentMode === "fixed" && task.preferredMemberId !== member.memberId) return Number.NEGATIVE_INFINITY;

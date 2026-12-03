@@ -6,6 +6,7 @@ import { getTeamRun, listTeamRunEvents } from "../team-run-store";
 import { TEAM_DEFAULTS, type CollaborationRoomV3, type TeamRunState } from "../team-types";
 import { memberLoad } from "./assignment";
 import { buildHandoffLines, buildPreviousAttemptLines } from "./handoff-context";
+import { buildIntegrationContextLines } from "./integration";
 import { reviewRoundLimit } from "./plan-revision";
 import { replanTriggerTaskIds } from "./reducer-replan";
 
@@ -172,6 +173,7 @@ export function buildDynamicTeamContext(sessionId: string): { systemPrompt: stri
         ]),
         `Workspace: ${member.binding.cwd ?? room.workspace.path}`,
         `Branch: ${member.binding.worktreeBranch ?? "(current branch)"}`,
+        ...(context.purpose === "task" && task?.kind === "integration" ? buildIntegrationContextLines(run, room, task, member) : []),
         ...(context.purpose === "task" && task && task.attempt > 1 ? buildPreviousAttemptLines(room, task) : []),
         "Previous review findings:",
         ...(reviews.flatMap((review) => review.findings.map((finding) => `- [${finding.severity}] ${finding.title}: ${finding.detail}`))),

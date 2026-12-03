@@ -11,6 +11,7 @@ import {
 import { TeamError } from "./team-errors";
 import { activeDispatch, chooseTaskMember } from "./team/assignment";
 import { dispatchPrompt, nextDispatchAttempt } from "./team/dispatch";
+import { integrationTaskId, planIntegration } from "./team/integration";
 import { deliverRunMilestone, publishVisibleMilestones } from "./team/milestones";
 import { taskReachedRetryLimit } from "./team/plan-revision";
 import { canReplanInPhase } from "./team/reducer-replan";
@@ -416,17 +417,12 @@ export class TeamCoordinatorService {
     if (tasks.length > 0
       && tasks.every((task) => task.status === "completed" || task.status === "skipped")
       && !activeDispatches.some(activeDispatch)) {
+      const integration = planIntegration(state, room, this.now());
+      if (integration) return this.store.appendTeamRunEvents(state.roomId, state.id, state.revision, [integration]);
       return this.requestSynthesis(state, room);
     }
-    const canProgress = tasks.some((task) => ["ready", "dispatching", "queued", "running", "submitted", "reviewing"].includes(task.status));
     const trigger = detectReplanTrigger(state);
     if (trigger && trigger.kind !== "user_guidance") return replanOrFallback(this, state, room, trigger);
-    const cancelledTasks = tasks.filter((task) => task.status === "cancelled");
-    if (cancelledTasks.length > 0 && !canProgress && !activeDispatches.some(activeDispatch)) {
-      return this.store.appendTeamRunEvents(state.roomId, state.id, state.revision, [{
-        type: "run.interrupted", reason: `任务“${cancelledTasks.map((task) => task.title).join("、")}”已取消，当前计划无法继续。`,
-      }]);
-    }
     return undefined;
   }
 
@@ -471,7 +467,12 @@ export class TeamCoordinatorService {
       return this.reconcileUnlocked(roomId, teamRunId, "manual");
     }
 
-    return await this.resolveStalledOrFinishedRun(state, room) ?? state;
+    const next = await this.resolveStalledOrFinishedRun(state, room) ?? state;
+    const integrationId = integrationTaskId(teamRunId);
+    if (!state.tasks[integrationId] && next.tasks[integrationId]?.status === "pending") {
+      return this.reconcileUnlocked(roomId, teamRunId, "manual");
+    }
+    return next;
   }
 
   reconcile(roomId: string, teamRunId: string, reason: ReconcileReason): Promise<TeamRunState> {

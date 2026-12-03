@@ -2,6 +2,7 @@ import { appendRoomMessage, findRoomMessageByCorrelationId, getRoom } from "../r
 import type { TeamRunStore } from "../team-run-store";
 import type { CollaborationRoomV3, RoomMemberV3, TeamOutboxRecord, TeamRunState, TeamTaskHandoff } from "../team-types";
 import { replanTriggerTaskIds } from "./reducer-replan";
+import { integrationTaskId } from "./integration";
 import { TeamError } from "../team-errors";
 
 export async function deliverRunMilestone(store: TeamRunStore, record: TeamOutboxRecord): Promise<void> {
@@ -90,6 +91,10 @@ export function publishVisibleMilestones(state: TeamRunState, room: Collaboratio
     publishRoomStatus(
       state, `plan:${entry.revision}`, [`计划已调整（第 ${entry.revision} 版）：${entry.reason}`, ...entry.summaryLines ?? []].join("\n"), coordinator,
     );
+  }
+  const integration = state.tasks[integrationTaskId(state.id)];
+  if (integration?.kind === "integration") {
+    publishRoomStatus(state, "integration:planned", "已安排集成任务。执行者将汇集各成员的代码变更，并在目标工作区运行验证。", coordinator, { taskId: integration.id });
   }
   if (state.phase === "waiting_user" && (state.waitingKind ?? "question") === "question" && state.waitingReason) {
     publishRoomStatus(state, `question:${state.retryGeneration ?? 0}`, `需要你的回答\n\n${state.waitingReason}`, undefined, {

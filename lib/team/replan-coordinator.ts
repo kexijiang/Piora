@@ -18,7 +18,9 @@ export function detectReplanTrigger(state: TeamRunState): ReplanTrigger | undefi
   if (blocked.length && !canProgress) return { kind: "task_blocked", taskIds: blocked.map((task) => task.id) };
   if (Object.values(state.activeDispatches).some(activeDispatch)) return undefined;
   const failed = tasks.find((task) => task.status === "failed" || (task.status === "interrupted" && task.attempt >= task.maxAttempts));
-  return failed && { kind: "task_failed", taskId: failed.id };
+  if (failed) return { kind: failed.kind === "integration" ? "integration_failed" : "task_failed", taskId: failed.id };
+  const cancelled = !canProgress && tasks.find((task) => task.status === "cancelled");
+  return cancelled ? { kind: "task_failed", taskId: cancelled.id } : undefined;
 }
 
 export function shouldFallbackToLegacy(state: TeamRunState, room: CollaborationRoomV3): boolean {
@@ -81,6 +83,12 @@ async function applyLegacyReplanFallback(
     publishVisibleMilestones(waiting, room);
     return waiting;
   }
+  if (trigger.kind === "task_failed" && state.tasks[trigger.taskId]?.status === "cancelled") {
+    const titles = Object.values(state.tasks).filter((task) => task.status === "cancelled").map((task) => task.title);
+    return deps.store.appendTeamRunEvents(state.roomId, state.id, state.revision, [{
+      type: "run.interrupted", reason: `任务“${titles.join("、")}”已取消，当前计划无法继续。`,
+    }]);
+  }
   const title = state.tasks[trigger.taskId]?.title ?? trigger.taskId;
   const reason = trigger.kind === "review_limit" ? `任务“${title}”已达到审查或执行重试上限。` : `任务“${title}”失败且无法继续重试。`;
   return deps.store.appendTeamRunEvents(state.roomId, state.id, state.revision, [{ type: "run.failed", reason }]);
@@ -108,7 +116,7 @@ export async function advancePendingReplan(
   const actionable = pendingTriggers.find((trigger) => trigger.kind !== "user_guidance" && (
     trigger.kind === "task_blocked"
       ? trigger.taskIds.some((id) => state.tasks[id]?.status === "blocked")
-      : state.tasks[trigger.taskId]?.status === (trigger.kind === "review_limit" ? "changes_requested" : "failed")
+      : (trigger.kind === "review_limit" ? ["changes_requested"] : ["failed", "interrupted", "cancelled"]).includes(state.tasks[trigger.taskId]?.status ?? "")
   ));
   if (actionable?.kind && actionable.kind !== "user_guidance") return replanOrFallback(deps, state, room, actionable);
   const lastGuidance = pendingTriggers.findLast((trigger) => trigger.kind === "user_guidance");

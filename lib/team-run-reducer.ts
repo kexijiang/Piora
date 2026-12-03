@@ -1,5 +1,6 @@
 import type { TaskRunPhase, TaskRunState } from "./task-run";
 import { TeamError } from "./team-errors";
+import { assertIntegrationDelivery } from "./team/integration";
 import { activeDispatchStatus, settleTaskDispatch, updateDispatch } from "./team/reducer-dispatch";
 import { recordTaskAttempt, recordTaskProgress } from "./team/reducer-history";
 import { validatePlanGraphWithoutRoom, validateTaskShape } from "./team/plan-validation";
@@ -83,6 +84,7 @@ function assertTaskCompletionGate(state: TeamRunState, task: TeamTask): void {
   if (taskNeedsRuntimeVerification(state, task) && !taskHasRuntimeVerification(state, task)) {
     throw new TeamError("TEAM_EVIDENCE_REQUIRED", "Code-changing tasks require runtime verification evidence.");
   }
+  if (task.kind === "integration") assertIntegrationDelivery(state, task);
   if (task.reviewPolicy.required) {
     const decisions = Object.values(state.reviewDecisions).filter((decision) => (
       decision.taskId === task.id && decision.round === task.reviewRound && decision.verdict === "approved"
@@ -305,6 +307,7 @@ const TEAM_EVENT_HANDLERS: TeamEventHandlers = {
     };
     task.updatedAt = envelope.at;
     state.activeDispatches[event.dispatch.dispatchId] = structuredClone(event.dispatch);
+    if (task.kind === "integration") state.phase = "integrating";
   },
   "task.dispatch_accepted": (state, event, envelope) => {
     const task = state.tasks[event.taskId];

@@ -8,6 +8,7 @@ import { TeamError } from "./team-errors";
 import { getActivePromptRun } from "./prompt-run-registry";
 import { validateHandoff } from "./team/handoff";
 import { buildPlanTask } from "./team/plan-task";
+import { integrationTaskId } from "./team/integration";
 import { appendLatestTeamEvents } from "./team/tool-events";
 import type { AppendTeamEventInput, PlanTaskDraft, TeamPlan, TeamReviewDecision, TeamRunState, TeamTaskHandoff } from "./team-types";
 
@@ -39,6 +40,7 @@ export async function submitTeamPlan(sessionId: string, toolCallId: string, inpu
   let state = getTeamRunStore().getTeamRun(context.roomId, context.teamRunId);
   const now = Date.now();
   const taskIds = new Set(input.tasks.map((task) => `${state.id}:${task.id}`));
+  if (taskIds.has(integrationTaskId(state.id))) throw new TeamError("TEAM_INVALID_PLAN", "Use a non-reserved task id and the integration capability for an explicit integration task.");
   if (taskIds.size !== input.tasks.length) throw new TeamError("TEAM_INVALID_PLAN", "Task slugs must be unique.");
   const tasks = input.tasks.map((task) => buildPlanTask(state.id, task, taskIds, room.coordination, now));
   const plan: TeamPlan = {
