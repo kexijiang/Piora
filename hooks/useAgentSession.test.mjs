@@ -1882,7 +1882,7 @@ test("pins a newly selected session to the bottom while async content settles", 
 test("keeps live session output pinned to the newest content before paint", async () => {
   const livePinStart = source.lastIndexOf(
     "useLayoutEffect(() => {",
-    source.indexOf("const pinLiveOutputToBottom"),
+    source.indexOf("const isFollowingLiveOutput"),
   );
   const livePinSource = source.slice(
     livePinStart,
@@ -1891,8 +1891,9 @@ test("keeps live session output pinned to the newest content before paint", asyn
 
   assert.match(livePinSource, /if \(!viewVisible \|\| !liveOutputAutoScrollEnabled \|\| \(!agentRunning && !bashRunning\) \|\| loading\) return/);
   assert.match(livePinSource, /scrollToBottom\("instant"\)/);
-  assert.match(livePinSource, /if \(!liveOutputFollowRef\.current\) return/);
-  assert.match(livePinSource, /const stopObservingLayout = observeChatBottomLayout\(\s*container,\s*pinLiveOutputToBottom,\s*\(\) => liveOutputFollowRef\.current,\s*\);\s*pinLiveOutputToBottom\(\);\s*return stopObservingLayout/);
+  assert.match(livePinSource, /if \(!liveOutputFollowRef\.current \|\| pendingScrollToUserRef\.current\) return false/);
+  assert.match(livePinSource, /measureChatContentScrollHeight\(container\) > promptTop \+ container\.clientHeight/);
+  assert.match(livePinSource, /const stopObservingLayout = observeChatBottomLayout\(\s*container,\s*\(\) => scrollToBottom\("instant"\),\s*isFollowingLiveOutput,\s*\);\s*if \(isFollowingLiveOutput\(\)\) scrollToBottom\("instant"\);\s*return stopObservingLayout/);
   assert.doesNotMatch(livePinSource, /requestAnimationFrame|setTimeout/);
   const followSource = await readFile(new URL("../lib/chat-bottom-follow.ts", import.meta.url), "utf8");
   assert.match(followSource, /registerBottomFollower\(container, \{ isActive: isFollowing, pin: update \}\)/);
@@ -1913,7 +1914,8 @@ test("manual scrolling pauses live follow until jump-to-latest resumes it", () =
   );
 
   assert.match(scrollIntentSource, /event instanceof WheelEvent/);
-  assert.match(scrollIntentSource, /target\?\.closest\("\.chat-column-scroll-rail"\)/);
+  assert.match(scrollIntentSource, /isChatScrollRailTarget\(container, target\)/);
+  assert.match(scrollIntentSource, /getChatWheelDirection\(container, event\)/);
   assert.match(scrollIntentSource, /liveOutputFollowRef\.current = false/);
   assert.match(scrollIntentSource, /setLiveOutputFollowPaused\(true\)/);
   assert.match(jumpSource, /liveOutputFollowRef\.current = true/);

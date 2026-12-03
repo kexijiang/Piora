@@ -10,7 +10,12 @@ import {
   type RefObject,
   type WheelEvent,
 } from "react";
-import { getContentScrollMetrics } from "@/lib/chat-scroll";
+import {
+  CHAT_DISCLOSURE_SETTLE_EVENT,
+  CHAT_TAIL_SPACER_CHANGE_EVENT,
+  getContentScrollMetrics,
+  measureChatContentScrollHeight,
+} from "@/lib/chat-scroll";
 
 const MIN_THUMB_HEIGHT = 48;
 
@@ -47,12 +52,12 @@ export function ChatScrollRail({ ariaLabel, scrollContainer }: Props) {
   const measure = useCallback(() => {
     const scrollEl = scrollContainer.current;
     if (!scrollEl) return;
-    const transientTail = scrollEl.querySelector<HTMLElement>("[data-chat-tail-spacer]");
+    const contentHeight = measureChatContentScrollHeight(scrollEl);
     const contentMetrics = getContentScrollMetrics({
       clientHeight: scrollEl.clientHeight,
-      scrollHeight: scrollEl.scrollHeight,
+      scrollHeight: contentHeight,
       scrollTop: scrollEl.scrollTop,
-      transientTailHeight: transientTail?.offsetHeight ?? 0,
+      transientTailHeight: 0,
     });
     const next = {
       clientHeight: scrollEl.clientHeight,
@@ -76,13 +81,20 @@ export function ChatScrollRail({ ariaLabel, scrollContainer }: Props) {
     if (!scrollEl) return;
     measure();
     scrollEl.addEventListener("scroll", scheduleMeasure, { passive: true });
+    scrollEl.addEventListener(CHAT_TAIL_SPACER_CHANGE_EVENT, scheduleMeasure);
+    scrollEl.addEventListener(CHAT_DISCLOSURE_SETTLE_EVENT, scheduleMeasure);
 
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(scheduleMeasure);
     observer?.observe(scrollEl);
     if (scrollEl.firstElementChild) observer?.observe(scrollEl.firstElementChild);
+    const contentEl = scrollEl.querySelector<HTMLElement>("[data-chat-content]")
+      ?? scrollEl.querySelector<HTMLElement>("[data-virtual-list]");
+    if (contentEl && contentEl !== scrollEl.firstElementChild) observer?.observe(contentEl);
 
     return () => {
       scrollEl.removeEventListener("scroll", scheduleMeasure);
+      scrollEl.removeEventListener(CHAT_TAIL_SPACER_CHANGE_EVENT, scheduleMeasure);
+      scrollEl.removeEventListener(CHAT_DISCLOSURE_SETTLE_EVENT, scheduleMeasure);
       observer?.disconnect();
       if (frameRef.current !== 0) cancelAnimationFrame(frameRef.current);
       frameRef.current = 0;

@@ -5,7 +5,17 @@ import { flushSync } from "react-dom";
 import { buildVirtualOffsets, virtualIndexAt, virtualRange } from "@/lib/virtual-window";
 import { createVirtualRowState } from "@/lib/virtual-row-state";
 import { CHAT_BOTTOM_FOLLOW_EVENT, isChatBottomFollowing, pinChatBottom } from "@/lib/chat-bottom-follow";
-import { CHAT_DISCLOSURE_TOGGLE_EVENT } from "@/lib/chat-scroll";
+import {
+  CHAT_DISCLOSURE_SCROLL_EVENT,
+  CHAT_DISCLOSURE_SETTLE_EVENT,
+  CHAT_DISCLOSURE_TOGGLE_EVENT,
+  getLiveTailPinnedScrollTop,
+  getLiveTailScrollLimit,
+  isChatScrollRailTarget,
+  type ChatDisclosureDirection,
+  type ChatDisclosureSettleDetail,
+  type ChatDisclosureToggleDetail,
+} from "@/lib/chat-scroll";
 import { VirtualRowStateContext } from "./VirtualRowState";
 
 export interface VirtualListHandle { scrollToKey(key: string): void; cancelNavigation(): void; preserveViewport(): void }
@@ -75,7 +85,15 @@ export function VirtualList({ keys, renderItem, estimate, scrollContainer, handl
   // Shared by viewport resizes and manual wheel navigation to the bottom.
   const resizeBottomAnchor = useRef(false);
   const resizeSettleFrame = useRef<number | null>(null);
-  const disclosureAnchor = useRef<{ control: HTMLElement; top: number } | null>(null);
+  const disclosureAnchor = useRef<{
+    control: HTMLElement;
+    region?: HTMLElement | null;
+    groupKey?: string;
+    targetCommandId?: string;
+    top: number;
+    direction: ChatDisclosureDirection;
+    revealBottom: boolean;
+  } | null>(null);
   const disclosureFrame = useRef<number | null>(null);
   const [disclosureKeys, setDisclosureKeys] = useState<string[]>([]);
 
@@ -88,8 +106,65 @@ export function VirtualList({ keys, renderItem, estimate, scrollContainer, handl
   const restoreDisclosure = useCallback(() => {
     const saved = disclosureAnchor.current, scroller = parent.current;
     if (!saved || !scroller) return false;
-    if (!saved.control.isConnected) { releaseDisclosure(); return false; }
-    scroller.scrollTop += saved.control.getBoundingClientRect().top - scroller.getBoundingClientRect().top - saved.top;
+    if (!saved.control.isConnected) {
+      if (saved.region?.isConnected && scroller.contains(saved.region)) {
+        saved.control = saved.region;
+      } else {
+        releaseDisclosure();
+        return false;
+      }
+    }
+    const scrollerRect = scroller.getBoundingClientRect();
+    const controlRect = saved.control.getBoundingClientRect();
+    let nextScrollTop = scroller.scrollTop + (controlRect.top - scrollerRect.top - saved.top);
+
+    // If an expanded disclosure grows further asynchronously, gently reveal its
+    // actual details region by the exact overflow amount without pushing the
+    // clicked header past the viewport top.
+    if (saved.revealBottom) {
+      const escapeAttr = (value: string) => (typeof CSS !== "undefined" && typeof CSS.escape === "function"
+        ? CSS.escape(value)
+        : value.replace(/["\\]/g, "\\$&"));
+      let detailsBottom = controlRect.bottom;
+      if (saved.targetCommandId) {
+        const cmd = scroller.querySelector<HTMLElement>(`[data-command-id="${escapeAttr(saved.targetCommandId)}"]`);
+        if (cmd?.isConnected) detailsBottom = Math.max(detailsBottom, cmd.getBoundingClientRect().bottom);
+      } else if (saved.groupKey) {
+        const rows = scroller.querySelectorAll<HTMLElement>(`[data-process-group-key="${escapeAttr(saved.groupKey)}"]`);
+        for (const row of rows) detailsBottom = Math.max(detailsBottom, row.getBoundingClientRect().bottom);
+      } else if (saved.region?.isConnected) {
+        detailsBottom = Math.max(detailsBottom, saved.region.getBoundingClientRect().bottom);
+      }
+      const projectedBottom = detailsBottom - (controlRect.top - scrollerRect.top - saved.top);
+      if (projectedBottom > scrollerRect.bottom) {
+        const overflowBottom = projectedBottom - scrollerRect.bottom;
+        const maxHeaderLift = Math.max(0, saved.top);
+        if (overflowBottom > 0.5 && maxHeaderLift > 0.5) {
+          const lift = Math.min(overflowBottom, maxHeaderLift);
+          nextScrollTop += lift;
+          saved.top = Math.max(0, saved.top - lift);
+        }
+      }
+    }
+
+    const spacer = scroller.querySelector<HTMLElement>("[data-chat-tail-spacer]");
+    if (spacer) {
+      const maxAllowed = getLiveTailScrollLimit({
+        scrollHeight: scroller.scrollHeight,
+        scrollTop: nextScrollTop,
+        clientHeight: scroller.clientHeight,
+        transientTailHeight: spacer.offsetHeight,
+        pinnedScrollTop: getLiveTailPinnedScrollTop(scroller),
+      });
+      if (nextScrollTop > maxAllowed) nextScrollTop = maxAllowed;
+    }
+
+    const finalScrollTop = Math.max(0, nextScrollTop);
+    if (Math.abs(finalScrollTop - scroller.scrollTop) > 0.5) {
+      scroller.dispatchEvent(new Event(CHAT_DISCLOSURE_SCROLL_EVENT));
+      scroller.scrollTop = finalScrollTop;
+    }
+    saved.top = saved.control.getBoundingClientRect().top - scrollerRect.top;
     return true;
   }, [releaseDisclosure]);
 
@@ -162,10 +237,26 @@ export function VirtualList({ keys, renderItem, estimate, scrollContainer, handl
       return rect.bottom > viewport.top && rect.top < viewport.bottom;
     });
   }, []);
-  const preserveElementPosition = useCallback((control: HTMLElement, rows = visibleRows()) => {
+  const preserveElementPosition = useCallback((
+    control: HTMLElement,
+    rows = visibleRows(),
+    direction: ChatDisclosureDirection = "unknown",
+    revealBottom = false,
+    meta?: { region?: HTMLElement | null; groupKey?: string; targetCommandId?: string },
+  ) => {
     const scroller = parent.current;
     if (!scroller || !root.current?.contains(control)) return;
-    disclosureAnchor.current = { control, top: control.getBoundingClientRect().top - scroller.getBoundingClientRect().top };
+    anchor.current = null;
+    resizeBottomAnchor.current = false;
+    disclosureAnchor.current = {
+      control,
+      ...(meta?.region !== undefined ? { region: meta.region } : {}),
+      ...(meta?.groupKey ? { groupKey: meta.groupKey } : {}),
+      ...(meta?.targetCommandId ? { targetCommandId: meta.targetCommandId } : {}),
+      top: control.getBoundingClientRect().top - scroller.getBoundingClientRect().top,
+      direction,
+      revealBottom,
+    };
     // Keep the previous viewport mounted while new row offsets are measured.
     setDisclosureKeys(rows.map(row => row.dataset.virtualKey!));
     let previous = "", stableFrames = 0;
@@ -267,21 +358,64 @@ export function VirtualList({ keys, renderItem, estimate, scrollContainer, handl
     const onInput = (event: Event) => {
       if (element.clientHeight === 0) return;
       cancelNavigation();
-      if (event.type === "wheel" || event.type === "touchstart") viewportSnapshot.current.atBottom = false;
+      if (event.type === "wheel" || event.type === "touchstart" || event.type === "touchmove") viewportSnapshot.current.atBottom = false;
+    };
+    const onWindowWheel = (event: WheelEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target) return;
+      if (element.contains(target) || isChatScrollRailTarget(element, target)) {
+        onInput(event);
+      }
     };
     const onDisclosureToggle = (event: Event) => {
       // Focus and pending measurements can have captured the previous tail
       // between pointerdown and click. The disclosure now owns the anchor.
       cancelNavigation();
       viewportSnapshot.current.atBottom = false;
-      const control = (event as CustomEvent<HTMLElement>).detail;
-      if (control) preserveElementPosition(control);
+      const rawDetail = (event as CustomEvent<ChatDisclosureToggleDetail | HTMLElement>).detail;
+      const control = rawDetail instanceof HTMLElement ? rawDetail : rawDetail?.control;
+      const anchor = rawDetail instanceof HTMLElement ? control : rawDetail?.anchor ?? control;
+      const direction: ChatDisclosureDirection = rawDetail instanceof HTMLElement ? "unknown" : rawDetail?.direction ?? "unknown";
+      const meta = rawDetail instanceof HTMLElement
+        ? undefined
+        : {
+          ...(rawDetail?.region !== undefined ? { region: rawDetail.region } : {}),
+          ...(rawDetail?.groupKey ? { groupKey: rawDetail.groupKey } : {}),
+          ...(rawDetail?.targetCommandId ? { targetCommandId: rawDetail.targetCommandId } : {}),
+        };
+      if (anchor) preserveElementPosition(anchor, undefined, direction, direction === "expand", meta);
+    };
+    const onDisclosureSettle = (event: Event) => {
+      const detail = (event as CustomEvent<ChatDisclosureSettleDetail>).detail;
+      if (!detail) return;
+      if (!disclosureAnchor.current) {
+        // A cold log can mount after the original disclosure anchor was released.
+        // Carry its revealed position through the pending virtual row measurements.
+        if (detail.direction === "expand" && detail.anchor && detail.targetTop !== null) {
+          preserveElementPosition(detail.anchor, undefined, detail.direction, false, detail);
+        }
+        return;
+      }
+      if (disclosureAnchor.current.control !== detail.control && disclosureAnchor.current.control !== detail.anchor) return;
+      if (!detail.anchor || detail.targetTop === null) {
+        releaseDisclosure();
+        return;
+      }
+      disclosureAnchor.current.control = detail.anchor;
+      if (detail.region !== undefined) disclosureAnchor.current.region = detail.region;
+      if (detail.groupKey) disclosureAnchor.current.groupKey = detail.groupKey;
+      if (detail.targetCommandId) disclosureAnchor.current.targetCommandId = detail.targetCommandId;
+      disclosureAnchor.current.top = detail.targetTop;
+      disclosureAnchor.current.direction = detail.direction;
+      disclosureAnchor.current.revealBottom = detail.direction === "expand";
     };
     element.addEventListener("scroll", onScroll, { passive: true });
     element.addEventListener(CHAT_DISCLOSURE_TOGGLE_EVENT, onDisclosureToggle);
+    element.addEventListener(CHAT_DISCLOSURE_SETTLE_EVENT, onDisclosureSettle);
     element.addEventListener(CHAT_BOTTOM_FOLLOW_EVENT, syncRange);
-    element.addEventListener("wheel", onInput, { passive: true });
+    window.addEventListener("wheel", onWindowWheel, { capture: true, passive: true });
     element.addEventListener("touchstart", onInput, { passive: true });
+    element.addEventListener("touchmove", onInput, { passive: true });
     document.addEventListener("pointerdown", onInput, { capture: true, passive: true });
     document.addEventListener("keydown", onInput);
     const observer = new ResizeObserver(() => {
@@ -319,13 +453,15 @@ export function VirtualList({ keys, renderItem, estimate, scrollContainer, handl
       observer.disconnect();
       element.removeEventListener("scroll", onScroll);
       element.removeEventListener(CHAT_DISCLOSURE_TOGGLE_EVENT, onDisclosureToggle);
+      element.removeEventListener(CHAT_DISCLOSURE_SETTLE_EVENT, onDisclosureSettle);
       element.removeEventListener(CHAT_BOTTOM_FOLLOW_EVENT, syncRange);
-      element.removeEventListener("wheel", onInput);
+      window.removeEventListener("wheel", onWindowWheel, true);
       element.removeEventListener("touchstart", onInput);
+      element.removeEventListener("touchmove", onInput);
       document.removeEventListener("pointerdown", onInput, true);
       document.removeEventListener("keydown", onInput);
     };
-  }, [scrollContainer, syncRange, cancelNavigation, listTop, rememberViewport, settleBottomResize, measureChangedLayout, preserveElementPosition]);
+  }, [scrollContainer, syncRange, cancelNavigation, releaseDisclosure, listTop, rememberViewport, settleBottomResize, measureChangedLayout, preserveElementPosition]);
 
   useLayoutEffect(() => {
     const scroller = parent.current;

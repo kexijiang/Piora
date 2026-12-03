@@ -11,15 +11,25 @@ function PreviewRows<T>({ items, stateKey, render }: { items: T[]; stateKey: str
   const { t } = useI18n();
   const [expanded, setExpanded] = useVirtualRowToggle(stateKey);
   const long = items.length > 8;
+  const toggle = (trigger: HTMLButtonElement, next: boolean) => {
+    const region = trigger.closest<HTMLElement>(".file-tool-lines, .file-tool-list, .file-tool-result");
+    const previousRow = trigger.previousElementSibling;
+    togglePreservingScroll(trigger, () => setExpanded(next), {
+      region,
+      // The preview retains its first and last four rows in both states.
+      anchor: previousRow instanceof HTMLElement ? previousRow : null,
+      resolveReplacement: () => region?.querySelector<HTMLElement>(":scope > .file-tool-more") ?? null,
+    });
+  };
   return <>
     {items.map((item, index) => {
       if (!expanded && long && index >= 4 && index < items.length - 4) return index === 4
         ? <button key="more" className="file-tool-more" type="button" aria-expanded={false}
-          onClick={event => togglePreservingScroll(event.currentTarget, () => setExpanded(true))}>{t("fileTool.showMore", { count: items.length - 8 })}</button> : null;
+          onClick={event => toggle(event.currentTarget, true)}>{t("fileTool.showMore", { count: items.length - 8 })}</button> : null;
       return <div key={index}>{render(item, index)}</div>;
     })}
     {expanded && long ? <button className="file-tool-more" type="button" aria-expanded={true}
-      onClick={event => togglePreservingScroll(event.currentTarget, () => setExpanded(false))}>{t("fileTool.showLess")}</button> : null}
+      onClick={event => toggle(event.currentTarget, false)}>{t("fileTool.showLess")}</button> : null}
   </>;
 }
 

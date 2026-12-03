@@ -107,7 +107,12 @@ function CommandOutputPanel({ data, initialSearch = "", inDialog = false }: { da
             <button type="button" className="command-icon-button command-output-expand" aria-expanded={outputExpanded}
               title={t(outputExpanded ? "command.collapseOutput" : "command.expandOutput")}
               aria-label={t(outputExpanded ? "command.collapseOutput" : "command.expandOutput")}
-              onClick={(event) => togglePreservingScroll(event.currentTarget, () => setOutputExpanded(!outputExpanded))}>
+              onClick={(event) => {
+                const trigger = event.currentTarget;
+                togglePreservingScroll(trigger, () => setOutputExpanded(!outputExpanded), {
+                  region: trigger.closest<HTMLElement>(".command-output-section"),
+                });
+              }}>
               <AliIcon name="chevron-right" size={13} aria-hidden="true" />
             </button>
           ) : null}
@@ -166,6 +171,7 @@ export function CommandExecutionCard({ data, onOpen, actions, onDetailVisibility
   return (
     <div className={compact ? "compact-command-card" : undefined}>
     <ChatDisclosure className={`command-execution-card is-${data.historical && data.status === "running" ? "unknown" : data.status}`}
+      data-command-id={data.id}
       expanded={expanded} onExpandedChange={setExpanded} label={t("command.action.run")} icon="terminal"
       description={<span className="command-summary-preview" title={data.command}>{data.command.replace(/\s+/g, " ").trim()}</span>}
       triggerClassName="command-execution-toggle"
@@ -203,7 +209,12 @@ export function CommandExecutionCard({ data, onOpen, actions, onDetailVisibility
         {data.diagnostics || getDiagnostics ? <section className="command-diagnostics-section" aria-label={t("toolSummary.diagnostics")}>
           <div className="command-section-toolbar">
             <button type="button" className="command-section-toggle" aria-expanded={diagnosticsOpen} aria-controls={diagnosticsId}
-              onClick={(event) => togglePreservingScroll(event.currentTarget, () => setDiagnosticsOpen(!diagnosticsOpen))}>
+              onClick={(event) => {
+                const trigger = event.currentTarget;
+                togglePreservingScroll(trigger, () => setDiagnosticsOpen(!diagnosticsOpen), {
+                  region: trigger.closest<HTMLElement>(".command-diagnostics-section"),
+                });
+              }}>
               <AliIcon name="chevron-right" size={14} aria-hidden="true" />
               <span className="command-section-label">{t("toolSummary.diagnostics")}</span>
             </button>

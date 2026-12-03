@@ -33,10 +33,13 @@ export function ProcessStack({ stateKey, count, timeRanges, children }: { stateK
   }}>
     {!compact && (!shared || shared.first) ? <button type="button" className="chat-process-stack-heading"
       aria-expanded={expanded}
-      onClick={(event) => togglePreservingScroll(event.currentTarget, () => {
-        if (shared) shared.toggle();
-        else { setTouched(true); setLocalExpanded(!expanded); }
-      })}>
+      onClick={(event) => {
+        const trigger = event.currentTarget;
+        togglePreservingScroll(trigger, () => {
+          if (shared) shared.toggle();
+          else { setTouched(true); setLocalExpanded(!expanded); }
+        }, { region: trigger.closest<HTMLElement>(".chat-process-stack") });
+      }}>
       <DisclosureChevron />
       <span>{t(completed ? "chat.processCompleted" : "chat.processDetails")}</span>
       {!expanded && elapsed !== undefined ? <span className="chat-process-stack-duration">· {t("chat.processElapsedDuration", { seconds: elapsed })}</span> : null}

@@ -10,7 +10,7 @@ import { useI18n } from "@/hooks/useI18n";
 import { AliIcon } from "./AliIcon";
 import { ChatDisclosureTrigger, togglePreservingScroll } from "./ChatDisclosure";
 
-export function CompactProcessSummary({ group, onToggle, onInspectCommand }: { group: CompactProcessGroup; onToggle: () => void; onInspectCommand: (id: string) => void }) {
+export function CompactProcessSummary({ group, groupKey, onToggle, onInspectCommand }: { group: CompactProcessGroup; groupKey?: string; onToggle: () => void; onInspectCommand: (id: string) => void }) {
   const { t } = useI18n();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -21,12 +21,12 @@ export function CompactProcessSummary({ group, onToggle, onInspectCommand }: { g
   const end = group.active ? Math.max(now, group.startedAt ?? now) : group.endedAt;
   const elapsed = group.startedAt !== undefined && end !== undefined ? Math.max(0, end - group.startedAt) : null;
   const description = Object.entries(group.activities).map(([kind, count]) => t(`chat.processActivity.${kind}` as "chat.processActivity.read", { count: count! })).join(" · ");
-  return <section className={`compact-process-group${group.active ? " is-active" : ""}${group.attention ? " has-attention" : ""}`}>
+  return <section className={`compact-process-group${group.active ? " is-active" : ""}${group.attention ? " has-attention" : ""}`} data-process-group-key={groupKey}>
     <ChatDisclosureTrigger className="compact-process-toggle" expanded={group.expanded} disabled={group.attention && group.active} icon="activity"
       label={t(group.attention ? "chat.processAttention" : group.active ? "chat.processWorking" : "chat.processFinished")}
       description={description} metadata={[group.errorCount > 0 ? t("chat.processErrorCount", { count: group.errorCount }) : null, elapsed !== null ? formatStatusDuration(elapsed) : null].filter(Boolean).join(" · ") || undefined}
       title={t(group.attention ? "chat.processAttention" : group.expanded ? "chat.collapseProcess" : "chat.expandProcess")}
-      onClick={(event) => togglePreservingScroll(event.currentTarget, onToggle)} />
+      onClick={(event) => togglePreservingScroll(event.currentTarget, onToggle, groupKey ? { groupKey } : undefined)} />
     {group.active && !group.expanded ? <div className="compact-process-preview" aria-label={t("chat.processPreview")}>
       {group.preview.map((step) => {
         const block = step.block;
@@ -45,7 +45,10 @@ export function CompactProcessSummary({ group, onToggle, onInspectCommand }: { g
           </div>
           {command && block.type === "toolCall" && step.status === "running" ? <button type="button" className="compact-command-expand" onClick={(event) => {
             const anchor = event.currentTarget.closest<HTMLElement>(".compact-process-group")?.querySelector<HTMLElement>(".compact-process-toggle") ?? event.currentTarget;
-            togglePreservingScroll(anchor, () => onInspectCommand(block.toolCallId));
+            togglePreservingScroll(anchor, () => onInspectCommand(block.toolCallId), {
+              ...(groupKey ? { groupKey } : {}),
+              targetCommandId: block.toolCallId,
+            });
           }}>{t("chat.processExpandLog")}</button> : null}
         </div>;
       })}

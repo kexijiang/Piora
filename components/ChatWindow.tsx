@@ -30,6 +30,7 @@ import type { NewSessionInitialPrompt } from "./new-session-types";
 import { persistentChatInputOptions } from "@/lib/chat-command-input";
 import { ChatMinimap } from "./ChatMinimap";
 import { ChatScrollRail } from "./ChatScrollRail";
+import { ChatTailSpacer } from "./ChatTailSpacer";
 import { useI18n } from "@/hooks/useI18n";
 import { useAgentSession, type AgentPhase, type NoticeItem, type SlashCommandInfo } from "@/hooks/useAgentSession";
 import { TaskDuration } from "./TaskDuration";
@@ -47,7 +48,12 @@ import { getCharacterSessionPhase } from "@/lib/character-director-state";
 import { useCharacterDirectorState } from "@/hooks/useCharacterDirectorState";
 import { formatStatusDuration } from "@/lib/status-duration";
 import { AliIcon } from "./AliIcon";
-import { shouldShowScrollToBottom } from "@/lib/chat-scroll";
+import {
+  CHAT_DISCLOSURE_SETTLE_EVENT,
+  CHAT_TAIL_SPACER_CHANGE_EVENT,
+  measureChatContentScrollHeight,
+  shouldShowScrollToBottom,
+} from "@/lib/chat-scroll";
 import { getProjectLabel } from "@/lib/session-project-groups";
 import { isProjectlessChatCwd } from "@/lib/projectless-chat-path";
 import { ExtensionDialog, ExtensionCustomPanel } from "./ExtensionUi";
@@ -244,6 +250,8 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
     sessionIdRef, messagesEndRef, scrollContainerRef, activityClockRef, statusClock,
     lastUserMsgRef,
     pendingScrollToUserRef,
+    liveTailPinnedScrollTopRef,
+    retryPendingScrollToUser,
     handleSend, handleResumeInterrupted, handleDismissInterruption, handleAbort, handleWorkflowAction, handleFork, handleBranch, handleNavigate, handleRewindRecovery, handleModelChange, handleScrollToBottom, pauseHistoryFollow, handleDeleteMessage, deletingMessage,
     handleCompact, handleDismissCompactError, handleDismissCompactResult, handleSteer, handleFollowUp, handlePromptWithStreamingBehavior, handleAbortCompaction,
     handlePendingInputAction,
@@ -627,12 +635,12 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
     let frame = 0;
     const updateVisibility = () => {
       frame = 0;
-      const transientTail = container.querySelector<HTMLElement>("[data-chat-tail-spacer]");
+      const contentHeight = measureChatContentScrollHeight(container);
       const shouldShow = liveOutputFollowPaused || shouldShowScrollToBottom({
-        scrollHeight: container.scrollHeight,
+        scrollHeight: contentHeight,
         scrollTop: container.scrollTop,
         clientHeight: container.clientHeight,
-        transientTailHeight: transientTail?.offsetHeight ?? 0,
+        transientTailHeight: 0,
         threshold: SCROLL_TO_BOTTOM_THRESHOLD,
       });
       setShowScrollToBottom((current) => current === shouldShow ? current : shouldShow);
@@ -643,14 +651,20 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
     };
 
     container.addEventListener("scroll", scheduleUpdate, { passive: true });
+    container.addEventListener(CHAT_TAIL_SPACER_CHANGE_EVENT, scheduleUpdate);
+    container.addEventListener(CHAT_DISCLOSURE_SETTLE_EVENT, scheduleUpdate);
     const resizeObserver = new ResizeObserver(scheduleUpdate);
     resizeObserver.observe(container);
     const content = container.firstElementChild;
     if (content) resizeObserver.observe(content);
+    const chatContent = container.querySelector<HTMLElement>("[data-chat-content]");
+    if (chatContent && chatContent !== content) resizeObserver.observe(chatContent);
     scheduleUpdate();
 
     return () => {
       container.removeEventListener("scroll", scheduleUpdate);
+      container.removeEventListener(CHAT_TAIL_SPACER_CHANGE_EVENT, scheduleUpdate);
+      container.removeEventListener(CHAT_DISCLOSURE_SETTLE_EVENT, scheduleUpdate);
       resizeObserver.disconnect();
       if (frame !== 0) cancelAnimationFrame(frame);
     };
@@ -1028,6 +1042,7 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
           />
           <div style={{ padding: `0 ${isMobile ? CHAT_COLUMN_PADDING : CHAT_COLUMN_RIGHT_PADDING}px 0 ${CHAT_COLUMN_LEFT_PADDING}px` }}>
             <div className="chat-column">
+              <div data-chat-content="" style={{ display: "flow-root" }}>
               {loadError}
               {loading && !messages.length ? (
                 <div className="session-history-status session-loading-indicator" role="status">{t("chat.loadingSession")}</div>
@@ -1103,17 +1118,21 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
               /></CompactProcessContext.Provider>
             )}
 
-            {agentRunning && (
-              <div
-                data-chat-tail-spacer
-                aria-hidden="true"
-                style={{ height: scrollContainerRef.current ? scrollContainerRef.current.clientHeight : "80vh" }}
-              />
-            )}
-
             {chatCommands.loadMore && <button type="button" onClick={() => void chatCommands.loadMore?.()} style={{ color: "var(--text-muted)", fontSize: "var(--text-xs)" }}>{t("chatCommands.more")}</button>}
 
             <div ref={messagesEndRef} />
+            </div>
+
+            {agentRunning && (
+              <ChatTailSpacer
+                scrollContainer={scrollContainerRef}
+                lastUserMsgRef={lastUserMsgRef}
+                pinnedScrollTopRef={liveTailPinnedScrollTopRef}
+                pendingScrollToUserRef={pendingScrollToUserRef}
+                syncKey={`${visible ? 1 : 0}:${messages.length}`}
+                onSpacerReady={retryPendingScrollToUser}
+              />
+            )}
             </div>
           </div>
         </div>

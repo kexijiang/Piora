@@ -174,7 +174,7 @@ function ChatHistoryContent({ visible: _visible, messages: savedMessages, hasOld
     const row = rows.get(rowIndex)!;
     if (row.modelChange) return <ModelChangeNotice notice={row.modelChange} modelNames={messageProps.modelNames} />;
     if (row.operation) return commandActions ? <ChatCommandCard record={row.operation} actions={commandActions} /> : null;
-    if (row.compactProcess) return <CompactProcessSummary group={row.compactProcess}
+    if (row.compactProcess) return <CompactProcessSummary group={row.compactProcess} groupKey={row.key}
       onToggle={() => { setInspectCommand(null); toggle(row.key, !row.compactProcess!.expanded); }}
       onInspectCommand={(id) => {
         setInspectCommand(id);
@@ -184,6 +184,7 @@ function ChatHistoryContent({ visible: _visible, messages: savedMessages, hasOld
     const message = row.message!;
     const showTimestamp = row.showTimestamp ?? (metadata.showTimestamps.has(index) && !(streaming && index === messages.length - 1));
     return <CompactProcessContext.Provider value={true}><RevealProcessCommandContext.Provider value={inspectCommand}><div className={`chat-message-shell${row.secondary ? " compact-process-detail" : ""}${highlightedEntryId === entryIds[index] ? " is-search-target" : ""}`} data-chat-entry-id={entryIds[index]} data-chat-user-index={metadata.userIndices.get(index)}
+      data-process-group-key={row.processGroupKey || undefined}
       data-process-join-before={Boolean(row.processGroupKey && rows.get(rowIndex - 1)?.processGroupKey === row.processGroupKey) || undefined}
       data-process-join-after={Boolean(row.processGroupKey && rows.get(rowIndex + 1)?.processGroupKey === row.processGroupKey) || undefined}
       onClickCapture={(event) => {
