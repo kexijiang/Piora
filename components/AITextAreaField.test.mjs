@@ -32,6 +32,7 @@ async function buildSettingsFixture(directory) {
     writeFile(entry, `
       import { createRoot } from "react-dom/client";
       import { RoomSettingsDialog } from "@/components/RoomSettingsDialog";
+      import { I18nProvider } from "@/hooks/useI18n";
       import { createRoomChatProfile } from "@/lib/team-agent-templates";
       import { writePromptOptimizerModel } from "@/lib/prompt-optimizer-settings";
 
@@ -51,7 +52,7 @@ async function buildSettingsFixture(directory) {
       writePromptOptimizerModel(${JSON.stringify(optimizerModel)}, localStorage);
       const noop = () => {};
       createRoot(document.getElementById("root")).render(
-        <RoomSettingsDialog room={room} onClose={noop} onRoomChange={noop} onRoomDeleted={noop} />
+        <I18nProvider><RoomSettingsDialog room={room} onClose={noop} onRoomChange={noop} onRoomDeleted={noop} /></I18nProvider>
       );
     `),
   ]);
