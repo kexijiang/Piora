@@ -16,7 +16,7 @@ export function RoomTaskSummary({ run, busy, onDetails, onAction, onWaitingActio
   run: TeamRunState; busy?: boolean; onDetails: () => void; onAction: (action: "resume" | "cancel") => void; onWaitingAction: () => void;
 }) {
   const { t } = useI18n();
-  const tasks = Object.values(run.tasks);
+  const tasks = Object.values(run.tasks).filter((task) => task.status !== "skipped");
   const done = tasks.filter((task) => task.status === "completed").length;
   const terminal = ["completed", "failed", "cancelled"].includes(run.phase);
   return <section className={styles.taskSummary} aria-label={run.objective} data-room-task-summary="">

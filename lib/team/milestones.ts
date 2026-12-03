@@ -144,6 +144,7 @@ export function publishVisibleMilestones(state: TeamRunState, room: Collaboratio
         `task:${task.id}:submitted:${task.submission.submittedAt}`,
         `@${coordinatorName} 我已完成并提交：**${task.title}**\n\n${task.submission.summary}${handoffMilestone(task.submission.handoff)}`,
         member,
+        { taskId: task.id },
       );
     }
     if (task.status === "completed") {
@@ -152,6 +153,7 @@ export function publishVisibleMilestones(state: TeamRunState, room: Collaboratio
         `task:${task.id}:completed`,
         `已确认完成：**${task.title}**${task.submission?.summary ? `\n\n${task.submission.summary}` : ""}`,
         coordinator,
+        { taskId: task.id },
       );
     }
   }
@@ -178,6 +180,7 @@ export function publishVisibleMilestones(state: TeamRunState, room: Collaboratio
       `review:${decision.id}:submitted`,
       `@${coordinatorName} 审查已完成：**${task.title}**\n\n结论：${decision.verdict === "approved" ? "通过" : "需要修改"}\n\n${decision.summary}`,
       reviewer,
+      { taskId: task.id },
     );
   }
 }

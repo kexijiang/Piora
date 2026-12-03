@@ -74,3 +74,166 @@
   margin: 0;
   line-height: 1.6;
 }
+
+.runProgress {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 9px clamp(14px, 2vw, 24px);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.runProgressContent {
+  display: flex;
+  flex: 1 1 480px;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  gap: 6px 12px;
+}
+
+.runProgress progress {
+  width: clamp(82px, 13vw, 148px);
+  height: 6px;
+  accent-color: var(--accent);
+  border-radius: 999px;
+}
+
+.runProgressLabels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 10px;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.runProgressLabels strong { color: var(--text); }
+.runProgressStatus { color: var(--accent); }
+
+.teamAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 11px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  background: var(--bg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.teamAction:hover, .taskCard:hover, .groupToggle:hover { background: var(--bg-hover); }
+.teamAction:focus-visible, .taskCard:focus-visible, .groupToggle:focus-visible, .drawerLink:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.taskBoard { margin: 16px 0; min-width: 0; }
+.boardGrid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.taskBoard[data-layout="stacked"] .boardGrid { grid-template-columns: minmax(0, 1fr); }
+.boardColumn {
+  min-width: 0;
+  padding: 7px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg-panel);
+}
+.taskBoard .groupHeading, .groupToggle {
+  display: flex;
+  width: 100%;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 5px;
+  margin: 0;
+  padding: 3px;
+  color: var(--text);
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.groupToggle { border-radius: 4px; cursor: pointer; }
+.groupToggle[aria-expanded="false"] { color: var(--text-muted); }
+.groupHeading span, .groupToggle span { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.boardList { display: grid; gap: 7px; list-style: none; margin: 7px 0 0; padding: 0; }
+.boardList:empty { margin: 0; }
+.boardList[hidden] { display: none; }
+.taskCard {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  background: var(--bg);
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.taskCard strong { font-size: var(--text-sm); line-height: 1.45; }
+.taskOwner { display: flex; gap: 6px; align-items: center; color: var(--text-muted); font-size: var(--text-xs); }
+.taskOwner > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.taskCardMeta { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; color: var(--text-muted); font-size: var(--text-xs); }
+.taskAttempt { font-variant-numeric: tabular-nums; }
+.taskAttempt[data-retry="true"], .taskType {
+  padding: 1px 5px;
+  border-radius: 4px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg));
+}
+.taskAttempt[data-retry="true"] { font-weight: 650; }
+.risk { color: var(--status-warning, #b26b13); }
+
+.drawerLayer { position: fixed; inset: 0; z-index: 1700; display: flex; justify-content: flex-end; }
+.drawerScrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--text) 25%, transparent); }
+.taskDrawer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 520px);
+  min-width: 0;
+  border-left: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: var(--shadow-popover);
+  font-size: var(--text-sm);
+}
+.drawerHeader, .drawerFooter {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+  gap: 12px;
+}
+.drawerHeader h2 { margin: 0 0 6px; font-size: var(--text-lg); overflow-wrap: anywhere; }
+.drawerFooter { justify-content: flex-end; border-bottom: 0; border-top: 1px solid var(--border); }
+.drawerBody { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 18px; overflow-wrap: anywhere; }
+.drawerBody > section { padding: 14px 0; border-bottom: 1px solid var(--border); }
+.drawerBody > section:last-child { border-bottom: 0; }
+.drawerBody h3, .drawerBody h4, .drawerBody p { margin: 0 0 7px; }
+.drawerBody h3 { font-size: var(--text-md); font-weight: 650; }
+.drawerBody h4 { font-size: var(--text-sm); }
+.drawerBody p { line-height: 1.55; white-space: pre-wrap; }
+.drawerBody ul, .drawerBody ol { margin: 0; padding-inline-start: 20px; }
+.drawerBody li { margin: 4px 0; }
+.drawerBody small, .replanLog small { display: block; color: var(--text-muted); }
+.drawerBody p:last-child { margin-bottom: 0; }
+.drawerLink { display: inline; border: 0; padding: 0; text-align: left; background: transparent; color: var(--accent); font: inherit; cursor: pointer; }
+.findingPath { display: block; }
+.handoffList, .reviewRound { margin: 8px 0; }
+.replanLog { margin-top: 16px; padding: 9px 0; border-top: 1px solid var(--border); }
+.replanLog summary { font-weight: 600; cursor: pointer; }
+.replanLog ol, .replanLog ul { padding-inline-start: 20px; }
+.replanLog p { margin: 4px 0; white-space: pre-wrap; }
+.replanLog ol > li + li { margin-top: 10px; }

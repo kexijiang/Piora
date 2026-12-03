@@ -168,18 +168,6 @@
 .detailsScroll h3 { margin: 0 0 8px; font-size: var(--text-lg); font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
 .detailsScroll h4 { margin: 24px 0 12px; padding-top: 20px; border-top: 1px solid var(--border); font-size: var(--text-base); font-weight: 600; }
 .detailHint { margin: 6px 0 15px; color: var(--text-muted); font-size: var(--text-sm); line-height: 1.75; overflow-wrap: anywhere; }
-.taskTimeline { list-style: none; padding: 0; margin: 26px 0; }
-.taskTimeline > li { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 0 0 25px; }
-.taskTimeline > li:not(:last-child)::before { content: ""; position: absolute; left: 12px; top: 28px; bottom: 4px; width: 1px; background: var(--border); }
-.taskMarker { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 25px; height: 25px; border-radius: 50%; background: var(--bg-panel); color: var(--text-muted); font-size: var(--text-sm); }
-.taskTimeline > li[data-status="completed"] .taskMarker { background: #15946c; color: #fff; }
-.taskTimeline > li[data-status="running"] .taskMarker, .taskTimeline > li[data-status="reviewing"] .taskMarker { background: var(--accent); color: #fff; }
-.taskTimeline > li > div { flex: 1; min-width: 0; padding-top: 2px; }
-.taskTimeline strong, .taskTimeline small { display: block; font-size: var(--text-sm); line-height: 1.6; overflow-wrap: anywhere; }
-.taskTimeline strong { font-weight: 500; }
-.taskTimeline small { margin-top: 4px; color: var(--text-muted); }
-.taskTimeline > li > span:last-child { max-width: 65px; padding-top: 5px; color: var(--text-muted); font-size: var(--text-xs); }
-.taskTimeline > li[data-status="running"] > span:last-child { color: var(--accent); }
 .artifactList { display: flex; flex-direction: column; gap: 9px; }
 .artifactRow { display: flex; align-items: center; gap: 10px; padding: 11px; border: 1px solid var(--border); border-radius: 7px; }
 .artifactRow > svg { color: var(--accent); flex: 0 0 auto; }

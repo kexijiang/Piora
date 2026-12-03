@@ -25,6 +25,9 @@ import { RoomAvatar, RoomArtifactRows, RoomTaskSummary } from "./RoomUi";
 import { RoomLegacyTasks } from "./RoomLegacyTasks";
 import { BudgetLimitCard } from "./room-team/BudgetLimitCard";
 import { PlanApprovalCard } from "./room-team/PlanApprovalCard";
+import { ReplanLog } from "./room-team/ReplanLog";
+import { RunProgressBar } from "./room-team/RunProgressBar";
+import { RunTaskBoard } from "./room-team/RunTaskBoard";
 import { requestRoomRunMutation } from "./room-team/run-request";
 import { isInteractiveRoomMessage, roomRunPhaseKey, roomWaitingActionKey } from "./room-team/waiting-copy";
 import styles from "./RoomWorkspace.module.css";
@@ -51,6 +54,7 @@ export function RoomWorkspace({ initialRoom, onRoomChange, onRoomDeleted, onOpen
   const [settingsOpen, setSettingsOpen] = useState<false | "overview" | "agents">(false);
   const [threadId, setThreadId] = useState<string | null>(null);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+  const [taskDrawerOpen, setTaskDrawerOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showLatest, setShowLatest] = useState(false);
@@ -76,7 +80,7 @@ export function RoomWorkspace({ initialRoom, onRoomChange, onRoomDeleted, onOpen
     getMaxWidth: getDetailsMaxWidth, growthDirection: "left", maxWidth: 800, minWidth: 260,
     panelRef: contentRef, storageKey: "pi-room-details-width", widthRef: detailsWidth });
   const reclampDetailsWidth = detailsResizer.reclampWidth;
-  useFocusTrap(detailsRef, overlay && panel !== null, { onEscape: () => setPanel(null) });
+  useFocusTrap(detailsRef, overlay && panel !== null && !taskDrawerOpen, { onEscape: () => setPanel(null) });
 
   const activeRun = runs.find((run) => !terminal.has(run.phase));
   const selectedRun = runs.find((run) => run.id === selectedRunId) ?? activeRun ?? runs[0];
@@ -118,7 +122,7 @@ export function RoomWorkspace({ initialRoom, onRoomChange, onRoomDeleted, onOpen
     return () => { observer.disconnect(); media.removeEventListener("change", update); };
   }, [reclampDetailsWidth]);
   useEffect(() => {
-    setPanel(null); setSettingsOpen(false); setThreadId(null); setSelectedRunId(null); setError(null); setPendingAction(false); pinned.current = true; messageRefs.current.clear();
+    setPanel(null); setSettingsOpen(false); setThreadId(null); setSelectedRunId(null); setTaskDrawerOpen(false); setError(null); setPendingAction(false); pinned.current = true; messageRefs.current.clear();
   }, [initialRoom.id]);
 
   const scrollLatest = useCallback(() => {
@@ -222,6 +226,15 @@ export function RoomWorkspace({ initialRoom, onRoomChange, onRoomDeleted, onOpen
     if (source) jumpToMessage(source.id); else openTask(run?.id);
   };
 
+  const taskMessageId = (runId: string, taskId: string) => (
+    messages.findLast((message) => message.teamRunId === runId && message.taskId === taskId)
+    ?? messages.findLast((message) => message.correlationId?.startsWith(`team:${runId}:task:${taskId}:`))
+  )?.id;
+  const jumpFromTask = (id: string) => {
+    if (overlay) setPanel(null);
+    requestAnimationFrame(() => jumpToMessage(id));
+  };
+
   const renderMessageBody = (message: RoomMessage, name: string, run: TeamRunState | undefined) => {
     if (message.kind === "plan_approval") return <PlanApprovalCard message={message} run={run} sessionId={actor}
       cwd={room.projectRoot} disabled={pendingAction} onRunChange={acceptRunMutation} onRefresh={() => { void data.refresh(); }} />;
@@ -276,15 +289,17 @@ export function RoomWorkspace({ initialRoom, onRoomChange, onRoomDeleted, onOpen
 
   const renderTasks = () => (<>
               {selectedRun ? <section className={styles.runDetails}><h3>{selectedRun.objective.length > 90 ? `${selectedRun.objective.slice(0, 90)}…` : selectedRun.objective}</h3>{selectedRun.objective.length > 90 ? <details className={styles.evidence}><summary>{t("roomUx.fullObjective")}</summary><p>{selectedRun.objective}</p></details> : null}<p className={styles.detailHint}>{t("roomUx.ownedBy", { name: coordinator?.profile.name ?? t("roomUx.lead") })}</p><span className={styles.badge} data-phase={selectedRun.phase}>{t(roomRunPhaseKey(selectedRun))}</span>
-                <ol className={styles.taskTimeline}>{Object.values(selectedRun.tasks).map((task, index) => <li key={task.id} data-status={task.status}><span className={styles.taskMarker}>{task.status === "completed" ? <AliIcon name="check" size={14} /> : index + 1}</span><div><strong>{task.title}</strong><small>{room.members.find((member) => member.memberId === task.assignedMemberId)?.profile.name ?? t("roomUx.lead")}</small></div><span>{t(`roomUx.phase.${task.status}`)}</span></li>)}</ol>
+                <RunTaskBoard key={selectedRun.id} run={selectedRun} room={room} artifacts={allArtifacts} sessionId={actor} panelRef={detailsRef}
+                  getRelatedMessageId={(taskId) => taskMessageId(selectedRun.id, taskId)} onJumpToMessage={jumpFromTask} onDrawerChange={setTaskDrawerOpen} />
                 {selectedRun.progressSummary ? <p className={styles.detailHint}>{selectedRun.progressSummary}</p> : null}
                 {selectedRun.phase === "waiting_user" && !selectedRun.stopRequested ? <button type="button" className={styles.primaryButton} onClick={() => reviewWaitingRun(selectedRun)}>{t(roomWaitingActionKey(selectedRun))}</button> : null}
                 {["interrupted", "failed", "cancelled"].includes(selectedRun.phase) ? <button type="button" disabled={pendingAction || Boolean(selectedRun.stopRequested) || Boolean(activeRun && activeRun.id !== selectedRun.id)} onClick={() => void mutateRun(selectedRun, "resume")}>{t("roomUx.retry")}</button> : null}
                 {!terminal.has(selectedRun.phase) ? <button type="button" className={styles.textButton} disabled={pendingAction} onClick={() => void mutateRun(selectedRun, "cancel")}>{t(selectedRun.stopRequested ? "roomUx.retryStop" : "roomUx.stop")}</button> : null}
                 {Object.values(selectedRun.evidence).length ? <details className={styles.evidence}><summary>{t("roomUx.verified")}</summary>{Object.values(selectedRun.evidence).map((item) => <p key={item.id}><span className={styles.badge}>{item.source}</span>{item.summary}</p>)}</details> : null}
                 <h4>{t("roomUx.artifacts")}</h4><RoomArtifactRows artifacts={allArtifacts.filter((artifact) => Boolean(selectedRun.artifacts[artifact.id]))} room={room} actorSessionId={actor} onSource={artifactSource} />
+                <ReplanLog run={selectedRun} />
               </section> : <p className={styles.detailHint}>{t("roomUx.noTasks")}</p>}
-              {runs.length > 1 ? <div className={styles.runHistory}>{runs.map((run) => <button key={run.id} type="button" aria-pressed={selectedRun?.id === run.id} onClick={() => setSelectedRunId(run.id)}><span className={styles.badge} data-phase={run.phase}>{t(`roomUx.phase.${run.phase}`)}</span><span>{run.objective.split("\n")[0]}</span></button>)}</div> : null}
+              {runs.length > 1 ? <div className={styles.runHistory}>{runs.map((run) => <button key={run.id} type="button" aria-pressed={selectedRun?.id === run.id} onClick={() => setSelectedRunId(run.id)}><span className={styles.badge} data-phase={run.phase}>{t(roomRunPhaseKey(run))}</span><span>{run.objective.split("\n")[0]}</span></button>)}</div> : null}
               {queued.map((submission) => <div key={submission.clientPromptId} className={styles.queueItem}><span className={styles.badge}>{t("roomUx.queued")}</span><p>{messages.find((message) => message.id === submission.messageId)?.content}</p></div>)}
               {data.tasks.length || room.coordination.mode !== "team" ? <RoomLegacyTasks room={room} tasks={data.tasks} actor={actor} onRefresh={data.refresh} /> : null}
             </>);
@@ -296,6 +311,7 @@ export function RoomWorkspace({ initialRoom, onRoomChange, onRoomDeleted, onOpen
     </header>);
 
   const renderPinnedGoal = () => room.description?.trim() || activeRun ? (<div className={styles.pinnedGoal}><AliIcon name="bookmark" size={15} /><span>{t("roomUx.goal")}：{room.description?.trim() || activeRun?.objective.split("\n")[0]}</span></div>) : null;
+  const renderRunProgress = () => activeRun ? <RunProgressBar run={activeRun} onOpenTasks={() => openTask(activeRun.id)} /> : null;
 
   const renderDetailsResizeHandle = () => overlay ? null : <div {...detailsResizer.separatorProps}
     className={`${styles.detailsResizeHandle}${detailsResizer.isResizing ? ` ${styles.resizing}` : ""}`}
@@ -304,6 +320,7 @@ export function RoomWorkspace({ initialRoom, onRoomChange, onRoomDeleted, onOpen
     <RoomRequests key={room.id} requests={data.uiRequests} />
     {renderHeader()}
     {renderPinnedGoal()}
+    {renderRunProgress()}
     <div className={styles.content} ref={contentRef}>
       <div className={styles.conversation} ref={conversationRef}>
         {!overlay && !panel ? <div {...resizer.separatorProps} className={styles.columnResizeHandle} data-resize-handle="room-column" data-resize-growth-direction="left" /> : null}
