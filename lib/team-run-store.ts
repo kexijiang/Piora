@@ -68,7 +68,7 @@ function maxSerializedEventBytes(event: TeamRunEvent): number {
   if (event.type === "run.created") return TEAM_DEFAULTS.maxInputBytes + 8 * 1024;
   // A structured plan contains the bounded definitions for as many as 64
   // tasks. It remains bounded as one atomic reducer transition.
-  if (event.type === "plan.submitted") return 8 * 1024 * 1024;
+  if (event.type === "plan.submitted" || event.type === "plan.revised") return 8 * 1024 * 1024;
   if (event.type === "task.submitted") return 256 * 1024;
   return TEAM_DEFAULTS.maxEventBytes;
 }

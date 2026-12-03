@@ -7,45 +7,21 @@ import { getTeamRunStore } from "./team-run-store";
 import { TeamError } from "./team-errors";
 import { getActivePromptRun } from "./prompt-run-registry";
 import { validateHandoff } from "./team/handoff";
-import type { AppendTeamEventInput, TeamPlan, TeamReviewDecision, TeamRunState, TeamTask, TeamTaskHandoff } from "./team-types";
+import { buildPlanTask } from "./team/plan-task";
+import { appendLatestTeamEvents } from "./team/tool-events";
+import type { AppendTeamEventInput, PlanTaskDraft, TeamPlan, TeamReviewDecision, TeamRunState, TeamTaskHandoff } from "./team-types";
+
+export { submitTeamReplan } from "./team/replan-tool";
 
 export interface SubmitPlanInput {
   objective: string;
   assumptions: string[];
   successCriteria: Array<{ id: string; description: string; required?: boolean }>;
-  tasks: Array<{
-    id: string;
-    title: string;
-    description: string;
-    acceptanceCriteria: string[];
-    requiredCapabilities: string[];
-    dependsOn: string[];
-    priority?: number;
-    preferredMemberId?: string;
-    reviewRequired?: boolean;
-  }>;
+  tasks: PlanTaskDraft[];
 }
 
 function reconcileAfterMutation(roomId: string, runId: string, reason: "plan_submitted" | "task_changed" | "review_changed"): Promise<TeamRunState> {
   return getTeamCoordinatorService().reconcile(roomId, runId, reason);
-}
-
-async function appendLatestTeamEvents(
-  roomId: string,
-  teamRunId: string,
-  createEvents: (state: TeamRunState) => readonly AppendTeamEventInput[],
-): Promise<TeamRunState> {
-  let conflict: unknown;
-  for (let attempt = 0; attempt < 8; attempt += 1) {
-    const state = getTeamRunStore().getTeamRun(roomId, teamRunId);
-    try {
-      return await getTeamRunStore().appendTeamRunEvents(roomId, teamRunId, state.revision, createEvents(state));
-    } catch (error) {
-      if (!(error instanceof TeamError) || error.code !== "TEAM_REVISION_CONFLICT") throw error;
-      conflict = error;
-    }
-  }
-  throw conflict;
 }
 
 export function getTeamAssignment(sessionId: string, toolCallId: string) {
@@ -56,41 +32,15 @@ export function getTeamAssignment(sessionId: string, toolCallId: string) {
 
 export async function submitTeamPlan(sessionId: string, toolCallId: string, input: SubmitPlanInput) {
   const { context } = requireTeamToolContext(sessionId, toolCallId);
-  if (context.purpose !== "planning" && context.purpose !== "replan") throw new TeamError("TEAM_INVALID_CONTEXT", "This prompt cannot submit a Team plan.");
+  if (context.purpose !== "planning") throw new TeamError("TEAM_INVALID_CONTEXT", "This prompt cannot submit a Team plan.");
   const room = getRoom(context.roomId);
   const member = room.members.find((candidate) => candidate.memberId === context.memberId)!;
   if (member.profile.role !== "coordinator" && member.profile.role !== "planner") throw new TeamError("TEAM_INVALID_CONTEXT", "Only a Coordinator or Planner can submit a plan.");
   let state = getTeamRunStore().getTeamRun(context.roomId, context.teamRunId);
   const now = Date.now();
-  const slugMap = new Map(input.tasks.map((task) => [task.id, `${state.id}:${task.id}`]));
-  if (slugMap.size !== input.tasks.length) throw new TeamError("TEAM_INVALID_PLAN", "Task slugs must be unique.");
-  const tasks: TeamTask[] = input.tasks.map((item) => {
-    const reviewRequired = item.reviewRequired ?? (room.coordination.requireReviewForCodeChanges && room.coordination.defaultReviewerMemberIds.length > 0);
-    return ({
-    schemaVersion: 1,
-    id: slugMap.get(item.id)!,
-    teamRunId: state.id,
-    title: item.title,
-    description: item.description,
-    acceptanceCriteria: item.acceptanceCriteria,
-    requiredCapabilities: item.requiredCapabilities.map((capability) => capability.trim().toLowerCase()),
-    dependsOn: item.dependsOn.map((dependency) => slugMap.get(dependency) ?? dependency),
-    priority: Math.max(-100, Math.min(100, Math.floor(item.priority ?? 0))),
-    status: "pending",
-    assignmentMode: "auto",
-    ...(item.preferredMemberId ? { preferredMemberId: item.preferredMemberId } : {}),
-    attempt: 0,
-    maxAttempts: room.coordination.maxTaskAttempts,
-    reviewPolicy: {
-      required: reviewRequired,
-      reviewerMemberIds: reviewRequired ? [...room.coordination.defaultReviewerMemberIds] : [],
-      minimumApprovals: reviewRequired ? 1 : 0,
-    },
-    reviewRound: 0,
-    createdAt: now,
-    updatedAt: now,
-    });
-  });
+  const taskIds = new Set(input.tasks.map((task) => `${state.id}:${task.id}`));
+  if (taskIds.size !== input.tasks.length) throw new TeamError("TEAM_INVALID_PLAN", "Task slugs must be unique.");
+  const tasks = input.tasks.map((task) => buildPlanTask(state.id, task, taskIds, room.coordination, now));
   const plan: TeamPlan = {
     schemaVersion: 1,
     revision: 1,

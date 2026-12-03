@@ -12,7 +12,9 @@ export const TEAM_DEFAULTS = {
   maxRunSteps: 128,
   maxTasks: 64,
   maxTaskAttempts: 3,
+  maxTaskAttemptsHardCap: 6,
   maxReviewRounds: 3,
+  maxReplans: 4,
   requireReviewForCodeChanges: true,
   workerWorkspace: "dedicated_worktree",
   integration: "coordinator_integrates",
@@ -95,6 +97,7 @@ export interface CollaborationRoomV3 {
     maxRunSteps: number;
     maxTaskAttempts: number;
     requireReviewForCodeChanges: boolean;
+    adaptiveReplan: boolean;
   };
   workspace: {
     mode: "managed" | "custom";
@@ -163,6 +166,8 @@ export interface TeamTask {
   id: string;
   teamRunId: string;
   title: string;
+  kind?: "work" | "integration";
+  risk?: "low" | "medium" | "high";
   description: string;
   acceptanceCriteria: string[];
   requiredCapabilities: string[];
@@ -175,6 +180,7 @@ export interface TeamTask {
   assignedSessionId?: string;
   attempt: number;
   maxAttempts: number;
+  maxReviewRounds?: number;
   lease?: {
     tokenHash: string;
     dispatchId: string;
@@ -284,6 +290,51 @@ export interface TeamReviewDecision {
   createdAt: number;
 }
 
+export interface PlanTaskDraft {
+  id: string;
+  title: string;
+  description: string;
+  acceptanceCriteria: string[];
+  requiredCapabilities: string[];
+  dependsOn: string[];
+  priority?: number;
+  preferredMemberId?: string;
+  reviewRequired?: boolean;
+  risk?: TeamTask["risk"];
+}
+
+export type TeamPlanRevisionOp =
+  | { op: "add_task"; task: PlanTaskDraft & { kind?: TeamTask["kind"] } }
+  | { op: "update_task"; taskId: string; patch: Partial<Omit<PlanTaskDraft, "id">> }
+  | { op: "skip_task"; taskId: string; reason: string }
+  | { op: "retry_task"; taskId: string; note: string; preferredMemberId?: string; extraAttempt?: boolean }
+  | { op: "add_success_criterion"; criterion: { id: string; description: string; required?: boolean } }
+  | { op: "drop_success_criterion"; criterionId: string; reason: string };
+
+export type ReplanTrigger =
+  | { kind: "task_blocked"; taskIds: string[] }
+  | { kind: "task_failed" | "review_limit" | "integration_failed"; taskId: string }
+  | { kind: "user_guidance"; messageId?: string; guidance?: string };
+
+export type ReplanDecision = "revise" | "continue" | "ask_user" | "fail_run";
+
+export interface TeamReplanState {
+  count: number;
+  sequence: number;
+  active?: { dispatchId: string; sequence: number; trigger: ReplanTrigger; requestedAt: number };
+  retry?: { sequence: number; trigger: ReplanTrigger };
+  resumeWithReplan?: boolean;
+  pendingTriggers: ReplanTrigger[];
+  log: Array<{
+    revision: number;
+    trigger: ReplanTrigger;
+    decision: ReplanDecision;
+    reason: string;
+    summaryLines?: string[];
+    at: number;
+  }>;
+}
+
 export interface TeamRunState {
   schemaVersion: typeof TEAM_RUN_SCHEMA_VERSION;
   id: string;
@@ -295,6 +346,7 @@ export interface TeamRunState {
   coordinatorMemberId: string;
   sourceMessageId?: string;
   plan?: TeamPlan;
+  replan?: TeamReplanState;
   tasks: Record<string, TeamTask>;
   successCriteria: TeamSuccessCriterion[];
   activeDispatches: Record<string, TeamDispatchState>;
@@ -304,6 +356,7 @@ export interface TeamRunState {
   progressSummary?: string;
   guidance?: Array<{ messageId: string; memberIds?: string[] }>;
   waitingReason?: string;
+  waitingKind?: "question" | "plan_approval" | "budget";
   stopRequested?: { reason: string; commandIds: string[]; at: number };
   finalSummary?: string;
   finalArtifactIds: string[];
@@ -324,11 +377,15 @@ export type TeamRunEvent =
   | { type: "planning.requested"; dispatch: TeamDispatchState }
   | { type: "plan.submitted"; plan: TeamPlan; tasks: TeamTask[] }
   | { type: "plan.rejected"; reason: string }
+  | { type: "replan.requested"; dispatch: TeamDispatchState; trigger: ReplanTrigger; sequence: number }
+  | { type: "replan.trigger_deferred"; trigger: ReplanTrigger }
+  | { type: "plan.revised"; revision: number; reason: string; ops: TeamPlanRevisionOp[]; addedTasks: TeamTask[]; summaryLines?: string[]; defaultReviewerMemberIds?: string[] }
+  | { type: "replan.resolved"; dispatchId: string; decision: ReplanDecision; reason: string; summaryLines?: string[] }
   | { type: "run.started" }
   | { type: "run.progressed"; summary: string }
   | { type: "run.guidance_added"; messageId: string; memberIds?: string[] }
-  | { type: "run.waiting_user"; reason: string }
-  | { type: "run.resumed"; guidance?: string }
+  | { type: "run.waiting_user"; reason: string; waitingKind?: TeamRunState["waitingKind"] }
+  | { type: "run.resumed"; guidance?: string; answerMessageId?: string }
   | { type: "run.synthesis_requested"; dispatch: TeamDispatchState }
   | { type: "run.completed"; summary: string; finalArtifactIds: string[]; successCriteriaEvidence?: Record<string, string[]> }
   | { type: "run.failed"; reason: string }

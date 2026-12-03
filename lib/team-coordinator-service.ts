@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { appendRoomMessage, findRoomMessage, findRoomMessageByCorrelationId, getRoom } from "./room-store";
+import { findRoomMessage, getRoom } from "./room-store";
 import { isCurrentRoomQuestion } from "./room-question";
 import { getSessionMessageRouter, type SessionMessageRouter } from "./session-message-router";
 import type { SessionCommandEvent } from "./session-message-types";
@@ -10,11 +10,16 @@ import {
 } from "./team-execution-secrets";
 import { TeamError } from "./team-errors";
 import { activeDispatch, chooseTaskMember } from "./team/assignment";
-import { publishVisibleMilestones } from "./team/milestones";
+import { dispatchPrompt, nextDispatchAttempt } from "./team/dispatch";
+import { deliverRunMilestone, publishVisibleMilestones } from "./team/milestones";
+import { taskReachedRetryLimit } from "./team/plan-revision";
+import { canReplanInPhase } from "./team/reducer-replan";
+import { advancePendingReplan, detectReplanTrigger, recoverUnqueuedReplan, replanOrFallback, requestReplan } from "./team/replan-coordinator";
 import { deriveReadyTaskIds, isTerminalTeamRun } from "./team-run-reducer";
 import { getTeamRunStore, type CreateTeamRunInput, type TeamRunStore } from "./team-run-store";
 import {
   TEAM_DEFAULTS,
+  type AppendTeamEventInput,
   type CollaborationRoomV3,
   type PersistedTeamExecutionRef,
   type RoomMemberV3,
@@ -52,26 +57,12 @@ function hashToken(token: string): string {
   return createHash("sha256").update(token, "utf8").digest("hex");
 }
 
-function nextDispatchAttempt(state: TeamRunState, purpose: TeamExecutionContext["purpose"], taskId: string, memberId?: string): number {
-  return Math.max(0, ...Object.values(state.activeDispatches)
-    .filter((dispatch) => dispatch.purpose === purpose && dispatch.taskId === taskId
-      && (dispatch.retryGeneration ?? 0) === (state.retryGeneration ?? 0)
-      && (!memberId || dispatch.memberId === memberId))
-    .map((dispatch) => dispatch.attempt)) + 1;
-}
-
-function dispatchPrompt(purpose: TeamExecutionContext["purpose"], task?: TeamTask): string {
-  if (purpose === "planning") return "立即创建并提交结构化团队计划。使用 piora_room 的 submit_plan；计划提交后会自动执行，不需要用户批准，不要回复‘等待批准’。";
-  if (purpose === "review") return `Review task ${task?.id ?? ""} independently and submit the decision through piora_room submit_review.`;
-  if (purpose === "synthesis") return "Synthesize the verified TeamRun delivery and call piora_room complete_run. Prose alone cannot complete the run.";
-  if (purpose === "replan") return "Repair the structured Team plan and submit it through piora_room replan.";
-  return `Execute the active task ${task?.id ?? ""}, record evidence and artifacts, then submit through piora_room submit_task.`;
-}
-
 export class TeamCoordinatorService {
+  /** @internal */
   readonly store: TeamRunStore;
   private readonly router: CoordinatorOptions["router"];
-  private readonly now: () => number;
+  /** @internal */
+  readonly now: () => number;
   private readonly uuid: () => string;
   private readonly subscriptions = new Map<string, () => void>();
 
@@ -116,7 +107,8 @@ export class TeamCoordinatorService {
     }
   }
 
-  private createDispatch(
+  /** @internal */
+  createDispatch(
     state: TeamRunState,
     member: RoomMemberV3,
     taskId: string,
@@ -154,7 +146,8 @@ export class TeamCoordinatorService {
     return { dispatch, context };
   }
 
-  private async queueDispatch(state: TeamRunState, context: TeamExecutionContext, prompt: string): Promise<void> {
+  /** @internal */
+  async queueDispatch(state: TeamRunState, context: TeamExecutionContext, prompt: string): Promise<void> {
     const ref = persistTeamExecutionContext(context);
     const retryGeneration = state.activeDispatches[context.dispatchId]?.retryGeneration ?? 0;
     await this.store.appendTeamOutbox(state.roomId, state.id, {
@@ -215,6 +208,7 @@ export class TeamCoordinatorService {
       .map((id) => room.members.find((member) => member.memberId === id))
       .filter((member): member is RoomMemberV3 => Boolean(member
         && member.binding.status === "ready"
+        && member.memberId !== task.assignedMemberId
         && !decidedMembers.has(member.memberId)
         && !activeMembers.has(member.memberId)))
       .filter((member) => nextDispatchAttempt(state, "review", task.id, member.memberId) <= TEAM_DEFAULTS.maxTaskAttempts);
@@ -260,36 +254,11 @@ export class TeamCoordinatorService {
     return activeDispatch(current.activeDispatches[dispatch.dispatchId]!) ? current : this.requestSynthesis(current, room);
   }
 
+  /** @internal */
   async deliverPendingOutbox(roomId: string, teamRunId: string): Promise<void> {
     for (const record of this.store.listTeamOutbox(roomId, teamRunId, { pendingOnly: true })) {
       if (record.kind === "room_message") {
-        const state = this.store.getTeamRun(roomId, teamRunId);
-        if (state.phase !== "completed") continue;
-        // A rejected completion attempt may have journaled this outbox key.
-        // Only the validated completion event owns the final delivery content.
-        const summary = state.finalSummary;
-        const authorMemberId = state.coordinatorMemberId;
-        if (typeof summary !== "string" || typeof authorMemberId !== "string") {
-          await this.store.markTeamOutboxFailed(roomId, teamRunId, record.id, "TEAM_INVALID_CONTEXT");
-          continue;
-        }
-        if (!findRoomMessageByCorrelationId(roomId, record.idempotencyKey)) {
-          const room = getRoom(roomId);
-          const author = room.members.find((member) => member.memberId === authorMemberId)
-            ?? room.members.find((member) => member.memberId === state.coordinatorMemberId);
-          if (!author) throw new TeamError("TEAM_MEMBER_NOT_FOUND", "未找到协调智能体。");
-          appendRoomMessage(roomId, {
-            authorKind: "session",
-            authorId: author.binding.sessionId,
-            authorName: author.profile.name,
-            content: summary,
-            correlationId: record.idempotencyKey,
-            teamRunId,
-            kind: "delivery",
-            promptRunId: typeof record.payload.promptRunId === "string" ? record.payload.promptRunId : Object.values(state.activeDispatches).find((dispatch) => dispatch.purpose === "synthesis" && dispatch.sessionId === author.binding.sessionId)?.promptRunId,
-          });
-        }
-        await this.store.markTeamOutboxDelivered(roomId, teamRunId, record.id);
+        await deliverRunMilestone(this.store, record);
         continue;
       }
       if (record.kind !== "dispatch") continue;
@@ -301,6 +270,11 @@ export class TeamCoordinatorService {
         continue;
       }
       try {
+        if (ref.purpose === "replan" && this.store.getTeamRun(roomId, teamRunId).replan?.active?.dispatchId !== ref.dispatchId) {
+          await this.store.markTeamOutboxFailed(roomId, teamRunId, record.id, "TEAM_INVALID_CONTEXT");
+          deleteTeamExecutionSecret(ref);
+          continue;
+        }
         const context = resolveTeamExecutionContext(ref);
         const receipt = await this.router!.dispatchSessionMessage({
           targetSessionId: sessionId,
@@ -396,10 +370,14 @@ export class TeamCoordinatorService {
       if (changes) {
         state = await this.store.appendTeamRunEvents(state.roomId, state.id, state.revision, [
           { type: "task.changes_requested", taskId: task.id, reason: changes.summary },
-          ...(task.attempt < task.maxAttempts ? [{ type: "task.requeued", taskId: task.id, reason: "Reviewer requested changes." } as const] : []),
         ]);
-        if (task.reviewRound + 1 >= TEAM_DEFAULTS.maxReviewRounds || task.attempt >= task.maxAttempts) {
-          return this.store.appendTeamRunEvents(state.roomId, state.id, state.revision, [{ type: "run.failed", reason: `任务“${task.title}”已达到审查或执行重试上限。` }]);
+        if (taskReachedRetryLimit(state.tasks[task.id]!)) {
+          state = await replanOrFallback(this, state, room, { kind: "review_limit", taskId: task.id });
+          if (!canReplanInPhase(state)) return state;
+        } else {
+          state = await this.store.appendTeamRunEvents(state.roomId, state.id, state.revision, [
+            { type: "task.requeued", taskId: task.id, reason: "Reviewer requested changes." },
+          ]);
         }
         continue;
       }
@@ -431,39 +409,18 @@ export class TeamCoordinatorService {
     return state;
   }
 
-  private async resolveStalledOrFinishedRun(state: TeamRunState): Promise<TeamRunState | undefined> {
+  private async resolveStalledOrFinishedRun(state: TeamRunState, room: CollaborationRoomV3): Promise<TeamRunState | undefined> {
+    if (state.replan?.active) return undefined;
     const tasks = Object.values(state.tasks);
     const activeDispatches = Object.values(state.activeDispatches);
     if (tasks.length > 0
       && tasks.every((task) => task.status === "completed" || task.status === "skipped")
       && !activeDispatches.some(activeDispatch)) {
-      return this.requestSynthesis(state, getRoom(state.roomId));
+      return this.requestSynthesis(state, room);
     }
     const canProgress = tasks.some((task) => ["ready", "dispatching", "queued", "running", "submitted", "reviewing"].includes(task.status));
-    if (tasks.some((task) => task.status === "blocked") && !canProgress) {
-      const blockedTasks = tasks.filter((task) => task.status === "blocked");
-      const detail = state.progressSummary?.trim() || "执行智能体没有提供更多说明";
-      const question = `任务“${blockedTasks.map((task) => task.title).join("、")}”遇到阻塞：${detail}\n请点击“回复这个问题”补充信息，我会带着你的回答继续运行。`;
-      const waiting = await this.store.appendTeamRunEvents(state.roomId, state.id, state.revision, [{ type: "run.waiting_user", reason: question }]);
-      const correlationId = `team:${state.id}:question:${waiting.retryGeneration ?? 0}`;
-      if (!findRoomMessageByCorrelationId(state.roomId, correlationId)) {
-        appendRoomMessage(state.roomId, {
-          authorKind: "system",
-          authorId: "piora",
-          authorName: "Piora",
-          content: `需要你的回答\n\n${question}`,
-          correlationId,
-          teamRunId: state.id,
-          taskId: blockedTasks[0]?.id,
-          kind: "question",
-        });
-      }
-      return waiting;
-    }
-    const terminalFailure = tasks.find((task) => task.status === "failed" || (task.status === "interrupted" && task.attempt >= task.maxAttempts));
-    if (terminalFailure && !activeDispatches.some(activeDispatch)) {
-      return this.store.appendTeamRunEvents(state.roomId, state.id, state.revision, [{ type: "run.failed", reason: `任务“${terminalFailure.title}”失败且无法继续重试。` }]);
-    }
+    const trigger = detectReplanTrigger(state);
+    if (trigger && trigger.kind !== "user_guidance") return replanOrFallback(this, state, room, trigger);
     const cancelledTasks = tasks.filter((task) => task.status === "cancelled");
     if (cancelledTasks.length > 0 && !canProgress && !activeDispatches.some(activeDispatch)) {
       return this.store.appendTeamRunEvents(state.roomId, state.id, state.revision, [{
@@ -473,13 +430,13 @@ export class TeamCoordinatorService {
     return undefined;
   }
 
-  private async reconcileUnlocked(roomId: string, teamRunId: string, _reason: ReconcileReason): Promise<TeamRunState> {
-    void _reason;
+  private async reconcileUnlocked(roomId: string, teamRunId: string, reason: ReconcileReason): Promise<TeamRunState> {
     let state = this.store.getTeamRun(roomId, teamRunId);
     if (state.stopRequested) return state;
     const room = getRoom(roomId);
     publishVisibleMilestones(state, room);
-    if (isTerminalTeamRun(state)) return state;
+    if (isTerminalTeamRun(state) || state.phase === "interrupted") return state;
+    if (reason === "startup") state = await recoverUnqueuedReplan(this, state);
 
     state = await this.recoverExpiredTasks(state, this.now());
     state = await this.markReadyTasks(state);
@@ -488,20 +445,24 @@ export class TeamCoordinatorService {
 
     publishVisibleMilestones(state, room);
     state = await this.advanceTaskReviews(state, room);
-    if (isTerminalTeamRun(state)) return state;
+    if (!canReplanInPhase(state)) return state;
+    state = await advancePendingReplan(this, state, room);
+    if (!canReplanInPhase(state)) return state;
     state = await this.markReadyTasks(state);
 
-    const activeTaskStatuses = ["dispatching", "queued", "running", "submitted", "reviewing"];
-    const stranded = Object.values(state.tasks).filter((task) => task.status === "ready" && !chooseTaskMember(room, state, task));
-    const hasActiveTask = Object.values(state.tasks).some((task) => activeTaskStatuses.includes(task.status));
-    if (stranded.length > 0 && !hasActiveTask) {
-      return this.store.appendTeamRunEvents(roomId, teamRunId, state.revision, [{
-        type: "run.interrupted",
-        reason: `当前没有在线的智能体可执行“${stranded.map((task) => task.title).join("、")}”。系统已保留进度；成员恢复在线后可重试运行。`,
-      }]);
-    }
+    if (!state.replan?.active) {
+      const activeTaskStatuses = ["dispatching", "queued", "running", "submitted", "reviewing"];
+      const stranded = Object.values(state.tasks).filter((task) => task.status === "ready" && !chooseTaskMember(room, state, task));
+      const hasActiveTask = Object.values(state.tasks).some((task) => activeTaskStatuses.includes(task.status));
+      if (stranded.length > 0 && !hasActiveTask) {
+        return this.store.appendTeamRunEvents(roomId, teamRunId, state.revision, [{
+          type: "run.interrupted",
+          reason: `当前没有在线的智能体可执行“${stranded.map((task) => task.title).join("、")}”。系统已保留进度；成员恢复在线后可重试运行。`,
+        }]);
+      }
 
-    state = await this.dispatchReadyTasks(state, room);
+      state = await this.dispatchReadyTasks(state, room);
+    }
     publishVisibleMilestones(state, room);
     const revisionBeforeDelivery = state.revision;
     await this.deliverPendingOutbox(roomId, teamRunId);
@@ -510,24 +471,48 @@ export class TeamCoordinatorService {
       return this.reconcileUnlocked(roomId, teamRunId, "manual");
     }
 
-    return await this.resolveStalledOrFinishedRun(state) ?? state;
+    return await this.resolveStalledOrFinishedRun(state, room) ?? state;
   }
 
   reconcile(roomId: string, teamRunId: string, reason: ReconcileReason): Promise<TeamRunState> {
     return this.serialize(roomId, teamRunId, () => this.reconcileUnlocked(roomId, teamRunId, reason));
   }
 
+  async onUserGuidance(roomId: string, teamRunId: string, messageId: string, memberIds?: string[]): Promise<TeamRunState> {
+    return this.serialize(roomId, teamRunId, async () => {
+      let state = this.store.getTeamRun(roomId, teamRunId);
+      if (!state.guidance?.some((item) => item.messageId === messageId)) {
+        state = await this.store.appendTeamRunEvents(roomId, teamRunId, state.revision, [
+          { type: "run.guidance_added", messageId, ...(memberIds?.length ? { memberIds } : {}) },
+        ]);
+      }
+      if (!canReplanInPhase(state) || this.store.listTeamRunEvents(roomId, teamRunId).some(({ event }) => (
+        (event.type === "replan.requested" || event.type === "replan.trigger_deferred")
+        && event.trigger.kind === "user_guidance" && event.trigger.messageId === messageId
+      ))) return state;
+      return await requestReplan(this, state, getRoom(roomId), { kind: "user_guidance", messageId })
+        ?? this.store.getTeamRun(roomId, teamRunId);
+    });
+  }
+
   async resumeRun(roomId: string, teamRunId: string, guidance?: string, questionId?: string, answerMessageId?: string): Promise<TeamRunState> {
-    const resumed = await this.serialize(roomId, "__create__", async () => {
+    return this.serialize(roomId, "__create__", () => this.serialize(roomId, teamRunId, async () => {
       const other = this.store.listTeamRuns(roomId, { includeTerminal: false, limit: 500 }).find((run) => run.id !== teamRunId && !isTerminalTeamRun(run));
       if (other) throw new TeamError("TEAM_REVISION_CONFLICT", "请先完成或停止当前任务，再恢复历史任务。");
       const state = this.store.getTeamRun(roomId, teamRunId);
       const correlationId = answerMessageId ? `room-answer:${answerMessageId}` : undefined;
-      if (correlationId && this.store.listTeamRunEvents(roomId, teamRunId).some((entry) => entry.event.type === "run.resumed" && entry.correlationId === correlationId)) return state;
+      if (correlationId && this.store.listTeamRunEvents(roomId, teamRunId).some((entry) => entry.event.type === "run.resumed" && entry.correlationId === correlationId)) {
+        return this.reconcileUnlocked(roomId, teamRunId, "user_resumed");
+      }
       if (questionId && !isCurrentRoomQuestion(findRoomMessage(roomId, questionId), state)) throw new TeamError("TEAM_REVISION_CONFLICT", "问题已处理，请查看最新任务状态。");
-      return this.store.appendTeamRunEvents(roomId, teamRunId, state.revision, [{ event: { type: "run.resumed", guidance }, ...(correlationId ? { correlationId } : {}) }]);
-    });
-    return this.reconcile(resumed.roomId, resumed.id, "user_resumed");
+      const events: AppendTeamEventInput[] = [];
+      if (answerMessageId && !state.guidance?.some((item) => item.messageId === answerMessageId)) {
+        events.push({ event: { type: "run.guidance_added", messageId: answerMessageId } });
+      }
+      events.push({ event: { type: "run.resumed", guidance, answerMessageId }, ...(correlationId ? { correlationId } : {}) });
+      await this.store.appendTeamRunEvents(roomId, teamRunId, state.revision, events);
+      return this.reconcileUnlocked(roomId, teamRunId, "user_resumed");
+    }));
   }
 
   async cancelRun(roomId: string, teamRunId: string, reason: string): Promise<TeamRunState> {
@@ -570,34 +555,37 @@ export class TeamCoordinatorService {
     if (!event.commandId) return;
     for (const roomId of this.store.listRoomIds()) {
       for (const state of this.store.listTeamRuns(roomId, { limit: 500, includeTerminal: false })) {
-        const dispatch = Object.values(state.activeDispatches).find((candidate) => candidate.commandId === event.commandId);
-        if (!dispatch) continue;
-        if (state.stopRequested) return;
-        let current = state;
-        if (event.type === "prompt_started" && event.runId && dispatch.status !== "running") {
-          current = await this.store.appendTeamRunEvents(state.roomId, state.id, state.revision, [{
-            type: "task.prompt_started", taskId: dispatch.taskId, dispatchId: dispatch.dispatchId, promptRunId: event.runId,
-          }]);
-        } else if (["command_failed", "command_interrupted", "command_cancelled", "command_expired", "prompt_error"].includes(event.type) && activeDispatch(dispatch)) {
-          current = await this.store.appendTeamRunEvents(state.roomId, state.id, state.revision, [{
-            type: "dispatch.failed", dispatchId: dispatch.dispatchId, taskId: dispatch.taskId, code: event.errorCode, reason: event.errorMessage ?? event.errorCode ?? "会话命令执行失败。",
-          }]);
-        } else if (event.type === "command_completed" && activeDispatch(dispatch)) {
-          const task = current.tasks[dispatch.taskId];
-          if (dispatch.purpose === "task" && task?.status === "running") {
-            current = await this.store.appendTeamRunEvents(state.roomId, state.id, state.revision, [
-              { type: "task.interrupted", taskId: task.id, reason: "智能体回复结束，但没有提交结构化任务结果。" },
-              ...(task.attempt < task.maxAttempts ? [{ type: "task.requeued", taskId: task.id, reason: "Retry after missing structured submission." } as const] : []),
-            ]);
-          } else {
-            current = await this.store.appendTeamRunEvents(state.roomId, state.id, state.revision, [{
-              type: "dispatch.failed", dispatchId: dispatch.dispatchId, taskId: dispatch.taskId,
-              code: "TEAM_STRUCTURED_SUBMISSION_REQUIRED",
-              reason: `智能体回复结束，但没有提交所需的结构化“${dispatch.purpose}”结果。`,
+        const matched = Object.values(state.activeDispatches).find((candidate) => candidate.commandId === event.commandId);
+        if (!matched) continue;
+        await this.serialize(state.roomId, state.id, async () => {
+          let current = this.store.getTeamRun(state.roomId, state.id);
+          const dispatch = current.activeDispatches[matched.dispatchId];
+          if (current.stopRequested || !dispatch || !activeDispatch(dispatch) || isTerminalTeamRun(current)) return;
+          if (event.type === "prompt_started" && event.runId && dispatch.status !== "running") {
+            current = await this.store.appendTeamRunEvents(current.roomId, current.id, current.revision, [{
+              type: "task.prompt_started", taskId: dispatch.taskId, dispatchId: dispatch.dispatchId, promptRunId: event.runId,
             }]);
+          } else if (["command_failed", "command_interrupted", "command_cancelled", "command_expired", "prompt_error"].includes(event.type) && activeDispatch(dispatch)) {
+            current = await this.store.appendTeamRunEvents(current.roomId, current.id, current.revision, [{
+              type: "dispatch.failed", dispatchId: dispatch.dispatchId, taskId: dispatch.taskId, code: event.errorCode, reason: event.errorMessage ?? event.errorCode ?? "会话命令执行失败。",
+            }]);
+          } else if (event.type === "command_completed" && activeDispatch(dispatch)) {
+            const task = current.tasks[dispatch.taskId];
+            if (dispatch.purpose === "task" && task?.status === "running") {
+              current = await this.store.appendTeamRunEvents(current.roomId, current.id, current.revision, [
+                { type: "task.interrupted", taskId: task.id, reason: "智能体回复结束，但没有提交结构化任务结果。" },
+                ...(task.attempt < task.maxAttempts ? [{ type: "task.requeued", taskId: task.id, reason: "Retry after missing structured submission." } as const] : []),
+              ]);
+            } else {
+              current = await this.store.appendTeamRunEvents(current.roomId, current.id, current.revision, [{
+                type: "dispatch.failed", dispatchId: dispatch.dispatchId, taskId: dispatch.taskId,
+                code: "TEAM_STRUCTURED_SUBMISSION_REQUIRED",
+                reason: `智能体回复结束，但没有提交所需的结构化“${dispatch.purpose}”结果。`,
+              }]);
+            }
           }
-        }
-        await this.reconcile(current.roomId, current.id, "command_event");
+          await this.reconcileUnlocked(current.roomId, current.id, "command_event");
+        });
         return;
       }
     }

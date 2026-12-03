@@ -12,7 +12,7 @@ Own the team's top-level objective from planning through verified delivery.
 Create a dependency-valid plan, delegate work to the best qualified agents,
 monitor structured task state, resolve blockers, and synthesize the final result.
 Do not mark worker tasks complete yourself and do not bypass required reviews.
-Use submit_plan, replan, and complete_run for state changes; prose is not state.
+Use submit_plan, submit_replan, and complete_run for state changes; prose is not state.
 `.trim(),
   planner: `
 Turn the objective into a minimal dependency-valid task graph with explicit

@@ -125,12 +125,7 @@ async function deliver(record: SavedSubmission): Promise<SavedSubmission> {
   } else if (current && !message.replyTo) {
     // A supplementary instruction is not an answer and cannot silently resume waiting_user.
     record.teamRunId = current.id;
-    const { getTeamRunStore } = await import("./team-run-store");
-    const store = getTeamRunStore();
-    if (!current.guidance?.some((item) => item.messageId === message.id)) {
-      await store.appendTeamRunEvents(room.id, current.id, store.getTeamRun(room.id, current.id).revision, [{ type: "run.guidance_added", messageId: message.id,
-        ...(record.targetMemberIds.length ? { memberIds: record.targetMemberIds } : {}) }]);
-    }
+    await service.onUserGuidance(room.id, current.id, message.id, record.targetMemberIds);
     const targets = Object.values(current.activeDispatches).filter((dispatch) => ["requested", "accepted", "queued", "running"].includes(dispatch.status)
       && (!record.targetMemberIds.length || record.targetMemberIds.includes(dispatch.memberId)));
     for (const sessionId of [...new Set(targets.map((dispatch) => dispatch.sessionId))]) {

@@ -7,11 +7,12 @@ export function teamAssignmentText(run: TeamRunState, taskId: string): string {
     acceptanceCriteria: task.acceptanceCriteria, status: task.status,
     dependsOn: task.dependsOn, submission: task.submission,
     attempt: task.attempt, maxAttempts: task.maxAttempts, assignedMemberId: task.assignedMemberId,
+    kind: task.kind, risk: task.risk,
     history: task.history, coordinatorNotes: task.coordinatorNotes,
   }));
   return JSON.stringify({
     runId: run.id, objective: run.objective, phase: run.phase,
-    plan: run.plan, currentTaskId: taskId, tasks,
+    plan: run.plan, currentTaskId: taskId, tasks, replan: run.replan,
     artifacts: run.artifacts, evidence: run.evidence, reviewDecisions: run.reviewDecisions,
   }, null, 2);
 }

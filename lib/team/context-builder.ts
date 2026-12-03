@@ -2,10 +2,57 @@ import { roomMessageAttribution, roomMessageSender, ROOM_SENDER_AUTHORITY_NOTE }
 import { findRoomMessage, getRoom, listRoomMessages, readRoomMessageFullContent } from "../room-store";
 import { getRoomMemberInstructions, getRoomMemberName, getRoomMemberRole } from "../room-types";
 import { getActiveTeamPromptContext } from "../team-prompt-context";
-import { getTeamRun } from "../team-run-store";
-import type { CollaborationRoomV3, TeamRunState } from "../team-types";
+import { getTeamRun, listTeamRunEvents } from "../team-run-store";
+import { TEAM_DEFAULTS, type CollaborationRoomV3, type TeamRunState } from "../team-types";
 import { memberLoad } from "./assignment";
 import { buildHandoffLines, buildPreviousAttemptLines } from "./handoff-context";
+import { reviewRoundLimit } from "./plan-revision";
+import { replanTriggerTaskIds } from "./reducer-replan";
+
+const REPLAN_CONTRACT = [
+  "submit_replan contract:",
+  "- decision=revise: provide ops. Allowed ops: add_task, update_task, skip_task, retry_task, add_success_criterion, drop_success_criterion.",
+  "- retry_task must include a concrete note telling the executor what to do differently; set extraAttempt=true when the task has reached maxAttempts or maxReviewRounds.",
+  "- skip_task requires updating dependents' dependsOn in the same ops batch.",
+  "- decision=continue is only valid for user_guidance that needs no plan change.",
+  "- decision=ask_user: question must be specific and answerable; explain what you already tried.",
+  "- decision=fail_run: only when the objective is impossible or unsafe.",
+];
+
+function buildReplanLines(run: TeamRunState): string[] {
+  const replan = run.replan;
+  if (!replan?.active || !run.plan) return [];
+  const { trigger } = replan.active;
+  const taskIds = replanTriggerTaskIds(trigger);
+  const guidance = trigger.kind === "user_guidance" && trigger.messageId ? findRoomMessage(run.roomId, trigger.messageId) : undefined;
+  const priorEvents = taskIds.length ? listTeamRunEvents(run.roomId, run.id) : [];
+  const details = taskIds.flatMap((id) => {
+    const task = run.tasks[id];
+    if (!task) return [];
+    const latestSubmission = priorEvents.findLast(({ event }) => event.type === "task.submitted" && event.taskId === id)?.event;
+    const latestReview = Object.values(run.reviewDecisions).findLast((decision) => decision.taskId === id);
+    return [JSON.stringify({
+      id, description: task.description, acceptanceCriteria: task.acceptanceCriteria, history: task.history ?? [],
+      latestReview, latestHandoff: task.submission?.handoff ?? (latestSubmission?.type === "task.submitted" ? latestSubmission.submission?.handoff : undefined),
+    })];
+  });
+  return [
+    `Current plan (revision ${run.plan.revision}):`,
+    ...Object.values(run.tasks).map((task) => JSON.stringify({
+      id: task.id, title: task.title, status: task.status, assignedMemberId: task.assignedMemberId,
+      attempt: task.attempt, maxAttempts: task.maxAttempts, reviewRound: task.reviewRound, maxReviewRounds: reviewRoundLimit(task),
+      dependsOn: task.dependsOn, remainingAttempts: Math.max(0, task.maxAttempts - task.attempt),
+      remainingReviewRounds: Math.max(0, reviewRoundLimit(task) - task.reviewRound),
+    })),
+    `Replan trigger: ${trigger.kind}`,
+    ...(trigger.kind === "user_guidance" ? [
+      `User guidance: ${guidance ? readRoomMessageFullContent(run.roomId, guidance) : trigger.guidance ?? ""}`,
+    ] : details),
+    `Remaining counted replans: ${Math.max(0, TEAM_DEFAULTS.maxReplans - replan.count)}`,
+    "Recent replan decisions:",
+    ...replan.log.slice(-3).map((entry) => JSON.stringify(entry)),
+  ];
+}
 
 export function buildTeamRosterLines(room: CollaborationRoomV3, state: TeamRunState): string[] {
   const roster = room.members.map(({ memberId, profile, binding }) => JSON.stringify({
@@ -69,11 +116,13 @@ export function buildDynamicTeamContext(sessionId: string): { systemPrompt: stri
     remaining -= bytes;
     transcript.unshift(line);
   }
-  const nextAction = context.purpose === "planning" || context.purpose === "replan" ? "submit_plan"
+  const nextAction = context.purpose === "replan" ? "submit_replan"
+    : context.purpose === "planning" ? "submit_plan"
     : context.purpose === "review" ? "submit_review"
       : context.purpose === "synthesis" ? "complete_run"
         : "submit_task, block_task, or fail_task";
-  const actionContract = context.purpose === "planning" || context.purpose === "replan"
+  const actionContract = context.purpose === "replan" ? REPLAN_CONTRACT
+    : context.purpose === "planning"
     ? [
       "submit_plan contract: put the plan objective in `content` (not `summary`), and provide assumptions, successCriteria, and tasks.",
       "Set reviewRequired=false for a reviewer-owned independent task; only worker submissions that need an independent approval should use reviewRequired=true.",
@@ -106,6 +155,7 @@ export function buildDynamicTeamContext(sessionId: string): { systemPrompt: stri
         "",
         `Top-level objective: ${run.objective}`,
         ...(["planning", "replan", "synthesis"].includes(context.purpose) ? buildTeamRosterLines(room, run) : []),
+        ...(context.purpose === "replan" ? buildReplanLines(run) : []),
         `Requested by: ${JSON.stringify({ ...run.createdBy, identitySource: run.createdBy.kind === "user" ? run.createdBy.id.startsWith("local-user:") ? "local_account" : "legacy_unknown" : "room_member" })}`,
         ROOM_SENDER_AUTHORITY_NOTE,
         "User guidance for this run:",
@@ -127,7 +177,7 @@ export function buildDynamicTeamContext(sessionId: string): { systemPrompt: stri
         ...(reviews.flatMap((review) => review.findings.map((finding) => `- [${finding.severity}] ${finding.title}: ${finding.detail}`))),
         "Recent relevant room messages:",
         ...(transcript.length > 0 ? transcript : ["(none)"]),
-        ...(context.purpose === "planning" || context.purpose === "replan" ? [
+        ...(context.purpose === "planning" ? [
           "计划提交后由系统自动开始执行，不存在用户审批步骤。",
           "不要告诉用户‘等待批准’或要求用户再次确认计划。",
           "能力标签只用于优先匹配；即使没有完全匹配的专长，也会回退给可用的通用执行者。",

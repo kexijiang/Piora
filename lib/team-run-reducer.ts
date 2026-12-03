@@ -2,13 +2,14 @@ import type { TaskRunPhase, TaskRunState } from "./task-run";
 import { TeamError } from "./team-errors";
 import { activeDispatchStatus, settleTaskDispatch, updateDispatch } from "./team/reducer-dispatch";
 import { recordTaskAttempt, recordTaskProgress } from "./team/reducer-history";
+import { validatePlanGraphWithoutRoom, validateTaskShape } from "./team/plan-validation";
+import { clearActiveReplan, rememberFailedReplan, REPLAN_EVENT_HANDLERS, resumeReplan } from "./team/reducer-replan";
+import { requireText } from "./team/validation";
 import {
   TEAM_DEFAULTS,
   TEAM_RUN_SCHEMA_VERSION,
-  type CollaborationRoomV3,
   type TeamArtifactReference,
   type TeamDispatchState,
-  type TeamPlan,
   type TeamReviewDecision,
   type TeamRunEvent,
   type TeamRunEventEnvelope,
@@ -20,19 +21,10 @@ import {
 
 const TERMINAL_RUN_PHASES = new Set<TeamRunPhase>(["completed", "failed", "cancelled"]);
 const TERMINAL_TASK_STATUSES = new Set<TeamTaskStatus>(["completed", "failed", "cancelled", "skipped"]);
-const TASK_ID_PATTERN = /^[a-z0-9][a-z0-9._:-]{0,199}$/;
+export { validateTeamPlan } from "./team/plan-validation";
 
 function fail(message: string, details?: Record<string, unknown>): never {
   throw new TeamError("TEAM_INVALID_TRANSITION", message, details);
-}
-
-function requireText(value: string, label: string, maxBytes: number): string {
-  const cleaned = value.trim();
-  if (!cleaned) throw new TeamError("TEAM_INVALID_INPUT", `${label} must not be empty.`);
-  if (Buffer.byteLength(cleaned, "utf8") > maxBytes) {
-    throw new TeamError("TEAM_INPUT_TOO_LARGE", `${label} exceeds its UTF-8 byte limit.`, { maxBytes });
-  }
-  return cleaned;
 }
 
 function copyState(state: TeamRunState): TeamRunState {
@@ -57,132 +49,6 @@ function requireDispatch(state: TeamRunState, dispatchId: string, taskId?: strin
     throw new TeamError("TEAM_INVALID_CONTEXT", "Team dispatch does not match the active task context.");
   }
   return dispatch;
-}
-
-function validateTaskShape(task: TeamTask, runId: string): void {
-  if (!TASK_ID_PATTERN.test(task.id) || task.id.startsWith("__")) {
-    throw new TeamError("TEAM_INVALID_PLAN", `Invalid task id: ${task.id}.`);
-  }
-  if (task.teamRunId !== runId) throw new TeamError("TEAM_INVALID_PLAN", `Task ${task.id} targets another run.`);
-  requireText(task.title, `Task ${task.id} title`, 240 * 4);
-  requireText(task.description, `Task ${task.id} description`, 64 * 1024);
-  if (!Array.isArray(task.acceptanceCriteria) || task.acceptanceCriteria.length === 0
-    || task.acceptanceCriteria.some((criterion) => !criterion.trim())) {
-    throw new TeamError("TEAM_INVALID_PLAN", `Task ${task.id} requires non-empty acceptance criteria.`);
-  }
-  if (!Number.isInteger(task.attempt) || task.attempt < 0 || !Number.isInteger(task.maxAttempts) || task.maxAttempts < 1) {
-    throw new TeamError("TEAM_INVALID_PLAN", `Task ${task.id} has invalid attempt limits.`);
-  }
-  if (task.attempt > task.maxAttempts) throw new TeamError("TEAM_INVALID_PLAN", `Task ${task.id} exceeds maxAttempts.`);
-  if (task.reviewPolicy.minimumApprovals < 0
-    || task.reviewPolicy.minimumApprovals > task.reviewPolicy.reviewerMemberIds.length
-    || (task.reviewPolicy.required && task.reviewPolicy.minimumApprovals < 1)) {
-    throw new TeamError("TEAM_INVALID_PLAN", `Task ${task.id} has an invalid review policy.`);
-  }
-}
-
-export interface ValidatedTeamPlan {
-  plan: TeamPlan;
-  tasks: TeamTask[];
-  topologicalTaskIds: string[];
-}
-
-function resolvePlanTasks(plan: TeamPlan, tasks: readonly TeamTask[]): TeamTask[] {
-  const actualTasks = tasks.length > 0
-    ? [...tasks]
-    : plan.taskIds.map((id) => { throw new TeamError("TEAM_INVALID_PLAN", `Task definition is missing for ${id}.`); });
-  if (actualTasks.length === 0 || actualTasks.length > TEAM_DEFAULTS.maxTasks) {
-    throw new TeamError("TEAM_INVALID_PLAN", `A Team plan must contain 1-${TEAM_DEFAULTS.maxTasks} tasks.`);
-  }
-  return actualTasks;
-}
-
-function validatePlanMembersAndTasks(
-  plan: TeamPlan,
-  tasks: readonly TeamTask[],
-  room: Pick<CollaborationRoomV3, "members">,
-  runId?: string,
-): Set<string> {
-  const memberIds = new Set(room.members.map((member) => member.memberId));
-  if (!memberIds.has(plan.submittedByMemberId)) throw new TeamError("TEAM_MEMBER_NOT_FOUND", "Plan submitter is not a room member.");
-  const taskIds = new Set<string>();
-  for (const task of tasks) {
-    validateTaskShape(task, runId ?? task.teamRunId);
-    if (taskIds.has(task.id)) throw new TeamError("TEAM_INVALID_PLAN", `Duplicate task id: ${task.id}.`);
-    taskIds.add(task.id);
-    if (task.preferredMemberId && !memberIds.has(task.preferredMemberId)) {
-      throw new TeamError("TEAM_MEMBER_NOT_FOUND", `Preferred member for ${task.id} is not in the room.`);
-    }
-    for (const reviewerId of task.reviewPolicy.reviewerMemberIds) {
-      if (!memberIds.has(reviewerId)) throw new TeamError("TEAM_MEMBER_NOT_FOUND", `Reviewer for ${task.id} is not in the room.`);
-      if (reviewerId === task.preferredMemberId) throw new TeamError("TEAM_INVALID_PLAN", `Task ${task.id} cannot be reviewed by its preferred assignee.`);
-    }
-  }
-  return taskIds;
-}
-
-function topologicalTaskOrder(tasks: readonly TeamTask[], taskIds: ReadonlySet<string>): string[] {
-  const indegree = new Map<string, number>();
-  const outgoing = new Map<string, string[]>();
-  for (const task of tasks) {
-    const dependencies = new Set(task.dependsOn);
-    if (dependencies.size !== task.dependsOn.length) throw new TeamError("TEAM_INVALID_PLAN", `Task ${task.id} contains duplicate dependencies.`);
-    if (dependencies.has(task.id)) throw new TeamError("TEAM_INVALID_PLAN", `Task ${task.id} cannot depend on itself.`);
-    for (const dependencyId of dependencies) {
-      if (!taskIds.has(dependencyId)) throw new TeamError("TEAM_INVALID_PLAN", `Task ${task.id} has unknown dependency ${dependencyId}.`);
-      outgoing.set(dependencyId, [...(outgoing.get(dependencyId) ?? []), task.id]);
-    }
-    indegree.set(task.id, dependencies.size);
-  }
-  const queue = tasks.filter((task) => indegree.get(task.id) === 0).map((task) => task.id);
-  const ordered: string[] = [];
-  while (queue.length > 0) {
-    const id = queue.shift()!;
-    ordered.push(id);
-    for (const next of outgoing.get(id) ?? []) {
-      const degree = (indegree.get(next) ?? 1) - 1;
-      indegree.set(next, degree);
-      if (degree === 0) queue.push(next);
-    }
-  }
-  if (ordered.length !== tasks.length) throw new TeamError("TEAM_INVALID_PLAN", "Team plan contains a dependency cycle.");
-  return ordered;
-}
-
-function validateSuccessCriteria(plan: TeamPlan): void {
-  const criterionIds = new Set<string>();
-  for (const criterion of plan.successCriteria) {
-    if (!criterion.id.trim() || !criterion.description.trim() || criterionIds.has(criterion.id)) {
-      throw new TeamError("TEAM_INVALID_PLAN", "Success criteria require unique ids and descriptions.");
-    }
-    criterionIds.add(criterion.id);
-  }
-}
-
-export function validateTeamPlan(
-  plan: TeamPlan,
-  room: Pick<CollaborationRoomV3, "members">,
-  tasks: readonly TeamTask[] = [],
-  runId?: string,
-): ValidatedTeamPlan {
-  requireText(plan.objective, "Team plan objective", TEAM_DEFAULTS.maxInputBytes);
-  const actualTasks = resolvePlanTasks(plan, tasks);
-  const taskIds = validatePlanMembersAndTasks(plan, actualTasks, room, runId);
-  if (plan.taskIds.length !== actualTasks.length || plan.taskIds.some((id, index) => id !== actualTasks[index]?.id)) {
-    throw new TeamError("TEAM_INVALID_PLAN", "Plan taskIds must exactly match the supplied task order.");
-  }
-  const ordered = topologicalTaskOrder(actualTasks, taskIds);
-  validateSuccessCriteria(plan);
-  return { plan: structuredClone(plan), tasks: structuredClone(actualTasks), topologicalTaskIds: ordered };
-}
-
-function validatePlanGraphWithoutRoom(plan: TeamPlan, tasks: readonly TeamTask[], runId: string): void {
-  const memberIds = new Set<string>([plan.submittedByMemberId]);
-  for (const task of tasks) {
-    if (task.preferredMemberId) memberIds.add(task.preferredMemberId);
-    for (const reviewerId of task.reviewPolicy.reviewerMemberIds) memberIds.add(reviewerId);
-  }
-  validateTeamPlan(plan, { members: [...memberIds].map((memberId) => ({ memberId })) as CollaborationRoomV3["members"] }, tasks, runId);
 }
 
 function taskHasRuntimeVerification(state: TeamRunState, task: TeamTask): boolean {
@@ -234,7 +100,7 @@ function assertTaskCompletionGate(state: TeamRunState, task: TeamTask): void {
 }
 
 export function deriveReadyTaskIds(state: TeamRunState): string[] {
-  if (TERMINAL_RUN_PHASES.has(state.phase) || state.phase === "waiting_user" || state.phase === "synthesizing") return [];
+  if (state.replan?.active || TERMINAL_RUN_PHASES.has(state.phase) || state.phase === "waiting_user" || state.phase === "synthesizing") return [];
   return Object.values(state.tasks)
     .filter((task) => task.status === "pending" && task.dependsOn.every((id) => state.tasks[id]?.status === "completed"))
     .sort((left, right) => right.priority - left.priority || left.createdAt - right.createdAt || left.id.localeCompare(right.id))
@@ -251,6 +117,7 @@ type TeamEventHandlers = {
 };
 
 const TEAM_EVENT_HANDLERS: TeamEventHandlers = {
+  ...REPLAN_EVENT_HANDLERS,
   "planning.requested": (state, event) => {
     if (!["draft", "planning", "interrupted", "waiting_user"].includes(state.phase)) fail(`Cannot request planning while run is ${state.phase}.`);
     if (state.phase === "planning" && Object.values(state.activeDispatches).some((dispatch) => dispatch.purpose === "planning" && activeDispatchStatus(dispatch.status))) {
@@ -289,19 +156,23 @@ const TEAM_EVENT_HANDLERS: TeamEventHandlers = {
     state.guidance ??= [];
     if (!state.guidance.some((item) => item.messageId === messageId)) state.guidance.push({ messageId, ...(event.memberIds ? { memberIds: event.memberIds } : {}) });
   },
-  "run.waiting_user": (state, event) => {
+  "run.waiting_user": (state, event, envelope) => {
     if (!["planning", "running", "reviewing", "integrating", "synthesizing"].includes(state.phase)) fail(`Cannot wait for user while run is ${state.phase}.`);
     state.phase = "waiting_user";
     state.waitingReason = requireText(event.reason, "Waiting reason", 8_000);
+    if (event.waitingKind !== undefined) state.waitingKind = event.waitingKind;
+    clearActiveReplan(state, envelope.at);
   },
   "run.resumed": (state, event, envelope) => {
     if (!["waiting_user", "interrupted", "failed", "cancelled"].includes(state.phase)) fail(`Cannot resume run while it is ${state.phase}.`);
     const resetAttempts = state.phase !== "waiting_user";
+    const resumeWithReplan = resumeReplan(state, event);
     state.phase = state.plan ? "running" : "planning";
     state.finishedAt = undefined;
     if (resetAttempts) state.schedulingSteps = 0;
     state.retryGeneration = (state.retryGeneration ?? 0) + 1;
     state.waitingReason = undefined;
+    if (resumeWithReplan) return;
     for (const task of Object.values(state.tasks)) {
       if (resetAttempts ? ["completed", "skipped"].includes(task.status) : !["blocked", "interrupted"].includes(task.status) || task.attempt >= task.maxAttempts) continue;
       if (resetAttempts) {
@@ -317,6 +188,7 @@ const TEAM_EVENT_HANDLERS: TeamEventHandlers = {
     }
   },
   "run.synthesis_requested": (state, event) => {
+    if (state.replan?.active) fail("Cannot synthesize during an active replan.");
     if (!["running", "reviewing", "integrating", "synthesizing"].includes(state.phase)) fail(`Cannot synthesize while run is ${state.phase}.`);
     if (state.phase === "synthesizing" && Object.values(state.activeDispatches).some((dispatch) => dispatch.purpose === "synthesis" && activeDispatchStatus(dispatch.status))) {
       fail("Cannot request synthesis while another synthesis dispatch is active.");
@@ -358,6 +230,7 @@ const TEAM_EVENT_HANDLERS: TeamEventHandlers = {
       if (activeDispatchStatus(dispatch.status)) updateDispatch(dispatch, envelope.at, { status: "failed", errorCode: "TEAM_RUN_FAILED", errorMessage: state.waitingReason });
     }
     for (const task of Object.values(state.tasks)) task.lease = undefined;
+    clearActiveReplan(state, envelope.at, true);
   },
   "run.interrupted": (state, event, envelope) => {
     state.phase = "interrupted";
@@ -369,6 +242,7 @@ const TEAM_EVENT_HANDLERS: TeamEventHandlers = {
     for (const dispatch of Object.values(state.activeDispatches)) {
       if (activeDispatchStatus(dispatch.status)) updateDispatch(dispatch, envelope.at, { status: "interrupted", errorCode: "TEAM_RUN_INTERRUPTED", errorMessage: state.waitingReason });
     }
+    clearActiveReplan(state, envelope.at);
   },
   "run.stop_requested": (state, event, envelope) => {
     if (state.stopRequested) return;
@@ -393,6 +267,7 @@ const TEAM_EVENT_HANDLERS: TeamEventHandlers = {
     for (const dispatch of Object.values(state.activeDispatches)) {
       if (activeDispatchStatus(dispatch.status)) updateDispatch(dispatch, envelope.at, { status: "interrupted", errorCode: "TEAM_RUN_CANCELLED", errorMessage: state.waitingReason });
     }
+    clearActiveReplan(state, envelope.at, true);
   },
   "task.created": (state, event) => {
     if (!["draft", "planning"].includes(state.phase)) fail(`Cannot create tasks while run is ${state.phase}.`);
@@ -408,6 +283,7 @@ const TEAM_EVENT_HANDLERS: TeamEventHandlers = {
     task.updatedAt = envelope.at;
   },
   "task.dispatch_requested": (state, event, envelope) => {
+    if (state.replan?.active) fail("Cannot dispatch new tasks during an active replan.");
     const task = requireTask(state, event.taskId);
     requireTaskStatus(task, ["ready"], event.type);
     if (event.dispatch.taskId !== task.id || event.dispatch.attempt !== task.attempt + 1 || event.dispatch.leaseTokenHash !== event.leaseTokenHash) {
@@ -616,6 +492,10 @@ const TEAM_EVENT_HANDLERS: TeamEventHandlers = {
     const dispatch = requireDispatch(state, event.dispatchId, event.taskId);
     if (["completed", "failed", "interrupted"].includes(dispatch.status)) fail(`Dispatch ${dispatch.dispatchId} is already terminal.`);
     updateDispatch(dispatch, envelope.at, { status: "failed", errorCode: event.code, errorMessage: requireText(event.reason, "Dispatch failure reason", 8_000) });
+    if (dispatch.purpose === "replan") {
+      rememberFailedReplan(state, dispatch.dispatchId);
+      return;
+    }
     if (task && dispatch.purpose === "task") recordTaskAttempt(task, "dispatch_failed", event.reason, envelope, dispatch);
     if (task && ["dispatching", "queued", "running"].includes(task.status)) {
       task.status = task.attempt < task.maxAttempts ? "ready" : "failed";
@@ -671,7 +551,7 @@ export function reduceTeamRunEvent(current: TeamRunState | undefined, envelope: 
   state.revision = envelope.cursor;
   state.updatedAt = envelope.at;
   if ([
-    "planning.requested", "plan.submitted", "run.started", "run.resumed", "run.synthesis_requested",
+    "planning.requested", "plan.submitted", "replan.requested", "plan.revised", "run.started", "run.resumed", "run.synthesis_requested",
     "task.ready", "task.dispatch_requested", "task.review_requested", "task.changes_requested", "task.requeued",
   ].includes(event.type)) state.schedulingSteps += 1;
   if (state.schedulingSteps > TEAM_DEFAULTS.maxRunSteps) {

@@ -33,6 +33,7 @@ import {
   reportTeamProgress,
   settleTeamTask,
   submitTeamPlan,
+  submitTeamReplan,
   submitTeamReview,
   submitTeamTask,
 } from "../lib/team-tool-service.ts";
@@ -53,6 +54,35 @@ function formatRooms(sessionId: string): string {
 function textResult(text: string, details: Record<string, unknown> = {}) {
   return { content: [{ type: "text" as const, text }], details };
 }
+
+const planTaskFields = {
+  title: Type.String({ maxLength: 240 }),
+  description: Type.String({ maxLength: 64_000 }),
+  acceptanceCriteria: Type.Array(Type.String({ maxLength: 4_000 }), { minItems: 1, maxItems: 64 }),
+  requiredCapabilities: Type.Array(Type.String({ maxLength: 80 }), { maxItems: 64 }),
+  dependsOn: Type.Array(Type.String({ maxLength: 200 }), { maxItems: 64 }),
+  priority: Type.Optional(Type.Number({ minimum: -100, maximum: 100 })),
+  preferredMemberId: Type.Optional(Type.String()),
+  reviewRequired: Type.Optional(Type.Boolean()),
+  risk: Type.Optional(Type.Union([Type.Literal("low"), Type.Literal("medium"), Type.Literal("high")])),
+};
+const planTaskSchema = Type.Object({ id: Type.String({ maxLength: 120 }), ...planTaskFields });
+const successCriterionSchema = Type.Object({
+  id: Type.String({ maxLength: 120 }),
+  description: Type.String({ maxLength: 4_000 }),
+  required: Type.Optional(Type.Boolean()),
+});
+const revisionOp = Type.Union([
+  Type.Object({ op: Type.Literal("add_task"), task: planTaskSchema }),
+  Type.Object({ op: Type.Literal("update_task"), taskId: Type.String(), patch: Type.Partial(Type.Object(planTaskFields, { additionalProperties: false })) }),
+  Type.Object({ op: Type.Literal("skip_task"), taskId: Type.String(), reason: Type.String({ maxLength: 4_096 }) }),
+  Type.Object({
+    op: Type.Literal("retry_task"), taskId: Type.String(), note: Type.String({ maxLength: 4_096 }),
+    preferredMemberId: Type.Optional(Type.String()), extraAttempt: Type.Optional(Type.Boolean()),
+  }),
+  Type.Object({ op: Type.Literal("add_success_criterion"), criterion: successCriterionSchema }),
+  Type.Object({ op: Type.Literal("drop_success_criterion"), criterionId: Type.String(), reason: Type.String({ maxLength: 4_096 }) }),
+]);
 
 export default function pioraRoom(api: ExtensionAPI) {
   api.registerTool(defineTool({
@@ -86,6 +116,7 @@ export default function pioraRoom(api: ExtensionAPI) {
         Type.Literal("publish_artifact"),
         Type.Literal("get_assignment"),
         Type.Literal("submit_plan"),
+        Type.Literal("submit_replan"),
         Type.Literal("report_progress"),
         Type.Literal("add_evidence"),
         Type.Literal("submit_task"),
@@ -95,7 +126,7 @@ export default function pioraRoom(api: ExtensionAPI) {
       roomId: Type.Optional(Type.String()),
       content: Type.Optional(Type.String({
         maxLength: 20_000,
-        description: "Action payload. For submit_plan this is the plan objective; for publish_artifact this is the artifact summary; for messages it is the message text.",
+        description: "Action payload. For submit_plan this is the plan objective; for submit_replan it is the decision reason; for publish_artifact it is the artifact summary.",
       })),
       afterSeq: Type.Optional(Type.Number({ minimum: 0 })),
       taskId: Type.Optional(Type.String()),
@@ -115,22 +146,11 @@ export default function pioraRoom(api: ExtensionAPI) {
       replyTo: Type.Optional(Type.String()),
       summary: Type.Optional(Type.String({ maxLength: 64_000 })),
       assumptions: Type.Optional(Type.Array(Type.String({ maxLength: 4_000 }), { maxItems: 64 })),
-      successCriteria: Type.Optional(Type.Array(Type.Object({
-        id: Type.String({ maxLength: 120 }),
-        description: Type.String({ maxLength: 4_000 }),
-        required: Type.Optional(Type.Boolean()),
-      }), { maxItems: 64 })),
-      tasks: Type.Optional(Type.Array(Type.Object({
-        id: Type.String({ maxLength: 120 }),
-        title: Type.String({ maxLength: 240 }),
-        description: Type.String({ maxLength: 64_000 }),
-        acceptanceCriteria: Type.Array(Type.String({ maxLength: 4_000 }), { minItems: 1, maxItems: 64 }),
-        requiredCapabilities: Type.Array(Type.String({ maxLength: 80 }), { maxItems: 64 }),
-        dependsOn: Type.Array(Type.String({ maxLength: 120 }), { maxItems: 64 }),
-        priority: Type.Optional(Type.Number({ minimum: -100, maximum: 100 })),
-        preferredMemberId: Type.Optional(Type.String()),
-        reviewRequired: Type.Optional(Type.Boolean()),
-      }), { minItems: 1, maxItems: 64 })),
+      successCriteria: Type.Optional(Type.Array(successCriterionSchema, { maxItems: 64 })),
+      tasks: Type.Optional(Type.Array(planTaskSchema, { minItems: 1, maxItems: 64 })),
+      decision: Type.Optional(Type.Union([Type.Literal("revise"), Type.Literal("continue"), Type.Literal("ask_user"), Type.Literal("fail_run")])),
+      ops: Type.Optional(Type.Array(revisionOp, { maxItems: 32 })),
+      question: Type.Optional(Type.String({ maxLength: 4_096 })),
       evidenceIds: Type.Optional(Type.Array(Type.String(), { maxItems: 256 })),
       artifactIds: Type.Optional(Type.Array(Type.String(), { maxItems: 200 })),
       handoff: Type.Optional(Type.Object({
@@ -161,7 +181,14 @@ export default function pioraRoom(api: ExtensionAPI) {
       if (params.action === "submit_plan") {
         if (!params.content || !params.assumptions || !params.successCriteria || !params.tasks) throw new Error("submit_plan requires `content` (the plan objective), assumptions, successCriteria, and tasks.");
         const state = await submitTeamPlan(sessionId, toolCallId, { objective: params.content, assumptions: params.assumptions, successCriteria: params.successCriteria, tasks: params.tasks });
-        return textResult(`Submitted Team plan revision ${state.revision}.`, { state });
+        return textResult(`Submitted Team plan revision ${state.plan?.revision}.`, { state });
+      }
+      if (params.action === "submit_replan") {
+        if (!params.decision || !params.content) throw new Error("submit_replan requires a decision and its reason in content.");
+        const state = await submitTeamReplan(sessionId, toolCallId, {
+          decision: params.decision, content: params.content, ops: params.ops, question: params.question,
+        });
+        return textResult(`Recorded Team replan decision ${params.decision}.`, { state });
       }
       if (params.action === "report_progress") {
         if (!params.content) throw new Error("content progress is required.");

@@ -1,5 +1,39 @@
-import { appendRoomMessage, findRoomMessageByCorrelationId } from "../room-store";
-import type { CollaborationRoomV3, RoomMemberV3, TeamRunState, TeamTaskHandoff } from "../team-types";
+import { appendRoomMessage, findRoomMessageByCorrelationId, getRoom } from "../room-store";
+import type { TeamRunStore } from "../team-run-store";
+import type { CollaborationRoomV3, RoomMemberV3, TeamOutboxRecord, TeamRunState, TeamTaskHandoff } from "../team-types";
+import { replanTriggerTaskIds } from "./reducer-replan";
+import { TeamError } from "../team-errors";
+
+export async function deliverRunMilestone(store: TeamRunStore, record: TeamOutboxRecord): Promise<void> {
+  const { roomId, teamRunId } = record;
+  const state = store.getTeamRun(roomId, teamRunId);
+  if (state.phase !== "completed") return;
+  // A rejected completion attempt may have journaled this outbox key.
+  // Only the validated completion event owns the final delivery content.
+  const summary = state.finalSummary;
+  const authorMemberId = state.coordinatorMemberId;
+  if (typeof summary !== "string" || typeof authorMemberId !== "string") {
+    await store.markTeamOutboxFailed(roomId, teamRunId, record.id, "TEAM_INVALID_CONTEXT");
+    return;
+  }
+  if (!findRoomMessageByCorrelationId(roomId, record.idempotencyKey)) {
+    const room = getRoom(roomId);
+    const author = room.members.find((member) => member.memberId === authorMemberId)
+      ?? room.members.find((member) => member.memberId === state.coordinatorMemberId);
+    if (!author) throw new TeamError("TEAM_MEMBER_NOT_FOUND", "未找到协调智能体。");
+    appendRoomMessage(roomId, {
+      authorKind: "session",
+      authorId: author.binding.sessionId,
+      authorName: author.profile.name,
+      content: summary,
+      correlationId: record.idempotencyKey,
+      teamRunId,
+      kind: "delivery",
+      promptRunId: typeof record.payload.promptRunId === "string" ? record.payload.promptRunId : Object.values(state.activeDispatches).find((dispatch) => dispatch.purpose === "synthesis" && dispatch.sessionId === author.binding.sessionId)?.promptRunId,
+    });
+  }
+  await store.markTeamOutboxDelivered(roomId, teamRunId, record.id);
+}
 
 function handoffMilestone(handoff: TeamTaskHandoff | undefined): string {
   if (!handoff) return "";
@@ -14,7 +48,7 @@ function publishRoomStatus(
   correlationSuffix: string,
   content: string,
   member?: RoomMemberV3,
-  linkage?: Pick<Parameters<typeof appendRoomMessage>[1], "taskId" | "targetMemberIds" | "replyTo">,
+  linkage?: Pick<Parameters<typeof appendRoomMessage>[1], "taskId" | "targetMemberIds" | "replyTo" | "kind">,
 ): void {
   const correlationId = `team:${state.id}:${correlationSuffix}`;
   if (findRoomMessageByCorrelationId(state.roomId, correlationId)) return;
@@ -37,7 +71,7 @@ export function publishVisibleMilestones(state: TeamRunState, room: Collaboratio
   if (state.phase === "draft") {
     publishRoomStatus(state, "accepted", "收到，由我来负责。我先拆解任务，马上同步计划。", coordinator, { replyTo: state.sourceMessageId });
   }
-  if (state.plan) {
+  if (state.plan?.revision === 1) {
     const taskLines = state.plan.taskIds.map((taskId, index) => `${index + 1}. ${state.tasks[taskId]?.title ?? taskId}`);
     publishRoomStatus(
       state,
@@ -45,6 +79,23 @@ export function publishVisibleMilestones(state: TeamRunState, room: Collaboratio
       [`团队计划已开始，共 ${taskLines.length} 项任务：`, "", ...taskLines].join("\n"),
       coordinator,
     );
+  }
+  const activeReplan = state.replan?.active;
+  if (activeReplan && activeReplan.trigger.kind !== "user_guidance") {
+    const tasks = replanTriggerTaskIds(activeReplan.trigger).map((id) => state.tasks[id]?.title ?? id);
+    publishRoomStatus(state, `replan:${activeReplan.dispatchId}:requested`, `任务「${tasks.join("、")}」遇到问题，协调者正在调整计划…`);
+  }
+  for (const entry of state.replan?.log ?? []) {
+    if (entry.decision !== "revise") continue;
+    publishRoomStatus(
+      state, `plan:${entry.revision}`, [`计划已调整（第 ${entry.revision} 版）：${entry.reason}`, ...entry.summaryLines ?? []].join("\n"), coordinator,
+    );
+  }
+  if (state.phase === "waiting_user" && (state.waitingKind ?? "question") === "question" && state.waitingReason) {
+    publishRoomStatus(state, `question:${state.retryGeneration ?? 0}`, `需要你的回答\n\n${state.waitingReason}`, undefined, {
+      taskId: Object.values(state.tasks).find((task) => task.status === "blocked")?.id,
+      kind: "question",
+    });
   }
   for (const task of Object.values(state.tasks)) {
     const member = room.members.find((candidate) => candidate.memberId === task.assignedMemberId);

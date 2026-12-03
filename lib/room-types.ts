@@ -31,18 +31,9 @@ export interface RoomMember extends RoomMemberV3 {
 
 export interface CollaborationRoom extends Omit<CollaborationRoomV3, "members" | "coordination"> {
   members: RoomMember[];
-  coordination: {
-    mode: "manual" | "team";
-    coordinatorMemberId: string;
-    plannerMemberId?: string;
-    defaultReviewerMemberIds: string[];
+  coordination: CollaborationRoomV3["coordination"] & {
     /** @deprecated runtime alias derived from coordinatorMemberId */
     coordinatorSessionId?: string;
-    maxConcurrency: number;
-    leaseDurationMs: number;
-    maxRunSteps: number;
-    maxTaskAttempts: number;
-    requireReviewForCodeChanges: boolean;
   };
 }
 

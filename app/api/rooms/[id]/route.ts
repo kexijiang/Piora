@@ -132,6 +132,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       mode?: "manual" | "coordinator" | "team";
       maxConcurrency?: number;
       leaseDurationMs?: number;
+      adaptiveReplan?: boolean;
       taskId?: string;
       title?: string;
       description?: string;
@@ -225,6 +226,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         coordinatorSessionId: body.targetSessionId ?? body.sessionId,
         maxConcurrency: body.maxConcurrency,
         leaseDurationMs: body.leaseDurationMs,
+        adaptiveReplan: body.adaptiveReplan,
         requestedBy: body.sessionId,
       }) });
     }
@@ -304,7 +306,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         ? getTeamRunStore().listTeamRuns(id, { limit: 100, includeTerminal: false }).find((run) => run.phase === "waiting_user" && run.id === questionRunId)
         : undefined;
       if (waitingRun) {
-        const teamRun = await getTeamCoordinatorService().resumeRun(id, waitingRun.id, message.content, repliedMessage!.id);
+        const teamRun = await getTeamCoordinatorService().resumeRun(id, waitingRun.id, message.content, repliedMessage!.id, message.id);
         return NextResponse.json({ message, teamRun, dispatch: { dispatched: [], skipped: [] } });
       }
       const dispatch = await dispatchRoomChat(id, {

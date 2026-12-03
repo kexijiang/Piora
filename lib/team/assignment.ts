@@ -52,9 +52,11 @@ export function chooseTaskMember(room: CollaborationRoomV3, state: TeamRunState,
       failures.set(attempt.memberId, (failures.get(attempt.memberId) ?? 0) + 1);
     }
   }
-  const candidates = task.assignmentMode === "fixed" || availableMembers.length <= 1
-    ? availableMembers
-    : availableMembers.filter(({ member }) => (failures.get(member.memberId) ?? 0) < 2);
+  const freshMembers = availableMembers.filter(({ member }) => (failures.get(member.memberId) ?? 0) < 2);
+  const leastFailures = Math.min(...availableMembers.map(({ member }) => failures.get(member.memberId) ?? 0));
+  const candidates = task.assignmentMode === "fixed" || availableMembers.length <= 1 ? availableMembers
+    : freshMembers.length > 0 ? freshMembers
+      : availableMembers.filter(({ member }) => failures.get(member.memberId) === leastFailures);
   const exactMatches = task.requiredCapabilities.length === 0 ? candidates : candidates.filter(({ member }) => {
     const available = new Set(member.profile.capabilities);
     return task.requiredCapabilities.every((capability) => available.has(capability));
