@@ -48,8 +48,11 @@ test("vault settings manages masked entries, opt-in filling, password verificati
   const css = await readFile(path.join(repo, "components/CredentialVaultSettings.module.css"), "utf8");
   await page.route("http://vault.test/**", route => route.fulfill({ contentType: "text/html", body: `<meta charset="utf-8"><style>${css}</style><div id="root"></div><script>${bundle.replaceAll("</script", "<\\/script")}</script>` }));
   await page.goto("http://vault.test/");
-  await page.waitForFunction(() => document.querySelector("input"), null, { timeout: 5000 }).catch(() => { throw new Error(JSON.stringify(errors)); });
-  assert.equal(await page.getByRole("checkbox", { name: "自动保存网页登录账户并自动登录" }).isChecked(), true);
+  const rememberAccounts = page.getByRole("checkbox", { name: "自动保存网页登录账户并自动登录" });
+  await rememberAccounts.waitFor().catch(cause => {
+    throw new Error(`Vault settings failed to mount: ${errors.join("; ") || cause.message}`, { cause });
+  });
+  assert.equal(await rememberAccounts.isChecked(), true);
   assert.equal(await page.getByText("Remembered account", { exact: true }).count(), 0, "locked snapshots do not expose account metadata");
   await page.getByText("凭据库（本地加密）", { exact: true }).click();
   await page.getByLabel("主密码（导入时填写备份密码）").fill("master-password-123");
