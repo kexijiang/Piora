@@ -9,6 +9,7 @@ import {
   CHAT_DISCLOSURE_SCROLL_EVENT,
   CHAT_DISCLOSURE_SETTLE_EVENT,
   CHAT_DISCLOSURE_TOGGLE_EVENT,
+  getChatDisclosureBottom,
   getLiveTailPinnedScrollTop,
   getLiveTailScrollLimit,
   isChatScrollRailTarget,
@@ -121,20 +122,8 @@ export function VirtualList({ keys, renderItem, estimate, scrollContainer, handl
     // If an expanded disclosure grows further asynchronously, gently reveal its
     // actual details region by the exact overflow amount without pushing the
     // clicked header past the viewport top.
-    if (saved.revealBottom) {
-      const escapeAttr = (value: string) => (typeof CSS !== "undefined" && typeof CSS.escape === "function"
-        ? CSS.escape(value)
-        : value.replace(/["\\]/g, "\\$&"));
-      let detailsBottom = controlRect.bottom;
-      if (saved.targetCommandId) {
-        const cmd = scroller.querySelector<HTMLElement>(`[data-command-id="${escapeAttr(saved.targetCommandId)}"]`);
-        if (cmd?.isConnected) detailsBottom = Math.max(detailsBottom, cmd.getBoundingClientRect().bottom);
-      } else if (saved.groupKey) {
-        const rows = scroller.querySelectorAll<HTMLElement>(`[data-process-group-key="${escapeAttr(saved.groupKey)}"]`);
-        for (const row of rows) detailsBottom = Math.max(detailsBottom, row.getBoundingClientRect().bottom);
-      } else if (saved.region?.isConnected) {
-        detailsBottom = Math.max(detailsBottom, saved.region.getBoundingClientRect().bottom);
-      }
+    const detailsBottom = saved.revealBottom ? getChatDisclosureBottom(scroller, saved.control, saved) : null;
+    if (detailsBottom !== null) {
       const projectedBottom = detailsBottom - (controlRect.top - scrollerRect.top - saved.top);
       if (projectedBottom > scrollerRect.bottom) {
         const overflowBottom = projectedBottom - scrollerRect.bottom;
@@ -373,17 +362,11 @@ export function VirtualList({ keys, renderItem, estimate, scrollContainer, handl
       cancelNavigation();
       viewportSnapshot.current.atBottom = false;
       const rawDetail = (event as CustomEvent<ChatDisclosureToggleDetail | HTMLElement>).detail;
-      const control = rawDetail instanceof HTMLElement ? rawDetail : rawDetail?.control;
-      const anchor = rawDetail instanceof HTMLElement ? control : rawDetail?.anchor ?? control;
-      const direction: ChatDisclosureDirection = rawDetail instanceof HTMLElement ? "unknown" : rawDetail?.direction ?? "unknown";
-      const meta = rawDetail instanceof HTMLElement
-        ? undefined
-        : {
-          ...(rawDetail?.region !== undefined ? { region: rawDetail.region } : {}),
-          ...(rawDetail?.groupKey ? { groupKey: rawDetail.groupKey } : {}),
-          ...(rawDetail?.targetCommandId ? { targetCommandId: rawDetail.targetCommandId } : {}),
-        };
-      if (anchor) preserveElementPosition(anchor, undefined, direction, direction === "expand", meta);
+      const meta = rawDetail instanceof HTMLElement ? undefined : rawDetail;
+      const anchor = rawDetail instanceof HTMLElement ? rawDetail : meta?.anchor ?? meta?.control;
+      const direction = meta?.direction ?? "unknown";
+      const revealBottom = direction === "expand" && meta?.revealOnExpand !== false;
+      if (anchor) preserveElementPosition(anchor, undefined, direction, revealBottom, meta);
     };
     const onDisclosureSettle = (event: Event) => {
       const detail = (event as CustomEvent<ChatDisclosureSettleDetail>).detail;
@@ -407,7 +390,7 @@ export function VirtualList({ keys, renderItem, estimate, scrollContainer, handl
       if (detail.targetCommandId) disclosureAnchor.current.targetCommandId = detail.targetCommandId;
       disclosureAnchor.current.top = detail.targetTop;
       disclosureAnchor.current.direction = detail.direction;
-      disclosureAnchor.current.revealBottom = detail.direction === "expand";
+      disclosureAnchor.current.revealBottom = detail.direction === "expand" && detail.revealOnExpand !== false;
     };
     element.addEventListener("scroll", onScroll, { passive: true });
     element.addEventListener(CHAT_DISCLOSURE_TOGGLE_EVENT, onDisclosureToggle);

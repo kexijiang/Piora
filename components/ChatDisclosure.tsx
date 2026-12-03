@@ -8,12 +8,15 @@ import {
   CHAT_DISCLOSURE_TOGGLE_EVENT,
   CHAT_TAIL_SPACER_SYNC_EVENT,
   computeDisclosureScrollAdjustment,
+  getChatDisclosureBottom,
+  getChatDisclosureElements,
   getChatScrollKeyDirection,
   getLiveTailPinnedScrollTop,
   getLiveTailScrollLimit,
   isChatScrollRailTarget,
   measureChatContentScrollHeight,
   type ChatDisclosureDirection,
+  type ChatDisclosureScope,
   type ChatDisclosureSettleDetail,
   type ChatDisclosureToggleDetail,
 } from "@/lib/chat-scroll";
@@ -22,22 +25,11 @@ import { AliIcon, type AliIconName } from "./AliIcon";
 const NEAR_BOTTOM_THRESHOLD_PX = 48;
 const activeExpansionWatchers = new WeakMap<HTMLElement, () => void>();
 
-export interface TogglePreservingScrollOptions {
-  /** Stable container bounding the header and/or expandable details region. */
-  region?: HTMLElement | null;
-  /** Compact process group key whose sibling rows belong to this disclosure. */
-  groupKey?: string;
-  /** Command tool call id being opened via "展开日志". */
-  targetCommandId?: string;
+export interface TogglePreservingScrollOptions extends ChatDisclosureScope {
   /** A nearby row that survives the toggle when the trigger itself is replaced. */
   anchor?: HTMLElement | null;
   /** Current disclosure trigger after collapsing replaces the clicked button. */
   resolveReplacement?: () => HTMLElement | null;
-}
-
-function escapeAttrValue(value: string): string {
-  if (typeof CSS !== "undefined" && typeof CSS.escape === "function") return CSS.escape(value);
-  return value.replace(/["\\]/g, "\\$&");
 }
 
 function readControlExpanded(control: HTMLElement): boolean | null {
@@ -52,56 +44,6 @@ function readControlExpanded(control: HTMLElement): boolean | null {
   if (triggerAria === "true") return true;
   if (triggerAria === "false") return false;
   return null;
-}
-
-function resolveDetailsElements(
-  scroller: HTMLElement,
-  options: TogglePreservingScrollOptions | undefined,
-  anchor: HTMLElement | null,
-): HTMLElement[] {
-  const elements: HTMLElement[] = [];
-  if (options?.targetCommandId) {
-    const cmd = scroller.querySelector<HTMLElement>(`[data-command-id="${escapeAttrValue(options.targetCommandId)}"]`);
-    if (cmd) elements.push(cmd);
-  }
-  if (options?.groupKey) {
-    const rows = scroller.querySelectorAll<HTMLElement>(`[data-process-group-key="${escapeAttrValue(options.groupKey)}"]`);
-    for (const row of rows) {
-      if (!elements.includes(row)) elements.push(row);
-    }
-  }
-  if (options?.region?.isConnected && !elements.includes(options.region)) {
-    elements.push(options.region);
-  }
-  if (anchor?.isConnected && !elements.includes(anchor)) {
-    elements.push(anchor);
-  }
-  return elements;
-}
-
-function resolveDetailsBottom(
-  scroller: HTMLElement,
-  options: TogglePreservingScrollOptions | undefined,
-  anchor: HTMLElement | null,
-): number | null {
-  // When "展开日志" targets a specific command card, prioritize revealing that
-  // command card once mounted (falling back to all process group rows first).
-  if (options?.targetCommandId) {
-    const cmd = scroller.querySelector<HTMLElement>(`[data-command-id="${escapeAttrValue(options.targetCommandId)}"]`);
-    if (cmd && cmd.isConnected) {
-      const cmdBottom = cmd.getBoundingClientRect().bottom;
-      const anchorBottom = anchor?.isConnected ? anchor.getBoundingClientRect().bottom : cmdBottom;
-      return Math.max(cmdBottom, anchorBottom);
-    }
-  }
-  const elements = resolveDetailsElements(scroller, options, anchor);
-  if (!elements.length) return null;
-  let maxBottom = -Infinity;
-  for (const el of elements) {
-    const rect = el.getBoundingClientRect();
-    if (rect.height > 0 && rect.bottom > maxBottom) maxBottom = rect.bottom;
-  }
-  return Number.isFinite(maxBottom) ? maxBottom : null;
 }
 
 function cancelExpansionWatcher(scroller: HTMLElement): void {
@@ -121,11 +63,11 @@ function watchDelayedDisclosureExpansion(
   scroller: HTMLElement,
   control: HTMLElement,
   anchor: HTMLElement,
-  options: TogglePreservingScrollOptions | undefined,
+  scope: ChatDisclosureScope,
 ): void {
   cancelExpansionWatcher(scroller);
   let disposed = false;
-  let lastExtent = (resolveDetailsBottom(scroller, options, anchor) ?? -Infinity) - anchor.getBoundingClientRect().top;
+  let lastExtent = (getChatDisclosureBottom(scroller, anchor, scope) ?? -Infinity) - anchor.getBoundingClientRect().top;
   const observed = new Set<HTMLElement>();
   const listeners = new AbortController();
 
@@ -145,7 +87,7 @@ function watchDelayedDisclosureExpansion(
       stop();
       return;
     }
-    const detailsBottom = resolveDetailsBottom(scroller, options, anchor);
+    const detailsBottom = getChatDisclosureBottom(scroller, anchor, scope);
     if (detailsBottom === null) return;
     const extent = detailsBottom - anchor.getBoundingClientRect().top;
     // Measuring relative to the anchor keeps viewport movement out of this check.
@@ -183,9 +125,7 @@ function watchDelayedDisclosureExpansion(
         detail: {
           control: anchor,
           anchor,
-          ...(options?.region !== undefined ? { region: options.region } : {}),
-          ...(options?.groupKey ? { groupKey: options.groupKey } : {}),
-          ...(options?.targetCommandId ? { targetCommandId: options.targetCommandId } : {}),
+          ...scope,
           direction: "expand",
           wasNearBottom: false,
           targetTop: settledTop,
@@ -198,7 +138,7 @@ function watchDelayedDisclosureExpansion(
 
   const observeDetails = () => {
     if (disposed || !resizeObserver) return;
-    const details = new Set(resolveDetailsElements(scroller, options, anchor));
+    const details = new Set(getChatDisclosureElements(scroller, anchor, scope));
     for (const el of observed) {
       if (!details.has(el)) {
         observed.delete(el);
@@ -222,9 +162,9 @@ function watchDelayedDisclosureExpansion(
   resizeObserver?.observe(scroller);
   observeDetails();
 
-  const mutationRoot = options?.groupKey || options?.targetCommandId
+  const mutationRoot = scope.groupKey || scope.targetCommandId
     ? scroller.querySelector<HTMLElement>("[data-chat-content], [data-virtual-list]") ?? scroller
-    : options?.region?.isConnected ? options.region : anchor;
+    : scope.region?.isConnected ? scope.region : anchor;
   const mutationObserver = typeof MutationObserver === "undefined"
     ? null
     : new MutationObserver(() => {
@@ -293,6 +233,8 @@ export function togglePreservingScroll(
   cancelExpansionWatcher(scroller);
 
   const region = options?.region ?? (control.classList.contains("chat-disclosure") ? control : null);
+  const { groupKey, targetCommandId, revealOnExpand = true } = options ?? {};
+  const scope: ChatDisclosureScope = { region, groupKey, targetCommandId, revealOnExpand };
   const beforeAnchor = options?.anchor ?? control;
   const beforeRect = beforeAnchor.getBoundingClientRect();
   const beforeRegionTop = region?.isConnected ? region.getBoundingClientRect().top : beforeRect.top;
@@ -310,9 +252,7 @@ export function togglePreservingScroll(
     detail: {
       control,
       ...(beforeAnchor !== control ? { anchor: beforeAnchor } : {}),
-      ...(region ? { region } : {}),
-      ...(options?.groupKey ? { groupKey: options.groupKey } : {}),
-      ...(options?.targetCommandId ? { targetCommandId: options.targetCommandId } : {}),
+      ...scope,
       direction: initialDirection,
       wasNearBottom,
     },
@@ -324,7 +264,6 @@ export function togglePreservingScroll(
   // collapsing never paints a single blank frame.
   scroller.dispatchEvent(new Event(CHAT_TAIL_SPACER_SYNC_EVENT));
 
-  const effectiveOptions: TogglePreservingScrollOptions = { ...options, region };
   const anchor = beforeAnchor.isConnected && scroller.contains(beforeAnchor) ? beforeAnchor : region;
   const anchorBeforeTop = anchor === beforeAnchor ? beforeRect.top : beforeRegionTop;
 
@@ -339,7 +278,7 @@ export function togglePreservingScroll(
 
   if (anchor && anchor.isConnected && scroller.contains(anchor)) {
     const afterRect = anchor.getBoundingClientRect();
-    const afterDetailsBottom = resolveDetailsBottom(scroller, effectiveOptions, anchor);
+    const afterDetailsBottom = direction === "expand" && revealOnExpand ? getChatDisclosureBottom(scroller, anchor, scope) : null;
     const afterReplacement = direction === "collapse" ? options?.resolveReplacement?.()?.getBoundingClientRect() : null;
     const adjustment = computeDisclosureScrollAdjustment({
       currentScrollTop: scroller.scrollTop,
@@ -354,6 +293,7 @@ export function togglePreservingScroll(
       afterControlBottom: afterRect.bottom,
       direction,
       afterDetailsBottom,
+      revealOnExpand: afterDetailsBottom !== null,
       afterReplacement,
     });
 
@@ -367,9 +307,7 @@ export function togglePreservingScroll(
       detail: {
         control,
         anchor,
-        ...(region ? { region } : {}),
-        ...(options?.groupKey ? { groupKey: options.groupKey } : {}),
-        ...(options?.targetCommandId ? { targetCommandId: options.targetCommandId } : {}),
+        ...scope,
         direction,
         wasNearBottom,
         targetTop: settledTop,
@@ -377,8 +315,8 @@ export function togglePreservingScroll(
       },
     }));
 
-    if (direction === "expand") {
-      watchDelayedDisclosureExpansion(scroller, control, anchor, effectiveOptions);
+    if (direction === "expand" && revealOnExpand) {
+      watchDelayedDisclosureExpansion(scroller, control, anchor, scope);
     }
     return;
   }
@@ -400,9 +338,7 @@ export function togglePreservingScroll(
     detail: {
       control,
       anchor: null,
-      ...(region ? { region } : {}),
-      ...(options?.groupKey ? { groupKey: options.groupKey } : {}),
-      ...(options?.targetCommandId ? { targetCommandId: options.targetCommandId } : {}),
+      ...scope,
       direction,
       wasNearBottom,
       targetTop: null,
@@ -445,11 +381,12 @@ interface DisclosureProps extends Omit<HTMLAttributes<HTMLDivElement>, "children
   variant?: "surface" | "inline";
   contentClassName?: string;
   triggerClassName?: string;
+  revealOnExpand?: boolean;
 }
 
 /** Presentation only: callers own state, loading, and the lifetime of their content. */
 export function ChatDisclosure({ expanded, onExpandedChange, label, icon, description, metadata, actions, children,
-  variant = "surface", className = "", contentClassName = "", triggerClassName, ...props }: DisclosureProps) {
+  variant = "surface", className = "", contentClassName = "", triggerClassName, revealOnExpand, ...props }: DisclosureProps) {
   const contentId = useId();
   return (
     <div {...props} className={`chat-disclosure chat-disclosure--${variant}${expanded ? " is-expanded" : ""} ${className}`.trim()}>
@@ -459,7 +396,7 @@ export function ChatDisclosure({ expanded, onExpandedChange, label, icon, descri
           onClick={(event) => {
             const trigger = event.currentTarget;
             const disclosure = trigger.closest<HTMLElement>(".chat-disclosure") ?? trigger;
-            togglePreservingScroll(disclosure, () => onExpandedChange(!expanded), { region: disclosure });
+            togglePreservingScroll(disclosure, () => onExpandedChange(!expanded), { region: disclosure, revealOnExpand });
           }} />
         {actions ? <div className="chat-disclosure-actions">{actions}</div> : null}
       </div>

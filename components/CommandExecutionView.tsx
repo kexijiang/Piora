@@ -147,6 +147,8 @@ export function CommandExecutionCard({ data, onOpen, actions, onDetailVisibility
 }) {
   const { t } = useI18n();
   const compact = useCompactProcess();
+  // The live compact log has its own scroll position. Keep the chat anchored when opening its card.
+  const keepLiveCommandAnchor = compact && data.status === "running" && !data.historical;
   const [expanded, setExpanded] = useVirtualRowToggle(`command:${data.id}`, false);
   const inspectCommand = useContext(RevealProcessCommandContext);
   useEffect(() => {
@@ -172,6 +174,7 @@ export function CommandExecutionCard({ data, onOpen, actions, onDetailVisibility
     <div className={compact ? "compact-command-card" : undefined}>
     <ChatDisclosure className={`command-execution-card is-${data.historical && data.status === "running" ? "unknown" : data.status}`}
       data-command-id={data.id}
+      revealOnExpand={!keepLiveCommandAnchor}
       expanded={expanded} onExpandedChange={setExpanded} label={t("command.action.run")} icon="terminal"
       description={<span className="command-summary-preview" title={data.command}>{data.command.replace(/\s+/g, " ").trim()}</span>}
       triggerClassName="command-execution-toggle"
