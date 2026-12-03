@@ -119,7 +119,8 @@ async function deliver(record: SavedSubmission): Promise<SavedSubmission> {
       return record;
     }
     const run = await service.createRun({ roomId: room.id, objective: contentForAgent,
-      coordinatorMemberId: coordinator.memberId, createdBy: { kind: "user", id: message.author.id }, correlationId: `room:${record.messageId}` });
+      coordinatorMemberId: coordinator.memberId, createdBy: { kind: "user", id: message.author.id },
+      correlationId: `room:${record.messageId}`, sourceMessageId: message.id });
     record.teamRunId = run.id;
   } else if (current && !message.replyTo) {
     // A supplementary instruction is not an answer and cannot silently resume waiting_user.
@@ -178,7 +179,7 @@ export async function startRoomIntakeTask(roomId: string, sessionId: string, mes
   if (record?.memberSelection?.clarificationOnly) throw new TeamError("TEAM_INVALID_CONTEXT", "成员均未认领时请先澄清需求，不能直接创建执行任务。");
   const { getTeamCoordinatorService } = await import("./team-coordinator-service");
   const run = await getTeamCoordinatorService().createRun({ roomId, objective, coordinatorMemberId: room.coordination.coordinatorMemberId,
-    createdBy: { kind: "user", id: message.author.id }, correlationId: `room:${message.id}` });
+    createdBy: { kind: "user", id: message.author.id }, correlationId: `room:${message.id}`, sourceMessageId: message.id });
   if (record) { record.teamRunId = run.id; writeRecord(record); }
   return run;
   });

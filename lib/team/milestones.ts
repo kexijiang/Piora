@@ -6,7 +6,7 @@ function publishRoomStatus(
   correlationSuffix: string,
   content: string,
   member?: RoomMemberV3,
-  linkage?: { taskId: string; targetMemberIds: string[] },
+  linkage?: Pick<Parameters<typeof appendRoomMessage>[1], "taskId" | "targetMemberIds" | "replyTo">,
 ): void {
   const correlationId = `team:${state.id}:${correlationSuffix}`;
   if (findRoomMessageByCorrelationId(state.roomId, correlationId)) return;
@@ -26,6 +26,9 @@ function publishRoomStatus(
 export function publishVisibleMilestones(state: TeamRunState, room: CollaborationRoomV3): void {
   const coordinator = room.members.find((member) => member.memberId === state.coordinatorMemberId);
   const coordinatorName = coordinator?.profile.name ?? "协调者";
+  if (state.phase === "draft") {
+    publishRoomStatus(state, "accepted", "收到，由我来负责。我先拆解任务，马上同步计划。", coordinator, { replyTo: state.sourceMessageId });
+  }
   if (state.plan) {
     const taskLines = state.plan.taskIds.map((taskId, index) => `${index + 1}. ${state.tasks[taskId]?.title ?? taskId}`);
     publishRoomStatus(

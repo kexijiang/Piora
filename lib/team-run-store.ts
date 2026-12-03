@@ -111,6 +111,7 @@ export interface CreateTeamRunInput {
   coordinatorMemberId: string;
   createdBy: { kind: "user" | "member"; id: string };
   teamRunId?: string;
+  sourceMessageId?: string;
   at?: number;
   correlationId?: string;
 }
@@ -248,6 +249,7 @@ export class TeamRunStore {
           objective: input.objective,
           coordinatorMemberId: input.coordinatorMemberId,
           createdBy: input.createdBy,
+          ...(input.sourceMessageId === undefined ? {} : { sourceMessageId: input.sourceMessageId }),
         },
       };
       const projection = replayTeamRunEvents([envelope]);

@@ -3,6 +3,18 @@ import { findRoomMessage, getRoom, listRoomMessages, readRoomMessageFullContent 
 import { getRoomMemberInstructions, getRoomMemberName, getRoomMemberRole } from "../room-types";
 import { getActiveTeamPromptContext } from "../team-prompt-context";
 import { getTeamRun } from "../team-run-store";
+import type { CollaborationRoomV3, TeamRunState } from "../team-types";
+import { memberLoad } from "./assignment";
+
+export function buildTeamRosterLines(room: CollaborationRoomV3, state: TeamRunState): string[] {
+  const roster = room.members.map(({ memberId, profile, binding }) => JSON.stringify({
+    memberId, name: profile.name, role: profile.role, capabilities: profile.capabilities,
+    workspace: profile.workspacePolicy.mode, status: binding.status, busy: memberLoad(state, memberId) > 0,
+  }));
+  return ["Team roster (use exact memberId and capability tags):", "[", ...roster.map((line, index) => (
+    index + 1 < roster.length ? `${line},` : line
+  )), "]"];
+}
 
 function stableTeamInstructions(room: ReturnType<typeof getRoom>, member: ReturnType<typeof getRoom>["members"][number]): string {
   const profile = member.profile;
@@ -89,6 +101,7 @@ export function buildDynamicTeamContext(sessionId: string): { systemPrompt: stri
         `Purpose: ${context.purpose}`,
         "",
         `Top-level objective: ${run.objective}`,
+        ...(["planning", "replan", "synthesis"].includes(context.purpose) ? buildTeamRosterLines(room, run) : []),
         `Requested by: ${JSON.stringify({ ...run.createdBy, identitySource: run.createdBy.kind === "user" ? run.createdBy.id.startsWith("local-user:") ? "local_account" : "legacy_unknown" : "room_member" })}`,
         ROOM_SENDER_AUTHORITY_NOTE,
         "User guidance for this run:",
@@ -111,6 +124,10 @@ export function buildDynamicTeamContext(sessionId: string): { systemPrompt: stri
           "计划提交后由系统自动开始执行，不存在用户审批步骤。",
           "不要告诉用户‘等待批准’或要求用户再次确认计划。",
           "能力标签只用于优先匹配；即使没有完全匹配的专长，也会回退给可用的通用执行者。",
+          "Use capability tags from the team roster in requiredCapabilities, unless the objective genuinely needs a capability the team lacks.",
+          "Set preferredMemberId only for work that clearly suits one member; use their exact memberId.",
+          "Keep independent tasks parallel and give each task a deliverable its dependents can use directly.",
+          "The system inserts integration work for changes made by multiple members in separate worktrees; add an integration task only for special requirements.",
         ] : []),
         ...actionContract,
         `Exact next required tool action: ${nextAction}`,

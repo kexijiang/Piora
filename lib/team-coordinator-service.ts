@@ -435,8 +435,8 @@ export class TeamCoordinatorService {
     const tasks = Object.values(state.tasks);
     const activeDispatches = Object.values(state.activeDispatches);
     if (tasks.length > 0
-      && tasks.every((task) => ["completed", "skipped", "cancelled"].includes(task.status))
-      && !activeDispatches.some((dispatch) => activeDispatch(dispatch) && dispatch.purpose !== "task")) {
+      && tasks.every((task) => task.status === "completed" || task.status === "skipped")
+      && !activeDispatches.some(activeDispatch)) {
       return this.requestSynthesis(state, getRoom(state.roomId));
     }
     const canProgress = tasks.some((task) => ["ready", "dispatching", "queued", "running", "submitted", "reviewing"].includes(task.status));
@@ -463,6 +463,12 @@ export class TeamCoordinatorService {
     const terminalFailure = tasks.find((task) => task.status === "failed" || (task.status === "interrupted" && task.attempt >= task.maxAttempts));
     if (terminalFailure && !activeDispatches.some(activeDispatch)) {
       return this.store.appendTeamRunEvents(state.roomId, state.id, state.revision, [{ type: "run.failed", reason: `任务“${terminalFailure.title}”失败且无法继续重试。` }]);
+    }
+    const cancelledTasks = tasks.filter((task) => task.status === "cancelled");
+    if (cancelledTasks.length > 0 && !canProgress && !activeDispatches.some(activeDispatch)) {
+      return this.store.appendTeamRunEvents(state.roomId, state.id, state.revision, [{
+        type: "run.interrupted", reason: `任务“${cancelledTasks.map((task) => task.title).join("、")}”已取消，当前计划无法继续。`,
+      }]);
     }
     return undefined;
   }

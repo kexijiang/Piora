@@ -639,6 +639,7 @@ export function reduceTeamRunEvent(current: TeamRunState | undefined, envelope: 
         ? { kind: "member", id: envelope.actor.memberId }
         : { kind: "user", id: envelope.actor.kind === "user" ? envelope.actor.id : "piora" }),
       coordinatorMemberId: event.coordinatorMemberId,
+      ...(event.sourceMessageId === undefined ? {} : { sourceMessageId: requireText(event.sourceMessageId, "Source message id", 160) }),
       tasks: {},
       successCriteria: [],
       activeDispatches: {},

@@ -272,6 +272,7 @@ export interface TeamRunState {
   phase: TeamRunPhase;
   createdBy: { kind: "user" | "member"; id: string };
   coordinatorMemberId: string;
+  sourceMessageId?: string;
   plan?: TeamPlan;
   tasks: Record<string, TeamTask>;
   successCriteria: TeamSuccessCriterion[];
@@ -298,7 +299,7 @@ export type TeamRunActor =
   | { kind: "system"; id: "piora" };
 
 export type TeamRunEvent =
-  | { type: "run.created"; objective: string; coordinatorMemberId: string; createdBy?: TeamRunState["createdBy"] }
+  | { type: "run.created"; objective: string; coordinatorMemberId: string; createdBy?: TeamRunState["createdBy"]; sourceMessageId?: string }
   | { type: "planning.requested"; dispatch: TeamDispatchState }
   | { type: "plan.submitted"; plan: TeamPlan; tasks: TeamTask[] }
   | { type: "plan.rejected"; reason: string }
