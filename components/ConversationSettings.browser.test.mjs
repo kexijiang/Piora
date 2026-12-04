@@ -80,13 +80,15 @@ test('one chat settings page preserves controls, legacy entries and searchable t
     });
     await page.goto('https://chat-settings.test/');
     await page.getByRole('heading', { name: '指令与提示词', exact: true }).waitFor().catch(async error => { throw new Error(`${error.message}; renderer: ${errors.join('; ')}; visible: ${(await page.locator('body').innerText()).slice(0, 1500)}`); });
-    const assertCentered = async () => {
+    const assertContentInset = async () => {
       const pane = await page.locator('.settings-content').boundingBox();
       const content = await page.locator('.settings-embedded-section').boundingBox();
-      assert.ok(Math.abs(pane.x + pane.width / 2 - content.x - content.width / 2) <= 2, 'settings are centered within the detail pane');
-      assert.ok(content.x >= pane.x && content.x + content.width <= pane.x + pane.width, 'settings stay within the detail pane');
+      const inset = Math.min(86, Math.max(26, page.viewportSize().width * .0535));
+      assert.ok(Math.abs(content.x - pane.x - inset) <= 2, 'settings align with the reviewed left inset');
+      assert.ok(Math.abs(content.width - 900) <= 2 && content.x + content.width <= pane.x + pane.width - inset + 2,
+        'settings use the reviewed 900 px content column and retain right-side breathing room');
     };
-    await assertCentered();
+    await assertContentInset();
     assert.equal(await page.getByRole('heading', { name: '指令与提示词', exact: true }).locator('..').locator('p').count(), 0);
     assert.equal(await page.getByRole('button', { name: '对话与任务', exact: true }).count(), 1);
     assert.equal(await page.getByRole('button', { name: '指令与提示词', exact: true }).count(), 1);
@@ -97,6 +99,13 @@ test('one chat settings page preserves controls, legacy entries and searchable t
       assert.equal(await page.locator(`[data-settings-id="${id}"]`).count(), 1, `${id} remains available on prompts page`);
     }
     const runtimeCard = page.locator('[data-settings-id="conversation.runtimePrompt"]');
+    const budget = runtimeCard.locator('details[data-settings-id="conversation.promptBudget"]');
+    const budgetField = budget.getByRole('spinbutton').first();
+    assert.equal(await budgetField.isVisible(), false);
+    await budget.locator(':scope > summary').click();
+    await budgetField.waitFor();
+    await budget.locator(':scope > summary').click();
+    assert.equal(await budgetField.isVisible(), false);
     await runtimeCard.getByText('各扩展提示词开关', { exact: true }).click();
     const fileToolsSwitch = runtimeCard.getByRole('switch', { name: '文件工具引导（易冲突）', exact: true });
     await runtimeCard.locator('button[role="switch"][aria-label="文件工具引导（易冲突）"][aria-checked="false"]:not([disabled])').waitFor();
@@ -114,7 +123,7 @@ test('one chat settings page preserves controls, legacy entries and searchable t
 
     await page.getByRole('button', { name: '对话与任务', exact: true }).click();
     await page.getByRole('heading', { name: '对话与任务', exact: true }).waitFor();
-    await assertCentered();
+    await assertContentInset();
     assert.equal(await page.locator('[data-settings-id="conversation.autoScroll"] [id="conversation-auto-scroll-desc"]').count(), 0);
     const toggle = page.getByRole('switch', { name: '权限控制', exact: true });
     await toggle.waitFor();
