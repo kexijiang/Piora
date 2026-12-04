@@ -235,7 +235,7 @@ test('one chat settings page preserves controls, legacy entries and searchable t
     await page.getByRole('heading', { name: '网页登录账户', exact: true }).waitFor();
     const websiteAccounts = page.locator('details[data-settings-id="data.websiteAccounts"]');
     assert.equal(await websiteAccounts.evaluate(element => element.open), false);
-    await websiteAccounts.locator('summary').click();
+    await websiteAccounts.locator(':scope > summary').click();
     assert.equal(await websiteAccounts.evaluate(element => element.open), true);
     assert.equal(await page.getByLabel('自动保存网页登录账户并自动登录', { exact: true }).isChecked(), true);
     await page.getByText('https://login.example/signin · ••••••', { exact: true }).waitFor();
