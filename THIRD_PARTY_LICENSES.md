@@ -2,7 +2,7 @@
 
 > Deterministically generated from the committed npm lockfile. Do not edit by hand; run `npm run licenses:generate`.
 
-Lockfile SHA-256: `bc8223aed49491a42d7efb7c5d117e81be186e9d9a4e16d626319f6ddabe94bf`
+Lockfile SHA-256: `35b5c2f8f3f7178a5548292280bc41b6cfd35ab8c82f5f7498ec3f1136e6862d`
 
 Unique locked packages: **1261**. Runtime packages: **757**. Build/development-only packages: **504**.
 
@@ -384,7 +384,7 @@ Every locked package declares a license.
 | `diff` | `8.0.4` | BSD-3-Clause | No |
 | `diff` | `9.0.0` | BSD-3-Clause | No |
 | `dingbat-to-unicode` | `1.0.1` | BSD-2-Clause | No |
-| `dompurify` | `3.4.17` | (MPL-2.0 OR Apache-2.0) | No |
+| `dompurify` | `3.5.1` | (MPL-2.0 OR Apache-2.0) | No |
 | `duck` | `0.1.12` | BSD | No |
 | `dunder-proto` | `1.0.1` | MIT | No |
 | `ecdsa-sig-formatter` | `1.0.11` | Apache-2.0 | No |
