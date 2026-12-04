@@ -266,6 +266,37 @@ export function CompanionSettingsDialog({
             {desktopMode ? <button className={styles.primaryButton} type="button" onClick={() => void window.piDesktop?.companionAction?.("open-panel")}>打开随身舱</button> : null}
           </div>
 
+          <section className={`${styles.section} ${styles.petStudio}`} aria-labelledby="companion-installed-pets-title">
+            <div className={styles.sectionHeader}>
+              <div>
+                <div className={styles.sectionTitle} id="companion-installed-pets-title" data-settings-id="companion.appearance">{t("companion.petAppearance")}</div>
+                <div className={styles.sectionDescription}>{t("companion.petAppearanceDescription")}</div>
+              </div>
+              <div className={styles.studioActions}>
+                <span className={styles.bundledCount}>{t("companion.bundledCount", { count: bundledPets.length + 1 })}</span>
+                <button className={styles.primaryButton} type="button" disabled={importingArchive || importingPetKey !== null} onClick={() => archiveInputRef.current?.click()}>{importingArchive ? t("companion.importing") : t("companion.chooseZip")}</button>
+              </div>
+            </div>
+            <div className={styles.petStage}>
+              <PetPreview pet={selectedPet} large />
+              <div className={styles.petStageCopy}>
+                <span><i />{t("companion.livePreview")}</span>
+                <b>{selectedName}</b>
+                <p>{selectedDescription}</p>
+              </div>
+            </div>
+            <div className={styles.petChoiceGrid} role="group" aria-label={t("companion.builtinCollection")}>
+              <PetChoice selected={selectedPetId === "builtin"} name={t("companion.builtinPet")} meta={t("companion.builtinPetDescription")} onSelect={() => onSelectPet("builtin")} />
+              {bundledPets.map((pet) => <PetChoice key={`bundled:${pet.id}`} pet={pet} selected={selectedPetId === pet.id} name={pet.displayName} meta={pet.description ?? t("companion.source.pioraBundled")} onSelect={() => onSelectPet(pet.id)} />)}
+            </div>
+            {personalPets.length ? <>
+              <div className={styles.collectionLabel}>{t("companion.myPets")}</div>
+              <div className={styles.petChoiceGrid} role="group" aria-label={t("companion.myPets")}>
+                {personalPets.map((pet) => <PetChoice key={`installed:${pet.id}`} pet={pet} selected={selectedPetId === pet.id} name={pet.displayName} meta={t(SOURCE_MESSAGE_KEYS[resolvePetSourceKind(pet as CompanionPetSource)])} onSelect={() => onSelectPet(pet.id)} />)}
+              </div>
+            </> : null}
+          </section>
+
           <section className={styles.section} aria-labelledby="companion-model-title">
             <div className={styles.sectionHeader}>
               <div>
@@ -349,34 +380,6 @@ export function CompanionSettingsDialog({
             </ol>
           </details>
 
-          <section className={`${styles.section} ${styles.petStudio}`} aria-labelledby="companion-installed-pets-title">
-            <div className={styles.sectionHeader}>
-              <div>
-                <div className={styles.sectionTitle} id="companion-installed-pets-title" data-settings-id="companion.appearance">{t("companion.petAppearance")}</div>
-                <div className={styles.sectionDescription}>{t("companion.petAppearanceDescription")}</div>
-              </div>
-              <span className={styles.bundledCount}>{t("companion.bundledCount", { count: bundledPets.length + 1 })}</span>
-            </div>
-            <div className={styles.petStage}>
-              <PetPreview pet={selectedPet} large />
-              <div className={styles.petStageCopy}>
-                <span><i />{t("companion.livePreview")}</span>
-                <b>{selectedName}</b>
-                <p>{selectedDescription}</p>
-              </div>
-            </div>
-            <div className={styles.petChoiceGrid} role="group" aria-label={t("companion.builtinCollection")}>
-              <PetChoice selected={selectedPetId === "builtin"} name={t("companion.builtinPet")} meta={t("companion.builtinPetDescription")} onSelect={() => onSelectPet("builtin")} />
-              {bundledPets.map((pet) => <PetChoice key={`bundled:${pet.id}`} pet={pet} selected={selectedPetId === pet.id} name={pet.displayName} meta={pet.description ?? t("companion.source.pioraBundled")} onSelect={() => onSelectPet(pet.id)} />)}
-            </div>
-            {personalPets.length ? <>
-              <div className={styles.collectionLabel}>{t("companion.myPets")}</div>
-              <div className={styles.petChoiceGrid} role="group" aria-label={t("companion.myPets")}>
-                {personalPets.map((pet) => <PetChoice key={`installed:${pet.id}`} pet={pet} selected={selectedPetId === pet.id} name={pet.displayName} meta={t(SOURCE_MESSAGE_KEYS[resolvePetSourceKind(pet as CompanionPetSource)])} onSelect={() => onSelectPet(pet.id)} />)}
-              </div>
-            </> : null}
-          </section>
-
           <section className={styles.section} aria-labelledby="companion-import-zip-title">
             <div className={styles.sectionHeader}>
               <div>
@@ -400,7 +403,6 @@ export function CompanionSettingsDialog({
             >
               <span className={styles.dropZoneIcon} aria-hidden="true"><AliIcon name={archiveDragActive ? "download" : "import"} size={20} /></span>
               <div><b>{archiveDragActive ? t("companion.dropZipActive") : t("companion.dropZip")}</b><span>{t("companion.importZipHint")}</span></div>
-              <button className={styles.primaryButton} type="button" disabled={importingArchive || importingPetKey !== null} onClick={() => archiveInputRef.current?.click()}>{importingArchive ? t("companion.importing") : t("companion.chooseZip")}</button>
               <a data-open-pet-runtime href="https://github.com/alvinunreal/openpets" target="_blank" rel="noreferrer noopener">{t("companion.browseCatalog")}<AliIcon name="external-link" size={11} /></a>
             </div>
 

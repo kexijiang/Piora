@@ -12,6 +12,14 @@ function transferIcon(filename: string): AliIconName {
   return "file";
 }
 
+function formatTransferSize(bytes: number, locale: string): string {
+  const units = ["byte", "kilobyte", "megabyte", "gigabyte"] as const;
+  const index = bytes >= 1_000_000_000 ? 3 : bytes >= 1_000_000 ? 2 : bytes >= 1_000 ? 1 : 0;
+  return new Intl.NumberFormat(locale, {
+    style: "unit", unit: units[index], unitDisplay: "short", maximumFractionDigits: 1,
+  }).format(bytes / 1000 ** index);
+}
+
 export function BrowserRecords({
   bridge,
   kind,
@@ -97,7 +105,7 @@ export function BrowserRecords({
     interrupted: copy("已中断", "Interrupted"),
   };
   const stateIcon: Record<Transfer["state"], AliIconName> = {
-    progressing: "reload", paused: "pause", completed: "check-circle", cancelled: "close", interrupted: "close",
+    progressing: "reload", paused: "pause", completed: "check-circle", cancelled: "close-circle", interrupted: "close-circle",
   };
   const actionLabel: Record<TransferAction, string> = {
     pause: copy("暂停", "Pause"),
@@ -194,11 +202,11 @@ export function BrowserRecords({
                 <AliIcon name={transferIcon(row.filename)} size={21} strokeWidth={1.7} />
                 <div className={styles.downloadCopy}>
                   <strong>{row.filename}</strong>
-                  <small title={row.path}>{date(row.started)}{row.total > 0 ? ` · ${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(row.total / 1048576)} MB` : ""}</small>
+                  <small title={row.path}>{date(row.started)}{row.total > 0 ? ` · ${formatTransferSize(row.total, locale)}` : ""}</small>
                 </div>
                 <div className={styles.transferProgress}>
                   <small className={styles.transferState} data-state={row.missing ? "missing" : row.state}>
-                    <AliIcon name={row.missing ? "close" : stateIcon[row.state]} size={16} strokeWidth={1.7} />
+                    <AliIcon name={row.missing ? "close-circle" : stateIcon[row.state]} size={16} strokeWidth={1.7} />
                     {row.missing ? copy("文件已移动或删除", "File moved or deleted") : stateLabel[row.state]}
                     {row.live &&
                       " · " +

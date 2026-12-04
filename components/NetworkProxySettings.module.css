@@ -6,17 +6,20 @@
 
 .fields label {
   display: grid;
-  gap: 6px;
+  grid-template-columns: minmax(130px, 180px) minmax(0, 520px);
+  gap: 6px 14px;
+  align-items: center;
   color: var(--text);
   font-size: var(--text-sm);
   font-weight: 550;
 }
 
 .fields input {
+  min-width: 0;
   width: 100%;
-  min-height: 33px;
+  min-height: 36px;
   padding: 6px 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--settings-control-border, var(--border));
   border-radius: var(--settings-control-radius, var(--radius-control));
   color: var(--text);
   background: var(--bg);
@@ -29,6 +32,7 @@
 }
 
 .fields small, .footer p { color: var(--text-muted); font-size: var(--text-xs); }
+.fields small { grid-column: 2; }
 .footer {
   display: flex;
   align-items: center;
@@ -39,3 +43,8 @@
 }
 .footer p { margin: 0; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-inline-start: auto; }
+
+@media (max-width: 700px) {
+  .fields label { grid-template-columns: minmax(0, 1fr); }
+  .fields small { grid-column: 1; }
+}

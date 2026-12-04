@@ -358,6 +358,7 @@
 .petPreviewMotion > * { max-width: 100%; max-height: 100%; }
 
 .petStudio { container: pet-studio / inline-size; }
+.studioActions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 .bundledCount { flex: 0 0 auto; padding: 4px 8px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 9%, transparent); color: var(--accent); font-size: var(--text-xs); font-weight: 650; }
 .petStage { min-height: 154px; display: flex; align-items: center; gap: 18px; overflow: hidden; padding: 13px 18px; border: 1px solid color-mix(in srgb, var(--border) 72%, transparent); border-radius: var(--radius-panel); background: var(--bg-panel); box-shadow: 0 10px 30px color-mix(in srgb, #000 6%, transparent); }
 .petStageCopy { min-width: 0; display: grid; gap: 5px; }
@@ -512,6 +513,10 @@ a.primaryButton {
 .embedded .primaryButton { background: var(--bg); color: var(--text); border: 1px solid var(--border); white-space: normal; }
 .embedded .section { margin-top: 19px; }
 .embedded .sectionTitle { font-size: var(--settings-section-size, var(--text-sm)); }
-.embedded .petStage { background: var(--bg); box-shadow: none; }
+.embedded .petStage { min-height: 132px; background: var(--bg); box-shadow: none; }
 .embedded .petChoice { background: var(--bg); }
 .embedded .petDropZone { box-shadow: none; }
+
+@container pet-studio (min-width: 720px) {
+  .embedded .petChoiceGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

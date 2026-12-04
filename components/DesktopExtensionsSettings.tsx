@@ -41,7 +41,7 @@ function ExtensionCard({ entry, update }: {
 
   const options = capabilities.includes("sync-tasks") ? ["autoStart", "syncTasks"] as const : ["autoStart"] as const;
   return <article data-desktop-extension={manifest.id}>
-    <SettingsRow title={<span className={styles.identity} role="heading" aria-level={3}><AliIcon name={pet ? "paw" : "picture"} size={18} strokeWidth={1.7} />{manifest.name}</span>}
+    <SettingsRow title={<span className={styles.identity} role="heading" aria-level={3}><AliIcon name={pet ? "cat-face" : "smile-face"} size={18} strokeWidth={1.7} />{manifest.name}</span>}
       description={<>{manifest.version} · {t(pet ? "desktopExtensions.petDescription" : "desktopExtensions.memeDescription")}</>}>
       <span className={styles.state} role="status">{t(state ? `desktopExtensions.state.${state.phase}` : "desktopExtensions.unavailable")}</span>
       {canCancel && <button className={controls.button} type="button" disabled={pending} onClick={() => void change("cancel")}>{t("common.cancel")}</button>}

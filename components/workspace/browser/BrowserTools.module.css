@@ -178,7 +178,7 @@
 .passwordPage > fieldset > ul { padding: 0; margin: 0; list-style: none; }
 .passwordPage > fieldset > ul > li { display: grid; gap: 6px; padding-block: 12px; border-bottom: 1px solid var(--border-soft); }
 .passwordPage > fieldset > p { color: var(--text-muted); margin: 12px 0; }
-.emptyVault { min-height: 250px; padding: 44px 12px 20px; display: grid; gap: 12px; align-content: center; justify-items: center; text-align: center; }
+.emptyVault { min-height: 320px; padding: 44px 12px 20px; display: grid; gap: 14px; align-content: center; justify-items: center; text-align: center; }
 .emptyVault > svg { color: var(--text-muted); }
 .vaultActions { margin-block-start: 14px; }
 .settingsRows .option { padding: 10px 0; }
@@ -208,12 +208,20 @@
 .download > svg, .record > svg { flex-shrink: 0; }
 .transferProgress { display: grid; gap: 6px; width: min(34%, 280px); min-width: 90px; margin-inline-end: auto; }
 .transferProgress progress { width: 100%; accent-color: var(--settings-accent, var(--accent)); }
-.transferState { display: flex; align-items: center; gap: 5px; }
+.download .transferState { display: flex; align-items: center; gap: 5px; }
 .transferState[data-state="completed"], .transferState[data-state="progressing"] { color: var(--settings-accent, var(--accent)); }
 .transferState:is([data-state="cancelled"], [data-state="interrupted"], [data-state="missing"]) > svg { color: var(--status-failed); }
+.records[data-browser-records="downloads"] > .download {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1.15fr) minmax(200px, 30%);
+  gap: 10px;
+}
+.records[data-browser-records="downloads"] .downloadCopy,
+.records[data-browser-records="downloads"] .transferProgress { min-width: 0; width: auto; margin: 0; }
+.records[data-browser-records="downloads"] .download > .actions { justify-content: flex-end; flex-wrap: wrap; }
 @container (max-width: 590px) {
-  .download { flex-wrap: wrap; }
-  .downloadCopy { min-width: min(100%, 145px); }
-  .transferProgress { width: min(100%, 190px); }
+  .records[data-browser-records="downloads"] > .download { grid-template-columns: 24px minmax(0, 1fr); }
+  .records[data-browser-records="downloads"] .download > :is(.transferProgress, .actions) { grid-column: 2; }
+  .records[data-browser-records="downloads"] .download > .actions { justify-content: flex-start; }
 }
 @media (prefers-reduced-motion: reduce) { .switch::before { transition: none; } }

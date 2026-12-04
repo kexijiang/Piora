@@ -19,14 +19,14 @@ export const SETTINGS_GROUPS: readonly { labelKey: string; pages: readonly Setti
     { key: "shortcuts", labelKey: "settings.shortcuts", descriptionKey: "settings.shortcutsDescription", icon: "keyboard" },
   ] },
   { labelKey: "settings.group.modelWorkflow", pages: [
-    { key: "models", labelKey: "settings.page.models", descriptionKey: "settings.modelsDescription", icon: "package" },
+    { key: "models", labelKey: "settings.page.models", descriptionKey: "settings.modelsDescription", icon: "settings-cube" },
     { key: "shell", labelKey: "shell.title", descriptionKey: "shell.description", icon: "terminal-prompt" },
-    { key: "automations", labelKey: "automations.title", descriptionKey: "automations.description", icon: "calendar" },
+    { key: "automations", labelKey: "automations.title", descriptionKey: "automations.description", icon: "settings-calendar" },
     { key: "speech", labelKey: "speech.title", descriptionKey: "speech.description", icon: "microphone" },
   ] },
   { labelKey: "settings.group.capabilities", pages: [
     { key: "tools", labelKey: "projectTools.title", descriptionKey: "projectTools.description", icon: "folder" },
-    { key: "extensions", labelKey: "settings.extensions", descriptionKey: "settings.manageExtensionsDescription", icon: "puzzle" },
+    { key: "extensions", labelKey: "settings.extensions", descriptionKey: "settings.manageExtensionsDescription", icon: "settings-puzzle" },
     { key: "plugins", labelKey: "common.plugins", descriptionKey: "settings.pluginsDescription", icon: "plug" },
     { key: "skills", labelKey: "common.skills", descriptionKey: "settings.skillsDescription", icon: "zap" },
     { key: "desktopExtensions", labelKey: "desktopExtensions.title", descriptionKey: "desktopExtensions.description", icon: "desktop" },
@@ -34,7 +34,7 @@ export const SETTINGS_GROUPS: readonly { labelKey: string; pages: readonly Setti
   { labelKey: "settings.group.connections", pages: [
     { key: "browser", labelKey: "browserPreferences.title", descriptionKey: "browserPreferences.description", icon: "earth" },
     { key: "network", labelKey: "networkProxy.title", descriptionKey: "networkProxy.description", icon: "branch-network" },
-    { key: "companion", labelKey: "companion.settingsTitle", descriptionKey: "settings.companionDescription", icon: "paw" },
+    { key: "companion", labelKey: "companion.settingsTitle", descriptionKey: "settings.companionDescription", icon: "settings-paw" },
   ] },
   { labelKey: "settings.group.appData", pages: [
     { key: "laboratory", labelKey: "laboratory.title", descriptionKey: "laboratory.description", icon: "flask" },

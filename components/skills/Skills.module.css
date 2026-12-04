@@ -34,8 +34,15 @@
 .sourceCopy p { margin: 3px 0; font-size: var(--text-xs); }
 .sourceCard > .row { justify-content: flex-end; }
 @media (max-width: 840px) { .sourceCard { grid-template-columns: minmax(0, 1fr); } .sourceCard > .row { justify-content: flex-start; } }
-.shell .cardButton { width: 100%; text-align: left; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; min-height: 59px; padding: 10px 0; border: 0; border-bottom: 1px solid var(--settings-rule, var(--border)); border-radius: 0; background: transparent; }
-.cardButton .description { grid-column: 1; }
+.shell button.cardButton { width: 100%; text-align: start; display: grid; grid-template-columns: 22px minmax(0, 1fr) minmax(0, 120px) 16px; align-items: center; gap: 10px; min-height: 68px; padding: 10px 2px; border: 0; border-bottom: 1px solid var(--settings-rule, var(--border)); border-radius: 0; background: transparent; }
+.catalogCopy { display: grid; min-width: 0; gap: 3px; overflow-wrap: anywhere; }
+.catalogCopy .description { font-size: var(--text-xs); -webkit-line-clamp: 2; }
+.catalogPublisher { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; color: var(--text-muted); overflow-wrap: anywhere; text-align: end; font-size: var(--text-xs); }
+@media (max-width: 620px) {
+  .shell button.cardButton { grid-template-columns: 22px minmax(0, 1fr) 16px; }
+  .catalogPublisher { grid-column: 2; grid-row: 2; justify-content: flex-start; text-align: start; }
+  .cardButton > svg:last-child { grid-column: 3; grid-row: 1; }
+}
 .description { color: var(--text-muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.5; }
 .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .badge { font-size: var(--text-xs); color: var(--text-muted); border: 1px solid var(--border); padding: 2px 6px; border-radius: 4px; }

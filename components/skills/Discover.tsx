@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import type { SkillInfo, SkillInstallScope } from "@/lib/api-types";
 import type { CatalogPage, CatalogSkill, SkillDetail, SkillSource } from "@/lib/skill-sources/types";
+import { AliIcon } from "../AliIcon";
 import { skillsRequest } from "./client";
 import styles from "./Skills.module.css";
 
@@ -100,8 +101,11 @@ export function SkillDiscovery({ sources, installed, cwd, onInstalled, onConfigu
         </div>}
         {page?.fetchedAt && <p className={styles.muted}>{page.stale ? `${t("skills.cached")} · ` : ""}{t("skills.updatedAt")}: {new Date(page.fetchedAt).toLocaleString()}</p>}
         {page?.state === "ready" && !page.items.length && <p className={styles.muted}>{t("skills.empty")}</p>}
-        <div className={styles.grid}>{page?.items.map(item => <button key={item.id} className={`${styles.card} ${styles.cardButton}`} onClick={() => { setSelection(item); setNotice(""); }}>
-          <strong>{item.name}</strong>{item.description && <span className={styles.description}>{item.description}</span>}<span className={styles.muted}>{item.publisher}</span>{isInstalled(item) && <span className={styles.badge}>{t("skills.installedBadge")}</span>}
+        <div className={styles.grid}>{page?.items.map(item => <button key={item.id} type="button" className={styles.cardButton} onClick={() => { setSelection(item); setNotice(""); }}>
+          <AliIcon name="file" size={19} strokeWidth={1.7} />
+          <span className={styles.catalogCopy}><strong>{item.name}</strong>{item.description && <span className={styles.description}>{item.description}</span>}</span>
+          <span className={styles.catalogPublisher}>{item.publisher}{isInstalled(item) && <span className={styles.badge}>{t("skills.installedBadge")}</span>}</span>
+          <AliIcon name="chevron-right" size={16} strokeWidth={1.7} />
         </button>)}</div>{page?.nextCursor && (page.state === "ready" || page.stale) && <button disabled={loading.has(source.id)} onClick={() => void more(source.id)}>{t("skills.more")}</button>}
       </section>;
     })}

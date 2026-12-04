@@ -112,7 +112,7 @@ export function CredentialVaultSettings({ browserPage = false, importPasswords }
       {!browserPage && !rows.length && <p>{search ? copy("没有匹配的账户。", "No matching accounts.") : copy("还没有可见账户。可登录支持的网站自动保存，或解锁后手动添加。", "No accounts are visible yet. Sign in to a supported website to save one, or unlock the vault to add one manually.")}</p>}
       {browserPage && <div className={rows.length ? browserStyles.vaultActions : browserStyles.emptyVault}>
         {!rows.length && <>
-          <AliIcon name={search ? "search" : "lock"} size={36} strokeWidth={1.25} />
+          <AliIcon name={search ? "search" : "lock"} size={52} strokeWidth={1.25} />
           <strong>{search ? copy("没有匹配的账户", "No matching accounts") : copy("暂无保存的密码", "No saved passwords")}</strong>
         </>}
         <button className={browserStyles.outlineButton} type="button" onClick={() => {setTab("settings"); setManagerOpen(true);}}>{state.unlocked ? copy("管理凭据库", "Manage vault") : copy("解锁或创建凭据库", "Open vault")}</button>

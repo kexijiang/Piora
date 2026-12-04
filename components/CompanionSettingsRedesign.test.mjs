@@ -28,6 +28,8 @@ test("pet studio previews the selected companion with live idle motion", () => {
 
 test("pet import has one ZIP picker and accepts drag-and-drop", () => {
   assert.equal(source.match(/type="file"/g)?.length, 1);
+  assert.equal(source.match(/archiveInputRef\.current\?\.click\(\)/g)?.length, 1);
+  assert.match(source, /aria-labelledby="companion-installed-pets-title"[\s\S]+?archiveInputRef\.current\?\.click\(\)[\s\S]+?<\/section>/);
   assert.match(source, /accept="\.zip,application\/zip"/);
   assert.match(source, /onDragEnter=/);
   assert.match(source, /onDragOver=/);
