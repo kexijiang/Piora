@@ -324,7 +324,11 @@ createRoot(document.getElementById("root")!).render(location.search === "?layout
     assert.ok(await page.getByText("第二页：数据表格").isVisible());
     assert.ok(await page.getByText("首屏渲染").isVisible());
     assert.equal(await page.locator("td").filter({ hasText: "指标结果" }).getAttribute("colspan"), "2");
-    assert.ok(await page.getByText("已隐藏", { exact: true }).isVisible());
+    const hiddenNotice = page.getByText("已隐藏", { exact: true });
+    assert.ok(await hiddenNotice.isVisible());
+    await page.evaluate(() => document.documentElement.style.setProperty("--text-xs", "17px"));
+    assert.equal(await hiddenNotice.evaluate((el) => getComputedStyle(el).fontSize), "17px");
+    await page.evaluate(() => document.documentElement.style.removeProperty("--text-xs"));
     const background = await page.locator('[data-ppt-slide-canvas="1"]').evaluate((el) => getComputedStyle(el).backgroundImage);
     assert.match(background, /linear-gradient\(90deg, rgb\(255, 0, 0\) 0%, rgb\(0, 0, 255\) 100%\)/);
 
@@ -389,6 +393,10 @@ createRoot(document.getElementById("root")!).render(location.search === "?layout
     await page.getByText(/旧版 \.ppt/).waitFor();
     releaseRefresh();
     assert.equal(await page.getByText("右侧面板 PPT 预览测试").count(), 0, "an aborted response never replaces the opened deck");
+    const blankNotice = page.getByText("空白幻灯片", { exact: true });
+    await blankNotice.waitFor();
+    await page.evaluate(() => document.documentElement.style.setProperty("--text-base", "22px"));
+    assert.equal(await blankNotice.evaluate((el) => getComputedStyle(el).fontSize), "22px", "the blank slide notice follows the app font scale");
     assert.deepEqual(await page.evaluate(() => window.watchSources.filter((source) => !source.closed).map((source) => new URL(source.url, location.href).pathname)),
       ["/api/files/workspace/slides/portrait.ppt"]);
     await page.setViewportSize({ width: 320, height: 500 });

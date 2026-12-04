@@ -222,8 +222,19 @@
   padding: 1px 6px;
   border-radius: 999px;
   border: 1px solid var(--border);
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-dim);
+}
+
+.emptySlide {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  font-size: var(--text-base);
+  color: #64748b;
+  pointer-events: none;
 }
 
 .slideShadow {

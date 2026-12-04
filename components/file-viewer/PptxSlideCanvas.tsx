@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, memo, useContext, useId, type CSSProperties } from "react";
+import styles from "./PptxViewer.module.css";
 import type {
   PptBounds,
   PptChartElement,
@@ -949,26 +950,11 @@ export const PptxSlideCanvas = memo(function PptxSlideCanvas({
           fontFamily: DEFAULT_FONT_STACK,
         }}
       >
-        {slide.elements.length === 0 ? (
-          <div
-            style={{
-              width: "100%",
-              height: "100%",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              color: "#94a3b8",
-              fontSize: 20,
-            }}
-          >
-            {emptyLabel}
-          </div>
-        ) : (
-          <SlideMedia.Provider value={media}>
-            {slide.elements.map((el, idx) => <SlideElementView key={idx} el={el} />)}
-          </SlideMedia.Provider>
-        )}
+        <SlideMedia.Provider value={media}>
+          {slide.elements.map((el, idx) => <SlideElementView key={idx} el={el} />)}
+        </SlideMedia.Provider>
       </div>
+      {slide.elements.length === 0 ? <div className={styles.emptySlide}>{emptyLabel}</div> : null}
     </div>
   );
 });
