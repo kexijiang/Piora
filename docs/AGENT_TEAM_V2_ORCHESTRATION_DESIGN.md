@@ -774,8 +774,9 @@ reducer 的 `plan.revised` 对 system actor 的放行条件：ops 只包含一�
 ## 10. F7：即时接单回执（解决 G10）
 
 - `CreateTeamRunInput`（`lib/team-run-store.ts`）、`run.created` 事件（`lib/team-types.ts`）与 `TeamRunState` 新增可选字段 `sourceMessageId?: string`。
-  - `lib/room-submissions.ts` 中的两个创建入口（`intent === "new_task"` 与 `startRoomIntakeTask`）都必须传入 `sourceMessageId`；
+  - `lib/room-submissions.ts` 的显式建单、普通消息自动建单和 `startRoomIntakeTask` 都必须传入 `sourceMessageId`；
   - 直接通过 `POST /api/rooms/[id]/runs` 创建的 Run 可不传 `sourceMessageId`，回执不带 `replyTo`。
+- 空闲团队收到未指定成员的普通独立消息时，由协调者模型用一次有时限、无工具的判断确认是否为明确工作请求。确认后用原始目标及附件建单，把项目调查交给 Run。闲聊、不明确的需求和分类失败沿用普通接待。
 - `createRun` 成功后（即 `run.created` 之后的第一次 reconcile），`publishVisibleMilestones` 发布一条消息：correlation `team:${runId}:accepted`，作者为协调者，`replyTo: state.sourceMessageId`，内容为“收到，由我来负责。我先拆解任务，马上同步计划。”。
 - 如果房间开启了计划确认，不需要额外提示；确认卡片会单独出现。
 

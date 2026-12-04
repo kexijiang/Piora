@@ -29,8 +29,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       requireRoomMemberBySession(id, body.sessionId);
     }
     const { message, submission } = await submitRoomMessage(id, body, undefined, true);
-    const { input: _input, requestHash: _hash, ...receipt } = submission as typeof submission & { input?: unknown; requestHash?: string };
-    void _input; void _hash;
+    const { input: _input, requestHash: _hash, autoTeamTask: _task, ...receipt } = submission;
+    void _input; void _hash; void _task;
     return Response.json({ message, submission: receipt }, { status: 201 });
   } catch (error) { return teamApiError(error); }
 }

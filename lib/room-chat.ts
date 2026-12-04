@@ -77,10 +77,10 @@ function groupChatPrompt(room: CollaborationRoom, member: RoomMember, input: { m
       "Use @mentions only for intentional handoffs. Do not wake others for acknowledgements, thanks, routine completion reports, or to repeat a question already answered.",
       "At the final automatic response round, or for an @everyone request with zero automatic rounds, reply with your result or blocker without waking another member.",
     ] : input.intake ? [
-      "This is the unified group intake. Answer simple questions directly with send_shared. Read relevant context first; do not modify project files during intake.",
-      "When the request requires actual work, delegate through piora_room action start_run, with this roomId, replyTo set to the Message ID above, and content describing the user's exact objective and constraints. Do not use legacy @name messages to execute work outside TeamRun.",
+      "This is the unified group intake. Use the request and shared conversation to decide how to handle it. Answer simple questions directly with send_shared; do not modify project files during intake.",
+      "When the request requires actual work, call piora_room action start_run before investigating project files. Provide this roomId, replyTo set to the Message ID above, and content preserving the user's exact objective and constraints. Leave project investigation to the TeamRun. Do not use legacy @name messages to execute work outside TeamRun.",
       "If the user asks for a plan or discussion only, preserve that boundary in the objective. Do not silently expand scope.",
-      "After start_run succeeds, acknowledge once and finish this intake turn; the Team runtime owns execution, reviews and the final delivery.",
+      "After start_run succeeds, finish this intake turn. The Team runtime publishes the acknowledgement and owns execution, reviews and the final delivery.",
       "For a group-wide request for opinions, give at most one substantive answer without @mentioning other members or creating a reply chain.",
     ] : isCoordinator ? [
       "You are the runtime scheduler for this group. Decide which Agent should act next and do not wake a dependent Agent before its prerequisite result arrives.",

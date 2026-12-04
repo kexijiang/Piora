@@ -18,9 +18,8 @@ export function parseRoomSelfAssessment(text: string): RoomSelfAssessment {
   return { suitable: value.suitable, confidence: Math.round(value.confidence), reason: value.reason.trim().slice(0, 280) };
 }
 
-/** A separate model request: no tools, no private-session prompt, no execution. */
-export async function assessRoomMember(room: CollaborationRoom, member: RoomMember, content: string, signal: AbortSignal,
-  resolveSession: typeof resolveOrStartRpcSession = resolveOrStartRpcSession): Promise<RoomSelfAssessment> {
+export async function resolveRoomMemberDecisionModel(member: RoomMember, signal: AbortSignal,
+  resolveSession: typeof resolveOrStartRpcSession = resolveOrStartRpcSession) {
   const { session } = await resolveSession(member.binding.sessionId, { runtimeProfile: "normal" });
   signal.throwIfAborted();
   const current = session.inner.model;
@@ -28,6 +27,13 @@ export async function assessRoomMember(room: CollaborationRoom, member: RoomMemb
   if (!model) throw new Error("成员尚未配置可用模型。");
   if (member.profile.modelPolicy.mode === "pinned"
     && (model.provider !== member.profile.modelPolicy.provider || model.id !== member.profile.modelPolicy.modelId)) throw new Error("成员模型与固定配置不一致。");
+  return { session, model };
+}
+
+/** A separate model request: no tools, no private-session prompt, no execution. */
+export async function assessRoomMember(room: CollaborationRoom, member: RoomMember, content: string, signal: AbortSignal,
+  resolveSession: typeof resolveOrStartRpcSession = resolveOrStartRpcSession): Promise<RoomSelfAssessment> {
+  const { session, model } = await resolveRoomMemberDecisionModel(member, signal, resolveSession);
   const levels = getSupportedThinkingLevels(model);
   const reasoning = levels.find(level => level !== "off");
   const response = await session.inner.modelRuntime.completeSimple(model, {
