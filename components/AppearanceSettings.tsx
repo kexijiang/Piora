@@ -21,7 +21,7 @@ export function AppearanceSettings() {
   return (
     <div className={`${styles.appearance} settings-embedded-surface`}>
       <header className={styles.header}>
-        <h2>{t("appearance.title")}</h2>
+        <h2>{t("settings.page.appearance")}</h2>
         <AppearanceResetButton compact />
       </header>
       <SettingsTabs value={activeTab} onChange={setActiveTab} label={t("appearance.tabs.label")}
@@ -31,7 +31,7 @@ export function AppearanceSettings() {
         id={`${id}-panel-${tab}`} aria-labelledby={`${id}-tab-${tab}`} hidden={activeTab !== tab}>
         {tab === "theme" && <>
           <section className={styles.languageSection} data-settings-id="language" aria-labelledby={`${id}-language-heading`}>
-            <h3 id={`${id}-language-heading`}>{t("common.language")}</h3>
+            <h3 id={`${id}-language-heading`}>{t("appearance.applicationLanguage")}</h3>
             <select className={primitiveStyles.select} value={locale} aria-labelledby={`${id}-language-heading`}
               onChange={(event) => setLocale(event.target.value as typeof locale)}>
               {supportedLocales.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}

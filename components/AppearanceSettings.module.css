@@ -8,16 +8,16 @@
 .panel[hidden] { display: none; }
 .panel:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .background { padding: 0; border-top: 0; }
-.languageSection { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 0 12px; margin-bottom: 23px; border-bottom: 1px solid var(--settings-rule, var(--border)); }
-.languageSection h3 { margin: 0; font-size: var(--text-sm); }
+.languageSection { display: grid; grid-template-columns: minmax(95px, 150px) minmax(0, 300px); align-items: center; gap: 12px; padding: 0 0 16px; margin-bottom: 23px; border-bottom: 1px solid var(--settings-rule, var(--border)); }
+.languageSection h3 { margin: 0; font-size: var(--settings-section-size, var(--text-sm)); }
+.languageSection select { width: 100%; min-width: 0; }
 .languageSection p { margin: 5px 0 0; color: var(--text-dim); font-size: var(--text-xs); }
 .themeContent { display: grid; gap: 24px; }
-.themeSection { display: grid; gap: 10px; }
+.themeSection { display: grid; gap: 10px; padding-bottom: 9px; border-bottom: 1px solid var(--settings-rule, var(--border)); }
 .themeSection h3 { margin: 0; font-size: var(--settings-section-size, var(--text-sm)); }
 .themeSection p { margin: 0; color: var(--text-dim); font-size: var(--text-xs); }
 .themeGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(128px, 100%), 1fr)); gap: 8px; }
-.moreThemes { display: flex; align-items: center; gap: 8px; padding: 8px 0; border: 0; color: var(--text-muted); background: transparent; font: inherit; font-size: var(--text-xs); cursor: pointer; }
-.moreThemes span:last-child { margin-left: auto; }
+.moreThemes { display: inline-flex; justify-self: start; align-items: center; gap: 6px; padding: 8px 0; border: 0; color: var(--text-muted); background: transparent; font: inherit; font-size: var(--text-xs); cursor: pointer; }
 .themeContent :global(.appearance-custom-details) { margin-top: 18px; border-top: 1px solid var(--border); }
 .themeContent :global(.appearance-custom-details) > summary { padding: 14px 0; font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
 .fontSettings { display: grid; gap: 16px; }

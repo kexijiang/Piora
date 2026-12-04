@@ -975,6 +975,7 @@ export const zhCNLocale: LocalePlugin = {
     "appearance.transparency.appliesTo": "同时应用于输入框、搜索框、菜单与浮层，修改自动保存。",
     "appearance.transparency.readability": "文字与图标始终保持清晰。",
     "appearance.title": "外观",
+    "appearance.applicationLanguage": "应用语言",
     "appearance.description": "让工作区更合你的习惯。",
     "appearance.resetAll": "一键还原初始外观",
     "appearance.resetting": "正在还原…",

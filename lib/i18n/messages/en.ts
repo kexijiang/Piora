@@ -975,6 +975,7 @@ export const enLocale: LocalePlugin = {
     "appearance.transparency.appliesTo": "Applies to the composer, search, menus and popovers. Changes save automatically.",
     "appearance.transparency.readability": "Text and icons stay clear.",
     "appearance.title": "Appearance",
+    "appearance.applicationLanguage": "Application language",
     "appearance.description": "Make your workspace feel right for you.",
     "appearance.resetAll": "Restore initial appearance",
     "appearance.resetting": "Restoring…",

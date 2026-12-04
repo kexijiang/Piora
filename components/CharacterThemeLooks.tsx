@@ -6,6 +6,7 @@ import { parsePreviousCharacterAppearance, PREVIOUS_CHARACTER_APPEARANCE_KEY, ty
 import { useTheme } from "@/hooks/useTheme";
 import { useBackground } from "@/hooks/useBackground";
 import { useI18n } from "@/hooks/useI18n";
+import { AliIcon } from "./AliIcon";
 import styles from "./CharacterThemeLooks.module.css";
 
 export function CharacterThemeLooks() {
@@ -67,7 +68,7 @@ export function CharacterThemeLooks() {
             {/* Pre-encoded local WebP; avoid an optimizer server for desktop/offline assets. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={look.asset} alt="" loading="lazy" width={1672} height={941} />
-            {selected && <span className={styles.check} aria-hidden="true">✓</span>}
+            {selected && <span className={styles.check} aria-hidden="true"><AliIcon name="check" size={14} strokeWidth={1.7} /></span>}
           </span>
           <span className={styles.caption}><span>{t(`theme.${look.id}.name`)}</span><small>{t(look.isDark ? "appearance.characters.dark" : "appearance.characters.light")}</small></span>
           <span className={styles.colors} aria-hidden="true">{Object.values(look.colors).map((color, index) => <i key={index} style={{ backgroundColor: color }} />)}</span>
