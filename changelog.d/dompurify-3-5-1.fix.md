@@ -1,0 +1,1 @@
+- 更新 DOMPurify，修复 Mermaid 图表依赖中的 HTML 清理安全问题。
