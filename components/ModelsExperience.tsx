@@ -17,6 +17,8 @@ import styles from "./ModelsExperience.module.css";
 import { orderByProvider } from "@/lib/provider-order";
 import type { ModelSettingsFocusTarget } from "@/lib/model-image-error";
 import { ProviderOrderList } from "./ProviderOrderList";
+import { ModelChannelOverview } from "./models-config/ModelChannelOverview";
+import { SettingsDisclosure } from "./settings/SettingsPrimitives";
 
 const copy = {
   zh: {
@@ -216,7 +218,7 @@ export function ModelsExperience({
   const openCatalog = async () => { if (await leaveView()) { closeChannelList(); setView({ kind: "picker" }); } };
   const custom = config.providers?.[selectedProvider];
   const switchScope = (action: string, id?: string) => void mutate(async () => { await scopeAction(action, selectedProvider, id); });
-  return <div ref={rootRef} className={styles.root} role={embedded ? "region" : "dialog"} aria-modal={embedded ? undefined : true} aria-label={title}>
+  return <div ref={rootRef} className={styles.root} data-embedded={embedded || undefined} role={embedded ? "region" : "dialog"} aria-modal={embedded ? undefined : true} aria-label={title}>
     <div className={styles.page}>
       <header className={styles.header}><h2>{title}</h2><div className={styles.headerActions}>
         <IconButton label={c.refresh} icon="refresh" disabled={busy || loading || dirty} onClick={() => void reload()} />
@@ -281,7 +283,7 @@ export function ModelsExperience({
             </>
           )}
           {view.kind === "vision" && <div className={styles.extras}><h3>{c.vision}</h3><ModelFallbackSetting /><VisionAgentDetail cwd={cwd} /></div>}
-          {((["home", "manage"].includes(view.kind) && custom) || view.kind === "wizard") && <ProviderPanel key={custom ? `${selectedProvider}:${JSON.stringify(custom)}` : "new"} c={c}
+          {((["home", "manage"].includes(view.kind) && custom) || view.kind === "wizard") && <ProviderPanel key={custom ? `${selectedProvider}:${JSON.stringify(custom)}` : "new"} c={c} embedded={embedded}
             existingNames={Object.keys(config.providers ?? {})} initialName={custom ? selectedProvider : undefined} initial={custom} scope={scope} imageCapabilities={imageCapabilities} busy={busy} onDirty={setDirty} onModal={setModalOpen} saveError={error}
             focusModelId={focusTarget?.provider === selectedProvider ? focusTarget.modelId : undefined}
             focusField={focusTarget?.provider === selectedProvider ? focusTarget.focus : undefined}
@@ -315,8 +317,8 @@ function IconButton({ label, tooltip = label, icon, onClick, disabled }: { label
 function Toggle({ checked, label, disabled, onChange }: { checked: boolean; label: string; disabled?: boolean; onChange: () => void }) {
   return <button type="button" role="switch" aria-checked={checked} aria-label={label} title={label} className={styles.toggle} disabled={disabled} onClick={onChange}><span /></button>;
 }
-function ProviderPanel({ c, existingNames, initialName, initial, scope, imageCapabilities, busy, saveProvider, onDirty, onScope, onRemove, onModal, saveError, focusModelId, focusField, onFocusHandled }: {
-  c: Text; existingNames: string[]; initialName?: string; initial?: ProviderEntry; scope: ModelScopeResponse | null; imageCapabilities: Record<string, boolean>; busy: boolean; saveProvider: SaveProvider;
+function ProviderPanel({ c, embedded, existingNames, initialName, initial, scope, imageCapabilities, busy, saveProvider, onDirty, onScope, onRemove, onModal, saveError, focusModelId, focusField, onFocusHandled }: {
+  c: Text; embedded: boolean; existingNames: string[]; initialName?: string; initial?: ProviderEntry; scope: ModelScopeResponse | null; imageCapabilities: Record<string, boolean>; busy: boolean; saveProvider: SaveProvider;
   onDirty: (dirty: boolean) => void; onScope: (action: string, id?: string) => void; onRemove: (id?: string) => void;
   onModal: (open: boolean) => void; saveError: string | null;
   focusModelId?: string; focusField?: "imageInput"; onFocusHandled?: () => void;
@@ -409,17 +411,30 @@ function ProviderPanel({ c, existingNames, initialName, initial, scope, imageCap
     clearTimeout(current.timer); drag.current = null; setDragging(null); setDropTarget(null);
     if (current.active && !cancelled) void reorder(current.id, current.target);
   };
-  return <>
-    <div className={styles.providerHeader}><ModelProviderIcon provider={name} size={20} /><input className={styles.providerName} aria-label={c.name} value={name} disabled={locked} onChange={e => { setName(e.target.value); setChanged(true); onDirty(true); }} />
-      {initialName && <><Toggle checked={enabled} label={enabled ? c.disableProvider : c.enableProvider} disabled={locked || changed || scope?.projectOverride || !managed.length} onChange={() => onScope(enabled ? "hide-provider" : "restore-provider")} /><IconButton label={c.deleteProvider} icon="trash" onClick={() => onRemove()} disabled={locked || changed} /></>}
-    </div>
+  const showOverview = embedded && Boolean(initialName);
+  const providerActions = initialName && <><Toggle checked={enabled} label={enabled ? c.disableProvider : c.enableProvider} disabled={locked || changed || scope?.projectOverride || !managed.length} onChange={() => onScope(enabled ? "hide-provider" : "restore-provider")} /><IconButton label={c.deleteProvider} icon="trash" onClick={() => onRemove()} disabled={locked || changed} /></>;
+  const connection = <>
+    <div className={styles.providerHeader}><ModelProviderIcon provider={name} size={20} /><input className={styles.providerName} aria-label={c.name} value={name} disabled={locked} onChange={e => { setName(e.target.value); setChanged(true); onDirty(true); }} />{!showOverview && providerActions}</div>
     <label className={styles.field}><span>{c.address}</span><input value={provider.baseUrl ?? ""} placeholder="https://api.example.com/v1" disabled={locked} onChange={e => update({ baseUrl: e.target.value })} /></label>
     <label className={styles.field}><span>{c.protocol}</span><select value={provider.api ?? "openai-completions"} disabled={locked} onChange={e => update({ api: e.target.value })}>{API_OPTIONS.map(api => <option value={api} key={api}>{({ "openai-completions": "Chat Completions (/chat/completions)", "openai-responses": "Responses (/responses)", "anthropic-messages": "Anthropic Messages (/v1/messages)", "google-generative-ai": "Google Generative AI" })[api]}</option>)}</select></label>
     <div className={styles.field}><label htmlFor="provider-secret">{c.key}</label><div className={styles.secret}><input id="provider-secret" type={showKey ? "text" : "password"} value={provider.apiKey ?? ""} autoComplete="off" placeholder="API Key" disabled={locked} onChange={e => update({ apiKey: e.target.value })} /><IconButton label={showKey ? c.hide : c.show} icon="eye" onClick={() => setShowKey(!showKey)} /></div></div>
-    {error && <p role="alert" className={styles.error}>{error}</p>}
     {changed && <div className={styles.saveBar}><span className={styles.hint}>{c.unsaved}</span><button className={styles.primary} disabled={locked} onClick={() => void save()}>{busy ? c.saving : c.saveConnection}</button></div>}
+  </>;
+  return <>
+    {showOverview ? <ModelChannelOverview
+      name={initialName ?? name}
+      status={initial?.baseUrl ? c.configured : undefined}
+      actions={providerActions}
+      defaultLabel={c.defaultModel}
+      placeholder={c.chooseModel}
+      defaultId={scope?.effectiveDefault?.provider === initialName ? scope?.effectiveDefault?.modelId : undefined}
+      models={managed}
+      disabled={locked || changed}
+      onSelectModel={id => onScope("set-default", id)}
+    /> : connection}
+    {error && <p role="alert" className={styles.error}>{error}</p>}
     <div className={styles.listHeading}>
-      <span>{c.models}</span>
+      <h4 className={styles.modelListHeading}>{c.models}</h4>
       <div className={styles.actions}>
         <button className={styles.button} disabled={locked} onClick={() => void discover()}><Glyph name="refresh" />{discovering ? c.fetching : c.fetch}</button>
         <button className={styles.button} disabled={locked} onClick={() => {
@@ -450,6 +465,7 @@ function ProviderPanel({ c, existingNames, initialName, initial, scope, imageCap
       })}
     </div>
     {!!ids.length && <p className={styles.footnote}>{c.testHint}</p>}
+    {showOverview && <SettingsDisclosure summary={c.settings} meta={changed ? c.unsaved : undefined}>{connection}</SettingsDisclosure>}
     {toast && <div className={styles.testToast} role="status">✓ {toast}</div>}
     {scope?.projectOverride && <p className={styles.hint}>{c.syncedWarning}</p>}
     {editing && <ModelDialog c={c} model={editing} provider={provider} providerName={name.trim()} existingIds={models.map(m => m.id)} busy={busy} saveError={saveError} autoFocusImage={editingFocusImage} onClose={() => { setEditing(null); setEditingFocusImage(false); }} onSave={async model => {

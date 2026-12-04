@@ -315,15 +315,16 @@ export const subagents = {
         try {
           await page.setViewportSize({ width: 1600, height: 900 });
           for (const view of [
-            { locale: 'English', theme: 'dark', title: 'Subagent details', activity: 'Activity', outcome: 'Result' },
-            { locale: '简体中文', theme: 'light', title: '子代理详情', activity: '执行记录', outcome: '执行结论' },
+            { locale: 'en', theme: 'dark', title: 'Subagent details', activity: 'Activity', outcome: 'Result' },
+            { locale: 'zh-CN', theme: 'light', title: '子代理详情', activity: '执行记录', outcome: '执行结论' },
           ]) {
             await page.getByRole('button', { name: /^(Settings|设置)$/ }).click();
             const dialog = page.getByRole('dialog', { name: /^(Settings|设置)$/ });
             await dialog.getByRole('button', { name: /^(Appearance & Language|外观与界面)$/ }).click();
-            const appearance = dialog.locator('[data-settings-id="language"]');
-            await appearance.getByRole('radio', { name: view.locale, exact: true }).click();
-            await waitUntil(() => appearance.getByRole('radio', { name: view.locale, exact: true }).getAttribute('aria-checked').then(value => value === 'true'), 'language applied');
+            const language = dialog.locator('[data-settings-id="language"]').getByRole('combobox');
+            await language.selectOption(view.locale);
+            await waitUntil(async () => await language.inputValue() === view.locale
+              && await page.locator('html').getAttribute('lang') === view.locale, 'language applied');
             await dialog.locator(`[role="radio"][data-theme-id="${view.theme}"]`).click();
             await page.waitForFunction(theme => document.documentElement.dataset.theme === theme, view.theme);
             try {
@@ -336,7 +337,7 @@ export const subagents = {
             }
             await dialog.waitFor({ state: 'hidden' });
             await page.waitForFunction(({ theme, locale }) => document.documentElement.dataset.theme === theme
-              && (locale === 'English' ? document.documentElement.lang.startsWith('en') : document.documentElement.lang === 'zh-CN'), view);
+              && document.documentElement.lang === locale, view);
             const [record] = await read();
             await detailButton(record.agentId).click();
             const inspector = page.getByRole('region', { name: view.title, exact: true });
