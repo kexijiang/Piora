@@ -4,6 +4,12 @@ All notable changes to Piora are documented here. The project follows [Semantic 
 
 ## [Unreleased]
 
+## [0.6.7-beta.11] - 2026-12-05
+
+### 修复
+
+- 修正安装版设置中下载状态的列对齐与文件大小显示，统一技能发现列表、网络代理表单和宠物图库的排版。重绘模型、日历、拼图、宠物和桌面扩展图标，放大密码库空态的锁图标。
+
 ## [0.6.7-beta.10] - 2026-12-05
 
 ### 修复
