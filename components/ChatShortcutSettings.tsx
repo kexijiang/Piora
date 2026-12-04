@@ -45,6 +45,7 @@ export function ChatShortcutSettings() {
         onBlur={() => setRecording(current => current === action ? null : current)}
         onKeyDown={event => { if (recording === action) capture(action, event); }}>
         {recording === action ? t("shortcuts.recording") : bindings[action] ? <ShortcutKeycaps binding={bindings[action]} /> : t("shortcuts.unassigned")}
+        {recording !== action && <AliIcon name="edit" size={14} strokeWidth={1.7} />}
       </button>
       <button type="button" className={shortcuts.resetOne} disabled={bindings[action] === DEFAULT_CHAT_SHORTCUTS[action]}
         aria-label={t("shortcuts.resetOneLabel", { command: title })} title={t("shortcuts.resetOne")}

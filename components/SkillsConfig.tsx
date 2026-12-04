@@ -8,6 +8,7 @@ import type { SkillSource } from "@/lib/skill-sources/types";
 import { SkillDiscovery } from "./skills/Discover";
 import { SkillSources } from "./skills/Sources";
 import { skillsRequest } from "./skills/client";
+import { SettingsTabs } from "./settings/SettingsPrimitives";
 import styles from "./skills/Skills.module.css";
 
 export function SkillsConfig({ cwd, onClose, embedded = false }: { cwd: string; onClose: () => void; embedded?: boolean }) {
@@ -42,8 +43,11 @@ export function SkillsConfig({ cwd, onClose, embedded = false }: { cwd: string; 
     setUpdates(previous => ({ ...previous, ...Object.fromEntries(data.updates.map(u => [`${u.scope}:${u.package}`, u])) }));
   }
   const content = <div ref={ref} className={`${styles.shell} ${embedded ? styles.embedded : ""}`} role={embedded ? "region" : "dialog"} aria-modal={embedded ? undefined : true} aria-label={t("common.skills")}>
-    <header className={styles.header}><div><h2>{t("common.skills")}</h2><span className={styles.muted}>{t("skills.intro")}</span></div>{!embedded && <button onClick={onClose}>{t("skills.close")}</button>}</header>
-    <nav className={styles.tabs} role="tablist" aria-label={t("common.skills")}>{(["discover", "installed", "sources"] as const).map(value => <button key={value} role="tab" id={`skills-tab-${value}`} aria-selected={tab === value} aria-controls="skills-panel" onClick={() => { setSourceEditor(undefined); setTab(value); }}>{t(`skills.${value}`)}</button>)}</nav>
+    <header className={styles.header}><div><h2>{t("common.skills")}</h2>{!embedded && <span className={styles.muted}>{t("skills.intro")}</span>}</div>{!embedded && <button onClick={onClose}>{t("skills.close")}</button>}</header>
+    <div className={styles.tabs}>
+      <SettingsTabs value={tab} label={t("common.skills")} onChange={(value) => { setSourceEditor(undefined); setTab(value); }}
+        options={(["discover", "installed", "sources"] as const).map((value) => ({ value, id: `skills-tab-${value}`, panelId: "skills-panel", label: t(`skills.${value}`) }))} />
+    </div>
     {error && <div role="alert" className={`${styles.notice} ${styles.error}`}>{error}</div>}{notice && <div role="status" className={styles.notice}>{notice}</div>}
     <div className={styles.body} role="tabpanel" id="skills-panel" aria-labelledby={`skills-tab-${tab}`}>
       {!embedded && <CapabilityPrimer current="skill" />}

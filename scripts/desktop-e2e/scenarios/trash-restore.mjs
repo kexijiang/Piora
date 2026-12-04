@@ -37,7 +37,7 @@ export const trashRestore = {
     await step("open-recycle-bin", async () => {
       await page.getByRole("button", { name: /^(Settings|设置)$/ }).click();
       await dialog.getByTestId("settings-archived").click();
-      await dialog.getByRole("button", { name: /^(Recycle Bin|Trash|回收站)$/i }).click();
+      await dialog.getByRole("tab", { name: /^(Recycle Bin|Trash|回收站)$/i }).click();
       await restore.waitFor();
     });
     await step("inspect-restore-button-and-restore", async () => {

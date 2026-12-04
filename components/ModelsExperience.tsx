@@ -6,6 +6,7 @@ import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { createDiscoveryAbort, requestDiscoveredModels, type DiscoveredModel } from "@/lib/model-discovery";
 import { applyEndpointLimits, modelLimitProblem, parseModelLimitDraft, stripModelLimitUiMeta, validateCustomModelLimits } from "@/lib/model-limits";
 import { ModelProviderIcon } from "./ModelProviderIcon";
+import { AliIcon, type AliIconName } from "./AliIcon";
 import { ModelSamplingEditor } from "./ModelSamplingEditor";
 import { modelSamplingError } from "@/lib/model-sampling";
 import { requestConfirmation } from "./ConfirmDialog";
@@ -63,6 +64,7 @@ export function ModelsExperience({
   }) };
   const rootRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>({ kind: "home" });
+  const [showChannels, setShowChannels] = useState(false);
   const [config, setConfig] = useState<ModelsJson>({ providers: {} });
   const [scope, setScope] = useState<ModelScopeResponse | null>(null);
   const [providerOrder, setProviderOrder] = useState<string[]>([]);
@@ -198,28 +200,34 @@ export function ModelsExperience({
   const selectedProvider = view.kind === "manage" || view.kind === "wizard" ? view.id ?? "" : view.kind === "home" ? providerIds[0] ?? "" : "";
   const selectProvider = async (id: string) => {
     if (dirty && !await requestConfirmation({ title: c.discardTitle, message: c.discardMessage, confirmLabel: c.discardConfirm, tone: "danger" })) return;
-    setDirty(false); setError(null); setView({ kind: "manage", id });
+    setDirty(false); setError(null); setShowChannels(false); setView({ kind: "manage", id });
   };
 
   const catalogIds = [...new Set([...apiKeys.map(p => p.id), ...oauth.map(p => p.id), ...Object.keys(config.providers ?? {}).filter(id => removedProviders.has(id))])];
   const displayName = (id: string) => apiKeys.find(p => p.id === id)?.displayName ?? oauth.find(p => p.id === id)?.name ?? id;
-  const openCatalog = async () => { if (await leaveView()) setView({ kind: "picker" }); };
+  const openCatalog = async () => { if (await leaveView()) { setShowChannels(false); setView({ kind: "picker" }); } };
   const custom = config.providers?.[selectedProvider];
   const switchScope = (action: string, id?: string) => void mutate(async () => { await scopeAction(action, selectedProvider, id); });
   return <div ref={rootRef} className={styles.root} role={embedded ? "region" : "dialog"} aria-modal={embedded ? undefined : true} aria-label={c.title}>
     <div className={styles.page}>
-      <header className={styles.header}><h2>{c.title}</h2>{!embedded && <IconButton label={c.close} icon="close" onClick={() => void closeSettings()} disabled={busy} />}</header>
-      <div className={styles.toolbar}><p>{c.subtitle}</p><IconButton label={c.refresh} icon="refresh" disabled={busy || loading || dirty} onClick={() => void reload()} /><button className={styles.primary} disabled={busy} onClick={() => void openCatalog()}><Glyph name="plus" />{c.add}</button></div>
+      <header className={styles.header}><h2>{c.title}</h2><div className={styles.headerActions}>
+        <IconButton label={c.refresh} icon="refresh" disabled={busy || loading || dirty} onClick={() => void reload()} />
+        <button className={styles.primary} disabled={busy} onClick={() => void openCatalog()}><Glyph name="plus" />{c.add}</button>
+        {!embedded && <IconButton label={c.close} icon="close" onClick={() => void closeSettings()} disabled={busy} />}
+      </div></header>
       {error && <div className={styles.error} role="alert"><ModelErrorText value={error} /></div>}
       {warning && <div className={styles.notice} role="status">{warning}</div>}
-      <div className={styles.workspace}>
+      <button className={styles.channelSwitch} aria-expanded={showChannels} type="button" onClick={() => setShowChannels((value) => !value)}>
+        <AliIcon name={showChannels ? "chevron-down" : "arrowleft"} size={16} strokeWidth={1.7} />{c.providers}
+      </button>
+      <div className={styles.workspace} data-channels={showChannels}>
         <nav className={styles.sidebar} aria-label={c.providers}>
           <h3>{c.providers}</h3>
           <p className={styles.orderHint}>{locale === "zh-CN" ? "新对话优先使用设定的默认模型；不可用时按渠道顺序选择" : "New chats use your chosen default, or the first available model in channel order"}</p>
           <ProviderOrderList ids={providerIds} selected={selectedProvider} disabled={busy || loading} locale={locale} displayName={displayName} enabled={id => (scope?.models ?? []).some(m => m.provider === id && m.enabled)} onSelect={id => void selectProvider(id)} onReorder={ids => void reorderProviders(ids)} />
           {view.kind === "wizard" && !view.id && <button className={styles.navItem} aria-current="page"><ModelProviderIcon provider="custom" size={18} /><span>{c.newName}</span><i className={styles.pendingDot} /></button>}
           <button className={styles.navItem} disabled={busy} onClick={() => void openCatalog()}><Glyph name="plus" /><span>{c.add}</span></button>
-          <button className={`${styles.navItem} ${styles.secondaryNav}`} disabled={busy || dirty} aria-current={view.kind === "vision" ? "page" : undefined} onClick={() => setView({ kind: "vision" })}>{c.vision}</button>
+          <button className={`${styles.navItem} ${styles.secondaryNav}`} disabled={busy || dirty} aria-current={view.kind === "vision" ? "page" : undefined} onClick={() => { setShowChannels(false); setView({ kind: "vision" }); }}><AliIcon name="eye" size={16} strokeWidth={1.7} /><span>{c.vision}</span></button>
         </nav>
         <main className={styles.detail}>
           {loading && !providerIds.length && <p className={styles.hint}>{c.loading}</p>}
@@ -289,9 +297,9 @@ export function ModelsExperience({
 type Text = { [K in keyof typeof copy.zh]: string } & Record<"providers" | "customGroup" | "other" | "models" | "newName" | "smart" | "advanced" | "reset" | "disableProvider" | "enableProvider" | "refresh" | "modelEmpty" | "importTitle" | "importModels" | "chooseModel" | "reasoning" | "unsaved" | "headers" | "compat" | "invalidJson" | "discardTitle" | "discardMessage" | "discardConfirm" | "importHint" | "selectShown" | "pendingLimits" | "importCount", string>;
 type SaveProvider = (name: string, provider: ProviderEntry, additions: ModelEntry[], original?: string) => Promise<boolean>;
 type GlyphName = "plus" | "edit" | "trash" | "test" | "refresh" | "star" | "close" | "eye";
+const modelIcons: Record<GlyphName, AliIconName> = { plus: "plus", edit: "edit", trash: "delete", test: "flask", refresh: "reload", star: "star", close: "close", eye: "eye" };
 function Glyph({ name }: { name: GlyphName }) {
-  const paths = { plus: "M12 5v14M5 12h14", edit: "m16 3 5 5-12 12-6 1 1-6Z M14 5l5 5", trash: "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7", test: "m8 3 4 4-5 5-4-4Zm8 18-4-4 5-5 4 4ZM10 10l4 4M2 2l3 3m14 14 3 3", refresh: "M20 7a9 9 0 1 0 1 8M20 2v6h-6", star: "m12 3 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z", close: "m6 6 12 12M6 18 18 6", eye: "M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6" };
-  return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>;
+  return <AliIcon name={modelIcons[name]} size={16} strokeWidth={1.7} />;
 }
 function IconButton({ label, tooltip = label, icon, onClick, disabled }: { label: string; tooltip?: string; icon: GlyphName; onClick: () => void; disabled?: boolean }) {
   return <button type="button" className={styles.iconButton} aria-label={label} title={tooltip} onClick={onClick} disabled={disabled}><Glyph name={icon} /></button>;

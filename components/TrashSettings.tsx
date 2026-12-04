@@ -46,7 +46,7 @@ export function TrashSettings({ embedded = false, onChanged }: { embedded?: bool
     finally { setBusy(null); }
   };
   const filtered = items.filter((item) => `${item.title} ${item.cwd}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
-  return <div className={styles.page} aria-busy={loading}>
+  return <div className={embedded ? styles.embedded : styles.page} aria-busy={loading}>
     {!embedded ? <header className={styles.header}><div><h2>{t("trash.title")}</h2><p>{t("trash.description")}</p></div></header> : null}
     <label className={styles.search}><input value={query} onChange={(event) => setQuery(event.target.value)} aria-label={t("trash.search")} placeholder={t("trash.search")} /></label>
     {restored && <p role="status" className={styles.restoredNotice}>{t("trash.restored", { title: restored.title })} <a href={`?session=${encodeURIComponent(restored.id)}`}>{t("trash.openConversation")}</a></p>}

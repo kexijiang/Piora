@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 import type { BrowserDownloadPreferences } from "@/desktop/src/browser-preferences";
 import { useI18n } from "@/hooks/useI18n";
-import { AliIcon } from "./AliIcon";
 import { ProfileSettingsHome } from "./workspace/browser/BrowserProfileSection";
 import { reopenFromSettings, type ToolsBridge } from "./workspace/browser/shared";
-import styles from "./SettingsDialog.module.css";
+import { SettingsPage, SettingsRow, SettingsSection, SettingsSwitch } from "./settings/SettingsPrimitives";
+import styles from "./BrowserSettings.module.css";
 import settingsStyles from "./settings/SettingsPrimitives.module.css";
 
 export function BrowserSettings({ requestedPage }: { requestedPage?: string } = {}) {
@@ -50,73 +50,42 @@ function BrowserPreferences() {
   };
   const disabled = !preferences || busy;
   return (
-    <>
-      <div className={styles.contentHeading}>
-        <h2>{t("browserPreferences.title")}</h2>
-      </div>
-      <section data-settings-id="browser.downloads" className={`${settingsStyles.sectionCard} ${styles.browserPreferencesCard}`} aria-labelledby="browser-download-label">
-        <form onSubmit={event => { event.preventDefault(); void save(); }}>
-          <div className={styles.browserDownloadPath}>
-            <label id="browser-download-label" className={styles.rowTitle} htmlFor="browser-download-directory">
-              {t("browserPreferences.directory")}
-            </label>
-            <div className={styles.agentDataInputRow}>
-              <input
-                id="browser-download-directory"
-                value={directory}
-                placeholder={preferences?.effectiveDirectory}
-                aria-describedby={preferences ? "browser-download-effective" : undefined}
-                disabled={disabled}
-                spellCheck={false}
-                onChange={event => { setDirectory(event.target.value); setStatus(""); }}
-              />
-              <button className={styles.secondaryButton} type="button" disabled={disabled} onClick={() => void browse()}>
-                <AliIcon name="folder-open" size={15} />
-                {t("browserPreferences.browse")}
-              </button>
-            </div>
-            {preferences ? (
-              <p id="browser-download-effective" className={styles.agentDataMeta}>
-                {t("browserPreferences.effective", { path: preferences.effectiveDirectory })}
-              </p>
-            ) : null}
-          </div>
-          <div className={styles.browserPreferenceRow}>
-            <label className={styles.rowTitle} htmlFor="browser-download-ask">{t("browserPreferences.ask")}</label>
-            <button
-              id="browser-download-ask"
-              className={settingsStyles.switch}
-              type="button"
-              role="switch"
-              aria-checked={askEachTime}
-              aria-label={t("browserPreferences.ask")}
-              disabled={disabled}
-              onClick={() => { setAskEachTime(value => !value); setStatus(""); }}
-            ><span /></button>
-          </div>
-          <div className={styles.browserPreferenceFooter}>
-            {status ? (
-              <p className={styles.browserPreferenceStatus} role={status === "error" ? "alert" : "status"}>
-                {t(status === "saved" ? "browserPreferences.saved" : "browserPreferences.failed")}
-              </p>
-            ) : null}
-            <div className={styles.browserPreferenceActions}>
-              <button className={styles.secondaryButton} type="button" disabled={disabled} onClick={() => void save(true)}>
+    <SettingsPage title={t("browserPreferences.title")}>
+      <SettingsSection title={t("browserPreferences.downloadsGroup")} settingsId="browser.downloads">
+        <form className={styles.downloadForm} onSubmit={event => { event.preventDefault(); void save(); }}>
+          <SettingsRow title={<label htmlFor="browser-download-directory">{t("browserPreferences.directory")}</label>}
+            description={preferences && <span id="browser-download-effective">{t("browserPreferences.effective", { path: preferences.effectiveDirectory })}</span>}>
+            <input id="browser-download-directory" className={settingsStyles.input} value={directory}
+              placeholder={preferences?.effectiveDirectory} aria-describedby={preferences ? "browser-download-effective" : undefined}
+              disabled={disabled} spellCheck={false} onChange={event => { setDirectory(event.target.value); setStatus(""); }} />
+            <button className={settingsStyles.button} type="button" disabled={disabled} onClick={() => void browse()}>
+              {t("browserPreferences.browse")}
+            </button>
+          </SettingsRow>
+          <SettingsRow title={t("browserPreferences.ask")}>
+            <SettingsSwitch checked={askEachTime} label={t("browserPreferences.ask")} disabled={disabled}
+              onToggle={() => { setAskEachTime(value => !value); setStatus(""); }} />
+          </SettingsRow>
+          <div className={styles.downloadFooter}>
+            {status && <span role={status === "error" ? "alert" : "status"} className={status === "error" ? settingsStyles.statusError : settingsStyles.statusText}>
+              {t(status === "saved" ? "browserPreferences.saved" : "browserPreferences.failed")}
+            </span>}
+            <div className={styles.downloadActions}>
+              <button className={settingsStyles.button} type="button" disabled={disabled} onClick={() => void save(true)}>
                 {t("browserPreferences.reset")}
               </button>
-              <button className={styles.primaryButton} type="submit" disabled={disabled}>
-                {t("browserPreferences.save")}
-              </button>
+              <button className={settingsStyles.button} type="submit" disabled={disabled}>{t("browserPreferences.save")}</button>
             </div>
           </div>
         </form>
-      </section>
-      <section className={`${settingsStyles.sectionCard} ${styles.browserPreferencesCard}`} aria-labelledby="browser-zoom-label">
-        <div className={styles.promptCardHeader}>
-          <h3 id="browser-zoom-label">{t("browserPreferences.zoom")}</h3>
-          <p>{t("browserPreferences.zoomHelp")}</p>
-        </div>
-      </section>
-    </>
+      </SettingsSection>
+      <SettingsSection title={t("browserPreferences.zoom")}>
+        <SettingsRow title={t("browserPreferences.zoomHelp")}>
+          <div className={styles.zoomKeys} aria-hidden="true">
+            <kbd>Ctrl</kbd><kbd>+</kbd><kbd>−</kbd><kbd>0</kbd>
+          </div>
+        </SettingsRow>
+      </SettingsSection>
+    </SettingsPage>
   );
 }

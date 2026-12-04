@@ -305,3 +305,20 @@
     flex-wrap: wrap;
   }
 }
+.packageIdentity { display: inline-flex; align-items: center; gap: 9px; overflow-wrap: anywhere; }
+.mcpLink {
+  width: 100%;
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.mcpLink svg:last-child { margin-inline-start: auto; }
+.mcpLink:hover { background: var(--bg-hover); }

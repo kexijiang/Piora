@@ -7,7 +7,7 @@ import type { BrowserTarget } from "@/desktop/src/browser/contracts";
 import { BrowserRecords } from "./BrowserRecords";
 import { ContactBook } from "./BrowserContacts";
 import { errorText, sectionLabels, useBrowserCopy, type BrowserSettingsPage, type ToolsBridge } from "./shared";
-import settingsStyles from "@/components/settings/SettingsPrimitives.module.css";
+import { SettingsRow, SettingsSection, SettingsSwitch } from "@/components/settings/SettingsPrimitives";
 import styles from "./BrowserTools.module.css";
 
 type Destination = BrowserSettingsPage | "import" | "privacy";
@@ -18,9 +18,9 @@ const icons: Record<Destination, AliIconName> = {
   history: "history",
   downloads: "download",
   contacts: "user",
-  devices: "mobile",
-  import: "import",
-  privacy: "clear",
+  devices: "desktop",
+  import: "database",
+  privacy: "broom",
 };
 function initialRoute(requested?: string): BrowserSettingsPage[] {
   const page = requested?.replace(/^browser\.page\./, "");
@@ -106,12 +106,12 @@ export function ProfileSettingsHome({
     setError("");
   };
   const links = (keys: Destination[]) => (
-    <div className={`${settingsStyles.sectionCard} ${styles.navList}`}>
+    <div className={styles.navList}>
       {keys.map((key) => (
         <button type="button" className={styles.navRow} key={key} onClick={() => open(key)}>
-          <AliIcon name={icons[key]} size={17} />
+          <AliIcon name={icons[key]} data-settings-icon={icons[key]} size={18} strokeWidth={1.7} />
           <span>{labels[key]}</span>
-          <AliIcon name="chevron-right" size={14} />
+          <AliIcon name="chevron-right" size={16} strokeWidth={1.7} />
         </button>
       ))}
     </div>
@@ -158,7 +158,9 @@ export function ProfileSettingsHome({
         {page === "browser" ? (
           <>
             {children}
-            {links(["history", "downloads", "passwordManager", "contacts", "import", "privacy", "devices"])}
+            <SettingsSection title={copy("浏览数据", "Browsing data")}>
+              {links(["history", "downloads", "passwordManager", "contacts", "import", "privacy", "devices"])}
+            </SettingsSection>
           </>
         ) : (
           <>
@@ -185,6 +187,7 @@ export function ProfileSettingsHome({
 function DeviceDefaults({ bridge }: { bridge: ToolsBridge }) {
   const { copy } = useBrowserCopy();
   const [enabled, setEnabled] = useState<boolean | null>(null),
+    [saving, setSaving] = useState(false),
     [error, setError] = useState("");
   useEffect(() => {
     let current = true;
@@ -200,23 +203,15 @@ function DeviceDefaults({ bridge }: { bridge: ToolsBridge }) {
       current = false;
     };
   }, [bridge]);
-  return (
-    <>
-      <label className={styles.check}>
-        <input
-          type="checkbox"
-          disabled={enabled === null}
-          checked={Boolean(enabled)}
-          onChange={(event) => {
-            void bridge
-              .tools("deviceDefault", event.target.checked)
-              .then(setEnabled)
-              .catch((e) => setError(errorText(e)));
-          }}
-        />
-        {copy("新标签默认开启设备工具栏", "Show device toolbar in new tabs")}
-      </label>
-      {error && <p role="alert">{error}</p>}
-    </>
-  );
+  const label = copy("新标签默认开启设备工具栏", "Show device toolbar in new tabs");
+  return <SettingsSection>
+    <SettingsRow title={label} description={error ? <span role="alert">{error}</span> : copy("应用于新打开的浏览器标签页。", "Applies to browser tabs you open next.")}>
+      <SettingsSwitch label={label} checked={Boolean(enabled)} disabled={enabled === null || saving} busy={saving}
+        onToggle={() => {
+          setSaving(true);
+          setError("");
+          void bridge.tools("deviceDefault", !enabled).then(setEnabled).catch((e) => setError(errorText(e))).finally(() => setSaving(false));
+        }} />
+    </SettingsRow>
+  </SettingsSection>;
 }

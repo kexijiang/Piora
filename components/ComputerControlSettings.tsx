@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
+import { SettingsDisclosure, SettingsRow, SettingsSection } from "./settings/SettingsPrimitives";
+import styles from "./settings/SettingsPrimitives.module.css";
 
 export function ComputerControlSettings() {
   const { t } = useI18n();
@@ -32,16 +34,13 @@ export function ComputerControlSettings() {
     } catch (reason) { if (id === requestId.current) setError(reason instanceof Error ? reason.message : String(reason)); }
     finally { if (id === requestId.current) setBusy(false); }
   }
-  return <section className="ui-settings-card" aria-labelledby="computer-control-title">
-    <div className="ui-settings-card-heading"><h3 id="computer-control-title">{t("computer.title")}</h3><span className="ui-status-badge">UIA + Windows-MCP</span></div>
-    <p>{t("computer.description")}</p>
-    <p>{t("computer.setup")}</p>
-    <div className="ui-inline-actions">
-      <button type="button" className="ui-button" disabled={busy || !state?.supported} onClick={() => void action("connect")}>{t(busy ? "computer.connecting" : state?.stopped ? "computer.resume" : "computer.connect")}</button>
-      <button type="button" className="ui-button" disabled={!state?.supported} onClick={() => void action("stop")}>{t("computer.stop")}</button>
-      <span role="status">{t(!state?.supported ? "computer.desktopOnly" : state.stopped ? "computer.stopped" : state.connected ? "computer.connected" : "computer.disconnected")}</span>
-    </div>
-    {state?.supported ? <p role="status">{t("computer.uiaStatus")}: {state.uia?.connected ? t("computer.connected") : state.uia?.available ? t("computer.disconnected") : t("computer.missing")} · Windows-MCP: {state.windowsMcp?.connected ? t("computer.connected") : t("computer.disconnected")}</p> : null}
-    {error ? <p className="ui-error" role="alert">{error}</p> : null}
-  </section>;
+  return <SettingsSection title={t("computer.title")}>
+    <SettingsRow title={<span role="status">{t(!state?.supported ? "computer.desktopOnly" : state.stopped ? "computer.stopped" : state.connected ? "computer.connected" : "computer.disconnected")}</span>}
+      description={state?.supported && <span role="status">{t("computer.uiaStatus")} · {state.uia?.connected ? t("computer.connected") : state.uia?.available ? t("computer.disconnected") : t("computer.missing")} · Windows-MCP · {state.windowsMcp?.connected ? t("computer.connected") : t("computer.disconnected")}</span>}>
+      <button type="button" className={styles.button} disabled={busy || !state?.supported} onClick={() => void action("connect")}>{t(busy ? "computer.connecting" : state?.stopped ? "computer.resume" : "computer.connect")}</button>
+      <button type="button" className={styles.button} disabled={!state?.supported} onClick={() => void action("stop")}>{t("computer.stop")}</button>
+    </SettingsRow>
+    {error && <p className={styles.statusError} role="alert">{error}</p>}
+    <SettingsDisclosure summary={t("computer.description")}><span>{t("computer.setup")}</span></SettingsDisclosure>
+  </SettingsSection>;
 }

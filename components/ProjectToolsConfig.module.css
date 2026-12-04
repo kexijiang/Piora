@@ -1,7 +1,7 @@
 .surface {
   height: 100%;
   overflow-y: auto;
-  padding: 26px 30px 34px;
+  padding: var(--settings-top, 26px) var(--settings-inline, 30px) 34px;
 }
 
 .header {
@@ -15,7 +15,7 @@
 .header h2 {
   margin: 0;
   color: var(--text);
-  font-size: calc(var(--text-lg) * 1.22);
+  font-size: var(--settings-title-size, calc(var(--text-lg) * 1.22));
   font-weight: 680;
 }
 
@@ -51,20 +51,14 @@
   opacity: 0.5;
 }
 
-.scopeCard,
-.group,
-.footer {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--settings-panel-background, var(--bg-panel));
-}
+.scopeCard, .group, .footer { min-width: 0; }
 
 .scopeCard {
   display: flex;
   align-items: center;
   gap: 10px;
   margin-bottom: 16px;
-  padding: 12px 14px;
+  padding: 0 0 11px;
   color: var(--text-muted);
   font-size: var(--text-sm);
 }
@@ -85,10 +79,7 @@
 
 .runtime {
   margin-bottom: 16px;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--settings-panel-background, var(--bg-panel));
+  min-width: 0;
 }
 
 .runtimeDescription {
@@ -111,7 +102,7 @@
   align-items: center;
   gap: 10px;
   min-height: 55px;
-  padding: 9px 13px;
+  padding: 9px 0;
   border-bottom: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
 }
 
@@ -138,7 +129,7 @@
   flex: 0 0 auto;
   place-items: center;
   border-radius: var(--radius-control);
-  background: var(--bg-hover);
+  background: transparent;
   color: var(--text-muted);
 }
 
@@ -211,8 +202,8 @@
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  padding: 11px 13px;
-  border-bottom: 1px solid var(--border);
+  padding: 9px 0;
+  border-bottom: 1px solid var(--settings-rule, var(--border));
 }
 
 .sectionHeader strong {
@@ -289,7 +280,7 @@
   align-items: center;
   gap: 12px;
   min-height: 64px;
-  padding: 11px 14px;
+  padding: 9px 0;
   border-bottom: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
   cursor: pointer;
   transition: background-color 140ms ease;
@@ -318,18 +309,17 @@
 
 .icon {
   display: grid;
-  width: 28px;
-  height: 28px;
+  width: 20px;
+  height: 20px;
   flex: 0 0 auto;
   place-items: center;
   border-radius: var(--radius-control);
-  background: var(--bg-hover);
+  background: transparent;
   color: var(--text-muted);
 }
 
 .row[data-enabled="true"] .icon {
-  background: color-mix(in srgb, var(--accent) 10%, var(--bg-panel));
-  color: var(--accent);
+  color: var(--text);
 }
 
 .copy {

@@ -1,12 +1,12 @@
 .root {
   height: 100%;
   overflow: auto;
-  padding: 26px 30px 38px;
+  padding: var(--settings-top, 26px) var(--settings-inline, 30px) 38px;
   color: var(--text);
 }
 
 .heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; margin-bottom: 22px; }
-.heading h2 { margin: 0; font-size: calc(var(--text-lg) * 1.22); font-weight: 680; letter-spacing: -.015em; }
+.heading h2 { margin: 0; font-size: var(--settings-title-size, calc(var(--text-lg) * 1.22)); font-weight: 680; letter-spacing: -.015em; }
 .heading p { margin: 7px 0 0; color: var(--text-muted); font-size: var(--text-sm); }
 .heading button, .error button { flex: 0 0 auto; min-height: var(--control-height); padding: 5px 11px; border: 1px solid var(--border); border-radius: var(--radius-control); color: var(--text-muted); background: var(--surface-raised); cursor: pointer; font: inherit; font-size: var(--text-xs); }
 .heading button:hover:not(:disabled), .error button:hover { color: var(--text); background: var(--bg-hover); }
@@ -30,7 +30,7 @@
 .periodHeading h3 { margin: 0; color: var(--text); font-size: var(--text-sm); font-weight: 600; }
 .periodHeading > span { color: var(--text-dim); font-size: var(--text-xs); }
 .periodMetrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0; }
-.periodMetrics > div { min-width: 0; padding: 16px; border-radius: var(--radius-surface); background: var(--surface-muted); }
+.periodMetrics > div { min-width: 0; padding: 10px 12px; border-inline-start: 1px solid var(--settings-rule, var(--border)); }
 .periodMetrics dt { color: var(--text-muted); font-size: var(--text-xs); }
 .periodMetrics dd { overflow: hidden; margin: 8px 0 0; color: var(--text); font-size: var(--text-xl); font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
 .dashboardDetails { display: grid; grid-template-columns: minmax(0, 1fr) minmax(170px, .42fr); gap: 24px; margin-top: 24px; }
@@ -89,14 +89,14 @@ button.periodBarSlot { cursor: pointer; }
   background: color-mix(in srgb, var(--surface-raised) 82%, transparent);
   box-shadow: 0 1px 0 color-mix(in srgb, var(--text) 3%, transparent);
 }
-.metric { position: relative; min-width: 0; padding: 14px 10px 13px; text-align: center; }
+.metric { position: relative; min-width: 0; padding: 14px 10px 13px; text-align: start; }
 .metric + .metric::before { content: ""; position: absolute; top: 12px; bottom: 12px; left: 0; width: 1px; background: var(--border-soft); }
 .metric strong { display: block; overflow: hidden; color: var(--text); font-size: var(--text-lg); font-weight: 620; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
 .metric span { display: block; margin-top: 1px; overflow: hidden; color: var(--text-muted); font-size: var(--text-xs); text-overflow: ellipsis; white-space: nowrap; }
 
 .activitySection { margin-top: 34px; }
 .activityHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; margin-bottom: 12px; }
-.activityHeader h3 { margin: 0; font-size: var(--text-sm); font-weight: 680; }
+.activityHeader h3 { margin: 0; font-size: var(--settings-section-size, var(--text-sm)); font-weight: 680; }
 .activityHeader p { margin: 4px 0 0; color: var(--text-dim); font-size: var(--text-xs); }
 .modeSwitch { display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: var(--radius-control); background: var(--bg-subtle); }
 .modeSwitch button { padding: 4px 8px; border: 0; border-radius: var(--radius-control); color: var(--text-dim); background: transparent; cursor: pointer; font: inherit; font-size: var(--text-xs); }
@@ -129,7 +129,7 @@ button.periodBarSlot { cursor: pointer; }
 .chartDates { display: flex; justify-content: space-between; color: var(--text-dim); font-size: calc(var(--text-xs) * .83); }
 
 .breakdown { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 18px; }
-.breakdown div { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; padding: 10px 12px; border: 1px solid var(--border-soft); border-radius: var(--radius-surface); background: color-mix(in srgb, var(--surface-raised) 66%, transparent); }
+.breakdown div { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; padding: 10px 0; border-bottom: 1px solid var(--settings-rule, var(--border)); }
 .breakdown span { overflow: hidden; color: var(--text-muted); font-size: var(--text-xs); text-overflow: ellipsis; white-space: nowrap; }
 .breakdown strong { font-size: var(--text-sm); font-weight: 640; }
 .privacy { margin: 14px 2px 0; color: var(--text-dim); font-size: var(--text-xs); }

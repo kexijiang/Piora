@@ -72,6 +72,8 @@ export const desktopExtensions = {
       await dialog.getByTestId("settings-desktopExtensions").click();
       await pet().getByRole("heading", { name: "DSH Pet", exact: true }).waitFor();
       await meme().getByRole("heading", { name: "DSH Meme", exact: true }).waitFor();
+      await pet().locator("summary").click();
+      await meme().locator("summary").click();
     }
     await step("open-desktop-extensions", async () => {
       await openSettings();

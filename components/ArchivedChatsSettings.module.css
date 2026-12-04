@@ -18,6 +18,8 @@
   scrollbar-width: thin;
 }
 
+.embedded { min-width: 0; }
+
 .header {
   display: flex;
   align-items: flex-start;
@@ -57,7 +59,8 @@
   gap: 6px;
   padding: 5px 10px;
   border-radius: var(--radius-control);
-  background: color-mix(in srgb, var(--status-failed) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--status-failed) 64%, var(--border));
+  background: var(--bg);
   color: var(--status-failed);
   font-size: var(--text-xs);
   font-weight: 650;

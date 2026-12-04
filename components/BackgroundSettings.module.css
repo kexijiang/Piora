@@ -43,6 +43,13 @@
   box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--bg) 18%, transparent);
 }
 
+.currentPreview { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.currentPreview .preview { width: min(100%, 228px); height: 104px; }
+.currentPreview .actions { justify-content: flex-end; }
+
+:global(.settings-embedded-surface) .presetGrid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 146px), 1fr)); }
+:global(.settings-embedded-surface) .motionToggle { justify-content: space-between; flex-direction: row-reverse; padding: 7px 0; border-top: 1px solid var(--settings-rule, var(--border)); }
+
 .field {
   display: grid;
   gap: 5px;

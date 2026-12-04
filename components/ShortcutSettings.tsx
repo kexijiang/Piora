@@ -21,29 +21,21 @@ const SHORTCUT_GROUPS = [
   {
     id: "navigation",
     titleKey: "shortcuts.group.navigation",
-    descriptionKey: "shortcuts.group.navigationDescription",
-    icon: "search",
     includes: (id: ApplicationShortcutId) => id.startsWith("navigate.") || id === "palette.open",
   },
   {
     id: "workspace",
     titleKey: "shortcuts.group.workspace",
-    descriptionKey: "shortcuts.group.workspaceDescription",
-    icon: "layout",
     includes: (id: ApplicationShortcutId) => id.startsWith("panel.") || id === "harmony.screenshot",
   },
   {
     id: "input",
     titleKey: "shortcuts.group.input",
-    descriptionKey: "shortcuts.group.inputDescription",
-    icon: "microphone",
     includes: (id: ApplicationShortcutId) => id.startsWith("composer."),
   },
   {
     id: "system",
     titleKey: "shortcuts.group.system",
-    descriptionKey: "shortcuts.group.systemDescription",
-    icon: "sparkles",
     includes: (id: ApplicationShortcutId) => id.startsWith("companion.") || id === "settings.general",
   },
 ] as const;
@@ -95,35 +87,30 @@ export function ShortcutSettings({ globalShortcutEnabled, onGlobalShortcutToggle
     <div className={styles.surface} data-testid="shortcut-settings">
       <header className={styles.heading}>
         <div className={styles.headingCopy}>
-          <span className={styles.headingIcon}><AliIcon name="code" size={18} /></span>
           <div>
           <h2>{t("settings.shortcuts")}</h2>
           </div>
         </div>
         <div className={styles.headingActions}>
-          <span className={styles.changedBadge} data-active={changedCount > 0 || undefined}>{t("shortcuts.changedCount", { count: changedCount })}</span>
           <button type="button" className={styles.resetAll} disabled={changedCount === 0} onClick={() => { resetAll(); resetChatBindings(); setError(null); setRecording(null); }}>
             <AliIcon name="reload" size={14} />{t("shortcuts.resetAll")}
           </button>
         </div>
       </header>
-      {onGlobalShortcutToggle ? <section className={styles.globalShortcut} data-settings-id="general.globalShortcut">
-        <strong>{t("settings.globalShortcut")}</strong>
-        <button type="button" role="switch" aria-label={t("settings.globalShortcut")} aria-checked={Boolean(globalShortcutEnabled)} onClick={() => void onGlobalShortcutToggle()} className={styles.globalSwitch}><span /></button>
-      </section> : null}
       <div className={styles.groups}>
         {SHORTCUT_GROUPS.map((group) => {
           const items = APPLICATION_SHORTCUTS.filter((item) => group.includes(item.id));
           return (
             <section className={styles.group} key={group.id} aria-labelledby={`shortcut-group-${group.id}`}>
               <div className={styles.groupHeading}>
-                <span className={styles.groupIcon}><AliIcon name={group.icon} size={16} /></span>
                 <div>
                   <h3 id={`shortcut-group-${group.id}`}>{t(group.titleKey)}</h3>
-                  <p>{t(group.descriptionKey)}</p>
                 </div>
-                <span className={styles.groupCount}>{items.length + (group.id === "input" ? 2 : 0)}</span>
               </div>
+              {group.id === "system" && onGlobalShortcutToggle ? <div className={styles.globalShortcut} data-settings-id="general.globalShortcut">
+                <strong>{t("settings.globalShortcut")}</strong>
+                <button type="button" role="switch" aria-label={t("settings.globalShortcut")} aria-checked={Boolean(globalShortcutEnabled)} onClick={() => void onGlobalShortcutToggle()} className={styles.globalSwitch}><span /></button>
+              </div> : null}
               <div className={styles.list}>
                 {group.id === "input" && <ChatShortcutSettings />}
                 {items.map((item) => {
@@ -148,6 +135,7 @@ export function ShortcutSettings({ globalShortcutEnabled, onGlobalShortcutToggle
                         {isRecording ? <kbd className={styles.recordingKey}>{t("shortcuts.recording")}</kbd> : bindings[item.id] ? (
                           <ShortcutKeycaps binding={bindings[item.id]} mac={mac} />
                         ) : <span className={styles.unassigned}>{t("shortcuts.unassigned")}</span>}
+                        {!isRecording && <AliIcon name="edit" size={14} strokeWidth={1.7} />}
                       </button>
                       <button
                         type="button"

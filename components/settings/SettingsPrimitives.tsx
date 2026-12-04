@@ -8,10 +8,12 @@ import styles from "./SettingsPrimitives.module.css";
 
 export function SettingsPage({
   title,
+  description,
   actions,
   children,
 }: {
   title: string;
+  description?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
 }) {
@@ -20,6 +22,7 @@ export function SettingsPage({
       <header className={styles.pageHeader}>
         <div className={styles.pageHeaderCopy}>
           <h2>{title}</h2>
+          {description ? <p>{description}</p> : null}
         </div>
         {actions ? <div className={styles.pageHeaderActions}>{actions}</div> : null}
       </header>
@@ -156,6 +159,45 @@ export function SettingsSegmented<T extends string>({
         >
           {option.label}
         </button>
+      ))}
+    </div>
+  );
+}
+
+export function SettingsTabs<T extends string>({
+  value,
+  options,
+  label,
+  onChange,
+}: {
+  value: T;
+  options: readonly { value: T; label: string; id: string; panelId?: string }[];
+  label: string;
+  onChange: (next: T) => void;
+}) {
+  return (
+    <div className={styles.tabs} role="tablist" aria-label={label} onKeyDown={(event) => {
+      const index = options.findIndex((option) => option.id === (event.target as HTMLElement).id);
+      if (index < 0) return;
+      const last = options.length - 1;
+      const navigation: Record<string, number | undefined> = {
+        ArrowLeft: index === 0 ? last : index - 1,
+        ArrowRight: index === last ? 0 : index + 1,
+        Home: 0,
+        End: last,
+      };
+      const nextIndex = navigation[event.key];
+      if (nextIndex === undefined) return;
+      const option = options[nextIndex];
+      if (!option) return;
+      event.preventDefault();
+      onChange(option.value);
+      event.currentTarget.querySelectorAll<HTMLButtonElement>("[role=tab]")[nextIndex]?.focus();
+    }}>
+      {options.map((option) => (
+        <button key={option.value} id={option.id} type="button" role="tab" aria-controls={option.panelId}
+          aria-selected={option.value === value} tabIndex={option.value === value ? 0 : -1}
+          onClick={() => onChange(option.value)}>{option.label}</button>
       ))}
     </div>
   );

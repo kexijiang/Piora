@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { AliIcon } from "./AliIcon";
+import { SettingsTabs } from "./settings/SettingsPrimitives";
 import settingsStyles from "./settings/SettingsPrimitives.module.css";
 import browserStyles from "./workspace/browser/BrowserTools.module.css";
 import { useI18n } from "@/hooks/useI18n";
@@ -13,6 +14,7 @@ const empty: Partial<VaultEntry> = { name: "", url: "", username: "", password: 
 const emptyRule: Partial<SsoRule> = { authOrigin: "", returnUrl: "", evidence: "dom", cookieName: "" };
 
 export function CredentialVaultSettings({ browserPage = false, importPasswords }: { browserPage?: boolean; importPasswords?(): void } = {}) {
+  const tabId = useId();
   const [tab, setTab] = useState<"passwords" | "settings">("passwords");
   const { locale } = useI18n();
   const copy = (cn: string, en: string) => locale === "zh-CN" ? cn : en;
@@ -61,9 +63,11 @@ export function CredentialVaultSettings({ browserPage = false, importPasswords }
   ].filter(item => `${state.unlocked ? `${item.name ?? ""} ${item.group ?? ""}` : ""} ${item.url}`.toLowerCase().includes(search.toLowerCase()));
   return <section className={browserPage ? browserStyles.passwordPage : `${styles.card} ${styles.remembered}`} data-settings-id={browserPage ? "data.websiteAccounts" : undefined} aria-label={copy("网页登录账户", "Website accounts")}>
     {browserPage && <>
-      <div role="tablist" aria-label={copy("密码管理器", "Password manager")} className={browserStyles.segments}>
-        {(["passwords", "settings"] as const).map(key => <button key={key} type="button" role="tab" aria-selected={tab===key} onClick={() => setTab(key)}>{key === "passwords" ? copy("密码", "Passwords") : copy("设置", "Settings")}</button>)}
-      </div>
+      <SettingsTabs value={tab} onChange={setTab} label={copy("密码管理器", "Password manager")}
+        options={[
+          { value: "passwords", id: `${tabId}-passwords`, label: copy("密码", "Passwords") },
+          { value: "settings", id: `${tabId}-settings`, label: copy("设置", "Settings") },
+        ]} />
       <label className={browserStyles.passwordSearch}><AliIcon name="search" size={16}/><input type="search" aria-label={copy("搜索密码", "Search passwords")} placeholder={copy("搜索密码", "Search passwords")} value={search} onChange={event => {setSearch(event.target.value); if (event.target.value) setTab("passwords");}} /></label>
     </>}
     {!browserPage && <h3>{copy("网页登录账户", "Website accounts")}</h3>}

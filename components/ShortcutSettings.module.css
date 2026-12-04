@@ -1,10 +1,10 @@
 .surface {
   height: 100%;
   overflow-y: auto;
-  padding: 26px 30px 38px;
+  padding: var(--settings-top, 26px) var(--settings-inline, 30px) 38px;
   color: var(--text);
 }
-.globalShortcut { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; margin-bottom: 22px; border-radius: var(--radius-surface); background: var(--settings-panel-background, var(--bg-panel)); }
+.globalShortcut { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; min-height: 52px; border-bottom: 1px solid var(--settings-rule, var(--border)); }
 .globalShortcut strong { font-size: var(--text-sm); }
 .globalShortcut p { margin: 4px 0 0; color: var(--text-muted); font-size: var(--text-xs); }
 .globalSwitch { width: 38px; height: 22px; flex: 0 0 auto; padding: 3px; border: 0; border-radius: 999px; background: var(--border); cursor: pointer; }
@@ -28,26 +28,10 @@
   gap: 12px;
 }
 
-.headingIcon,
-.groupIcon {
-  flex: 0 0 auto;
-  display: grid;
-  place-items: center;
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 11%, var(--bg-panel));
-  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border));
-}
-
-.headingIcon {
-  width: 38px;
-  height: 38px;
-  border-radius: var(--radius-surface);
-}
-
 .heading h2 {
   margin: 0;
   color: var(--text);
-  font-size: calc(var(--text-lg) * 1.22);
+  font-size: var(--settings-title-size, calc(var(--text-lg) * 1.22));
   font-weight: 680;
 }
 
@@ -63,22 +47,6 @@
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.changedBadge {
-  padding: 5px 8px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  color: var(--text-dim);
-  background: var(--bg-panel);
-  font-size: var(--text-xs);
-  white-space: nowrap;
-}
-
-.changedBadge[data-active="true"] {
-  border-color: color-mix(in srgb, var(--accent) 34%, var(--border));
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 8%, var(--bg-panel));
 }
 
 .resetAll,
@@ -109,33 +77,12 @@
 
 .groups {
   display: grid;
-  gap: 14px;
+  gap: 23px;
 }
 
-.group {
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--border) 88%, transparent);
-  border-radius: var(--radius-surface);
-  background: var(--settings-panel-background, color-mix(in srgb, var(--bg-panel) 92%, transparent));
-  box-shadow: 0 8px 26px color-mix(in srgb, #000 7%, transparent);
-}
+.group { min-width: 0; }
 
-.groupHeading {
-  min-height: 54px;
-  padding: 10px 13px;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
-  background: var(--settings-panel-background, linear-gradient(110deg, color-mix(in srgb, var(--accent) 7%, var(--bg-panel)), var(--bg-panel) 52%));
-}
-
-.groupIcon {
-  width: 30px;
-  height: 30px;
-  border-radius: var(--radius-control);
-}
+.groupHeading { padding: 3px 0 8px; border-bottom: 1px solid var(--settings-rule, var(--border)); }
 
 .groupHeading h3 {
   margin: 0;
@@ -151,31 +98,18 @@
   line-height: 1.35;
 }
 
-.groupCount {
-  min-width: 24px;
-  height: 24px;
-  padding: 0 7px;
-  display: grid;
-  place-items: center;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--text) 6%, transparent);
-  color: var(--text-dim);
-  font: 600 var(--text-xs) var(--font-mono);
-}
-
 .list {
   display: grid;
 }
 
 .row {
   position: relative;
-  min-height: 66px;
-  padding: 10px 12px 10px 15px;
+  min-height: 52px;
+  padding: 8px 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(128px, auto) 34px;
   align-items: center;
   gap: 12px;
-  background: color-mix(in srgb, var(--bg) 52%, transparent);
   transition: background 130ms ease;
 }
 
@@ -227,10 +161,12 @@
 
 .recorder {
   min-width: 128px;
-  min-height: 38px;
-  padding: 5px 8px;
-  display: grid;
-  place-items: center;
+  min-height: 33px;
+  padding: 4px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
   border: 1px solid color-mix(in srgb, var(--border) 92%, transparent);
   background: color-mix(in srgb, var(--bg-panel) 88%, var(--bg));
   color: var(--text);

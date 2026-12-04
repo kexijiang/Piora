@@ -82,58 +82,29 @@ export function BackgroundSettings({ compact = false, className }: BackgroundSet
         </div>
       </div>
 
-      <div className={styles.preview} aria-hidden="true" style={{ backgroundImage: previewBackground }} />
-
-      {motion && (
-        <label className={styles.motionToggle}>
+      <div className={styles.currentPreview}>
+        <div className={styles.preview} aria-hidden="true" style={{ backgroundImage: previewBackground }} />
+        <div className={styles.actions}>
+        <label className={styles.uploadButton} data-disabled={busy ? "true" : "false"}>
+          {busy ? t("background.processing") : t("background.chooseLocal")}
           <input
-            type="checkbox"
-            checked={preference.motionEnabled !== false}
-            disabled={!hydrated || busy}
-            onChange={(event) => setMotionEnabled(event.currentTarget.checked)}
+            ref={inputRef}
+            className={styles.fileInput}
+            type="file"
+            accept={SUPPORTED_BACKGROUND_MIME_TYPES.join(",")}
+            disabled={busy}
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              if (file) void uploadCustom(file);
+              event.currentTarget.value = "";
+            }}
           />
-          {t(motion === "flagship"
-            ? "background.flagshipMotion"
-            : motion === "character"
-              ? "background.characterMotion"
-              : "background.motion")}
         </label>
-      )}
-
-      {motion === "flagship" && (
-        <>
-          <label className={styles.motionToggle}>
-            <input
-              type="checkbox"
-              checked={preference.agentReactiveEnabled !== false}
-              disabled={!hydrated || busy || preference.motionEnabled === false}
-              onChange={(event) => setAgentReactiveEnabled(event.currentTarget.checked)}
-            />
-            {t("background.agentReactive")}
-          </label>
-          <label className={styles.motionToggle}>
-            <input
-              type="checkbox"
-              checked={preference.performanceEnabled !== false}
-              disabled={!hydrated || busy || preference.motionEnabled === false}
-              onChange={(event) => setPerformanceEnabled(event.currentTarget.checked)}
-            />
-            {t("background.flagshipPerformance")}
-          </label>
-        </>
-      )}
-
-      {selectedPreset?.id === TIDE_PERFORMANCE_BACKGROUND_ID && (
-        <label className={styles.motionToggle}>
-          <input
-            type="checkbox"
-            checked={preference.live2dEnabled === true}
-            disabled={!hydrated || busy || preference.motionEnabled === false}
-            onChange={(event) => setLive2dEnabled(event.currentTarget.checked)}
-          />
-          {t("background.live2dExperimental")}
-        </label>
-      )}
+        <button className={styles.button} type="button" disabled={busy} onClick={() => void reset()}>
+          {t("background.reset")}
+        </button>
+      </div>
+      </div>
 
       <div className={styles.field}>
         <span id={`${titleId}-source`} className={styles.fieldHeader}>{t("background.source")}</span>
@@ -197,26 +168,56 @@ export function BackgroundSettings({ compact = false, className }: BackgroundSet
         </div>
       </div>
 
-      <div className={styles.actions}>
-        <label className={styles.uploadButton} data-disabled={busy ? "true" : "false"}>
-          {busy ? t("background.processing") : t("background.chooseLocal")}
+      {motion && (
+        <label className={styles.motionToggle}>
           <input
-            ref={inputRef}
-            className={styles.fileInput}
-            type="file"
-            accept={SUPPORTED_BACKGROUND_MIME_TYPES.join(",")}
-            disabled={busy}
-            onChange={(event) => {
-              const file = event.currentTarget.files?.[0];
-              if (file) void uploadCustom(file);
-              event.currentTarget.value = "";
-            }}
+            type="checkbox"
+            checked={preference.motionEnabled !== false}
+            disabled={!hydrated || busy}
+            onChange={(event) => setMotionEnabled(event.currentTarget.checked)}
           />
+          {t(motion === "flagship"
+            ? "background.flagshipMotion"
+            : motion === "character"
+              ? "background.characterMotion"
+              : "background.motion")}
         </label>
-        <button className={styles.button} type="button" disabled={busy} onClick={() => void reset()}>
-          {t("background.reset")}
-        </button>
-      </div>
+      )}
+
+      {motion === "flagship" && (
+        <>
+          <label className={styles.motionToggle}>
+            <input
+              type="checkbox"
+              checked={preference.agentReactiveEnabled !== false}
+              disabled={!hydrated || busy || preference.motionEnabled === false}
+              onChange={(event) => setAgentReactiveEnabled(event.currentTarget.checked)}
+            />
+            {t("background.agentReactive")}
+          </label>
+          <label className={styles.motionToggle}>
+            <input
+              type="checkbox"
+              checked={preference.performanceEnabled !== false}
+              disabled={!hydrated || busy || preference.motionEnabled === false}
+              onChange={(event) => setPerformanceEnabled(event.currentTarget.checked)}
+            />
+            {t("background.flagshipPerformance")}
+          </label>
+        </>
+      )}
+
+      {selectedPreset?.id === TIDE_PERFORMANCE_BACKGROUND_ID && (
+        <label className={styles.motionToggle}>
+          <input
+            type="checkbox"
+            checked={preference.live2dEnabled === true}
+            disabled={!hydrated || busy || preference.motionEnabled === false}
+            onChange={(event) => setLive2dEnabled(event.currentTarget.checked)}
+          />
+          {t("background.live2dExperimental")}
+        </label>
+      )}
 
       <label className={styles.field}>
         <span className={styles.fieldHeader}>

@@ -9,6 +9,9 @@ import { useI18n } from "@/hooks/useI18n";
 import { AliIcon } from "./AliIcon";
 import { CapabilityPrimer } from "./CapabilityPrimer";
 import { NativeMcpConfig } from "./NativeMcpConfig";
+import { SettingsPage, SettingsRow, SettingsSection, SettingsSwitch } from "./settings/SettingsPrimitives";
+import controls from "./settings/SettingsPrimitives.module.css";
+import pageStyles from "./settings/EmbeddedSettingsPage.module.css";
 import styles from "./PluginsConfig.module.css";
 import {
   AddPluginPanel,
@@ -72,17 +75,17 @@ export function PluginsConfig({
       const next = (await res.json()) as PluginsResponse & { error?: string };
       if (!res.ok || next.error) throw new Error(next.error ?? `HTTP ${res.status}`);
       setData(next);
-      setAddMode((current) => next.packages.length === 0 || current);
+      if (!embedded) setAddMode((current) => next.packages.length === 0 || current);
       setSelected((current) => {
         if (current && next.packages.some((pkg) => packageKey(pkg) === current)) return current;
-        return next.packages[0] ? packageKey(next.packages[0]) : null;
+        return !embedded && next.packages[0] ? packageKey(next.packages[0]) : null;
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setLoading(false);
     }
-  }, [cwd]);
+  }, [cwd, embedded]);
 
   useEffect(() => {
     void loadPlugins();
@@ -103,8 +106,8 @@ export function PluginsConfig({
       if (!res.ok || next.error) throw new Error(next.error ?? `HTTP ${res.status}`);
       setData(next);
       if (action === "remove") {
-        setSelected(next.packages[0] ? packageKey(next.packages[0]) : null);
-        if (next.packages.length === 0) setAddMode(true);
+        setSelected(!embedded && next.packages[0] ? packageKey(next.packages[0]) : null);
+        if (!embedded && next.packages.length === 0) setAddMode(true);
         setActionMessage("Package removed.");
       } else {
         const messages: Record<Exclude<PluginAction, "remove">, string> = {
@@ -120,7 +123,7 @@ export function PluginsConfig({
     } finally {
       setBusyKey(null);
     }
-  }, [cwd]);
+  }, [cwd, embedded]);
 
   const installPlugin = useCallback(async () => {
     const source = installSource.trim();
@@ -169,6 +172,69 @@ export function PluginsConfig({
   }, [loadPlugins, onReloaded, sessionId]);
 
   const addBusy = busyKey?.startsWith("install:") ?? false;
+  const showCatalog = () => {
+    setNativeMcpMode(false);
+    setAddMode(false);
+    setActionError(null);
+    setActionMessage(null);
+  };
+  const showInstaller = () => {
+    showCatalog();
+    setAddMode(true);
+  };
+
+  if (embedded) return <div className={pageStyles.scroll}>
+    <SettingsPage title={t("common.plugins")} actions={
+      addMode || nativeMcpMode ? (
+        <button type="button" className={controls.button} disabled={busyKey !== null} onClick={showCatalog}>
+          <AliIcon name="arrowleft" size={16} strokeWidth={1.7} />{t("common.plugins")}
+        </button>
+      ) : (
+        <>
+          <button type="button" className={controls.button} disabled={loading || busyKey !== null} onClick={() => void loadPlugins()}>{t("i18n.refresh")}</button>
+          <button type="button" className={controls.buttonPrimary} onClick={showInstaller} disabled={busyKey !== null}>
+            <AliIcon name="plus" size={16} strokeWidth={1.7} />{t("i18n.addPlugin")}
+          </button>
+        </>
+      )
+    }>
+      {nativeMcpMode ? <NativeMcpConfig key={`${cwd}:${sessionId ?? ""}`} cwd={cwd} sessionId={sessionId}
+        onReloaded={onReloaded} onOpenProjectTools={onOpenProjectTools} />
+        : addMode ? <AddPluginPanel cwd={cwd} source={installSource} scope={installScope} busy={addBusy}
+          actionError={actionError} onSourceChange={setInstallSource} onScopeChange={setInstallScope} onInstall={installPlugin} />
+        : <>
+          <SettingsSection>
+            <button className={styles.mcpLink} type="button" onClick={() => setNativeMcpMode(true)}>
+              <AliIcon name="branch-network" size={18} strokeWidth={1.7} />{t("nativeMcp.title")}<AliIcon name="chevron-right" size={16} strokeWidth={1.7} />
+            </button>
+          </SettingsSection>
+          {error && <div role="alert" className={controls.statusError}>{error}</div>}
+          {actionError && !selectedPackage && <div role="alert" className={controls.statusError}>{actionError}</div>}
+          {actionMessage && !selectedPackage && <div role="status" className={controls.statusText}>{actionMessage}</div>}
+          {loading ? <div role="status">{t("i18n.loading")}</div> : !packages.length && !error ? <div>{t("i18n.noPlugins")}</div> : null}
+          {groupedPackages.map((group) => <SettingsSection key={group.scope} title={t(group.scope === "project" ? "plugins.project" : "plugins.global")}>
+            {group.packages.map((pkg) => {
+              const key = packageKey(pkg);
+              const open = selected === key;
+              return <article key={key}>
+                <SettingsRow title={<span className={styles.packageIdentity}><AliIcon name="puzzle" size={18} strokeWidth={1.7} />{pkg.source}</span>}
+                  description={[versionSummary(pkg, t), resourceSummary(pkg, t)].filter(Boolean).join(" · ")}>
+                  <SettingsSwitch label={pkg.source} checked={!pkg.disabled} disabled={busyKey !== null}
+                    busy={Boolean(busyKey?.endsWith(key))} onToggle={() => void runAction(pkg.disabled ? "enable" : "disable", pkg)} />
+                  <button type="button" className={controls.button} aria-expanded={open} aria-label={`${t("plugins.details")} · ${pkg.source}`}
+                    onClick={() => { setActionError(null); setActionMessage(null); setSelected(open ? null : key); }}><AliIcon name={open ? "chevron-down" : "chevron-right"} size={16} strokeWidth={1.7} /></button>
+                </SettingsRow>
+                {open && <PackageDetail key={key} pkg={pkg} cwd={cwd} sessionId={sessionId} busyKey={busyKey}
+                  actionError={actionError} actionMessage={actionMessage} onAction={runAction} onReloadSession={reloadSession} />}
+              </article>;
+            })}
+          </SettingsSection>)}
+          {!!data?.diagnostics.length && <ul className={pageStyles.controlNote}>
+            {data.diagnostics.map((item, index) => <li key={index}>{[item.source, item.message].filter(Boolean).join(" · ")}</li>)}
+          </ul>}
+        </>}
+    </SettingsPage>
+  </div>;
 
   return (
     <div

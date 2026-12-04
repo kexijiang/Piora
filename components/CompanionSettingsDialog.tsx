@@ -183,8 +183,8 @@ export function CompanionSettingsDialog({
         />
         <header className={styles.header}>
           <div>
-            <div className={styles.title}>{t("companion.settingsTitle")}</div>
-            <div className={styles.subtitle}>{t("companion.settingsDescription")}</div>
+            <h2 className={styles.title}>{t("companion.settingsTitle")}</h2>
+            {!embedded && <div className={styles.subtitle}>{t("companion.settingsDescription")}</div>}
           </div>
           {!embedded && <button className={styles.closeButton} type="button" onClick={onClose} title={t("i18n.close")} aria-label={t("i18n.close")}>
             <AliIcon name="close" size={14} />
@@ -192,6 +192,7 @@ export function CompanionSettingsDialog({
         </header>
 
         <div className={styles.body}>
+          {embedded && <h3 className={styles.groupTitle}>{t("companion.displayAndBehavior")}</h3>}
           <div className={styles.displayCard}>
             <span className={styles.displayIcon} aria-hidden="true">
               <AliIcon name="robot" size={18} />

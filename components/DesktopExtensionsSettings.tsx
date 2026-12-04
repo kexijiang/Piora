@@ -4,8 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import type { DshPetAction } from "@/desktop/src/dsh-pet-types";
 import type { DesktopExtensionEntry, DesktopExtensionId, DesktopExtensionPreferences, DesktopExtensionState } from "@/desktop/src/desktop-extension-registry";
+import { AliIcon } from "./AliIcon";
+import { SettingsDisclosure, SettingsPage, SettingsRow, SettingsSection, SettingsSwitch } from "./settings/SettingsPrimitives";
 import styles from "./DesktopExtensionsSettings.module.css";
-import settingsStyles from "./SettingsDialog.module.css";
+import controls from "./settings/SettingsPrimitives.module.css";
 
 function ExtensionCard({ entry, update }: {
   entry: DesktopExtensionEntry;
@@ -38,54 +40,46 @@ function ExtensionCard({ entry, update }: {
   }
 
   const options = capabilities.includes("sync-tasks") ? ["autoStart", "syncTasks"] as const : ["autoStart"] as const;
-  return <article className={styles.card} data-desktop-extension={manifest.id}>
-    <div className={styles.header}>
-      <div>
-        <h3>{manifest.name}</h3>
-        <p>{manifest.version} · {t("desktopExtensions.compatibility")}</p>
-      </div>
-      <span role="status">{t(state ? `desktopExtensions.state.${state.phase}` : "desktopExtensions.unavailable")}</span>
-    </div>
-    <p>{t(pet ? "desktopExtensions.petDescription" : "desktopExtensions.memeDescription")}</p>
-    {state?.progress && <p role="status">{t(`desktopExtensions.progress.${state.progress.stage}`)}
-      {state.progress.total ? ` ${Math.floor(state.progress.received / state.progress.total * 100)}%` : ""}</p>}
-    <div className={styles.actions}>
-      {canCancel && <button type="button" disabled={pending} onClick={() => void change("cancel")}>{t("common.cancel")}</button>}
-      {!state?.installed && <button type="button" disabled={!state || busy} onClick={() => void change("install")}>
+  return <article data-desktop-extension={manifest.id}>
+    <SettingsRow title={<span className={styles.identity} role="heading" aria-level={3}><AliIcon name={pet ? "paw" : "picture"} size={18} strokeWidth={1.7} />{manifest.name}</span>}
+      description={<>{manifest.version} · {t(pet ? "desktopExtensions.petDescription" : "desktopExtensions.memeDescription")}</>}>
+      <span className={styles.state} role="status">{t(state ? `desktopExtensions.state.${state.phase}` : "desktopExtensions.unavailable")}</span>
+      {canCancel && <button className={controls.button} type="button" disabled={pending} onClick={() => void change("cancel")}>{t("common.cancel")}</button>}
+      {!state?.installed && <button className={controls.button} type="button" disabled={!state || busy} onClick={() => void change("install")}>
         {t(pet ? "desktopExtensions.install" : "memes.install")}
       </button>}
       {state?.installed && <>
-        <button type="button" disabled={busy} onClick={() => void change(state.phase === "running" ? "stop" : "start")}>
+        <button className={controls.button} type="button" disabled={busy} onClick={() => void change(state.phase === "running" ? "stop" : "start")}>
           {t(state.phase === "running" ? "desktopExtensions.stop" : "desktopExtensions.start")}
         </button>
-        <button type="button" disabled={busy || state.phase !== "running"} onClick={() => void change("settings")}>
+        <button className={controls.button} type="button" disabled={busy || state.phase !== "running"} onClick={() => void change("settings")}>
           {t(pet ? "desktopExtensions.settings" : "memes.manage")}
         </button>
-        <button type="button" disabled={busy} onClick={() => void change("uninstall")}>{t("desktopExtensions.uninstall")}</button>
       </>}
-      {capabilities.includes("data-folder") && <button type="button" disabled={!state || pending} onClick={() => void change("folder")}>
-        {t("desktopExtensions.folder")}
-      </button>}
-    </div>
-    {options.map(key => {
-      const label = t(`desktopExtensions.${key}`);
-      const checked = state?.[key] ?? (key === "syncTasks");
-      return <div className={styles.option} key={key}>
-        <span>{label}</span>
-        <button type="button" role="switch" className={settingsStyles.switch}
-          aria-label={label} aria-checked={checked} disabled={!state?.installed || busy}
-          onClick={() => void change({ [key]: !checked })}><span /></button>
-      </div>;
-    })}
-    {pet && <>
-      <p className={styles.description}>{t("desktopExtensions.capabilities")}</p>
-      <p className={styles.description}>{t("desktopExtensions.firstRun")}</p>
-    </>}
-    <p className={styles.description}>
-      {pet && <>{t("desktopExtensions.license")} </>}
-      <a href={manifest.source} target="_blank" rel="noreferrer">{t(pet ? "desktopExtensions.source" : "desktopExtensions.memeSource")}</a>
-    </p>
-    {(error || state?.error) && <p className={styles.error} role="alert">{error || state?.error}</p>}
+    </SettingsRow>
+    {state?.progress && <p role="status" className={styles.state}>{t(`desktopExtensions.progress.${state.progress.stage}`)}
+      {state.progress.total ? ` ${Math.floor(state.progress.received / state.progress.total * 100)}%` : ""}</p>}
+    {(error || state?.error) && <p className={controls.statusError} role="alert">{error || state?.error}</p>}
+    <SettingsDisclosure summary={t("desktopExtensions.detailAction")}>
+      {options.map(key => {
+        const label = t(`desktopExtensions.${key}`);
+        const checked = state?.[key] ?? (key === "syncTasks");
+        return <SettingsRow key={key} title={label}>
+          <SettingsSwitch checked={checked} label={label} disabled={!state?.installed || busy} onToggle={() => void change({ [key]: !checked })} />
+        </SettingsRow>;
+      })}
+      <div className={styles.actions}>
+        {state?.installed && <button className={controls.button} type="button" disabled={busy} onClick={() => void change("uninstall")}>{t("desktopExtensions.uninstall")}</button>}
+        {capabilities.includes("data-folder") && <button className={controls.button} type="button" disabled={!state || pending} onClick={() => void change("folder")}>{t("desktopExtensions.folder")}</button>}
+      </div>
+      {pet && <>
+        <p className={styles.state}>{t("desktopExtensions.capabilities")}</p>
+        <p className={styles.state}>{t("desktopExtensions.firstRun")}</p>
+      </>}
+      <p className={styles.state}>{pet && <>{t("desktopExtensions.license")} </>}
+        <a href={manifest.source} target="_blank" rel="noreferrer">{t(pet ? "desktopExtensions.source" : "desktopExtensions.memeSource")}</a>
+      </p>
+    </SettingsDisclosure>
   </article>;
 }
 
@@ -126,12 +120,14 @@ export function DesktopExtensionsSettings() {
     return () => { disposed = true; clearTimeout(timer); };
   }, []);
 
-  return <section className={`${styles.root} settings-embedded-surface`} data-settings-id="desktopExtensions">
-    <h2>{t("desktopExtensions.title")}</h2>
-    <p className={styles.description}>{t("desktopExtensions.description")}</p>
-    {available === false && <p role="status">{t("desktopExtensions.desktopOnly")}</p>}
-    {available !== false && !entries && !error && <p role="status">{t("desktopExtensions.loading")}</p>}
-    {error && <p className={styles.error} role="alert">{error}</p>}
-    {entries?.map(entry => <ExtensionCard key={entry.manifest.id} entry={entry} update={update} />)}
+  return <section className={styles.root} data-settings-id="desktopExtensions">
+    <SettingsPage title={t("desktopExtensions.title")}>
+      {available === false && <p role="status">{t("desktopExtensions.desktopOnly")}</p>}
+      {available !== false && !entries && !error && <p role="status">{t("desktopExtensions.loading")}</p>}
+      {error && <p className={controls.statusError} role="alert">{error}</p>}
+      {!!entries?.length && <SettingsSection title={t("desktopExtensions.catalog")}>
+        {entries.map(entry => <ExtensionCard key={entry.manifest.id} entry={entry} update={update} />)}
+      </SettingsSection>}
+    </SettingsPage>
   </section>;
 }

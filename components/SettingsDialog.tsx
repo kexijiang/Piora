@@ -1,21 +1,17 @@
 "use client";
-import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { useI18n } from "@/hooks/useI18n";
 import { filterSettingsSearchItems, normalizeSettingsKey, SETTINGS_GROUPS, type SettingsKey } from "@/lib/settings-search";
-import { AliIcon, type AliIconName } from "./AliIcon";
+import { AliIcon } from "./AliIcon";
 import { BrowserSettings } from "./BrowserSettings";
-import { DesktopAutoLaunchSetting } from "./DesktopAutoLaunchSetting";
-import { DesktopUpdateScheduleSetting } from "./DesktopUpdateScheduleSetting";
-import { DesktopUpdateSourceSetting } from "./DesktopUpdateSourceSetting";
 import { LaboratorySettings } from "./LaboratorySettings";
 import { NetworkProxySettings } from "./NetworkProxySettings";
 import { ConversationSettingsPage } from "./settings/ConversationSettingsPage";
 import { DataSettingsPage } from "./settings/DataSettingsPage";
+import { GeneralSettingsPage } from "./settings/GeneralSettingsPage";
 import { PromptsSettingsPage } from "./settings/PromptsSettingsPage";
-import { SettingsPage, SettingsRow, SettingsSection } from "./settings/SettingsPrimitives";
-import primitiveStyles from "./settings/SettingsPrimitives.module.css";
 import styles from "./SettingsDialog.module.css";
 
 interface Props {
@@ -67,6 +63,9 @@ export function SettingsDialog({
   const normalizedKey = normalizeSettingsKey(requestedKey);
   const activeKey = normalizedKey === "data" && !desktop.available ? "general" : normalizedKey;
   const dialogRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLElement>(null);
+  const directoryId = useId();
+  const [showDirectory, setShowDirectory] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [targetItem, setTargetItem] = useState<{ id: string } | null>(null);
   useEffect(() => { setTargetItem(focusedItemId ? { id: focusedItemId } : null); }, [focusedItemId, open]);
@@ -112,7 +111,7 @@ export function SettingsDialog({
   const detailEntries = useMemo<SettingsEntry[]>(() => SETTINGS_GROUPS.flatMap((group) => group.pages.map((page) => ({
     key: page.key,
     labelKey: page.labelKey,
-    icon: <AliIcon name={page.icon as AliIconName} size={16} />,
+    icon: <AliIcon name={page.icon} data-settings-icon={page.icon} size={18} strokeWidth={1.7} />,
   }))), []);
 
   const availableEntries = useMemo(() => detailEntries.filter((entry) => entry.key === "data" || entry.key === "browser" ? desktop.available : (
@@ -121,7 +120,10 @@ export function SettingsDialog({
   )), [desktop.available, detailEntries, sections]);
 
   useEffect(() => {
-    if (!open) setSearchQuery("");
+    if (!open) {
+      setSearchQuery("");
+      setShowDirectory(false);
+    }
   }, [open]);
 
   const normalizedSearch = deferredSearchQuery.trim().toLocaleLowerCase();
@@ -144,7 +146,9 @@ export function SettingsDialog({
   const selectEntry = (entry: SettingsEntry) => {
     setTargetItem(null);
     setSearchQuery("");
+    setShowDirectory(false);
     onActiveKeyChange(entry.key);
+    if (showDirectory) requestAnimationFrame(() => contentRef.current?.focus({ preventScroll: true }));
   };
 
   return createPortal(
@@ -155,8 +159,9 @@ export function SettingsDialog({
       aria-label={t("sidebar.settings")}
     >
       <div ref={dialogRef} className={`${styles.dialog} settings-dialog`}>
-        <div className={styles.workspace}>
+        <div className={styles.workspace} data-directory={showDirectory}>
           <nav className={`${styles.navigation} settings-navigation`} aria-label={t("settings.navigation")}>
+            <div className={styles.navHeader}>
             <button
               className={styles.backButton}
               type="button"
@@ -164,14 +169,20 @@ export function SettingsDialog({
               title={t("settings.back")}
               aria-label={t("settings.back")}
             >
-              <AliIcon name="arrowleft" size={16} />
+              <AliIcon name="arrowleft" size={17} strokeWidth={1.7} />
               <span className={styles.backLabel}>{t("settings.back")}</span>
             </button>
+            <button type="button" className={styles.directoryButton} aria-controls={directoryId}
+              aria-expanded={showDirectory} onClick={() => { setSearchQuery(""); setShowDirectory((value) => !value); }}>
+              <AliIcon name="layers" size={16} strokeWidth={1.7} />
+              <span>{t("settings.directory")}</span>
+            </button>
             <label className={styles.navSearch}>
-              <AliIcon name="search" size={14} />
-              <input value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder={t("settings.searchPlaceholder")} aria-label={t("settings.searchPlaceholder")} />
+              <AliIcon name="search" size={16} strokeWidth={1.7} />
+              <input value={searchQuery} onChange={(event) => { setSearchQuery(event.target.value); setShowDirectory(false); }} placeholder={t("settings.searchPlaceholder")} aria-label={t("settings.searchPlaceholder")} />
             </label>
-            <div className={styles.desktopGroups}>
+            </div>
+            <div className={styles.desktopGroups} id={directoryId}>
             {SETTINGS_GROUPS.map((group) => {
               const entries = filteredEntries.filter((entry) => entryInGroup(entry, group));
               if (entries.length === 0) return null;
@@ -192,12 +203,12 @@ export function SettingsDialog({
                 ))}</div>
               </div>;
             })}
-            </div>
             {filteredEntries.length === 0 ? <div className={styles.navEmpty} role="status">{t("settings.searchEmpty")}</div> : null}
+            </div>
           </nav>
 
-          <main className={`${styles.content} settings-content`}>
-            <div className={`${styles.contentBody}${embedded ? ` ${styles.contentBodyEmbedded}` : ""}`}>
+          <main ref={contentRef} tabIndex={-1} className={`${styles.content} settings-content`} data-settings-page={searching ? "search" : activeEntry.key}>
+            <div key={activeEntry.key} className={`${styles.contentBody}${embedded ? ` ${styles.contentBodyEmbedded}` : ""}`}>
             <div className={`${styles.contentCanvas} settings-embedded-section`} data-embedded={embedded} data-wide={widePage}
               data-full-width={embedded && activeKey === "appearance"}>
             <div className={styles.tabPanel}>
@@ -216,7 +227,7 @@ export function SettingsDialog({
                           <span className={styles.rowTitle}>{t(entry.labelKey)}</span>
                           {section && entry.labelKey !== section.labelKey && <span className={styles.rowDescription}>{t(section.labelKey)}</span>}
                         </span>
-                        <AliIcon name="chevron-right" size={15} />
+                        <AliIcon name="chevron-right" size={16} strokeWidth={1.7} />
                       </button>
                     );
                   })}
@@ -224,28 +235,7 @@ export function SettingsDialog({
               </>
             ) : <>
               {activeEntry.key === "browser" ? <BrowserSettings requestedPage={targetItem?.id} /> : activeEntry.key === "general" ? (
-                <SettingsPage title={t("settings.general")}>
-                  <SettingsSection>
-                    {onOpenOnboarding ? (
-                      <SettingsRow
-                        title={t("settings.firstRunGuideTitle")}
-                        settingsId="general.onboarding"
-                      >
-                        <button className={primitiveStyles.buttonPrimary} type="button" onClick={onOpenOnboarding}>
-                          <AliIcon name="play" size={13} />
-                          {t("settings.firstRunGuideAction")}
-                        </button>
-                      </SettingsRow>
-                    ) : null}
-                    {desktop.available ? (
-                      <>
-                        <div data-settings-id="general.autoLaunch"><DesktopAutoLaunchSetting /></div>
-                        <DesktopUpdateSourceSetting />
-                        <DesktopUpdateScheduleSetting />
-                      </>
-                    ) : null}
-                  </SettingsSection>
-                </SettingsPage>
+                <GeneralSettingsPage desktop={desktop.available} onOpenOnboarding={onOpenOnboarding} />
               ) : activeKey === "laboratory" ? <LaboratorySettings cwd={modelCwd} /> : activeKey === "data" ? (
                 <DataSettingsPage open={open} desktopAvailable={desktop.available} />
               ) : activeKey === "network" ? (

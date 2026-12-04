@@ -493,24 +493,25 @@ a.primaryButton {
 }
 
 .embedded { background: var(--settings-page-background, var(--bg)); backdrop-filter: none; }
-.embedded .header { padding: 28px 32px 18px; border-bottom: 0; }
-.embedded .title { font-size: calc(var(--text-lg) * 1.28); font-weight: 650; letter-spacing: -0.02em; }
-.embedded .subtitle { margin-top: 8px; font-size: var(--text-sm); }
-.embedded .body { min-height: 0; padding: 0 32px 40px; }
-.embedded .body > * { max-width: 860px; }
-.embedded .displayCard,
-.embedded .modeCard,
-.embedded .modelCard,
-.embedded .importCard,
-.embedded .petStage,
-.embedded .petChoice,
-.embedded .petDropZone {
-  border-color: color-mix(in srgb, var(--border) 65%, transparent);
-  background: var(--settings-panel-background, var(--surface-muted));
+.title { margin: 0; }
+.embedded .header { padding: var(--settings-top, 28px) var(--settings-inline, 32px) 22px; border-bottom: 0; }
+.embedded .title { font-size: var(--settings-title-size, calc(var(--text-lg) * 1.28)); font-weight: 650; letter-spacing: -0.02em; }
+.embedded .body { min-height: 0; padding: 0 var(--settings-inline, 32px) 38px; gap: 0; }
+.embedded .body > * { max-width: 900px; }
+.groupTitle { margin: 0; padding: 5px 0; font-size: var(--settings-section-size, var(--text-sm)); }
+.embedded :is(.displayCard, .modeCard, .modelCard, .importCard) {
+  min-height: 54px;
+  padding: 10px 0;
+  border: 0;
+  border-bottom: 1px solid var(--settings-rule, var(--border));
+  border-radius: 0;
+  background: transparent;
   box-shadow: none;
 }
-
-@media (max-width: 760px) {
-  .embedded .header { padding: 22px 18px 16px; }
-  .embedded .body { padding: 0 18px 32px; }
-}
+.embedded :is(.displayIcon, .modeIcon, .modelIcon, .importIcon) { display: none; }
+.embedded .primaryButton { background: var(--bg); color: var(--text); border: 1px solid var(--border); white-space: normal; }
+.embedded .section { margin-top: 19px; }
+.embedded .sectionTitle { font-size: var(--settings-section-size, var(--text-sm)); }
+.embedded .petStage { background: var(--bg); box-shadow: none; }
+.embedded .petChoice { background: var(--bg); }
+.embedded .petDropZone { box-shadow: none; }

@@ -253,9 +253,9 @@ export function AutomationPanel({ automationId, sessionId, sessionName, cwd, emb
       {items.length === 0 && (loading || error) ? <div className={styles.state} role="status">{loading ? t("automations.loading") : null}</div> : items.length === 0 ? <div className={styles.empty}><AliIcon name="calendar" size={22} /><strong>{t("automations.empty")}</strong><span>{t("automations.emptyDescription")}</span></div> : items.map((item) => <button className={styles.listItem} type="button" key={item.id} aria-label={`${item.name} · ${item.status === "ACTIVE" ? t("automations.active") : t("automations.paused")} · ${scheduleLabel(item.rrule, t)}`} onClick={() => select(item.id)}>
         <span className={styles.clock}><AliIcon name="calendar" size={16} /></span>
         <span className={styles.listText}><strong>{item.name}</strong><small>{item.status === "ACTIVE" ? t("automations.active") : t("automations.paused")} · {scheduleLabel(item.rrule, t)}</small></span>
-        <span className={styles.chevron}>›</span>
+        <AliIcon name="chevron-right" size={16} strokeWidth={1.7} className={styles.chevron} />
       </button>)}
-    </div> : !creating && !detailReady ? <div className={styles.state} role="status">{!error ? t("automations.loading") : null}</div> : <div className={styles.editor}>
+    </div> : !creating && !detailReady ? <div className={styles.state} role="status">{!error ? t("automations.loading") : null}</div> : <div className={styles.editorFrame}><div className={styles.editor}>
       <label className={styles.promptField}>
         <span>{t("automations.name")}</span>
         <input value={draft.name} maxLength={200} onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))} placeholder={t("automations.namePlaceholder")} />
@@ -295,6 +295,7 @@ export function AutomationPanel({ automationId, sessionId, sessionName, cwd, emb
         {detail.runs.length === 0 ? <div className={styles.noRuns}>{t("automations.noRuns")}</div> : null}
       </section> : null}
 
+      </div>
       <footer className={styles.footer}>
         {!creating ? <button type="button" onClick={runNow} disabled={saving || detail?.automation.running}>{detail?.automation.running ? t("automations.running") : t("automations.runNow")}</button> : null}
         {!creating ? <button type="button" className={styles.danger} onClick={remove} disabled={saving}>{t("automations.delete")}</button> : null}

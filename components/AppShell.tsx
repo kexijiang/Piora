@@ -1,4 +1,5 @@
 "use client";
+import { SettingsProjectEmpty } from "./settings/SettingsProjectEmpty";
 import { brandText, APP_DISPLAY_NAME } from "@/lib/branding";
 import { requestGitStatus } from "@/lib/git-status-client";
 
@@ -2167,7 +2168,10 @@ export function AppShell() {
   }, [currentProjectCwd]);
 
   const settingsProjectCwd = projectCwd ?? activeCwd;
-  const chooseSettingsProject = <div style={{ padding: 32, display: "grid", alignContent: "start", gap: 16 }}><p>{translate("settings.capabilities.noProject")}</p><button type="button" style={{ justifySelf: "start", padding: "8px 14px", borderRadius: "var(--radius-control)", border: "1px solid var(--border)", color: "var(--text)", background: "var(--bg-panel)", cursor: "pointer" }} onClick={() => { setSettingsDialogOpen(false); handleOpenProjectPicker(); }}>{translate("projectMenu.switchProject")}</button></div>;
+  const chooseSettingsProject = (title: string) => <SettingsProjectEmpty title={title} onChoose={() => {
+    setSettingsDialogOpen(false);
+    handleOpenProjectPicker();
+  }} />;
   const activeCwdName = activeCwd ? getFileName(activeCwd) || activeCwd : null;
   const baseWindowTitle = activeCwdName ? `${activeCwdName} - ${APP_DISPLAY_NAME}` : brandText("Piora");
   const hasPendingInput = runningTaskSnapshots.some((snapshot) => snapshot.pendingApproval);
@@ -2247,7 +2251,7 @@ export function AppShell() {
         shell: <SmartShellSettings />,
         tools: (currentProjectPath ?? settingsProjectCwd) ? (
           <ProjectToolsConfig cwd={(currentProjectPath ?? settingsProjectCwd)!} onChanged={setSessionCapabilities} mcpFocus={mcpToolsFocus} onClearMcpFocus={() => setMcpToolsFocus(null)} />
-        ) : chooseSettingsProject,
+        ) : chooseSettingsProject(translate("projectTools.title")),
         automations: (
           <AutomationPanel
             embedded
@@ -2264,7 +2268,7 @@ export function AppShell() {
             sessionId={selectedSession?.id ?? null}
             onReloaded={() => setSessionKey((key) => key + 1)}
           />
-        ) : chooseSettingsProject,
+        ) : chooseSettingsProject(translate("settings.extensions")),
         models: (
           <ModelsConfig
             embedded
@@ -2277,7 +2281,7 @@ export function AppShell() {
         ),
         skills: settingsProjectCwd ? (
           <SkillsConfig embedded cwd={settingsProjectCwd!} onClose={() => setSettingsKey("skills")} />
-        ) : chooseSettingsProject,
+        ) : chooseSettingsProject(translate("common.skills")),
         plugins: settingsProjectCwd ? (
           <PluginsConfig
             embedded
@@ -2287,7 +2291,7 @@ export function AppShell() {
             onOpenProjectTools={(server) => { setMcpToolsFocus(server); setSettingsKey("tools"); }}
             onReloaded={() => setSessionKey((key) => key + 1)}
           />
-        ) : chooseSettingsProject,
+        ) : chooseSettingsProject(translate("common.plugins")),
         appearance: <AppearanceSettings />,
         speech: (
           <SpeechSettings />

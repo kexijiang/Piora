@@ -71,7 +71,7 @@ export function RuntimeLogSettings() {
   };
   const busy = saving || loading || action === "copying" || action === "opening";
   return (
-    <SettingsSection settingsId="general.runtimeLog">
+    <SettingsSection title={t("settings.runtimeLog.title")} settingsId="general.runtimeLog">
       <SettingsRow
         title={t("settings.runtimeLog.title")}
         description={

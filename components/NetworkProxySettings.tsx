@@ -91,18 +91,11 @@ export function NetworkProxySettings() {
     }
   }, [saveAndApply, t]);
 
-  const modes: NetworkProxyMode[] = ["system", "manual", "direct"];
+  const modes: NetworkProxyMode[] = ["system", "direct", "manual"];
 
   return (
-    <SettingsPage
-      title={t("networkProxy.title")}
-      actions={
-        <button type="button" className={primitiveStyles.button} disabled={loading || busy} onClick={() => void run("test")}>
-          {busy ? t("networkProxy.applying") : t("networkProxy.test")}
-        </button>
-      }
-    >
-      <SettingsSection>
+    <SettingsPage title={t("networkProxy.title")}>
+      <SettingsSection title={t("networkProxy.preferences")}>
         <SettingsRow
           title={t("networkProxy.mode")}
           description={t(`networkProxy.mode.${draft.mode}Description`)}
@@ -126,8 +119,7 @@ export function NetworkProxySettings() {
         </SettingsRow>
 
         {draft.mode === "manual" ? (
-          <div style={{ padding: "14px 16px 16px", display: "grid", gap: 12 }}>
-            <div className={styles.fields} style={{ marginTop: 0 }}>
+            <div className={styles.fields}>
               <label>
                 <span>{t("networkProxy.address")}</span>
                 <input
@@ -156,17 +148,21 @@ export function NetworkProxySettings() {
                 <small>{t("networkProxy.bypassHint")}</small>
               </label>
             </div>
-            <div className={primitiveStyles.compactFooter}>
-              <span />
-              <button type="button" className={primitiveStyles.buttonPrimary} disabled={loading || busy || !dirty} onClick={() => void run("save")}>
-                {busy ? t("networkProxy.applying") : t("networkProxy.save")}
-              </button>
-            </div>
-          </div>
         ) : null}
 
-        {error ? <div style={{ padding: "10px 16px" }} className={primitiveStyles.statusError} role="alert">{error}</div> : null}
-        {result ? <div style={{ padding: "10px 16px" }} className={primitiveStyles.statusText} role="status">{result}</div> : null}
+        <div className={styles.footer}>
+          {error && <div className={primitiveStyles.statusError} role="alert">{error}</div>}
+          {result && <div className={primitiveStyles.statusText} role="status">{result}</div>}
+          {dirty && !error && !result && <p>{t("networkProxy.testAppliesChanges")}</p>}
+          <div className={styles.actions}>
+            <button type="button" className={primitiveStyles.button} disabled={loading || busy} onClick={() => void run("test")}>
+              {t("networkProxy.test")}
+            </button>
+            {draft.mode === "manual" && <button type="button" className={primitiveStyles.buttonPrimary} disabled={loading || busy || !dirty} onClick={() => void run("save")}>
+              {busy ? t("networkProxy.applying") : t("networkProxy.save")}
+            </button>}
+          </div>
+        </div>
       </SettingsSection>
     </SettingsPage>
   );

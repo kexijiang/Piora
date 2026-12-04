@@ -1,9 +1,10 @@
-/* Codex-style minimalist settings layout primitives */
+/* Shared settings layout and controls. */
 
 .page {
   width: 100%;
   display: grid;
-  gap: 22px;
+  min-width: 0;
+  gap: 26px;
 }
 
 .pageHeader {
@@ -11,6 +12,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
+  flex-wrap: wrap;
 }
 
 .pageHeaderCopy {
@@ -20,10 +22,13 @@
 .pageHeaderCopy h2 {
   margin: 0;
   color: var(--text);
-  font-size: calc(var(--text-lg) * 1.24);
+  font-size: var(--settings-title-size, calc(var(--text-lg) * 1.24));
   font-weight: 650;
   letter-spacing: -0.02em;
+  line-height: 1.23;
 }
+
+.pageHeaderCopy p { margin: 7px 0 0; color: var(--text-muted); font-size: var(--text-sm); }
 
 .pageHeaderActions {
   flex-shrink: 0;
@@ -34,12 +39,13 @@
 
 .pageStack {
   display: grid;
-  gap: 20px;
+  gap: 25px;
 }
 
 .section {
   display: grid;
-  gap: 8px;
+  min-width: 0;
+  gap: 5px;
 }
 
 .sectionHeader {
@@ -47,13 +53,13 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 0 2px;
+  padding: 0;
 }
 
 .sectionTitle {
   margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
+  color: var(--text);
+  font-size: var(--settings-section-size, var(--text-sm));
   font-weight: 600;
   letter-spacing: 0.01em;
 }
@@ -65,14 +71,11 @@
 }
 
 .sectionCard {
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
-  border-radius: var(--radius-panel);
-  background: color-mix(in srgb, var(--bg-panel) 28%, var(--bg));
+  min-width: 0;
 }
 
-.sectionCard > :not(:first-child) {
-  border-top: 1px solid color-mix(in srgb, var(--border) 62%, transparent);
+.sectionCard > * {
+  border-bottom: 1px solid var(--settings-rule, var(--border));
 }
 
 .row {
@@ -80,8 +83,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  min-height: 52px;
-  padding: 12px 16px;
+  min-height: 54px;
+  padding: 10px 0;
 }
 
 .rowCopy {
@@ -99,7 +102,7 @@
 .rowTitle {
   color: var(--text);
   font-size: var(--text-sm);
-  font-weight: 580;
+  font-weight: 535;
   line-height: 1.4;
 }
 
@@ -120,44 +123,46 @@
 }
 
 .rowControl {
-  flex-shrink: 0;
+  min-width: 0;
+  flex: 0 1 auto;
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px 10px;
 }
 
 .switch {
   position: relative;
-  width: 38px;
-  height: 22px;
-  flex: 0 0 38px;
+  width: 36px;
+  height: 20px;
+  flex: 0 0 36px;
   padding: 0;
   border: 1px solid var(--border);
   border-radius: 999px;
-  background: var(--bg-panel);
+  background: color-mix(in srgb, var(--text-muted) 35%, var(--bg));
   cursor: pointer;
   transition: background 140ms ease, border-color 140ms ease;
 }
 
 .switch span {
   position: absolute;
-  top: 2px;
-  left: 2px;
+  top: 1px;
+  left: 1px;
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: var(--text-dim);
+  background: #fff;
   transition: transform 140ms ease, background 140ms ease;
 }
 
 .switch[aria-checked="true"] {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  border-color: var(--settings-accent, var(--accent));
+  background: var(--settings-accent, var(--accent));
 }
 
 .switch[aria-checked="true"] span {
   transform: translateX(16px);
-  background: var(--accent);
 }
 
 .switch:disabled {
@@ -168,18 +173,20 @@
 .segmented {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  padding: 3px;
+  gap: 1px;
+  padding: 1px;
+  max-width: 100%;
+  flex-wrap: wrap;
   border: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
-  border-radius: var(--radius-control);
+  border-radius: var(--settings-control-radius, var(--radius-control));
   background: var(--bg);
 }
 
 .segmentedButton {
-  min-height: 28px;
+  min-height: 29px;
   padding: 0 11px;
   border: 0;
-  border-radius: calc(var(--radius-control) - 2px);
+  border-radius: calc(var(--settings-control-radius, var(--radius-control)) - 1px);
   background: transparent;
   color: var(--text-muted);
   font: inherit;
@@ -195,8 +202,8 @@
 }
 
 .segmentedButton[aria-pressed="true"] {
-  background: var(--bg-selected);
-  color: var(--text);
+  background: var(--settings-accent, var(--bg-selected));
+  color: var(--settings-accent-ink, var(--text));
   font-weight: 620;
 }
 
@@ -208,10 +215,10 @@
 .select {
   min-width: 170px;
   max-width: 240px;
-  min-height: 32px;
+  min-height: 33px;
   padding: 4px 28px 4px 10px;
   border: 1px solid color-mix(in srgb, var(--border) 86%, transparent);
-  border-radius: var(--radius-control);
+  border-radius: var(--settings-control-radius, var(--radius-control));
   background: var(--bg);
   color: var(--text);
   font: inherit;
@@ -226,13 +233,13 @@
 }
 
 .button {
-  min-height: 30px;
+  min-height: 33px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 4px 11px;
   border: 1px solid color-mix(in srgb, var(--border) 88%, transparent);
-  border-radius: var(--radius-control);
+  border-radius: var(--settings-control-radius, var(--radius-control));
   background: var(--bg);
   color: var(--text);
   font: inherit;
@@ -253,15 +260,15 @@
 }
 
 .buttonPrimary {
-  min-height: 30px;
+  min-height: 33px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 4px 12px;
-  border: 1px solid var(--text);
-  border-radius: var(--radius-control);
-  background: var(--btn-primary-bg);
-  color: var(--btn-primary-fg);
+  border: 1px solid var(--settings-accent, var(--btn-primary-bg));
+  border-radius: var(--settings-control-radius, var(--radius-control));
+  background: var(--settings-accent, var(--btn-primary-bg));
+  color: var(--settings-accent-ink, var(--btn-primary-fg));
   font: inherit;
   font-size: var(--text-xs);
   font-weight: 620;
@@ -270,13 +277,49 @@
 }
 
 .buttonPrimary:hover:not(:disabled) {
-  background: var(--btn-primary-bg-hover);
+  background: color-mix(in srgb, var(--settings-accent, var(--btn-primary-bg-hover)) 85%, var(--text));
 }
 
 .buttonPrimary:disabled {
   cursor: not-allowed;
   opacity: 0.48;
 }
+
+.tabs {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 22px;
+  max-width: 100%;
+  border-bottom: 1px solid var(--settings-rule, var(--border));
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.tabs button {
+  position: relative;
+  flex: 0 0 auto;
+  min-height: 39px;
+  padding: 8px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.tabs button:hover,
+.tabs button[aria-selected="true"] { color: var(--settings-accent, var(--accent)); }
+.tabs button[aria-selected="true"] { font-weight: 650; }
+.tabs button[aria-selected="true"]::after {
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  content: "";
+}
+.tabs button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -3px; }
 
 .disclosure {
   display: block;
@@ -288,10 +331,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 11px 16px;
+  min-height: 48px;
+  padding: 10px 0;
   cursor: pointer;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
+  color: var(--text);
+  font-size: var(--text-sm);
   font-weight: 600;
   user-select: none;
 }
@@ -307,7 +351,7 @@
 
 .disclosureLabel {
   min-width: 0;
-  flex-shrink: 0;
+  overflow-wrap: anywhere;
 }
 
 .disclosureRight {
@@ -339,9 +383,8 @@
 .disclosureBody {
   display: grid;
   gap: 14px;
-  padding: 14px 16px 16px;
-  border-top: 1px solid color-mix(in srgb, var(--border) 62%, transparent);
-  background: color-mix(in srgb, var(--bg) 52%, transparent);
+  padding: 14px 0 18px;
+  border-top: 1px solid var(--settings-rule, var(--border));
 }
 
 .modalBackdrop {
@@ -454,13 +497,10 @@
 @media (max-width: 600px) {
   .row {
     flex-wrap: wrap;
-    align-items: flex-start;
+    column-gap: 12px;
   }
 
-  .rowControl {
-    width: 100%;
-    justify-content: flex-end;
-  }
+  .rowCopy { flex-basis: min(45%, 145px); }
 }
 
 .gridTwo {

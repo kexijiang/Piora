@@ -1,4 +1,5 @@
 import { filterFileEntries } from "./file-fuzzy.ts";
+import type { AliIconName } from "../components/AliIcon";
 
 export type SettingsKey = "browser" | "laboratory" | "desktopExtensions" | "general" | "data" | "network" | "conversation" | "prompts" | "shortcuts" | "speech" | "automations" | "models" | "modelRuntime" | "shell" | "tools" | "extensions" | "skills" | "plugins" | "appearance" | "companion" | "usage" | "archived" | "trash";
 
@@ -6,40 +7,40 @@ export interface SettingsPage {
   key: SettingsKey;
   labelKey: string;
   descriptionKey: string;
-  icon: string;
+  icon: AliIconName;
 }
 
 export const SETTINGS_GROUPS: readonly { labelKey: string; pages: readonly SettingsPage[] }[] = [
   { labelKey: "settings.group.experience", pages: [
-    { key: "general", labelKey: "settings.page.app", descriptionKey: "settings.page.appDescription", icon: "layout" },
-    { key: "appearance", labelKey: "settings.page.appearance", descriptionKey: "settings.appearanceDescription", icon: "skin" },
-    { key: "conversation", labelKey: "settings.conversation", descriptionKey: "settings.conversationDescription", icon: "message" },
-    { key: "prompts", labelKey: "settings.page.prompts", descriptionKey: "settings.page.promptsDescription", icon: "solution" },
-    { key: "shortcuts", labelKey: "settings.shortcuts", descriptionKey: "settings.shortcutsDescription", icon: "setting" },
+    { key: "general", labelKey: "settings.page.app", descriptionKey: "settings.page.appDescription", icon: "setting" },
+    { key: "appearance", labelKey: "settings.page.appearance", descriptionKey: "settings.appearanceDescription", icon: "desktop" },
+    { key: "conversation", labelKey: "settings.conversation", descriptionKey: "settings.conversationDescription", icon: "chat-bubble" },
+    { key: "prompts", labelKey: "settings.page.prompts", descriptionKey: "settings.page.promptsDescription", icon: "layers" },
+    { key: "shortcuts", labelKey: "settings.shortcuts", descriptionKey: "settings.shortcutsDescription", icon: "keyboard" },
   ] },
   { labelKey: "settings.group.modelWorkflow", pages: [
-    { key: "models", labelKey: "settings.page.models", descriptionKey: "settings.modelsDescription", icon: "api" },
-    { key: "shell", labelKey: "shell.title", descriptionKey: "shell.description", icon: "code" },
+    { key: "models", labelKey: "settings.page.models", descriptionKey: "settings.modelsDescription", icon: "package" },
+    { key: "shell", labelKey: "shell.title", descriptionKey: "shell.description", icon: "terminal-prompt" },
     { key: "automations", labelKey: "automations.title", descriptionKey: "automations.description", icon: "calendar" },
     { key: "speech", labelKey: "speech.title", descriptionKey: "speech.description", icon: "microphone" },
   ] },
   { labelKey: "settings.group.capabilities", pages: [
-    { key: "tools", labelKey: "projectTools.title", descriptionKey: "projectTools.description", icon: "build" },
-    { key: "extensions", labelKey: "settings.extensions", descriptionKey: "settings.manageExtensionsDescription", icon: "package" },
-    { key: "plugins", labelKey: "common.plugins", descriptionKey: "settings.pluginsDescription", icon: "package" },
-    { key: "skills", labelKey: "common.skills", descriptionKey: "settings.skillsDescription", icon: "solution" },
-    { key: "desktopExtensions", labelKey: "desktopExtensions.title", descriptionKey: "desktopExtensions.description", icon: "robot" },
+    { key: "tools", labelKey: "projectTools.title", descriptionKey: "projectTools.description", icon: "folder" },
+    { key: "extensions", labelKey: "settings.extensions", descriptionKey: "settings.manageExtensionsDescription", icon: "puzzle" },
+    { key: "plugins", labelKey: "common.plugins", descriptionKey: "settings.pluginsDescription", icon: "plug" },
+    { key: "skills", labelKey: "common.skills", descriptionKey: "settings.skillsDescription", icon: "zap" },
+    { key: "desktopExtensions", labelKey: "desktopExtensions.title", descriptionKey: "desktopExtensions.description", icon: "desktop" },
   ] },
   { labelKey: "settings.group.connections", pages: [
     { key: "browser", labelKey: "browserPreferences.title", descriptionKey: "browserPreferences.description", icon: "earth" },
-    { key: "network", labelKey: "networkProxy.title", descriptionKey: "networkProxy.description", icon: "link" },
-    { key: "companion", labelKey: "companion.settingsTitle", descriptionKey: "settings.companionDescription", icon: "robot" },
+    { key: "network", labelKey: "networkProxy.title", descriptionKey: "networkProxy.description", icon: "branch-network" },
+    { key: "companion", labelKey: "companion.settingsTitle", descriptionKey: "settings.companionDescription", icon: "paw" },
   ] },
   { labelKey: "settings.group.appData", pages: [
-    { key: "laboratory", labelKey: "laboratory.title", descriptionKey: "laboratory.description", icon: "rocket" },
+    { key: "laboratory", labelKey: "laboratory.title", descriptionKey: "laboratory.description", icon: "flask" },
     { key: "data", labelKey: "settings.page.data", descriptionKey: "settings.page.dataDescription", icon: "database" },
     { key: "usage", labelKey: "usage.title", descriptionKey: "usage.description", icon: "chart-no-axes-column" },
-    { key: "archived", labelKey: "settings.page.history", descriptionKey: "settings.page.historyDescription", icon: "archive" },
+    { key: "archived", labelKey: "settings.page.history", descriptionKey: "settings.page.historyDescription", icon: "history" },
   ] },
 ];
 

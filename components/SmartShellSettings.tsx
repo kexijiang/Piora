@@ -12,7 +12,6 @@ import {
   SettingsSegmented,
 } from "./settings/SettingsPrimitives";
 import primitiveStyles from "./settings/SettingsPrimitives.module.css";
-import styles from "./workspace/SmartShell.module.css";
 
 const TIMEOUT_PRESETS = [
   { id: "5m", minutes: 5 },
@@ -107,7 +106,7 @@ export function SmartShellSettings() {
 
   return (
     <SettingsPage title={t("shell.title")}>
-      <SettingsSection>
+      <SettingsSection title={t("shell.section.native")}>
         <SettingsRow
           title={t("shell.defaultShell")}
           description={
@@ -135,7 +134,10 @@ export function SmartShellSettings() {
             {config?.profiles.map(profile => <option key={profile.executable} value={profile.executable}>{profile.label}{profile.bundled ? ` (${t("shell.bundled")})` : ""}</option>)}
           </select>
         </SettingsRow>
+        <SettingsRow title={t("shell.history")} description={t("shell.nativeHistoryHint")} settingsId="shell.history" />
+      </SettingsSection>
 
+      <SettingsSection title={t("shell.section.agent")}>
         <div data-settings-id="shell.agentTimeout">
           <SettingsRow
             title={t("shell.agentTimeoutTitle")}
@@ -169,10 +171,10 @@ export function SmartShellSettings() {
             />
           </SettingsRow>
           {activeTimeoutPreset === "custom" ? (
-            <div style={{ padding: "0 16px 14px", display: "flex", alignItems: "flex-end", gap: 10 }}>
-              <label className={styles.timeoutField} style={{ flex: 1 }}>
-                <span>{t("shell.agentTimeoutMinutes")}</span>
+            <SettingsRow title={<label htmlFor="agent-timeout-minutes">{t("shell.agentTimeoutMinutes")}</label>}>
                 <input
+                  id="agent-timeout-minutes"
+                  className={primitiveStyles.input}
                   type="number"
                   min={1 / 60}
                   max={2_147_483 / 60}
@@ -181,7 +183,6 @@ export function SmartShellSettings() {
                   disabled={timeoutMinutes === null || saving}
                   onChange={(event) => { setTimeoutMinutes(event.target.value); setError(null); setSaved(false); }}
                 />
-              </label>
               <button
                 type="button"
                 className={primitiveStyles.buttonPrimary}
@@ -190,15 +191,10 @@ export function SmartShellSettings() {
               >
                 {saving ? t("shell.agentTimeoutSaving") : t("shell.save")}
               </button>
-            </div>
+            </SettingsRow>
           ) : null}
         </div>
 
-        <SettingsRow
-          title={t("shell.history")}
-          description={t("shell.nativeHistoryHint")}
-          settingsId="shell.history"
-        />
       </SettingsSection>
     </SettingsPage>
   );

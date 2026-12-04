@@ -24,6 +24,23 @@ export function InterfaceTransparencySettings() {
         <h3 id={`${id}-title`}>{t("appearance.transparency.title")}</h3>
       </div>
       <p id={`${id}-hint`}>{t("appearance.transparency.liveHint")}</p>
+      <div className={styles.adjustment}>
+        <label htmlFor={id}>{t("appearance.transparency.title")}</label>
+        <div className={styles.adjustmentTrack}>
+          <span>{t("appearance.transparency.opaque")}</span>
+          <input id={id} className={styles.range} type="range" min={0} max={100} step={1}
+            value={transparency} aria-describedby={`${id}-hint`} aria-valuetext={`${transparency}%`}
+            onChange={event => setTransparency(Number(event.currentTarget.value))} />
+          <span>{t("appearance.transparency.clear")}</span>
+        </div>
+        <label className={styles.number}><span className={styles.srOnly}>{t("appearance.transparency.value")}</span>
+          <input type="number" min={0} max={100} step={1} inputMode="numeric" value={numberDraft}
+            onChange={event => { const value = event.currentTarget.value; setNumberDraft(value); if (value !== "" && Number(value) >= 0 && Number(value) <= 100) setTransparency(Number(value)); }}
+            onBlur={commitNumber} onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} />
+          <span aria-hidden="true">%</span>
+        </label>
+      </div>
+      <h3 className={styles.previewHeading}>{t("appearance.transparency.preview")}</h3>
       <div className={styles.preview} aria-hidden="true">
         <div className={styles.previewColumn}>
           <span className={styles.previewTitle}>{t("appearance.transparency.composer")}</span>
@@ -41,19 +58,6 @@ export function InterfaceTransparencySettings() {
           </div>
         </div>
       </div>
-      <div className={styles.label}>
-        <label htmlFor={id}>{t("appearance.transparency.title")}</label>
-        <label className={styles.number}><span className={styles.srOnly}>{t("appearance.transparency.value")}</span>
-          <input type="number" min={0} max={100} step={1} inputMode="numeric" value={numberDraft}
-            onChange={event => { const value = event.currentTarget.value; setNumberDraft(value); if (value !== "" && Number(value) >= 0 && Number(value) <= 100) setTransparency(Number(value)); }}
-            onBlur={commitNumber} onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} />
-          <span aria-hidden="true">%</span>
-        </label>
-      </div>
-      <input id={id} className={styles.range} type="range" min={0} max={100} step={1}
-        value={transparency} aria-describedby={`${id}-hint`} aria-valuetext={`${transparency}%`}
-        onChange={event => setTransparency(Number(event.currentTarget.value))} />
-      <div className={styles.ends}><span>{t("appearance.transparency.opaque")}</span><span>{t("appearance.transparency.clear")}</span></div>
       <div className={styles.footer}><p>{t("appearance.transparency.appliesTo")}</p><button type="button" onClick={reset}>{t("appearance.transparency.reset")}</button></div>
       <p>{t("appearance.transparency.readability")}</p>
       <p className={styles.reduced}>{t("appearance.transparency.reduced")}</p>

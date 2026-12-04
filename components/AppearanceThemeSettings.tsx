@@ -12,20 +12,20 @@ export function AppearanceThemeSettings() {
   const { theme, themes, setTheme } = useTheme();
   const [moreThemesOpen, setMoreThemesOpen] = useState(false);
   return <div className={styles.themeContent}>
-    <div data-settings-id="appearance.looks"><AppearanceLooks /></div>
     <section data-settings-id="appearance.theme" aria-labelledby="settings-appearance-theme" className={styles.themeSection}>
       <h3 id="settings-appearance-theme">{t("appearance.theme")}</h3>
       <div role="radiogroup" aria-label={t("appearance.theme")} className={styles.themeGrid}>
         {themes.filter(({ id }) => id === "light" || id === "dark").map(preset => <ThemeOption key={preset.id} preset={preset} theme={theme} onSelect={setTheme} translate={t} />)}
       </div>
       <button type="button" className={styles.moreThemes} aria-expanded={moreThemesOpen} onClick={() => setMoreThemesOpen(open => !open)}>
-        <AliIcon name={moreThemesOpen ? "arrowdown" : "arrowright"} size={12} />
-        <span>{t("theme.more")}</span><span>{themes.length - 2}</span>
+        <AliIcon name={moreThemesOpen ? "chevron-down" : "chevron-right"} size={14} strokeWidth={1.7} />
+        <span>{t("theme.more")}</span>
       </button>
       {moreThemesOpen && <div role="radiogroup" aria-label={t("theme.more")} className={styles.themeGrid}>
         {themes.filter(({ id }) => id !== "light" && id !== "dark").map(preset => <ThemeOption key={preset.id} preset={preset} theme={theme} onSelect={setTheme} translate={t} />)}
       </div>}
     </section>
+    <div data-settings-id="appearance.looks"><AppearanceLooks /></div>
   </div>;
 }
 

@@ -150,13 +150,14 @@ export function BrowserRecords({
                 <h4>{date(row.visited)}</h4>
               )}
               <div className={styles.record} data-visit-id={row.id}>
-                <AliIcon name="earth" size={16} />
+                <AliIcon name="file" size={17} strokeWidth={1.7} />
                 <button className={styles.link} type="button" title={row.url} onClick={() => navigate(row.url)}>
                   <strong>{row.title || row.url}</strong>
                   <small>
-                    {time(row.visited)} · {row.url}
+                    {row.url}
                   </small>
                 </button>
+                <time className={styles.visitTime} dateTime={new Date(row.visited).toISOString()}>{time(row.visited)}</time>
                 <button
                   type="button"
                   aria-label={copy("删除访问记录", "Delete visit")}

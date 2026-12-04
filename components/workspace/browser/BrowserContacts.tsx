@@ -52,6 +52,11 @@ export function ContactBook({ bridge, target }: { bridge: ToolsBridge; target?: 
   };
   return (
     <div className={styles.records}>
+      {!entry && <div className={styles.contactActions}>
+        <button type="button" className={styles.primary} onClick={() => setEntry({ ...empty })}>
+          <AliIcon name="plus" size={14} />{copy("新增联系人", "Add contact")}
+        </button>
+      </div>}
       {!rows.length && !entry && (
         <div className={styles.empty}>
           <AliIcon name="user" size={24} />
@@ -122,12 +127,7 @@ export function ContactBook({ bridge, target }: { bridge: ToolsBridge; target?: 
             </button>
           </div>
         </form>
-      ) : (
-        <button type="button" className={styles.primary} onClick={() => setEntry({ ...empty })}>
-          <AliIcon name="plus" size={14} />
-          {copy("新增联系人", "Add contact")}
-        </button>
-      )}
+      ) : null}
       {message && <p role="status">{message}</p>}
     </div>
   );

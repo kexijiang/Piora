@@ -2,7 +2,8 @@
 import { useEffect, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import type { DesktopUpdateState } from "./sidebar/sidebar-types";
-import styles from "./SettingsDialog.module.css";
+import { SettingsRow } from "./settings/SettingsPrimitives";
+import styles from "./settings/SettingsPrimitives.module.css";
 import updateStyles from "./DesktopUpdateSettings.module.css";
 
 export function DesktopUpdateSourceSetting() {
@@ -29,23 +30,31 @@ export function DesktopUpdateSourceSetting() {
     } catch { setFailed(true); }
     finally { setBusy(false); }
   }
-  return <div data-settings-id="general.updateSource" className={updateStyles.setting}>
-    <div className={updateStyles.field}>
-      <div className={updateStyles.copy}>
-        <div className={styles.rowTitle}>{t("settings.updateSource")}</div>
-      </div>
-      <span className={updateStyles.note}>{t("settings.updateSourceGithub")}</span>
-    </div>
-    {!unavailable && <div className={updateStyles.field}>
-      <span className={`${updateStyles.note} ${updateStyles.versions}`}>{t("settings.updateSourceVersions", { current: state.currentVersion, latest: state.latestVersion ?? state.availableVersion ?? "—" })}</span>
-      <button type="button" className="ui-button" disabled={disabled} onClick={() => void check()}>{t("settings.updateSourceCheck")}</button>
-    </div>}
-    {state?.status === "up-to-date" && <p role="status" className={updateStyles.note}>{t("settings.updateSourceNoUpgrade")}</p>}
-    {state?.status === "error" && <div role="alert" className={`ui-error ${updateStyles.status}`}>
-      <p>{t("settings.updateSourceFailed", { source: t("settings.updateSourceGithub") })} {state.error}</p>
-      <button type="button" className="ui-button" disabled={disabled} onClick={() => void check()}>{t("common.retry")}</button>
-    </div>}
-    {failed && <p role="alert" className={`ui-error ${updateStyles.status}`}>{t("settings.updateSourceSaveError")}</p>}
-    {state?.status === "unsupported" && <p id="desktop-update-source-unavailable" role="note" className={updateStyles.note}>{t(state.unsupportedReason === "non-stable" ? "settings.updateNonStableUnsupported" : "settings.updateScheduleUnsupported")}</p>}
-  </div>;
+  const latest = state?.latestVersion ?? state?.availableVersion;
+  const version = state?.currentVersion
+    ? latest
+      ? t("settings.updateSourceVersions", { current: state.currentVersion, latest })
+      : t("settings.updateCurrentVersion", { current: state.currentVersion })
+    : null;
+  return (
+    <SettingsRow
+      settingsId="general.updateSource"
+      title={t("settings.updateSource")}
+      description={(
+        <>
+          {version}
+          {(busy || state?.status === "checking") && <div role="status">{t("settings.updateChecking")}</div>}
+          {state?.status === "up-to-date" && <div role="status">{t("settings.updateSourceNoUpgrade")}</div>}
+          {state?.status === "error" && <div role="alert" className={styles.statusError}>{t("settings.updateSourceFailed", { source: "GitHub" })} {state.error}</div>}
+          {failed && <div role="alert" className={styles.statusError}>{t("settings.updateSourceSaveError")}</div>}
+          {state?.status === "unsupported" && <div role="note">{t(state.unsupportedReason === "non-stable" ? "settings.updateNonStableUnsupported" : "settings.updateScheduleUnsupported")}</div>}
+        </>
+      )}
+    >
+      <span className={updateStyles.source}>GitHub</span>
+      <button type="button" className={styles.button} disabled={disabled} onClick={() => void check()}>
+        {t(state?.status === "error" || failed ? "common.retry" : "settings.updateSourceCheck")}
+      </button>
+    </SettingsRow>
+  );
 }

@@ -190,7 +190,7 @@ export function ArchivedChatsSettings({ embedded = false, onChanged, onSessionDe
   }, [deletingAll, loadArchivedChats, onChanged, onSessionDeleted, sessions, t]);
 
   return (
-    <div className={styles.page} aria-busy={loading || deletingAll}>
+    <div className={embedded ? styles.embedded : styles.page} aria-busy={loading || deletingAll}>
       {!embedded ? (
         <header className={styles.header}>
           <div>

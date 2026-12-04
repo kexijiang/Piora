@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
-import styles from "./SettingsDialog.module.css";
+import { SettingsRow, SettingsSwitch } from "./settings/SettingsPrimitives";
+import styles from "./settings/SettingsPrimitives.module.css";
 import updateStyles from "./DesktopUpdateSettings.module.css";
 import type { DesktopUpdateState } from "./sidebar/sidebar-types";
 
@@ -31,24 +32,26 @@ export function DesktopUpdateScheduleSetting() {
     finally { setSaving(false); }
   }
 
-  return <div data-settings-id="general.updateSchedule" className={updateStyles.setting}>
-    <div className={updateStyles.field}>
-      <div className={updateStyles.copy}>
-        <div className={styles.rowTitle}>{t("settings.updateSchedule")}</div>
-      </div>
-      <button type="button" className={styles.switch} role="switch" aria-label={t("settings.updateSchedule")} aria-checked={state?.enabled ?? false}
-        aria-describedby={state && !state.supported ? "desktop-update-schedule-unavailable" : undefined}
-        disabled={!state?.supported || saving} onClick={() => void save(!state?.enabled, state?.time)}><span /></button>
-    </div>
-    {state && !state.supported && <p id="desktop-update-schedule-unavailable" role="note" className={updateStyles.note}>{t(state.unsupportedReason === "non-stable" ? "settings.updateNonStableUnsupported" : "settings.updateScheduleUnsupported")}</p>}
-    {state?.supported && <div className={updateStyles.field}>
-      <label htmlFor="desktop-update-time" className={styles.rowTitle}>{t("settings.updateScheduleTime")}</label>
-      <div className="ui-inline-actions">
-        <input id="desktop-update-time" className="ui-input" type="time" value={time} disabled={saving}
-          onChange={(event) => setTime(event.target.value)} />
-        <button className="ui-button" type="button" disabled={saving || time === state.time || !time} onClick={() => void save(state.enabled)}>{t("i18n.save")}</button>
-      </div>
-    </div>}
-    {error && <p className={`ui-error ${updateStyles.status}`} role="alert">{t("settings.updateScheduleError")}</p>}
-  </div>;
+  const unsupported = state && !state.supported;
+  return (
+    <>
+      <SettingsRow
+        settingsId="general.updateSchedule"
+        title={t("settings.updateSchedule")}
+        description={unsupported && <span id="desktop-update-schedule-unavailable" role="note">{t(state.unsupportedReason === "non-stable" ? "settings.updateNonStableUnsupported" : "settings.updateScheduleUnsupported")}</span>}
+      >
+        <SettingsSwitch checked={state?.enabled ?? false} label={t("settings.updateSchedule")}
+          describedBy={unsupported ? "desktop-update-schedule-unavailable" : undefined}
+          disabled={!state?.supported || saving} busy={saving} onToggle={() => void save(!state?.enabled, state?.time)} />
+      </SettingsRow>
+      {state?.supported && (
+        <SettingsRow title={<label htmlFor="desktop-update-time">{t("settings.updateScheduleTime")}</label>}>
+          <input id="desktop-update-time" className={`${styles.input} ${updateStyles.time}`} type="time" value={time} disabled={saving}
+            onChange={(event) => setTime(event.target.value)} />
+          <button className={styles.button} type="button" disabled={saving || time === state.time || !time} onClick={() => void save(state.enabled)}>{t("i18n.save")}</button>
+        </SettingsRow>
+      )}
+      {error && <p className={`${styles.statusError} ${updateStyles.error}`} role="alert">{t("settings.updateScheduleError")}</p>}
+    </>
+  );
 }

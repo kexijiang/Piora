@@ -53,7 +53,9 @@ export function LaboratorySettings({ cwd }: { cwd?: string }) {
         </SettingsRow>
       </SettingsSection>
 
-      <SubagentSettings cwd={cwd} />
+      <SettingsSection title={t("settings.section.subagent")}>
+        <SubagentSettings cwd={cwd} />
+      </SettingsSection>
 
       {settings.error ? (
         <div role="alert" style={{ display: "flex", alignItems: "center", gap: 10 }}>

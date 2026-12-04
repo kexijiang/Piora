@@ -10,6 +10,7 @@ import {
   SettingsPage,
   SettingsRow,
   SettingsSection,
+  SettingsDisclosure,
   SettingsSwitch,
 } from "./SettingsPrimitives";
 import primitiveStyles from "./SettingsPrimitives.module.css";
@@ -108,7 +109,7 @@ export function DataSettingsPage({ open, desktopAvailable }: Props) {
       title={t("settings.page.data")}
     >
       {hasDirectoryBridge ? (
-        <SettingsSection>
+        <SettingsSection title={t("settings.section.localStorage")}>
           <SettingsRow
             title={t("settings.agentDataDirectory")}
             badge={agentDataInfo?.configuredBy === "environment" ? t("settings.agentDataDirectoryEnvironment") : undefined}
@@ -124,9 +125,11 @@ export function DataSettingsPage({ open, desktopAvailable }: Props) {
       ) : null}
 
       {desktopAvailable ? (
-        <div data-settings-id="data.websiteAccounts">
-          <CredentialVaultSettings />
-        </div>
+        <SettingsSection title={t("settings.websiteAccounts")}>
+          <SettingsDisclosure summary={t("settings.manageWebsiteAccounts")} settingsId="data.websiteAccounts">
+            <CredentialVaultSettings />
+          </SettingsDisclosure>
+        </SettingsSection>
       ) : null}
 
       {desktopAvailable ? <RuntimeLogSettings /> : null}

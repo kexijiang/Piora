@@ -1,5 +1,7 @@
 export const desktopExtensionsZh = {
   "desktopExtensions.title": "桌面扩展",
+  "desktopExtensions.catalog": "可用扩展",
+  "desktopExtensions.detailAction": "详情与选项",
   "desktopExtensions.description": "管理桌面应用扩展。Agent 插件仍在「插件」中管理。",
   "desktopExtensions.petDescription": "透明动画桌宠，支持拖拽甩抛、多只同屏、自定义宠物与工作状态联动。",
   "desktopExtensions.memeDescription": "通过独立管理面板整理图库、导入导出和识图。识图使用 Piora 模型，随插件附带的大肥鱼素材仅限个人用途。",
@@ -34,6 +36,8 @@ export const desktopExtensionsZh = {
 };
 export const desktopExtensionsEn = {
   "desktopExtensions.title": "Desktop extensions",
+  "desktopExtensions.catalog": "Available extensions",
+  "desktopExtensions.detailAction": "Details and options",
   "desktopExtensions.description": "Manage desktop application extensions. Agent packages remain under Plugins.",
   "desktopExtensions.petDescription": "An animated transparent pet with throw physics, multiple companions, custom pets and task status.",
   "desktopExtensions.memeDescription": "Organize libraries, import and export images, and use Piora models for image recognition in the separate panel. Bundled dafeiyu assets are for personal use.",

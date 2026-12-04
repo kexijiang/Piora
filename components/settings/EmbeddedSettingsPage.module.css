@@ -1,0 +1,10 @@
+.scroll {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--settings-top, 28px) var(--settings-inline, 32px) 38px;
+  scrollbar-width: thin;
+}
+
+.controlNote { color: var(--text-muted); font-size: var(--text-xs); }
+.sourceDetail { display: grid; gap: 3px; overflow-wrap: anywhere; }

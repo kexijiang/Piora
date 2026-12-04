@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import type { SessionInfo } from "@/lib/types";
 import { ArchivedChatsSettings } from "../ArchivedChatsSettings";
 import { TrashSettings } from "../TrashSettings";
-import { SettingsPage, SettingsSegmented } from "./SettingsPrimitives";
+import { SettingsPage, SettingsTabs } from "./SettingsPrimitives";
 
 interface Props {
   initialTab?: "archived" | "trash";
@@ -15,6 +15,7 @@ interface Props {
 
 export function ChatStorageSettingsPage({ initialTab = "archived", onChanged, onSessionDeleted }: Props) {
   const { t } = useI18n();
+  const id = useId();
   const [tab, setTab] = useState<"archived" | "trash">(initialTab);
 
   useEffect(() => {
@@ -22,33 +23,27 @@ export function ChatStorageSettingsPage({ initialTab = "archived", onChanged, on
   }, [initialTab]);
 
   return (
-    <SettingsPage
-      title={t("settings.page.history")}
-      actions={
-        <SettingsSegmented
+    <SettingsPage title={t("settings.page.history")}>
+        <SettingsTabs
           value={tab}
-          ariaLabel={t("settings.page.history")}
+          label={t("settings.page.history")}
           options={[
-            { value: "archived", label: t("archive.title") },
-            { value: "trash", label: t("trash.title") },
+            { value: "archived", label: t("archive.title"), id: `${id}-archived`, panelId: `${id}-panel` },
+            { value: "trash", label: t("trash.title"), id: `${id}-trash`, panelId: `${id}-panel` },
           ]}
           onChange={setTab}
         />
-      }
-    >
-      {tab === "trash" ? (
-        <div data-settings-id="trash">
+      <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab}`} data-settings-id={tab}>
+        {tab === "trash" ? (
           <TrashSettings embedded onChanged={onChanged} />
-        </div>
-      ) : (
-        <div data-settings-id="archived">
+        ) : (
           <ArchivedChatsSettings
             embedded
             onChanged={onChanged}
             onSessionDeleted={onSessionDeleted}
           />
-        </div>
-      )}
+        )}
+      </div>
     </SettingsPage>
   );
 }
