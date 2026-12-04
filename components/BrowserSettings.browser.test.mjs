@@ -112,24 +112,29 @@ createRoot(document.getElementById("root")!).render(
       const home = el.parentElement;
       const homeStyle = getComputedStyle(home);
       const bodyStyle = getComputedStyle(el);
-      const cards = [
-        el.querySelector('[data-settings-id="browser.downloads"]'),
-        el.querySelector("#browser-zoom-label")?.closest("section"),
-        el.querySelector('[class*="navList"]'),
-      ].filter(Boolean).map(card => {
-        const s = getComputedStyle(card);
-        return { radius: s.borderRadius, expectedRadius: s.getPropertyValue("--radius-panel").trim(), background: s.backgroundColor, width: card.getBoundingClientRect().width };
+      const groups = [...el.querySelectorAll('section')].map(group => {
+        const style = getComputedStyle(group);
+        const box = group.getBoundingClientRect();
+        return { radius: style.borderRadius, background: style.backgroundColor, shadow: style.boxShadow, width: box.width, left: box.left };
       });
-      return { homeBg: homeStyle.backgroundColor, bodyPaddingLeft: bodyStyle.paddingLeft, cards };
+      return { homeBg: homeStyle.backgroundColor, bodyPaddingLeft: bodyStyle.paddingLeft, bodyWidth: el.clientWidth, groups };
     });
     assert.equal(rootMetrics.homeBg, "rgba(0, 0, 0, 0)", "browser settings wrapper must stay transparent over wallpaper");
     assert.equal(rootMetrics.bodyPaddingLeft, "0px", "pageBody must not add redundant inner gutter");
-    assert.equal(rootMetrics.cards.length, 3);
-    for (const card of rootMetrics.cards) {
-      assert.equal(card.radius, card.expectedRadius);
-      assert.equal(card.background, rootMetrics.cards[0].background);
-      assert.ok(card.width <= 760);
+    assert.equal(rootMetrics.groups.length, 3);
+    for (const group of rootMetrics.groups) {
+      assert.equal(group.radius, "0px");
+      assert.equal(group.background, "rgba(0, 0, 0, 0)");
+      assert.equal(group.shadow, "none");
+      assert.ok(group.width <= rootMetrics.bodyWidth + 1);
+      assert.equal(group.left, rootMetrics.groups[0].left);
     }
+    const keyOutline = await section.locator('svg[data-settings-icon="key"]').evaluate(svg => {
+      const glyph = svg.getBBox();
+      return { width: svg.clientWidth, height: svg.clientHeight, left: glyph.x, right: glyph.x + glyph.width };
+    });
+    assert.equal(keyOutline.width, keyOutline.height);
+    assert.ok(keyOutline.left >= 0.85 && keyOutline.right <= 23.15, "the password-manager key has room for its full stroke");
 
     // 2. Root browser page omits redundant disabled breadcrumb strip
     assert.equal(await page.getByRole("navigation", { name: "浏览器设置路径" }).count(), 0);
