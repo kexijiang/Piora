@@ -299,14 +299,31 @@ createRoot(document.getElementById("root")).render(<I18nProvider><App/></I18nPro
     const before = await commandToggle.evaluate(button => {
       const scroller = document.querySelector("#chat-scroll-container");
       const card = button.closest(".command-execution-card");
+      const label = button.querySelector(".chat-disclosure-label");
+      const action = card.querySelector(".chat-disclosure-actions button");
       const user = document.querySelector('[data-chat-entry-id="current-user"]');
       window.__cmdFrames = [];
       window.__cmdStop = false;
-      const readFrame = () => ({
-        scrollTop: scroller.scrollTop,
-        cardTop: card.getBoundingClientRect().top,
-        userTop: user.getBoundingClientRect().top,
-      });
+      const readFrame = () => {
+        const buttonRect = button.getBoundingClientRect();
+        const labelRect = label.getBoundingClientRect();
+        const actionRect = action.getBoundingClientRect();
+        const logFrame = card.querySelector(".command-log-frame");
+        return {
+          scrollTop: scroller.scrollTop,
+          cardTop: card.getBoundingClientRect().top,
+          userTop: user.getBoundingClientRect().top,
+          buttonLeft: buttonRect.left,
+          buttonWidth: buttonRect.width,
+          buttonTransform: getComputedStyle(button).transform,
+          labelTop: labelRect.top,
+          labelLeft: labelRect.left,
+          actionTop: actionRect.top,
+          actionRight: actionRect.right,
+          expanded: card.classList.contains("is-expanded"),
+          logFrameHeight: logFrame ? logFrame.getBoundingClientRect().height : 0,
+        };
+      };
       const sample = () => {
         window.__cmdFrames.push(readFrame());
         if (!window.__cmdStop) requestAnimationFrame(sample);
@@ -315,7 +332,20 @@ createRoot(document.getElementById("root")).render(<I18nProvider><App/></I18nPro
       return readFrame();
     });
 
-    await commandToggle.click();
+    // Pressing down must not shrink or shift the command trigger (:active jitter).
+    const box = await commandToggle.boundingBox();
+    assert.ok(box, "command toggle must have a visible bounding box");
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(40);
+    const pressed = await commandToggle.evaluate(button => {
+      const rect = button.getBoundingClientRect();
+      return { left: rect.left, top: rect.top, width: rect.width, transform: getComputedStyle(button).transform };
+    });
+    assert.equal(pressed.transform, "none", `active command toggle must not transform: ${JSON.stringify(pressed)}`);
+    assert.ok(Math.abs(pressed.left - before.buttonLeft) <= 0.5 && Math.abs(pressed.width - before.buttonWidth) <= 0.5,
+      `active command toggle shifted horizontally: before=${JSON.stringify(before)} pressed=${JSON.stringify(pressed)}`);
+    await page.mouse.up();
     await page.locator(".command-execution-card.is-expanded .cm-scroller").waitFor();
     await page.waitForFunction(() => {
       const cm = document.querySelector(".command-execution-card.is-expanded .cm-scroller");
@@ -330,10 +360,19 @@ createRoot(document.getElementById("root")).render(<I18nProvider><App/></I18nPro
     await page.waitForTimeout(120);
     const frames = await page.evaluate(() => { window.__cmdStop = true; return window.__cmdFrames; });
     assert.ok(frames.length >= 5, "must sample frames across command expansion and live output");
+    const expandedFrames = frames.filter(frame => frame.expanded);
+    assert.ok(expandedFrames.length >= 3, "must sample frames after command expansion");
+    assert.ok(expandedFrames[0].logFrameHeight >= 150,
+      `first expanded frame must already include mounted CodeMirror log height instead of popping from 40px: ${JSON.stringify(expandedFrames[0])}`);
     for (const frame of frames) {
+      assert.equal(frame.buttonTransform, "none", `command toggle transformed during click/expand: ${JSON.stringify(frame)}`);
       assert.ok(Math.abs(frame.scrollTop - before.scrollTop) <= 1.5, `outer scrollTop jumped from ${before.scrollTop} to ${frame.scrollTop}`);
       assert.ok(Math.abs(frame.cardTop - before.cardTop) <= 1.5, `command card jumped from ${before.cardTop} to ${frame.cardTop}`);
       assert.ok(Math.abs(frame.userTop - before.userTop) <= 1.5, `preceding message jumped from ${before.userTop} to ${frame.userTop}`);
+      assert.ok(Math.abs(frame.labelTop - before.labelTop) <= 1, `command header label shifted vertically from ${before.labelTop} to ${frame.labelTop}`);
+      assert.ok(Math.abs(frame.labelLeft - before.labelLeft) <= 1, `command header label shifted horizontally from ${before.labelLeft} to ${frame.labelLeft}`);
+      assert.ok(Math.abs(frame.actionTop - before.actionTop) <= 1, `command header actions shifted vertically from ${before.actionTop} to ${frame.actionTop}`);
+      assert.ok(Math.abs(frame.actionRight - before.actionRight) <= 1, `command header actions shifted horizontally from ${before.actionRight} to ${frame.actionRight}`);
     }
 
     // Explicitly inspecting a log from the preview should reveal the command by just enough.

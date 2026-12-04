@@ -348,7 +348,6 @@
 .resumePill:hover,
 .resumePill:focus-visible {
   border-color: color-mix(in srgb, var(--accent) 62%, var(--border));
-  transform: translateY(-1px);
 }
 
 @media (max-width: 620px) {
@@ -395,7 +394,7 @@
   }
 
   .resumePill {
-    transition: transform 140ms ease, border-color 140ms ease;
+    transition: border-color 140ms ease;
   }
 
   @keyframes onboarding-enter {

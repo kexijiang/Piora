@@ -12,6 +12,7 @@ import {
   ReadOnlyNotice,
   type FileViewerProps,
 } from "./shared";
+import { PptxViewer } from "./PptxViewer";
 
 export function ImageViewer({ filePath, cwd, sourceSessionId, active = true }: FileViewerProps) {
   const { t } = useI18n();
@@ -261,7 +262,15 @@ export function AudioViewer({ filePath, cwd, sourceSessionId, active = true }: F
   );
 }
 
-export function DocumentViewer({ filePath, cwd, sourceSessionId, active = true }: FileViewerProps) {
+export function DocumentViewer(props: FileViewerProps) {
+  const ext = getFileExt(props.filePath);
+  if (ext === "pptx" || ext === "ppt") {
+    return <PptxViewer key={JSON.stringify([props.filePath, props.sourceSessionId])} {...props} />;
+  }
+  return <FrameDocumentViewer {...props} />;
+}
+
+function FrameDocumentViewer({ filePath, cwd, sourceSessionId, active = true }: FileViewerProps) {
   const { t } = useI18n();
   const [watching, setWatching] = useState(false);
   const [bust, setBust] = useState(0);

@@ -86,13 +86,12 @@
   color: var(--text);
   cursor: pointer;
   text-align: left;
-  transition: border-color 120ms ease, background 120ms ease, transform 120ms ease;
+  transition: border-color 120ms ease, background 120ms ease;
 }
 
 .presetButton:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--accent) 46%, var(--border));
   background: var(--bg-hover);
-  transform: translateY(-1px);
 }
 
 .presetButton[data-selected="true"] {

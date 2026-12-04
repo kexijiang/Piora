@@ -366,8 +366,8 @@
 .petStageCopy > b { color: var(--text); font-size: var(--text-lg); font-weight: 720; }
 .petStageCopy > p { max-width: 360px; margin: 0; color: var(--text-muted); font-size: var(--text-xs); line-height: 1.5; }
 .petChoiceGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-top: 9px; }
-.petChoice { min-width: 0; min-height: 76px; display: grid; grid-template-columns: 56px minmax(0, 1fr) 24px; align-items: center; gap: 8px; padding: 7px 8px; border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); border-radius: var(--radius-surface); background: color-mix(in srgb, var(--bg-panel) 54%, transparent); color: var(--text); cursor: pointer; font: inherit; text-align: left; transition: border-color 140ms ease, background 140ms ease, transform 140ms ease; }
-.petChoice:hover { border-color: color-mix(in srgb, var(--accent) 24%, var(--border)); background: color-mix(in srgb, var(--accent) 4%, var(--bg-panel)); transform: translateY(-1px); }
+.petChoice { min-width: 0; min-height: 76px; display: grid; grid-template-columns: 56px minmax(0, 1fr) 24px; align-items: center; gap: 8px; padding: 7px 8px; border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); border-radius: var(--radius-surface); background: color-mix(in srgb, var(--bg-panel) 54%, transparent); color: var(--text); cursor: pointer; font: inherit; text-align: left; transition: border-color 140ms ease, background 140ms ease; }
+.petChoice:hover { border-color: color-mix(in srgb, var(--accent) 24%, var(--border)); background: color-mix(in srgb, var(--accent) 4%, var(--bg-panel)); }
 .petChoice[aria-pressed="true"] { border-color: color-mix(in srgb, var(--accent) 38%, var(--border)); background: color-mix(in srgb, var(--accent) 7%, var(--bg-panel)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 7%, transparent); }
 .petChoiceCopy { min-width: 0; display: grid; gap: 3px; }
 .petChoiceCopy b,.petChoiceCopy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -490,7 +490,6 @@ a.primaryButton {
 @media (prefers-reduced-motion: reduce) {
   .petStageCopy > span i { animation: none; }
   .petChoice { transition: none; }
-  .petChoice:hover { transform: none; }
 }
 
 .embedded { background: var(--settings-page-background, var(--bg)); backdrop-filter: none; }

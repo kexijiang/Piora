@@ -5,7 +5,9 @@ import { search, searchKeymap, openSearchPanel, setSearchQuery, SearchQuery, fin
 import { Compartment, EditorState } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, drawSelection, highlightSpecialChars, keymap, lineNumbers } from "@codemirror/view";
 import { isCommandErrorLine } from "@/lib/command-execution";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+
+const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 // Decorate only visible lines so large, streaming logs remain inexpensive.
 function errorLines(view: EditorView) {
@@ -64,7 +66,9 @@ export function CommandLogViewer({ output, wrap, streaming = false, searchText =
   onOverflowChangeRef.current = onOverflowChange;
   const [wrapCompartment] = useState(() => new Compartment());
 
-  useEffect(() => {
+  // Mount synchronously during layout so expanding a command card measures its
+  // real log height in the same frame instead of popping from 40px after paint.
+  useIsomorphicLayoutEffect(() => {
     const parent = hostRef.current;
     if (!parent) return;
     const view = new EditorView({
@@ -96,6 +100,7 @@ export function CommandLogViewer({ output, wrap, streaming = false, searchText =
       }),
     });
     viewRef.current = view;
+    onOverflowChangeRef.current?.(view.scrollDOM.scrollHeight > view.scrollDOM.clientHeight + 1);
     // Observe both viewport and content: wrapping, streamed lines and container
     // resizing can all turn a short log into a scrollable one.
     const observer = new ResizeObserver(() => {
@@ -113,6 +118,7 @@ export function CommandLogViewer({ output, wrap, streaming = false, searchText =
     // walks outer ancestors and jumps the conversation viewport when expanding a live card.
     if (initialOptionsRef.current.streaming) {
       view.dispatch({ selection: { anchor: view.state.doc.length } });
+      view.scrollDOM.scrollTop = Math.max(0, view.scrollDOM.scrollHeight - view.scrollDOM.clientHeight);
       scrollLogToEnd(view);
     }
     return () => { observer.disconnect(); viewRef.current = null; view.destroy(); };

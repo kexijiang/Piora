@@ -25,10 +25,22 @@ import {
   ToolRunActiveContext,
 } from "./shared";
 
-const DiffView = dynamic(
-  () => import("../DiffView").then((module) => module.DiffView),
-  { ssr: false },
-);
+type DiffRenderer = typeof import("../DiffView").DiffView;
+let loadedDiffView: DiffRenderer | undefined;
+let diffViewLoad: Promise<DiffRenderer> | undefined;
+
+function loadDiffView() {
+  return diffViewLoad ??= import("../DiffView").then(({ DiffView }) => {
+    loadedDiffView = DiffView;
+    return DiffView;
+  }, (error: unknown) => {
+    diffViewLoad = undefined;
+    throw error;
+  });
+}
+
+const LazyDiffView = dynamic(loadDiffView, { ssr: false });
+
 const AutomationCard = dynamic(
   () => import("../AutomationPanel").then((module) => module.AutomationCard),
   { ssr: false },
@@ -56,6 +68,7 @@ function getResultDiff(result: ToolResultMessage): ResultDiff | null {
 }
 
 function PairedDiffResult({ diff }: { diff: ResultDiff }) {
+  const DiffView = loadedDiffView ?? LazyDiffView;
   return <div className="tool-result-diff"><DiffView patch={diff.text} mode="split" /></div>;
 }
 
@@ -96,6 +109,11 @@ function FileChangeBlock({
   onDiagnosticsOpenChange: (value: boolean) => void;
 }) {
   const { t } = useI18n();
+  const hasPatch = Boolean(change.patch);
+  useEffect(() => {
+    if (hasPatch) void loadDiffView().catch(() => {});
+  }, [hasPatch]);
+  const DiffView = loadedDiffView ?? LazyDiffView;
   const titleKey = change.status === "running"
     ? "fileChange.running"
     : change.status === "failed"

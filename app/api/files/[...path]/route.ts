@@ -11,6 +11,7 @@ import {
 import {
   DOCX_PREVIEW_MAX_BYTES,
   IMAGE_PREVIEW_MAX_BYTES,
+  PPT_PREVIEW_MAX_BYTES,
   TEXT_PREVIEW_MAX_BYTES,
   documentPreviewKind,
   getAudioMime,
@@ -18,6 +19,7 @@ import {
   getFileExt,
   getImageMime,
 } from "@/lib/file-types";
+import { parsePresentationPreview, PresentationTooLargeError } from "@/lib/file-preview/pptx-parser";
 import { resolveDirentIsDirectory } from "@/lib/file-dirent";
 import { isFilePathReferencedBySession } from "@/lib/session-file-references";
 import { hasJsonContentType, isApiRequestAllowed } from "@/lib/request-security";
@@ -68,7 +70,7 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   sql: "sql", graphql: "graphql", gql: "graphql",
   dockerfile: "dockerfile", tf: "hcl", hcl: "hcl",
   env: "bash", gitignore: "bash", txt: "text",
-  pdf: "pdf", docx: "word",
+  pdf: "pdf", docx: "word", ppt: "powerpoint", pptx: "powerpoint",
 };
 
 function getLanguage(filePath: string): string {
@@ -607,7 +609,27 @@ export async function GET(
       if (!stat.isFile()) {
         return NextResponse.json({ error: "Not a file" }, { status: 400 });
       }
-      if (getFileExt(filePath) !== "docx") {
+      const ext = getFileExt(filePath);
+      if (ext === "pptx" || ext === "ppt") {
+        if (stat.size > PPT_PREVIEW_MAX_BYTES) {
+          return NextResponse.json({ error: "Presentation too large for preview (>50MB)" }, { status: 413 });
+        }
+        try {
+          const preview = await parsePresentationPreview(filePath);
+          return NextResponse.json(preview, {
+            headers: {
+              "Cache-Control": "no-store",
+              "X-Content-Type-Options": "nosniff",
+            },
+          });
+        } catch (error) {
+          return NextResponse.json(
+            { error: error instanceof Error ? error.message : String(error) },
+            { status: error instanceof PresentationTooLargeError ? 413 : 422 },
+          );
+        }
+      }
+      if (ext !== "docx") {
         return NextResponse.json({ error: "Preview not available for this file type" }, { status: 400 });
       }
       if (stat.size > DOCX_PREVIEW_MAX_BYTES) {

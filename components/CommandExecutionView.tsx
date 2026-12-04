@@ -1,6 +1,5 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { createPortal } from "react-dom";
 import { useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useI18n } from "@/hooks/useI18n";
@@ -10,11 +9,7 @@ import { useVirtualRowToggle } from "./VirtualRowState";
 import { AliIcon } from "./AliIcon";
 import { ChatDisclosure, togglePreservingScroll } from "./ChatDisclosure";
 import { RevealProcessCommandContext, useCompactProcess } from "./CompactProcessContext";
-
-const CommandLogViewer = dynamic(
-  () => import("./CommandLogViewer").then((module) => module.CommandLogViewer),
-  { ssr: false },
-);
+import { CommandLogViewer } from "./CommandLogViewer";
 
 function statusKey(status: CommandExecutionData["status"]): string {
   if (status === "running") return "command.status.running";

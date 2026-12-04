@@ -20,8 +20,8 @@
 .toolMenu kbd,.toolLauncher kbd { padding: 1px 6px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--bg-hover) 86%, transparent); color: var(--text-dim); font: 400 var(--text-xs)/1.25 var(--font-mono); white-space: nowrap; }
 .panelChromeActions { display: flex; flex: 0 0 auto; align-items: center; gap: 1px; }
 .toolLauncher { width: min(100%, 330px); display: grid; align-self: center; gap: 8px; margin: auto; padding: 28px 34px; }
-.toolLauncher > button { min-height: var(--control-height); padding: 7px 2px; border-radius: var(--radius-control); font-size: var(--text-md); }
-.toolLauncher > button:hover { padding-inline: 9px; background: var(--bg-hover); }
+.toolLauncher > button { min-height: var(--control-height); padding: 7px 9px; border-radius: var(--radius-control); font-size: var(--text-md); }
+.toolLauncher > button:hover { background: var(--bg-hover); }
 .panel { flex: 1; min-height: 0; overflow: hidden; }
 .capabilityPanel { height: 100%; min-height: 0; display: flex; flex-direction: column; }
 .capabilityPanelBody { flex: 1; min-height: 0; overflow: hidden; }

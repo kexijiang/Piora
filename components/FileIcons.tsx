@@ -17,7 +17,7 @@ const FILE_TYPES: Record<string, string> = {
   sh: "console", bash: "console", zsh: "console", fish: "console", ps1: "console", bat: "console", cmd: "console",
   rs: "rust", go: "go", sql: "database", db: "database", sqlite: "database",
   png: "image", jpg: "image", jpeg: "image", gif: "image", webp: "image", svg: "image", ico: "image", avif: "image", bmp: "image",
-  pdf: "pdf", doc: "document", docx: "document", txt: "document", rtf: "document",
+  pdf: "pdf", doc: "document", docx: "document", ppt: "document", pptx: "document", txt: "document", rtf: "document",
   xml: "xml", plist: "xml", vue: "vue", svelte: "svelte", java: "java", kt: "kotlin", kts: "kotlin",
   c: "c", h: "c", cpp: "cpp", hpp: "cpp", cc: "cpp", cs: "csharp",
   graphql: "graphql", gql: "graphql", tf: "terraform", hcl: "terraform", lock: "lock",

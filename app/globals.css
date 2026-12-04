@@ -838,7 +838,8 @@ select {
 }
 
 /* Codex-style interaction baseline: every button gets the same quiet gray
-   hover wash without erasing its local primary/secondary color hierarchy. */
+   hover/press wash without scaling or shifting position, so wide rows
+   (disclosures, command cards, sidebar items, tabs) stay steady on click. */
 button {
   transition:
     background-color 120ms ease,
@@ -846,8 +847,7 @@ button {
     border-color 120ms ease,
     color 120ms ease,
     box-shadow 120ms ease,
-    opacity 120ms ease,
-    transform 120ms ease;
+    opacity 120ms ease;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -867,7 +867,6 @@ button:not(:disabled):active {
     color-mix(in srgb, var(--text) 9%, transparent),
     color-mix(in srgb, var(--text) 9%, transparent)
   );
-  transform: scale(0.98);
 }
 
 button:disabled {
@@ -1165,17 +1164,12 @@ select:focus-visible,
   padding-block: 2px !important;
   border: 0 !important;
   border-radius: var(--radius-control) !important;
-  transition: color 0.14s ease, background 0.14s ease, transform 0.14s ease !important;
+  transition: color 0.14s ease, background 0.14s ease !important;
 }
 
 .topbar-control:hover:not(:disabled),
 .right-panel-toggle:hover:not(:disabled) {
   background: color-mix(in srgb, var(--bg-hover) 84%, transparent) !important;
-}
-
-.topbar-control:active:not(:disabled),
-.right-panel-toggle:active:not(:disabled) {
-  transform: translateY(1px);
 }
 
 .topbar-changes-button {
@@ -2573,7 +2567,7 @@ select:focus-visible,
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
-  transition: background 120ms ease, color 120ms ease, transform 120ms ease;
+  transition: background 120ms ease, color 120ms ease;
 }
 
 .composer-add-trigger:hover:not(:disabled),
@@ -2586,10 +2580,6 @@ select:focus-visible,
 
 .composer-add-trigger.has-attachments {
   color: var(--accent);
-}
-
-.composer-add-trigger:active:not(:disabled) {
-  transform: scale(0.94);
 }
 
 .composer-add-trigger:disabled {
@@ -2697,17 +2687,13 @@ select:focus-visible,
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
-  transition: background 120ms ease, color 120ms ease, transform 120ms ease;
+  transition: background 120ms ease, color 120ms ease;
 }
 
 .voice-input-button:hover,
 .voice-input-button:focus-visible {
   background: var(--bg-hover);
   color: var(--text);
-}
-
-.voice-input-button:active {
-  transform: scale(0.94);
 }
 
 .voice-input-button.is-listening {
@@ -3143,9 +3129,15 @@ select:focus-visible,
 .compact-command-card .chat-disclosure.command-execution-card.is-expanded > .chat-disclosure-header > .chat-disclosure-trigger {
   min-height: 29px; padding: 4px 3px 5px;
 }
+.compact-command-card .chat-disclosure.command-execution-card.is-expanded > .chat-disclosure-header > .chat-disclosure-actions {
+  min-height: 35px; padding: 3px 7px 4px 0;
+}
+.chat-process-stack .compact-command-card .chat-disclosure.command-execution-card.is-expanded > .chat-disclosure-header > .chat-disclosure-actions {
+  min-height: 26px; padding: 0 3px 0 0; align-items: flex-start;
+}
 .chat-disclosure.command-execution-card.is-expanded > .chat-disclosure-content { padding: 0; border-top: 1px solid var(--border); }
 .command-execution-card.is-expanded .chat-disclosure-status { flex-wrap: wrap; justify-content: flex-end; }
-.command-execution-card.is-expanded .command-status-badge { padding: 2px 6px; border-radius: 5px; background: color-mix(in srgb, currentColor 9%, transparent); }
+.command-execution-card.is-expanded .command-status-badge { padding: 0 6px; border-radius: 5px; background: color-mix(in srgb, currentColor 9%, transparent); }
 .command-execution-card.is-expanded .is-success .command-status-badge { color: var(--status-ready); }
 .command-execution-card.is-expanded > .chat-disclosure-content > .command-error-excerpt { margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--border); }
 .command-log-editor .cm-activeLine,
@@ -3267,18 +3259,13 @@ select:focus-visible,
   pointer-events: auto;
   touch-action: manipulation;
   animation: chat-scroll-to-bottom-in 140ms ease-out;
-  transition: color 120ms ease, border-color 120ms ease, background 120ms ease, box-shadow 120ms ease, transform 120ms ease;
+  transition: color 120ms ease, border-color 120ms ease, background 120ms ease, box-shadow 120ms ease;
 }
 
 .chat-scroll-to-bottom:hover {
   border-color: color-mix(in srgb, var(--accent) 22%, var(--border));
   background: color-mix(in srgb, var(--bg-hover) 84%, var(--surface-raised));
   color: var(--text);
-  transform: translateY(-1px);
-}
-
-.chat-scroll-to-bottom:active {
-  transform: translateY(0) scale(0.96);
 }
 
 .chat-scroll-to-bottom:focus-visible {
@@ -3557,13 +3544,12 @@ select:focus-visible,
   -webkit-backdrop-filter: var(--composer-filter);
   backdrop-filter: var(--composer-filter);
   box-shadow: var(--shadow-composer);
-  transition: border-color 0.18s var(--motion-ease-out), box-shadow 0.18s var(--motion-ease-out), background 0.18s var(--motion-ease-out), transform 0.18s var(--motion-ease-out);
+  transition: border-color 0.18s var(--motion-ease-out), box-shadow 0.18s var(--motion-ease-out), background 0.18s var(--motion-ease-out);
 }
 
 .composer-surface:focus-within {
   border-color: color-mix(in srgb, var(--accent) 32%, var(--composer-border)) !important;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 8%, transparent), var(--shadow-composer) !important;
-  transform: translateY(-1px);
 }
 
 .composer-meta-bar {
@@ -3982,16 +3968,12 @@ select:focus-visible,
 }
 
 .soft-settings-section button {
-  transition: border-color 0.14s ease, background 0.14s ease, transform 0.14s ease, box-shadow 0.14s ease;
+  transition: border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
 }
 
 .soft-settings-section button:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--accent) 24%, var(--border)) !important;
   background: color-mix(in srgb, var(--bg-hover) 82%, var(--surface)) !important;
-}
-
-.soft-settings-section button:active:not(:disabled) {
-  transform: translateY(1px);
 }
 
 @media (max-width: 1120px) {
@@ -5107,17 +5089,13 @@ pre, code {
   color: var(--text-muted);
   cursor: pointer;
   text-decoration: none;
-  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease, transform 0.12s ease;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
 
 .file-viewer-icon-button:hover {
   background: var(--bg-hover) !important;
   border-color: color-mix(in srgb, var(--accent) 18%, var(--border));
   color: var(--text);
-}
-
-.file-viewer-icon-button:active:not(:disabled) {
-  transform: translateY(1px);
 }
 
 .file-viewer-icon-button:disabled {

@@ -1,8 +1,9 @@
 export const TEXT_PREVIEW_MAX_BYTES = 1024 * 1024;
 export const IMAGE_PREVIEW_MAX_BYTES = 10 * 1024 * 1024;
 export const DOCX_PREVIEW_MAX_BYTES = 10 * 1024 * 1024;
+export const PPT_PREVIEW_MAX_BYTES = 50 * 1024 * 1024;
 
-export type DocumentPreviewKind = "pdf" | "docx";
+export type DocumentPreviewKind = "pdf" | "docx" | "pptx" | "ppt";
 export type FileViewerKind = "text" | "image" | "audio" | "document" | "unsupported";
 
 export const IMAGE_EXT_TO_MIME: Record<string, string> = {
@@ -33,6 +34,8 @@ export const AUDIO_EXT_TO_MIME: Record<string, string> = {
 export const DOCUMENT_EXT_TO_MIME: Record<DocumentPreviewKind, string> = {
   pdf: "application/pdf",
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  ppt: "application/vnd.ms-powerpoint",
 };
 
 function getBaseName(filePath: string): string {
@@ -57,7 +60,7 @@ export function getDocumentMime(filePath: string): string | null {
 
 export function documentPreviewKind(filePath: string): DocumentPreviewKind | null {
   const ext = getFileExt(filePath);
-  if (ext === "pdf" || ext === "docx") return ext;
+  if (ext === "pdf" || ext === "docx" || ext === "pptx" || ext === "ppt") return ext;
   return null;
 }
 
@@ -87,6 +90,6 @@ export function getFileViewerKind(filePath: string): FileViewerKind {
   if (isImagePath(filePath)) return "image";
   if (isAudioPath(filePath)) return "audio";
   if (isDocumentPreviewPath(filePath)) return "document";
-  if (/^(?:pptx?|xlsx?|xlsm|doc|odt|ods|odp|zip|7z|rar|exe|dll|msi|bin)$/i.test(getFileExt(filePath))) return "unsupported";
+  if (/^(?:xlsx?|xlsm|doc|odt|ods|odp|zip|7z|rar|exe|dll|msi|bin)$/i.test(getFileExt(filePath))) return "unsupported";
   return "text";
 }
