@@ -22,7 +22,15 @@ export function RunChangesSummary({ snapshot, expanded, onToggle }: {
     additions: total.additions + (file.additions ?? 0),
     deletions: total.deletions + (file.deletions ?? 0),
   }), { additions: 0, deletions: 0 });
-  const label = t(snapshot.files.length === 1 ? "files.runChangedFile" : "files.runChangedFiles", { count: snapshot.files.length });
+  const unavailable = snapshot.files.filter((file) => file.unavailableReason).length;
+  const pending = snapshot.files.filter((file) => file.diffOnDemand && !file.unavailableReason).length;
+  const labels = [t(snapshot.files.length === 1 ? "files.runChangedFile" : "files.runChangedFiles", { count: snapshot.files.length })];
+  if (pending || unavailable) {
+    labels.push(t("files.runDiffCountViewable", { count: snapshot.files.length - pending - unavailable }));
+    if (pending) labels.push(t("files.runDiffCountPending", { count: pending }));
+    if (unavailable) labels.push(t("files.runDiffCountUnavailable", { count: unavailable }));
+  }
+  const label = labels.join(" · ");
   const actionLabel = t(expanded ? "files.closeRunChanges" : "files.openRunChanges");
 
   return <div className={styles.wrapper} data-run-changes-summary>

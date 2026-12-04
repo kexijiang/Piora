@@ -363,6 +363,7 @@ createRoot(document.getElementById('root')).render(<I18nProvider><App/></I18nPro
     await page.waitForFunction(() => window.lab.planGoalEnabled);
     assert.equal(await laboratoryToggle.isChecked(), true);
     assert.equal(await page.locator("#lab-state").textContent(), "true", "separate subscribers update from the same confirmed server setting");
+    await screenshot("640-laboratory-toggle");
     await preview.waitFor({ state: "visible" });
     assert.equal(await page.locator("#composer").evaluate(element => document.activeElement === element), true, "a newly actionable plan opens without stealing the user's input focus");
     assert.equal(await page.locator("#composer").inputValue(), "Keep typing while settings save");

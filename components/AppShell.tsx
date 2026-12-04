@@ -12,6 +12,7 @@ import { buildContinueSubagentPrompt } from "./subagents/format";
 import type { SubagentDetail, SubagentSelection } from "@/lib/subagent-types";
 import { useApplicationShortcuts } from "@/hooks/useApplicationShortcuts";
 import { SessionSidebar, type SessionSidebarHandle } from "./SessionSidebar";
+import { notifySessionActivity } from "./sidebar/sidebar-utils";
 import { ChatWindow, type TaskControls } from "./ChatWindow";
 import { NewSessionProjectPicker } from "./NewSessionProjectPicker";
 import type { NewSessionInitialPrompt, NewSessionLaunch, ProjectChoice } from "./new-session-types";
@@ -1998,8 +1999,10 @@ export function AppShell() {
     [runningTaskSnapshots, selectedRoom, selectedSession],
   );
   const handleJumpToMainChat = useCallback(() => {
+    setRightPanelMaximized(false);
+    if (isMobile) setRightPanelOpen(false);
     window.requestAnimationFrame(() => chatInputRef.current?.focus());
-  }, []);
+  }, [isMobile, setRightPanelMaximized, setRightPanelOpen]);
   const handlePromotedSideChat = useCallback((promotedSession: SessionInfo) => {
     setRefreshKey((key) => key + 1);
     void handleSelectSession(promotedSession);
@@ -3167,7 +3170,10 @@ export function AppShell() {
                 onOpenAutomation={openAutomation}
                 onCapabilitiesChange={setSessionCapabilities}
                 onOpenModels={openModelsSettings}
-                onPromptSubmitted={() => setOnboardingPromptSubmittedKey((key) => key + 1)}
+                onPromptSubmitted={() => {
+                  setOnboardingPromptSubmittedKey((key) => key + 1);
+                  if (selectedSession?.id) notifySessionActivity(selectedSession.id);
+                }}
                 sideChatEnabled={sideChatEnabled && !sideChat.parentArchived}
                 onOpenSideChat={sideChat.openOrCreateSideChat}
               /></OpenSubagentContext.Provider></ContinueSubagentContext.Provider>

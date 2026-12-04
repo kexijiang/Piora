@@ -30,7 +30,7 @@ export function readSideChatSettings(): SideChatSettings {
     raw = readFileSync(getSideChatSettingsPath(), "utf8");
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return { enabled: false };
+      return { enabled: true };
     }
     throw error;
   }

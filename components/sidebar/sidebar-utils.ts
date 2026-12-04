@@ -10,6 +10,47 @@ export const HIDDEN_PROJECTS_STORAGE_KEY = "piora:sidebar-hidden-projects:v1";
 export const PROJECT_ORDER_STORAGE_KEY = "piora:sidebar-project-order:v1";
 export const SESSION_ORDER_STORAGE_KEY = "piora:sidebar-session-order:v1";
 export const RUNNING_SESSIONS_POLL_MS = 2500;
+export const SESSION_ACTIVITY_EVENT = "piora:session-activity";
+// The sidebar's server-side catalog can be cached for 30 seconds.
+export const OPTIMISTIC_SESSION_ACTIVITY_TTL_MS = 60_000;
+
+export interface SessionActivityDetail {
+  sessionId: string;
+  at: string;
+}
+
+export interface OptimisticSessionActivity {
+  modified: string;
+  expiresAt: number;
+}
+
+/** Notify the sidebar immediately when a session receives new user activity so it moves to the top without waiting for completion. */
+export function notifySessionActivity(sessionId: string, at: string = new Date().toISOString()): void {
+  if (typeof window === "undefined" || !sessionId) return;
+  window.dispatchEvent(new CustomEvent<SessionActivityDetail>(SESSION_ACTIVITY_EVENT, { detail: { sessionId, at } }));
+}
+
+/** Partial catalogs can be stale or omit whole pages. Reconcile membership only after a complete load. */
+export function mergeOptimisticSessionActivity(
+  sessions: readonly SessionInfo[],
+  optimisticModified: Map<string, OptimisticSessionActivity>,
+  { complete = false, now = Date.now() }: { complete?: boolean; now?: number } = {},
+): SessionInfo[] {
+  if (optimisticModified.size === 0) return [...sessions];
+  const existingIds = complete ? new Set(sessions.map((session) => session.id)) : undefined;
+  for (const [id, activity] of optimisticModified) {
+    if (activity.expiresAt <= now || (existingIds && !existingIds.has(id))) optimisticModified.delete(id);
+  }
+  return sessions.map((session) => {
+    const optimistic = optimisticModified.get(session.id);
+    if (!optimistic) return session;
+    if (session.modified >= optimistic.modified) {
+      if (complete) optimisticModified.delete(session.id);
+      return session;
+    }
+    return { ...session, modified: optimistic.modified };
+  });
+}
 
 export function loadUnreadSessionIds(): Set<string> {
   if (typeof window === "undefined") return new Set();

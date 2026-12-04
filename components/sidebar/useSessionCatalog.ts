@@ -4,7 +4,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRunningTaskRuntimeState } from "@/hooks/useTaskStatus";
 import type { SessionInfo } from "@/lib/types";
 import { filterMutedSessionIds } from "@/lib/project-notification-preferences";
-import { loadUnreadSessionIds, saveUnreadSessionIds } from "./sidebar-utils";
+import {
+  OPTIMISTIC_SESSION_ACTIVITY_TTL_MS,
+  SESSION_ACTIVITY_EVENT,
+  loadUnreadSessionIds,
+  mergeOptimisticSessionActivity,
+  saveUnreadSessionIds,
+  type OptimisticSessionActivity,
+  type SessionActivityDetail,
+} from "./sidebar-utils";
 
 export interface SessionCompletionAnnouncement {
   count: number;
@@ -20,6 +28,7 @@ export function useSessionCatalog({ selectedSessionId, refreshKey, mutedProjectR
   const [unreadSessionIds, setUnreadSessionIds] = useState<Set<string>>(() => loadUnreadSessionIds());
   const [completionAnnouncement, setCompletionAnnouncement] = useState<SessionCompletionAnnouncement | null>(null);
   const previousRunningSessionIdsRef = useRef<Set<string>>(new Set());
+  const optimisticModifiedRef = useRef(new Map<string, OptimisticSessionActivity>());
   const loadSessionsRequest = useRef<AbortController | null>(null);
   const runtimeState = useRunningTaskRuntimeState();
   const subagentCounts = useMemo(() => new Map(runtimeState.snapshots.filter(snapshot => snapshot.runningSubagentCount)
@@ -30,6 +39,31 @@ export function useSessionCatalog({ selectedSessionId, refreshKey, mutedProjectR
       .filter((snapshot) => snapshot.runtime !== "idle")
       .map((snapshot) => snapshot.id));
   }, [fallbackRunningSessionIds, runtimeState]);
+
+  const bumpSessionsModified = useCallback((activities: readonly SessionActivityDetail[]) => {
+    const now = Date.now();
+    for (const [id, activity] of optimisticModifiedRef.current) {
+      if (activity.expiresAt <= now) optimisticModifiedRef.current.delete(id);
+    }
+    const bumped = new Map<string, string>();
+    for (const { sessionId, at } of activities) {
+      const previous = optimisticModifiedRef.current.get(sessionId);
+      if (!sessionId || !Number.isFinite(Date.parse(at)) || (previous && previous.modified >= at)) continue;
+      optimisticModifiedRef.current.set(sessionId, { modified: at, expiresAt: now + OPTIMISTIC_SESSION_ACTIVITY_TTL_MS });
+      bumped.set(sessionId, at);
+    }
+    if (bumped.size === 0) return;
+    setAllSessions((current) => {
+      let changed = false;
+      const next = current.map((session) => {
+        const modified = bumped.get(session.id);
+        if (!modified || session.modified >= modified) return session;
+        changed = true;
+        return { ...session, modified };
+      });
+      return changed ? next : current;
+    });
+  }, []);
 
   const loadSessions = useCallback(async (showLoading = false) => {
     loadSessionsRequest.current?.abort();
@@ -62,7 +96,7 @@ export function useSessionCatalog({ selectedSessionId, refreshKey, mutedProjectR
         const data = await response.json() as { sessions: SessionInfo[]; runningSessionIds?: string[]; version?: string; nextOffset?: number | null; catalogRefreshing?: boolean };
         if (request.signal.aborted) return;
         if (data.catalogRefreshing) {
-          setAllSessions(data.sessions);
+          setAllSessions(mergeOptimisticSessionActivity(data.sessions, optimisticModifiedRef.current));
           setFallbackRunningSessionIds(new Set(data.runningSessionIds ?? []));
           setLoading(false);
           continue;
@@ -71,13 +105,13 @@ export function useSessionCatalog({ selectedSessionId, refreshKey, mutedProjectR
         for (const session of data.sessions) sessions.set(session.id, session);
         if (offset === 0) setFallbackRunningSessionIds(new Set(data.runningSessionIds ?? []));
         if (offset === 0 && showLoading) {
-          setAllSessions([...sessions.values()]);
+          setAllSessions(mergeOptimisticSessionActivity([...sessions.values()], optimisticModifiedRef.current));
           setLoading(false);
         }
         offset = typeof data.nextOffset === "number" && data.nextOffset > offset ? data.nextOffset : null;
       }
       if (request.signal.aborted) return;
-      setAllSessions([...sessions.values()]);
+      setAllSessions(mergeOptimisticSessionActivity([...sessions.values()], optimisticModifiedRef.current, { complete: true }));
       const existingIds = new Set(sessions.keys());
       setUnreadSessionIds((previous) => {
         if (previous.size === 0) return previous;
@@ -105,12 +139,29 @@ export function useSessionCatalog({ selectedSessionId, refreshKey, mutedProjectR
     initialLoadDone.current = true;
     void loadSessions(first);
   }, [loadSessions, refreshKey]);
-  useEffect(() => () => { loadSessionsRequest.current?.abort(); loadSessionsRequest.current = null; }, []);
+  useEffect(() => {
+    const optimisticModified = optimisticModifiedRef.current;
+    return () => {
+      loadSessionsRequest.current?.abort();
+      loadSessionsRequest.current = null;
+      optimisticModified.clear();
+    };
+  }, []);
+
+  useEffect(() => {
+    const onSessionActivity = (event: Event) => {
+      const detail = (event as CustomEvent<SessionActivityDetail>).detail;
+      if (detail?.sessionId) bumpSessionsModified([detail]);
+    };
+    window.addEventListener(SESSION_ACTIVITY_EVENT, onSessionActivity);
+    return () => window.removeEventListener(SESSION_ACTIVITY_EVENT, onSessionActivity);
+  }, [bumpSessionsModified]);
 
   useEffect(() => { saveUnreadSessionIds(unreadSessionIds); }, [unreadSessionIds]);
 
   useEffect(() => {
     const previous = previousRunningSessionIdsRef.current;
+    const started = [...runningSessionIds].filter((id) => !previous.has(id));
     const completed = [...previous].filter((id) => !runningSessionIds.has(id));
     const completedWithPrompts = filterMutedSessionIds(completed, allSessions, mutedProjectRoots);
     const unreadCompleted = completedWithPrompts.filter((id) => id !== selectedSessionId);
@@ -132,15 +183,20 @@ export function useSessionCatalog({ selectedSessionId, refreshKey, mutedProjectR
         return next;
       });
     }
-    if (completed.length > 0) {
-      const completedIds = new Set(completed);
-      const modified = new Date().toISOString();
-      setAllSessions((current) => current.map((session) => (
-        completedIds.has(session.id) ? { ...session, modified } : session
-      )));
-    }
     previousRunningSessionIdsRef.current = runningSessionIds;
-  }, [allSessions, mutedProjectRoots, runningSessionIds, selectedSessionId]);
+    if (started.length > 0) {
+      const observedAt = Date.now();
+      const startedAt = new Map(runtimeState.snapshots.map((snapshot) => [snapshot.id, snapshot.startedAt]));
+      bumpSessionsModified(started.map((sessionId) => ({
+        sessionId, at: new Date(startedAt.get(sessionId) ?? observedAt).toISOString(),
+      })));
+    }
+    // A completed run has durable activity on disk. The status poll time is
+    // later than that write and would otherwise keep an unacknowledgeable overlay.
+    if (completed.length > 0 && !loadSessionsRequest.current && allSessions.some((session) => completed.includes(session.id))) {
+      void loadSessions();
+    }
+  }, [allSessions, bumpSessionsModified, loadSessions, mutedProjectRoots, runningSessionIds, runtimeState.snapshots, selectedSessionId]);
 
   useEffect(() => {
     setUnreadSessionIds((previous) => {

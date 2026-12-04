@@ -17,7 +17,7 @@ const copy = {
   advanced: ["高级选项", "Advanced options"], reuse: ["可复用已有会话", "Reuse existing sessions"], inheritModel: ["模型继承当前默认设置", "Uses your current default model"],
   cancel: ["取消", "Cancel"], createGroup: ["创建群聊", "Create group"], creating: ["正在准备团队…", "Preparing your team…"], retryCreate: ["重试创建", "Retry creation"],
   lead: ["负责人", "Lead"], worker: ["执行", "Worker"], researcher: ["研究", "Research"], reviewer: ["审查", "Reviewer"], planner: ["规划", "Planner"], participant: ["成员", "Member"],
-  leadHint: ["组织分工与汇总", "Plans, delegates and synthesizes"], workerHint: ["完成任务与验证", "Executes and verifies tasks"], reviewerHint: ["检查结果与遗漏", "Reviews results and omissions"],
+  leadHint: ["组织分工与汇总", "Plans, delegates and synthesizes"], plannerHint: ["拆解方案与依赖关系", "Plans tasks, dependencies and risks"], workerHint: ["完成任务与验证", "Executes and verifies tasks"], reviewerHint: ["检查结果与遗漏", "Reviews results and omissions"], participantHint: ["按需参与协作与讨论", "Contributes to discussions and tasks as needed"],
   members: ["成员", "Members"], tasks: ["任务", "Tasks"], artifacts: ["成果", "Results"], settings: ["群聊设置", "Group settings"], close: ["关闭", "Close"],
   memberCount: ["{count} 位成员", "{count} teammates"], workingCount: ["{count} 位成员正在工作", "{count} teammates working"], ownedBy: ["{name}负责", "Led by {name}"],
   ready: ["空闲", "Available"], preparing: ["准备中", "Preparing"], needsRestart: ["待应用配置", "Configuration pending"], missing: ["会话不可用", "Session unavailable"],
@@ -86,7 +86,8 @@ const copy = {
   guide: ["补充指令", "Add guidance"], browser: ["查看浏览器", "View browser"], tools: ["{count} 个执行步骤", "{count} execution steps"],
   verified: ["验证与依据", "Verification and evidence"], openResult: ["打开成果", "Open result"], delivery: ["交付结果", "Delivery"],
   pin: ["置顶", "Pin"], unpin: ["取消置顶", "Unpin"], attention: ["需要处理", "Needs attention"], noPreview: ["团队已准备好，交代第一件事吧", "Your team is ready for its first job"],
-  coordinatorRequired: ["请填写至少一位成员的名称", "Name at least one member"], invalidProject: ["请选择项目目录", "Choose a project directory"],
+  coordinatorRequired: ["请选择一位任务编排负责人", "Choose exactly one workflow lead"], memberNamesRequired: ["请填写每位成员的名称", "Enter a name for every teammate"],
+  invalidProject: ["请选择项目目录", "Choose a project directory"],
   removeMember: ["移除成员", "Remove teammate"], memberName: ["成员名称", "Teammate name"], role: ["职责", "Role"],
   legacy: ["已有任务", "Existing tasks"], taskQueue: ["等待开始", "Waiting to start"], unread: ["未读消息", "Unread messages"],
 } as const;

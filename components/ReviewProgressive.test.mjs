@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import path from "node:path";
 import test from "node:test";
+import { createJiti } from "jiti";
+
+const jiti = createJiti(import.meta.url, { alias: { "@": path.resolve(import.meta.dirname, "..") } });
+const { compactParentPath } = await jiti.import("../lib/review-progressive.ts");
 
 const [source, styles, reviewPanel] = await Promise.all([
   readFile(new URL("./workspace/ChangeList.tsx", import.meta.url), "utf8"),
@@ -56,4 +61,13 @@ test("long review diffs use a visible Codex-style scrollbar", () => {
   assert.match(styles, /\.reviewDiffViewport::-webkit-scrollbar \{ width: 10px; height: 10px;/);
   assert.match(styles, /scrollbar-color:/);
   assert.match(styles, /background-clip: padding-box/);
+});
+
+test("review change list prefixes truncated parent paths with ellipsis and avoids RTL slash inversion", () => {
+  assert.equal(compactParentPath(""), "");
+  assert.equal(compactParentPath("ets"), "ets");
+  assert.equal(compactParentPath("src/ets"), "src/ets");
+  assert.equal(compactParentPath("entry/src/main/ets"), "…/main/ets");
+  assert.doesNotMatch(styles, /\.changeName small[^}]*direction:\s*rtl/);
+  assert.match(source, /<span className=\{styles\.changeName\} title=\{displayPath \|\| path\}><b>\{name\}<\/b>/);
 });

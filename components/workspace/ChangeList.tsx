@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import type { GitFileStatus } from "@/lib/git-types";
 import { getReviewNavigationIndex } from "@/lib/review-keyboard";
-import { getReviewListWindow, REVIEW_LIST_PAGE_SIZE } from "@/lib/review-progressive";
+import { compactParentPath, getReviewListWindow, REVIEW_LIST_PAGE_SIZE } from "@/lib/review-progressive";
 import { getFileIcon } from "../FileIcons";
 import styles from "./WorkspacePanel.module.css";
 
@@ -137,7 +137,7 @@ export function ChangeList({ items, repositoryRoot, selectedKey, busy, onSelect,
               onClick={(event) => event.stopPropagation()}
               onChange={() => onToggleStage(item)}
             />
-            <span className={styles.changeName} title={path}>{parentLabel ? <small>{parentLabel}/</small> : null}<b>{name}</b></span>
+            <span className={styles.changeName} title={displayPath || path}><b>{name}</b>{parentLabel ? <small>{parentLabel}</small> : null}</span>
             <span className={styles.lineStats}>
               {(item.file.additions ?? 0) > 0 ? <span className={styles.additions}>+{item.file.additions}</span> : null}
               {(item.file.deletions ?? 0) > 0 ? <span className={styles.deletions}>−{item.file.deletions}</span> : null}
@@ -154,10 +154,4 @@ export function ChangeList({ items, repositoryRoot, selectedKey, busy, onSelect,
       onClick={() => selectAndFocus(orderedItems[renderWindow.endIndex])}
     >{t("review.nextChanges", { count: Math.min(renderWindow.after, REVIEW_LIST_PAGE_SIZE) })}</button> : null}
   </div>;
-}
-
-function compactParentPath(parent: string): string {
-  const parts = parent.split("/").filter(Boolean);
-  if (parts.length <= 2) return parts.join("/");
-  return parts.slice(-2).join("/");
 }

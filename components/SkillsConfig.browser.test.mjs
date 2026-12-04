@@ -81,6 +81,22 @@ test("skill settings browse partial sources, ignore old searches, install global
     await page.getByRole("button", { name: /new A reusable/ }).waitFor();
     await page.waitForTimeout(350); assert.equal(await page.getByRole("button", { name: /old A reusable/ }).count(), 0);
     assert.ok(searches.filter(search => search.query === "new").every(search => search.refresh === false));
+    // Clearing the search box immediately restores the full catalog without clicking Search again.
+    await page.getByRole("textbox", { name: "搜索技能" }).fill("");
+    await page.getByRole("button", { name: /Demo A reusable/ }).waitFor();
+    await page.getByRole("textbox", { name: "搜索技能" }).fill("new"); await page.getByRole("button", { name: "搜索技能", exact: true }).click();
+    await page.getByRole("button", { name: /new A reusable/ }).waitFor();
+    const clear = page.getByRole("button", { name: "清空", exact: true });
+    const evidenceDirectory = process.env.PIORA_SKILLS_SCREENSHOT_DIR;
+    if (evidenceDirectory) {
+      await mkdir(evidenceDirectory, { recursive: true });
+      await page.screenshot({ path: path.join(evidenceDirectory, "593-search.png"), animations: "disabled" });
+    }
+    await clear.click();
+    await page.getByRole("button", { name: /Demo A reusable/ }).waitFor();
+    if (evidenceDirectory) await page.screenshot({ path: path.join(evidenceDirectory, "593-cleared.png"), animations: "disabled" });
+    await page.getByRole("textbox", { name: "搜索技能" }).fill("new"); await page.getByRole("button", { name: "搜索技能", exact: true }).click();
+    await page.getByRole("button", { name: /new A reusable/ }).waitFor();
     const group = page.getByRole("region", { name: "ClawHub", exact: true });
     await group.getByRole("button", { name: "加载更多" }).click(); await page.waitForFunction(() => document.querySelectorAll('section[aria-label="ClawHub"] strong').length === 2);
     if (process.env.PIORA_SKILLS_SCREENSHOT_DIR) { await mkdir(process.env.PIORA_SKILLS_SCREENSHOT_DIR, { recursive: true }); await page.screenshot({ path: path.join(process.env.PIORA_SKILLS_SCREENSHOT_DIR, "skills-discover.png") }); }

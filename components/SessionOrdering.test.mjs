@@ -4,14 +4,15 @@ import test from "node:test";
 import { createJiti } from "jiti";
 
 const jiti = createJiti(import.meta.url);
-const { applySessionOrder, moveSessionId } = await jiti.import("./sidebar/sidebar-utils.ts");
-const [sidebar, list, projectArea, projectList, chatArea, styles] = await Promise.all([
+const { applySessionOrder, mergeOptimisticSessionActivity, moveSessionId } = await jiti.import("./sidebar/sidebar-utils.ts");
+const [sidebar, list, projectArea, projectList, chatArea, styles, catalog] = await Promise.all([
   readFile(new URL("./SessionSidebar.tsx", import.meta.url), "utf8"),
   readFile(new URL("./sidebar/TaskList.tsx", import.meta.url), "utf8"),
   readFile(new URL("./sidebar/SidebarProjectArea.tsx", import.meta.url), "utf8"),
   readFile(new URL("./sidebar/ProjectList.tsx", import.meta.url), "utf8"),
   readFile(new URL("./sidebar/SidebarChatArea.tsx", import.meta.url), "utf8"),
   readFile(new URL("./SessionSidebar.module.css", import.meta.url), "utf8"),
+  readFile(new URL("./sidebar/useSessionCatalog.ts", import.meta.url), "utf8"),
 ]);
 
 test("prepends new sessions while retaining the persisted relative order", () => {
@@ -84,4 +85,44 @@ test("keeps branch and project ownership intact by accepting drops only among si
   assert.match(list, /pinned \? "pinned" : "regular"/);
   assert.match(list, /targetScope !== activeDrag\.sourceScope/);
   assert.doesNotMatch(list, /parentSessionId\s*=/);
+});
+
+test("preserves optimistic session activity timestamps until server catalog catches up", () => {
+  const now = Date.parse("2026-12-04T08:00:10.000Z");
+  const optimistic = new Map([["s-old", { modified: "2026-12-04T08:00:00.000Z", expiresAt: now + 1_000 }]]);
+  const staleServer = [
+    { id: "s-newer", modified: "2026-12-04T07:00:00.000Z" },
+    { id: "s-old", modified: "2026-12-04T06:00:00.000Z" },
+  ];
+  const merged = mergeOptimisticSessionActivity(staleServer, optimistic, { now });
+  assert.equal(merged.find((item) => item.id === "s-old").modified, "2026-12-04T08:00:00.000Z");
+  assert.equal(optimistic.has("s-old"), true);
+
+  const freshServer = [
+    { id: "s-newer", modified: "2026-12-04T07:00:00.000Z" },
+    { id: "s-old", modified: "2026-12-04T08:00:05.000Z" },
+  ];
+  mergeOptimisticSessionActivity(freshServer.slice(-1), optimistic, { now });
+  assert.equal(optimistic.has("s-old"), true, "a provisional page does not settle an update");
+  const settled = mergeOptimisticSessionActivity(freshServer, optimistic, { complete: true, now });
+  assert.equal(settled.find((item) => item.id === "s-old").modified, "2026-12-04T08:00:05.000Z");
+  assert.equal(optimistic.has("s-old"), false);
+
+  assert.match(catalog, /SESSION_ACTIVITY_EVENT/);
+  assert.match(catalog, /const started = \[\.\.\.runningSessionIds\]\.filter\(\(id\) => !previous\.has\(id\)\)/);
+  assert.match(catalog, /startedAt\.get\(sessionId\)/);
+  assert.doesNotMatch(catalog, /bumpSessionsModified\([^\n]*completed/);
+});
+
+test("an activity missing from a provisional page survives until deletion is confirmed or the overlay expires", () => {
+  const now = Date.parse("2026-12-04T08:00:10.000Z");
+  const pending = { modified: "2026-12-04T08:00:00.000Z", expiresAt: now + 1_000 };
+  const optimistic = new Map([["deleted", pending], ["delayed", pending]]);
+  const server = [{ id: "delayed", modified: "2026-12-04T07:59:59.000Z" }];
+  mergeOptimisticSessionActivity(server, optimistic, { now });
+  assert.equal(optimistic.has("deleted"), true);
+  assert.equal(mergeOptimisticSessionActivity(server, optimistic, { complete: true, now })[0].modified, pending.modified);
+  assert.equal(optimistic.has("deleted"), false);
+  assert.equal(mergeOptimisticSessionActivity(server, optimistic, { now: pending.expiresAt })[0].modified, server[0].modified);
+  assert.equal(optimistic.size, 0);
 });

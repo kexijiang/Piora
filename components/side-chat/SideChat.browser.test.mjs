@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -91,7 +91,7 @@ function App() {
     restoredSideChatTab,
     onRestoredSideChatTabHandled: clearLegacySideChatTab,
     onPromotedSession: noop,
-    onJumpToParent: noop,
+    onJumpToParent: () => { window.__jumpToParentCount = (window.__jumpToParentCount ?? 0) + 1; },
   });
 
   window.fixtureApi = {
@@ -940,4 +940,128 @@ test("S05: reload restores valid active sidechat:<id> tab and falls back to home
   } finally {
     await invalid.page.close();
   }
+});
+
+function returnSideChat(id, title, storage = "attached") {
+  return {
+    id,
+    parentSessionId: "parent-a",
+    storage,
+    title,
+    isDefaultTitle: false,
+    preview: "",
+    createdAt: "2026-11-22T01:00:00Z",
+    modifiedAt: "2026-11-22T01:00:00Z",
+    messageCount: 1,
+    running: false,
+    archived: false,
+    expired: false,
+    cwd: "F:/fixture",
+  };
+}
+
+test("S06: close-and-return keeps sibling tabs open without activating their composers", { timeout: 90000 }, async () => {
+  const s1 = returnSideChat("side-return-1", "Return Check");
+  const s2 = returnSideChat("side-return-2", "Keep Open");
+  const { page, errors } = await setupHarnessPage({
+    initialParentASideChats: [s1, s2],
+    initialStorage: {
+      "piora-side-chat-open-tabs:parent-a": JSON.stringify([s1.id, s2.id]),
+      "piora-right-panel-tab": "sidechat:side-return-1",
+      "piora-right-panel-open": "true",
+    },
+  });
+  try {
+    const tab = page.getByRole("tab", { name: "Return Check" });
+    await tab.waitFor();
+    const returnButton = page.getByRole("button", { name: /关闭并回到主对话|Close & return to main/ });
+    if (process.env.PIORA_BROWSER_EVIDENCE_DIR) {
+      await mkdir(process.env.PIORA_BROWSER_EVIDENCE_DIR, { recursive: true });
+      await returnButton.hover();
+      await page.screenshot({ path: path.join(process.env.PIORA_BROWSER_EVIDENCE_DIR, "636-return-button.png"), animations: "disabled" });
+    }
+    await returnButton.click();
+    await page.waitForFunction(() => !window.fixtureApi.getSideChatState().openIds.includes("side-return-1"));
+    assert.deepEqual(await page.evaluate(() => window.fixtureApi.getSideChatState().openIds), [s2.id]);
+    assert.equal(await page.evaluate(() => window.__jumpToParentCount), 1);
+    assert.equal(await page.evaluate(() => window.fixtureApi.getSideChatState().rightPanelTab), "home");
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+});
+
+test("S07: temporary return respects cancel, DELETE failure and switching parents while deletion is pending", { timeout: 90000 }, async () => {
+  const summary = returnSideChat("side-return-temp", "Temporary Return", "temporary");
+  const { page, state, errors } = await setupHarnessPage({
+    initialParentASideChats: [summary],
+    initialStorage: {
+      "piora-side-chat-open-tabs:parent-a": JSON.stringify([summary.id]),
+      "piora-right-panel-tab": "sidechat:" + summary.id,
+      "piora-side-chat-skip-temp-close-confirm": null,
+    },
+  });
+  try {
+    const tab = page.getByRole("tab", { name: "Temporary Return" });
+    await tab.click();
+    const back = page.getByRole("button", { name: "Close & return to main", exact: true });
+    const dialog = page.getByRole("dialog");
+    const returnCalls = () => page.evaluate(() => window.__jumpToParentCount ?? 0);
+    await back.click();
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    assert.equal(state.sideDeleteLog.length, 0);
+    assert.equal(await returnCalls(), 0);
+    await tab.waitFor();
+
+    state.sideDeleteStatus = 503;
+    await back.click();
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByRole("alert").filter({ hasText: "Simulated delete 503" }).waitFor();
+    await tab.waitFor();
+    assert.equal(state.sideDeleteLog.length, 1);
+    assert.equal(await returnCalls(), 0);
+
+    let acceptDelete;
+    const requested = new Promise(resolve => { acceptDelete = resolve; });
+    let releaseDelete;
+    const hold = new Promise(resolve => { releaseDelete = resolve; });
+    await page.route("**/api/sessions/parent-a/side-chats/side-return-temp", async route => {
+      if (route.request().method() !== "DELETE") return route.fallback();
+      acceptDelete();
+      await hold;
+      await route.fulfill({ json: { ok: true } });
+    });
+    try {
+      await back.click();
+      await dialog.getByRole("button", { name: "Close", exact: true }).click();
+      await requested;
+      await page.getByRole("button", { name: "Switch Parent B", exact: true }).click();
+      await page.waitForFunction(() => window.fixtureApi.getSideChatState().parentId === "parent-b");
+    } finally {
+      releaseDelete();
+    }
+    await page.waitForFunction(() => !localStorage.getItem("piora-side-chat-open-tabs:parent-a"));
+    assert.equal(await returnCalls(), 0, "the delayed close cannot run the main-chat return action in B");
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+});
+
+test("S08: returning from a loading tab keeps the completed chat available without reopening the tab", { timeout: 90000 }, async () => {
+  const { page, state, errors } = await setupHarnessPage();
+  try {
+    state.holdCreate = true;
+    await page.getByRole("button", { name: "New Temp Side Chat", exact: true }).click();
+    const held = await state.nextHeldCreate();
+    const back = page.getByRole("button", { name: "Close & return to main", exact: true });
+    await back.click();
+    await page.waitForFunction(() => window.fixtureApi.getSideChatState().rightPanelTab === "home");
+    assert.equal(await back.count(), 0);
+    assert.equal(await page.evaluate(() => window.__jumpToParentCount), 1);
+    await held.finish();
+    await page.waitForFunction(() => window.fixtureApi.getSideChatState().items.some(item => item.id === "side-parent-a-1"));
+    const final = await page.evaluate(() => window.fixtureApi.getSideChatState());
+    assert.equal(final.rightPanelTab, "home");
+    assert.deepEqual(final.openIds, []);
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
 });

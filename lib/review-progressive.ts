@@ -26,3 +26,9 @@ export function getReviewListWindow(
     after: total - endIndex,
   };
 }
+
+export function compactParentPath(parent: string): string {
+  const parts = parent.split("/").filter(Boolean);
+  if (parts.length <= 2) return parts.join("/");
+  return `…/${parts.slice(-2).join("/")}`;
+}

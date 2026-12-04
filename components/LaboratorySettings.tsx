@@ -17,6 +17,7 @@ export function LaboratorySettings({ cwd }: { cwd?: string }) {
 
   return (
     <SettingsPage title={t("laboratory.title")}>
+      <p className={primitiveStyles.rowDescription} style={{ margin: "0 2px" }}>{t("laboratory.description")}</p>
       <SettingsSection title={t("settings.section.experimentalFeatures")}>
         <SettingsRow
           title={t("laboratory.planGoal")}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -32,6 +32,7 @@ import { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nProvider } from "@/hooks/useI18n";
 import { SessionSidebar, type SessionSidebarHandle } from "@/components/SessionSidebar";
+import { notifySessionActivity } from "@/components/sidebar/sidebar-utils";
 
 function App() {
   const params = new URLSearchParams(window.location.search);
@@ -41,11 +42,14 @@ function App() {
   const [selectedCwd, setSelectedCwd] = useState<string | null>(null);
   const [restoreDoneCount, setRestoreDoneCount] = useState(0);
   const [selections, setSelections] = useState<string[]>([]);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   window.sidebarFixture = {
     getSelectedIds: () => selections,
     getRestoreDoneCount: () => restoreDoneCount,
     findSession: (id: string) => sidebarRef.current?.findSession(id) ?? null,
+    refresh: () => setRefreshKey((key) => key + 1),
+    notifySessionActivity,
   };
 
   return (
@@ -53,6 +57,7 @@ function App() {
       <div style={{ width: 320, height: "100vh", display: "flex", flexDirection: "column" }}>
         <SessionSidebar
           ref={sidebarRef}
+          refreshKey={refreshKey}
           selectedSession={selectedSession}
           selectedSessionId={selectedSession?.id ?? null}
           selectedCwd={selectedCwd}
@@ -375,5 +380,48 @@ test("A02: running subagent row exposes localized running status in both English
     } finally {
       await page.close();
     }
+  }
+});
+
+test("a session moves above newer history immediately and stays there when a stale catalog arrives", { timeout: 90000 }, async () => {
+  const sessions = ["newer", "older"].map((id, index) => ({
+    id,
+    name: index === 0 ? "More recent conversation" : "Resumed conversation",
+    firstMessage: id,
+    path: `F:/fixture/${id}.jsonl`,
+    cwd: "F:/fixture",
+    projectRoot: "F:/fixture",
+    created: "2026-11-20T01:00:00Z",
+    modified: index === 0 ? "2026-11-22T01:00:00Z" : "2026-11-21T01:00:00Z",
+    messageCount: 2,
+  }));
+  const { page, errors } = await setupSidebarPage({ page1Sessions: sessions });
+  const reply = Promise.withResolvers();
+  try {
+    const rows = page.locator("[data-session-drag-id]");
+    await rows.nth(1).waitFor();
+    const rowIds = () => rows.evaluateAll(elements => elements.map(element => element.getAttribute("data-session-drag-id")));
+    assert.deepEqual(await rowIds(), ["newer", "older"]);
+
+    const catalog = /\/api\/sessions\?view=sidebar(?:&|$)/;
+    await page.route(catalog, async (route) => {
+      await reply.promise;
+      await route.fulfill({ json: { sessions: sessions.map(session => ({ ...session, messageCount: 3 })), version: "stale", nextOffset: null } });
+    }, { times: 1 });
+    await Promise.all([page.waitForRequest(catalog), page.evaluate(() => window.sidebarFixture.refresh())]);
+    await page.evaluate(() => window.sidebarFixture.notifySessionActivity("older"));
+    await page.waitForFunction(() => document.querySelector("[data-session-drag-id]")?.getAttribute("data-session-drag-id") === "older");
+
+    reply.resolve();
+    await page.waitForFunction(() => window.sidebarFixture.findSession("older")?.messageCount === 3);
+    assert.deepEqual(await rowIds(), ["older", "newer"]);
+    assert.deepEqual(errors, []);
+    if (process.env.PIORA_BROWSER_EVIDENCE_DIR) {
+      await mkdir(process.env.PIORA_BROWSER_EVIDENCE_DIR, { recursive: true });
+      await page.locator("#root > div").screenshot({ path: path.join(process.env.PIORA_BROWSER_EVIDENCE_DIR, "592-recent-activity.png"), animations: "disabled" });
+    }
+  } finally {
+    reply.resolve();
+    await page.close();
   }
 });

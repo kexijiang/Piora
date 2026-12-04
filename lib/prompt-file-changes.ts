@@ -46,6 +46,7 @@ export interface PromptFileChange {
   deletions?: number;
   patchRevision?: string;
   unavailableReason?: RunPatchUnavailableReason;
+  diffOnDemand?: boolean;
 }
 
 export interface PromptFileChanges {
@@ -60,7 +61,12 @@ export interface PromptFileChanges {
   files: PromptFileChange[];
 }
 
-type RecordedPromptFileChange = PromptFileChange & { patch?: string };
+type RecordedPromptFileChange = PromptFileChange & {
+  patch?: string;
+  oldVersion?: string;
+  newVersion?: string;
+  gitHash?: "sha1" | "sha256";
+};
 type RecordedPromptFileChanges = Omit<PromptFileChanges, "files"> & {
   captureRootIdentity?: string;
   files: RecordedPromptFileChange[];
@@ -72,10 +78,13 @@ interface Snapshot {
   root: CapturedWorkspaceRoot;
   git: boolean;
   gitHash?: "sha1" | "sha256";
+  gitStatusComplete?: boolean;
   versions: Map<string, string>;
   paths: Map<string, string>;
   texts: Map<string, DecodedRunText>;
   dirtyPaths?: Set<string>;
+  dirtyKeys?: ReadonlySet<string>;
+  nonTextReasons: ReadonlyMap<string, NonTextReason>;
   partial: boolean;
 }
 
@@ -148,6 +157,40 @@ interface PendingDiffEntry {
   caseOnlyRename?: boolean;
 }
 
+function isGitBlobVersion(version: string | undefined): boolean {
+  return Boolean(version && /^git:([a-f0-9]{40}|[a-f0-9]{64})$/.test(version));
+}
+
+function deferOrMarkBudgetExceeded(
+  { key, change, oldVersion, newVersion }: PendingDiffEntry,
+  before: Snapshot,
+  after: Snapshot,
+  touchedBudget: FingerprintBudget,
+  version: string,
+): void {
+  const knownReason = before.nonTextReasons.get(key) ?? touchedBudget.nonTextReasons.get(key) ?? after.nonTextReasons.get(key);
+  if (knownReason) {
+    change.unavailableReason = knownReason;
+    return;
+  }
+  // A Git-shaped working-tree fingerprint does not imply that Git stores the
+  // old content. Only an index baseline survives the end of the run.
+  const hasIndexBaseline = before.gitStatusComplete && !before.dirtyKeys?.has(key)
+    && before.versions.get(key) === oldVersion && isGitBlobVersion(oldVersion);
+  const canReadOld = change.kind === "added" || hasIndexBaseline;
+  const canReadNew = change.kind === "deleted" || (newVersion && !newVersion.startsWith("metadata:"));
+  if (!canReadOld || !canReadNew) {
+    change.unavailableReason = "budget_exceeded";
+    return;
+  }
+  change.diffOnDemand = true;
+  // Refresh a selected live diff when its inputs change without exposing their fingerprints.
+  change.patchRevision = `deferred:${createHash("sha256").update(version).digest("hex").slice(0, 16)}`;
+  change.oldVersion = oldVersion;
+  change.newVersion = newVersion;
+  change.gitHash = after.gitHash ?? before.gitHash;
+}
+
 async function diffSnapshots(before: Snapshot, after: Snapshot, capture: PromptFileCapture): Promise<RecordedPromptFileChange[]> {
   const pending: PendingDiffEntry[] = [];
   const allKeys = new Set([...before.versions.keys(), ...after.versions.keys(), ...capture.touchedPaths]);
@@ -210,7 +253,7 @@ async function diffSnapshots(before: Snapshot, after: Snapshot, capture: PromptF
         patchedCount += 1;
         Object.assign(change, cached);
       } else {
-        change.unavailableReason = "budget_exceeded";
+        deferOrMarkBudgetExceeded(item, before, after, capture.touchedBudget, version);
       }
       continue;
     }
@@ -222,7 +265,7 @@ async function diffSnapshots(before: Snapshot, after: Snapshot, capture: PromptF
       || patchBytes >= MAX_RUN_PATCH_BYTES
       || elapsedMs >= MAX_RUN_DIFF_TOTAL_MS
     ) {
-      change.unavailableReason = "budget_exceeded";
+      deferOrMarkBudgetExceeded(item, before, after, capture.touchedBudget, version);
       continue;
     }
     attemptCount += 1;
@@ -248,6 +291,10 @@ async function diffSnapshots(before: Snapshot, after: Snapshot, capture: PromptF
     }
 
     const remainingTimeMs = MAX_RUN_DIFF_TOTAL_MS - (Date.now() - diffStartedAt);
+    if (remainingTimeMs <= 0 && original.text !== edited.text) {
+      deferOrMarkBudgetExceeded(item, before, after, capture.touchedBudget, version);
+      continue;
+    }
     const built = await buildRunFilePatchAsync(after.root.path, displayPath, original, edited, change.kind, remainingTimeMs);
     if (built.detail) {
       const size = Buffer.byteLength(built.detail.patch);
@@ -261,7 +308,7 @@ async function diffSnapshots(before: Snapshot, after: Snapshot, capture: PromptF
         Object.assign(change, result);
         capture.patchCache.set(key, version, result);
       } else {
-        change.unavailableReason = "budget_exceeded";
+        deferOrMarkBudgetExceeded(item, before, after, capture.touchedBudget, version);
       }
     } else if (built.unavailableReason) {
       change.unavailableReason = built.unavailableReason;
@@ -302,6 +349,48 @@ async function readActivePromptFileChanges(running: RecordedPromptFileChanges): 
     });
   }
   return capture.liveInflight;
+}
+
+/** Compute a single file diff on demand when the initial run diff cache budget deferred it. */
+export async function resolvePromptFileChangeDiff(
+  record: RecordedPromptFileChanges,
+  file: RecordedPromptFileChange,
+): Promise<{ patch: string | null; unavailableReason?: RunPatchUnavailableReason }> {
+  if (typeof file.patch === "string") {
+    return { patch: file.patch };
+  }
+  if (!file.diffOnDemand || file.unavailableReason) {
+    return { patch: null, ...(file.unavailableReason ? { unavailableReason: file.unavailableReason } : {}) };
+  }
+  if (!record.captureRoot || !record.captureRootIdentity
+    || (file.kind !== "added" && !isGitBlobVersion(file.oldVersion))
+    || (file.kind !== "deleted" && (!file.newVersion || file.newVersion === "missing" || file.newVersion.startsWith("metadata:")))) {
+    return { patch: null, unavailableReason: "diff_unavailable" };
+  }
+  const root: CapturedWorkspaceRoot = { path: record.captureRoot, identity: record.captureRootIdentity };
+  if (!workspaceContainsPath(root.path, file.path) || !await workspaceRootIsCurrent(root)) {
+    return { patch: null, unavailableReason: "diff_unavailable" };
+  }
+
+  const [original, edited] = await Promise.all([
+    readRunTextDetailed(root, file.kind === "added" ? undefined : file.oldVersion, undefined, undefined, file.gitHash),
+    readRunTextDetailed(
+      root,
+      file.kind === "deleted" ? undefined : file.newVersion,
+      undefined,
+      file.kind === "deleted" ? undefined : file.path,
+      file.gitHash,
+    ),
+  ]);
+  if (!original.ok) return { patch: null, unavailableReason: original.reason };
+  if (!edited.ok) return { patch: null, unavailableReason: edited.reason };
+
+  const built = await buildRunFilePatchAsync(root.path, file.path, original, edited, file.kind, MAX_RUN_DIFF_TOTAL_MS);
+  if (built.detail) {
+    if (!await workspaceRootIsCurrent(root)) return { patch: null, unavailableReason: "diff_unavailable" };
+    return { patch: built.detail.patch };
+  }
+  return { patch: null, unavailableReason: built.unavailableReason ?? "diff_unavailable" };
 }
 
 /** Inspect and authorize the same run before its live diff reads any workspace files. */
@@ -360,10 +449,17 @@ function safeAbsolute(root: string, relative: string): string | null {
   return absolute;
 }
 
+type NonTextReason = "binary" | "too_large";
+
 interface FingerprintBudget {
   remaining: number;
   textRemaining: number;
+  nonTextReasons: Map<string, NonTextReason>;
   partial: boolean;
+}
+
+function createFingerprintBudget(partial = false): FingerprintBudget {
+  return { remaining: MAX_HASH_BYTES, textRemaining: MAX_RUN_TEXT_SNAPSHOT_BYTES, nonTextReasons: new Map(), partial };
 }
 
 async function fingerprint(
@@ -382,20 +478,21 @@ async function fingerprint(
     const verified = await readVerifiedWorkspaceFile(root, file, { maxBytes });
     if (!verified.ok) {
       budget.partial = true;
+      if (verified.reason === "too_large" && verified.size > MAX_RUN_TEXT_FILE_BYTES) budget.nonTextReasons.set(key, "too_large");
       return verified.reason === "too_large" ? ["metadata", verified.size, verified.revision].join(":") : "missing";
     }
     const { data } = verified;
     budget.remaining -= data.length;
     const version = computeRunFileFingerprint(data, gitHash);
-    if (
-      version !== skipTextIfVersionEquals
-      && data.length <= MAX_RUN_TEXT_FILE_BYTES
-      && data.length <= budget.textRemaining
-    ) {
+    if (data.length > MAX_RUN_TEXT_FILE_BYTES) {
+      budget.nonTextReasons.set(key, "too_large");
+    } else if (version !== skipTextIfVersionEquals && data.length <= budget.textRemaining) {
       const decoded = decodeRunTextDetailed(data);
       if (decoded.ok) {
         budget.textRemaining -= data.length;
         texts.set(key, { text: decoded.text, encoding: decoded.encoding, lineEnding: decoded.lineEnding });
+      } else if (decoded.reason === "binary") {
+        budget.nonTextReasons.set(key, decoded.reason);
       }
     }
     return version;
@@ -475,7 +572,7 @@ async function gitSnapshot(
       if (!paths.has(key)) paths.set(key, previous);
     }
   }
-  const budget = { remaining: MAX_HASH_BYTES, textRemaining: MAX_RUN_TEXT_SNAPSHOT_BYTES, partial: listing.partial || tracked.partial || candidates.size > MAX_FILES };
+  const budget = createFingerprintBudget(listing.partial || tracked.partial || candidates.size > MAX_FILES);
   let hashed = 0;
   for (const [key, absolute] of candidates) {
     // Keep Git's normalized blob for clean tracked files, including CRLF
@@ -495,7 +592,8 @@ async function gitSnapshot(
   for (const key of dirtyPaths) {
     dirtyDisplayPaths.add(paths.get(key) ?? key);
   }
-  return { root, git: true, gitHash, versions, paths, texts, dirtyPaths: dirtyDisplayPaths, partial: budget.partial };
+  return { root, git: true, gitHash, gitStatusComplete: !listing.partial, versions, paths, texts, dirtyPaths: dirtyDisplayPaths,
+    dirtyKeys: dirtyPaths, nonTextReasons: budget.nonTextReasons, partial: budget.partial };
 }
 
 async function plainSnapshot(
@@ -506,7 +604,7 @@ async function plainSnapshot(
   const versions = new Map<string, string>();
   const paths = new Map<string, string>();
   const texts = new Map<string, DecodedRunText>();
-  const budget = { remaining: MAX_HASH_BYTES, textRemaining: MAX_RUN_TEXT_SNAPSHOT_BYTES, partial: false };
+  const budget = createFingerprintBudget();
   const queue: Array<{ directory: string; depth: number }> = [{ directory: root.path, depth: 0 }];
   for (let index = 0; index < queue.length; index++) {
     const { directory, depth } = queue[index];
@@ -546,7 +644,7 @@ async function plainSnapshot(
       );
     }
   }
-  return { root, git: false, versions, paths, texts, partial: budget.partial };
+  return { root, git: false, versions, paths, texts, nonTextReasons: budget.nonTextReasons, partial: budget.partial };
 }
 
 async function snapshot(
@@ -593,8 +691,7 @@ export async function recordPromptFileTouch(sessionId: string, rawPath: string, 
         // If the file was already dirty before this run and initial text capture
         // skipped it due to snapshot budget, backfill only if fingerprint matches
         // and within the touched text byte budget.
-        const isDirtyBaseline = !initialSnap?.git
-          || Boolean(initialSnap.dirtyPaths && [...initialSnap.dirtyPaths].some((entry) => pathKey(entry) === key));
+        const isDirtyBaseline = !initialSnap?.git || initialSnap.dirtyKeys?.has(key);
         if (isDirtyBaseline && !initialSnap?.texts.has(key) && !capture.touchedTexts.has(key)) {
           const maxBytes = Math.min(MAX_RUN_TEXT_FILE_BYTES, capture.touchedBudget.textRemaining);
           if (maxBytes > 0) {
@@ -655,7 +752,7 @@ export function beginPromptFileChanges(identity: PromptRunIdentity, cwd: string)
     touchedPending: new Map(),
     touchedBaselines: new Map(),
     touchedTexts: new Map(),
-    touchedBudget: { remaining: MAX_HASH_BYTES, textRemaining: MAX_RUN_TEXT_SNAPSHOT_BYTES, partial: false },
+    touchedBudget: createFingerprintBudget(),
     patchCache: new RunPatchCache(),
     initial,
   };

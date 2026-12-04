@@ -61,15 +61,21 @@ export const RunChangesPane = memo(function RunChangesPane({
       {runChanges?.files.length ? runChanges.files.map((file) => {
         const { name, directory } = formatRunFileDisplay(file.path, runChanges.cwd);
         const hasLineStats = (file.additions ?? 0) > 0 || (file.deletions ?? 0) > 0;
+        const unavailableText = file.unavailableReason ? t(`files.runDiffReason.${file.unavailableReason}`) : undefined;
+        const rowTitle = unavailableText ? `${file.path}\n${unavailableText}` : file.path;
         return (
-          <button key={file.path} className={styles.runFile} type="button" title={file.path}
+          <button key={file.path} className={styles.runFile} type="button" title={rowTitle}
             aria-current={selectedRunFilePath === file.path || undefined} onClick={() => onSelectRunFile(file.path)}>
             <AliIcon name="file" size={14} />
             <span className={styles.runFileCopy}>
               <span className={styles.runFileName}>{name}</span>
               {directory ? <span className={styles.runFileDir}>{directory}</span> : null}
             </span>
-            {hasLineStats ? (
+            {file.unavailableReason ? (
+              <span className={styles.runFileBadge} title={unavailableText}>{t("files.runNoDiffBadge")}</span>
+            ) : file.diffOnDemand ? (
+              <span className={styles.runFileBadge}>{t("files.runOnDemandDiff")}</span>
+            ) : hasLineStats ? (
               <span className={styles.runFileStats}>
                 {(file.additions ?? 0) > 0 ? <span className={styles.additions}>+{file.additions}</span> : null}
                 {(file.deletions ?? 0) > 0 ? <span className={styles.deletions}>−{file.deletions}</span> : null}

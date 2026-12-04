@@ -133,7 +133,7 @@ export function useSideChatController({
     parentSessionId: null,
     ids: new Set(),
   });
-  const [pendingCloseConfirm, setPendingCloseConfirm] = useState<SideChatSummary | null>(null);
+  const [pendingCloseConfirm, setPendingCloseConfirm] = useState<{ summary: SideChatSummary; returnToMain: boolean } | null>(null);
   const [pendingLaunchBySideId, setPendingLaunchBySideId] = useState<Map<string, SideChatLaunchPayload>>(() => new Map());
   const [liveActivityBySideId, setLiveActivityBySideId] = useState<Map<string, SideChatLiveActivity>>(() => new Map());
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
@@ -168,12 +168,15 @@ export function useSideChatController({
   rightPanelOpenRef.current = rightPanelOpen;
   const rightPanelTabRef = useRef(rightPanelTab);
   rightPanelTabRef.current = rightPanelTab;
+  const jumpToParentRef = useRef(onJumpToParent);
+  jumpToParentRef.current = onJumpToParent;
   const restoredSideChatTabRef = useRef(restoredSideChatTab);
   restoredSideChatTabRef.current = restoredSideChatTab;
   const onRestoredSideChatTabHandledRef = useRef(onRestoredSideChatTabHandled);
   onRestoredSideChatTabHandledRef.current = onRestoredSideChatTabHandled;
   const fetchAbortRef = useRef<AbortController | null>(null);
   const deletingIdsRef = useRef<Set<string>>(new Set());
+  const pendingCreateDismissals = useRef(new Map<string, boolean>());
   const prevLiveRunningRef = useRef<string>("");
 
   const liveRunningSet = useMemo(
@@ -380,6 +383,7 @@ export function useSideChatController({
     const previousTab = rightPanelTabRef.current;
 
     setErrorBanner(null);
+    pendingCreateDismissals.current.set(clientId, false);
     setPendingCreates((current) => [...current, loadingEntry]);
     setRightPanelTab(loadingTabId);
     setRightPanelOpen(true);
@@ -438,11 +442,15 @@ export function useSideChatController({
         });
       }
 
+      const dismissed = pendingCreateDismissals.current.get(clientId);
+      pendingCreateDismissals.current.delete(clientId);
       setPendingCreates((current) => current.filter((item) => item.clientId !== clientId));
 
       if (parentIdRef.current !== originParentId) {
-        const stored = readStoredOpenTabIds(originParentId);
-        if (!stored.includes(created.id)) writeStoredOpenTabIds(originParentId, [...stored, created.id]);
+        if (!dismissed) {
+          const stored = readStoredOpenTabIds(originParentId);
+          if (!stored.includes(created.id)) writeStoredOpenTabIds(originParentId, [...stored, created.id]);
+        }
         return { ok: true, sideId: created.id };
       }
 
@@ -453,25 +461,27 @@ export function useSideChatController({
           items: [created, ...base.filter((item) => item.id !== created.id)],
         };
       });
-      updateOpenIdsForParent(originParentId, (current) => current.includes(created.id) ? current : [...current, created.id]);
+      if (!dismissed) updateOpenIdsForParent(originParentId, (current) => current.includes(created.id) ? current : [...current, created.id]);
       // R8: Only activate the newly created side-chat tab if the user did not switch away while waiting.
-      if (rightPanelTabRef.current === loadingTabId) {
+      if (!dismissed && rightPanelTabRef.current === loadingTabId) {
         setRightPanelTab(toSideChatTabId(created.id));
       }
       return { ok: true, sideId: created.id };
     } catch (error) {
+      const dismissed = pendingCreateDismissals.current.get(clientId);
+      pendingCreateDismissals.current.delete(clientId);
       setPendingCreates((current) => current.filter((item) => item.clientId !== clientId));
-      if (parentIdRef.current === originParentId && rightPanelTabRef.current === loadingTabId) {
+      if (!dismissed && parentIdRef.current === originParentId && rightPanelTabRef.current === loadingTabId) {
         const parsedPrev = parseSideChatTabId(previousTab);
         setRightPanelTab(parsedPrev?.kind === "loading" ? "home" : previousTab);
       }
       const message = t("sideChat.createFailed", { error: error instanceof Error ? error.message : String(error) });
-      setErrorBanner(message);
+      if (!dismissed && parentIdRef.current === originParentId) setErrorBanner(message);
       return { ok: false, error: message };
     }
   }, [effectiveItems, enabled, parentId, reportSideChatActivity, selectSideChat, setRightPanelOpen, setRightPanelTab, t, updateOpenIdsForParent]);
 
-  const closeTabImmediately = useCallback(async (sideId: string, deleteBackingFile: boolean): Promise<boolean> => {
+  const closeTabImmediately = useCallback(async (sideId: string, deleteBackingFile: boolean, returnToMain = false): Promise<boolean> => {
     const originParentId = parentIdRef.current;
     if (!originParentId) return false;
 
@@ -510,8 +520,12 @@ export function useSideChatController({
       next.delete(sideId);
       return { parentSessionId: originParentId, ids: next };
     });
-    if (rightPanelTabRef.current === toSideChatTabId(sideId)) {
-      const nextTabId = nextOpenIds[Math.min(closingIndex, nextOpenIds.length - 1)];
+    const closingActiveTab = rightPanelTabRef.current === toSideChatTabId(sideId);
+    const shouldReturn = returnToMain && closingActiveTab && rightPanelOpenRef.current;
+    if (closingActiveTab) {
+      // Keep sibling side chats open without activating their composers when
+      // the user's intended destination is the main conversation.
+      const nextTabId = shouldReturn ? undefined : nextOpenIds[Math.min(closingIndex, nextOpenIds.length - 1)];
       setRightPanelTab(nextTabId ? toSideChatTabId(nextTabId) : "home");
     }
     if (deleteBackingFile) {
@@ -535,13 +549,15 @@ export function useSideChatController({
         return next;
       });
     }
+    if (shouldReturn) jumpToParentRef.current();
     return true;
   }, [setRightPanelTab, t, updateOpenIdsForParent]);
 
-  const requestCloseTab = useCallback((sideId: string) => {
+  const requestCloseTab = useCallback((sideId: string, options?: { returnToMain?: boolean }) => {
+    const returnToMain = Boolean(options?.returnToMain);
     const summary = effectiveItems.find((item) => item.id === sideId);
     if (!summary) {
-      void closeTabImmediately(sideId, false);
+      void closeTabImmediately(sideId, false, returnToMain);
       return;
     }
     const liveActivity = liveActivityBySideId.get(sideId);
@@ -550,22 +566,36 @@ export function useSideChatController({
       || pendingLaunchBySideId.has(sideId)
       || Boolean(liveActivity?.hasMessages || liveActivity?.isRunning);
     if (summary.storage === "temporary" && hasActivity && !shouldSkipTempCloseConfirm()) {
-      setPendingCloseConfirm(summary);
+      setPendingCloseConfirm({ summary, returnToMain });
       return;
     }
-    void closeTabImmediately(sideId, summary.storage === "temporary");
+    void closeTabImmediately(sideId, summary.storage === "temporary", returnToMain);
   }, [closeTabImmediately, effectiveItems, liveActivityBySideId, pendingLaunchBySideId]);
 
   const confirmCloseTemporary = useCallback((dontAskAgain: boolean) => {
     const target = pendingCloseConfirm;
     setPendingCloseConfirm(null);
+    if (!target || target.summary.parentSessionId !== parentIdRef.current) return;
     if (dontAskAgain && typeof window !== "undefined") {
       try { window.localStorage.setItem(SIDE_CHAT_SKIP_TEMP_CLOSE_CONFIRM_KEY, "true"); } catch { /* ignore */ }
     }
-    if (target) {
-      void closeTabImmediately(target.id, true);
-    }
+    void closeTabImmediately(target.summary.id, true, target.returnToMain);
   }, [closeTabImmediately, pendingCloseConfirm]);
+
+  const returnToMainFromSideChat = useCallback((tab: SideChatTabId) => {
+    const target = parseSideChatTabId(tab);
+    if (!target || rightPanelTabRef.current !== tab || !rightPanelOpenRef.current) return;
+    if (target.kind === "live") {
+      requestCloseTab(target.id, { returnToMain: true });
+      return;
+    }
+    if (!pendingCreateDismissals.current.has(target.id)
+      || !scopedPendingCreates.some((entry) => entry.clientId === target.id)) return;
+    pendingCreateDismissals.current.set(target.id, true);
+    setPendingCreates((current) => current.filter((entry) => entry.clientId !== target.id));
+    setRightPanelTab("home");
+    jumpToParentRef.current();
+  }, [requestCloseTab, scopedPendingCreates, setRightPanelTab]);
 
   const renameSideChat = useCallback(async (sideId: string, name: string) => {
     const originParentId = parentIdRef.current;
@@ -721,7 +751,7 @@ export function useSideChatController({
     onDelete: deleteSideChat,
     onPromote: promoteSideChat,
     onRestartExpired: restartExpiredSideChat,
-    onJumpToParent,
+    onJumpToParent: returnToMainFromSideChat,
     onOpenFile,
     onAgentEnd: markAgentEnd,
     onActivityChange: reportSideChatActivity,
@@ -735,7 +765,6 @@ export function useSideChatController({
     enabled,
     errorBanner,
     markAgentEnd,
-    onJumpToParent,
     onOpenFile,
     openIds,
     openOrCreateSideChat,
@@ -747,6 +776,7 @@ export function useSideChatController({
     reportSideChatActivity,
     requestCloseTab,
     restartExpiredSideChat,
+    returnToMainFromSideChat,
     scopedPendingCreates,
     selectSideChat,
     setArchivedSideChat,
@@ -764,7 +794,7 @@ export function useSideChatController({
     canCreate,
     errorBanner,
     clearErrorBanner: () => setErrorBanner(null),
-    pendingCloseConfirm,
+    pendingCloseConfirm: pendingCloseConfirm?.summary.parentSessionId === parentId ? pendingCloseConfirm?.summary : null,
     cancelCloseConfirm: () => setPendingCloseConfirm(null),
     confirmCloseTemporary,
     openOrCreateSideChat,

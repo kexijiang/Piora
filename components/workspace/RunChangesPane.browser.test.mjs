@@ -15,13 +15,14 @@ const gitStatus = {
   files: [
     { filePath: `${workspace}/changed.txt`, status: "modified", code: "M", indexStatus: " ", worktreeStatus: "M", additions: 2, deletions: 1 },
     { filePath: `${workspace}/gone.txt`, status: "deleted", code: "D", indexStatus: " ", worktreeStatus: "D", additions: 0, deletions: 1 },
-    { filePath: `${workspace}/workspace-notes.md`, status: "modified", code: "M", indexStatus: " ", worktreeStatus: "M", additions: 6, deletions: 1 },
+    { filePath: "C:\\fixture\\entry\\src\\main\\ets\\workspace-notes.md", status: "modified", code: "M", indexStatus: " ", worktreeStatus: "M", additions: 6, deletions: 1 },
   ],
 };
 
 test("run file changes settle after Stop, keep their scope distinct from Git, and reset per run", { timeout: 120_000 }, async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "piora-run-changes-"));
   let browser;
+  const pendingDiffResponse = Promise.withResolvers();
   try {
     await writeFile(path.join(directory, "ts.cjs"), `
       const ts = require(${JSON.stringify(require.resolve("typescript"))});
@@ -126,7 +127,10 @@ test("run file changes settle after Stop, keep their scope distinct from Git, an
     const identity = { sessionId: "fixture", runId: "run", cwd: "C:/fixture", startedAt: 1, partial: false };
     const changedFile = { path: "C:/fixture/changed.txt", kind: "modified", additions: 2, deletions: 1, patchRevision: "edited" };
     const deletedFile = { path: "C:/fixture/gone.txt", kind: "deleted", additions: 0, deletions: 1, patchRevision: "deleted" };
+    const pendingFile = { path: "C:/fixture/later.txt", kind: "modified", diffOnDemand: true };
+    const binaryFile = { path: "C:/fixture/image.bin", kind: "added", unavailableReason: "binary" };
     let snapshot = { ...identity, status: "running", files: [] };
+    let pendingLine = "reconstructed line";
     const requestedDiffs = [];
     await page.route("http://run-changes.test/**", async route => {
       const { pathname, searchParams } = new URL(route.request().url());
@@ -134,9 +138,13 @@ test("run file changes settle after Stop, keep their scope distinct from Git, an
         if (searchParams.has("path")) {
           const file = searchParams.get("path");
           requestedDiffs.push([searchParams.get("runId"), file]);
+          if (file === binaryFile.path) return route.fulfill({ json: { patch: null, unavailableReason: "binary" } });
+          if (file === pendingFile.path) await pendingDiffResponse.promise;
           const patch = file === deletedFile.path
             ? "--- a/gone.txt\n+++ /dev/null\n@@ -1 +0,0 @@\n-deleted from this run\n"
-            : "--- a/changed.txt\n+++ b/changed.txt\n@@ -1 +1,2 @@\n-old line\n+new line\n+second line\n";
+            : file === pendingFile.path
+              ? `--- a/later.txt\n+++ b/later.txt\n@@ -1 +1 @@\n-old line\n+${pendingLine}\n`
+              : "--- a/changed.txt\n+++ b/changed.txt\n@@ -1 +1,2 @@\n-old line\n+new line\n+second line\n";
           return route.fulfill({ json: { patch } });
         }
         requests += 1;
@@ -209,9 +217,15 @@ test("run file changes settle after Stop, keep their scope distinct from Git, an
     assert.ok(await workspaceCount.evaluate(count => count.getBoundingClientRect().top >= count.previousElementSibling.getBoundingClientRect().bottom),
       "the workspace count has its own line under the branch name");
     assert.equal(await summaryButton.isVisible(), true, "the run and workspace counts use separate labels and sources");
+    const nestedFile = review.getByRole("treeitem").filter({ hasText: "workspace-notes.md" });
+    const folderLabel = nestedFile.getByText("…/main/ets", { exact: true });
+    await folderLabel.waitFor();
+    assert.equal(await folderLabel.evaluate(element => element.parentElement.title), "entry/src/main/ets/workspace-notes.md");
+    assert.equal(await folderLabel.evaluate(element => getComputedStyle(element).direction), "ltr");
+    assert.ok(await folderLabel.evaluate(element => element.getBoundingClientRect().top >= element.previousElementSibling.getBoundingClientRect().bottom));
     if (capture) {
       await review.getByRole("button", { name: "收起提交区", exact: true }).click();
-      await review.getByRole("treeitem").filter({ hasText: "workspace-notes.md" }).waitFor();
+      await nestedFile.screenshot({ path: path.join(capture, "633-review-path.png"), animations: "disabled" });
       await page.locator("#change-scope-evidence").screenshot({ path: path.join(capture, "595-workspace-and-run.png"), animations: "disabled" });
     }
     await summaryButton.click();
@@ -277,8 +291,34 @@ test("run file changes settle after Stop, keep their scope distinct from Git, an
     await englishGitPopover.getByText("View all uncommitted changes in this Git workspace. Chats in the same workspace share this view.", { exact: true }).waitFor();
     await englishGitPopover.getByRole("button", { name: /^Workspace changes/ }).click();
     await review.getByText("3 workspace changes", { exact: true }).waitFor();
+
+    snapshot = { ...identity, runId: "run-mixed", startedAt: 5, status: "complete", files: [changedFile, pendingFile, binaryFile] };
+    await page.reload();
+    const mixedSummary = summary.getByRole("button", { name: /Changed 3 files this run · 1 viewable · 1 on demand · 1 unavailable/ });
+    await mixedSummary.waitFor();
+    const filePanel = page.locator("#file-panel");
+    const pending = filePanel.getByRole("button", { name: /later\.txt.*On demand/ });
+    const binary = filePanel.getByRole("button", { name: /image\.bin.*Unavailable/ });
+    await pending.waitFor();
+    await binary.waitFor();
+    assert.match(await binary.getAttribute("title"), /Binary files cannot be displayed/);
+    if (capture) await page.screenshot({ path: path.join(capture, "602-mixed-file-changes.png"), animations: "disabled" });
+    await pending.click();
+    const englishDetail = page.getByRole("region", { name: "File changes from this run" });
+    await englishDetail.getByRole("status").filter({ hasText: "Loading diff" }).waitFor();
+    pendingDiffResponse.resolve();
+    await englishDetail.getByText("reconstructed line", { exact: true }).waitFor();
+    assert.deepEqual(requestedDiffs.at(-1), ["run-mixed", pendingFile.path]);
+    pendingLine = "revised on-demand line";
+    snapshot = { ...snapshot, files: [changedFile, { ...pendingFile, patchRevision: "deferred:live-revision" }, binaryFile] };
+    await englishDetail.getByText(pendingLine, { exact: true }).waitFor({ timeout: 7000 });
+    assert.equal(await mixedSummary.isVisible(), true, "the on-demand revision invalidates the diff without changing its count");
+    await binary.click();
+    await englishDetail.getByText("Binary files cannot be displayed as line-by-line text diffs.", { exact: true }).waitFor();
+    assert.equal(requestedDiffs.some(([, file]) => file === binaryFile.path), false);
     assert.deepEqual(pageErrors, []);
   } finally {
+    pendingDiffResponse.resolve();
     await browser?.close();
     assert.equal(path.dirname(directory), path.resolve(tmpdir()));
     await rm(directory, { recursive: true, force: true });

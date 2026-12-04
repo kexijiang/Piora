@@ -41,7 +41,7 @@ async function fixture(locale = "en", initialMode = "network") {
   await page.clock.install();
   await page.clock.pauseAt(new Date());
   const heldRequests = [], heldWaiters = [];
-  const state = { mode: initialMode, name: "Existing group", requests: 0, held: [], errors: [], logs: [],
+  const state = { mode: initialMode, name: "Existing group", requests: 0, held: [], errors: [], logs: [], postBodies: [],
     nextHeld: () => heldRequests.length ? Promise.resolve(heldRequests.shift()) : new Promise(resolve => heldWaiters.push(resolve)),
   };
   page.on("pageerror", error => state.errors.push(error.message));
@@ -49,7 +49,10 @@ async function fixture(locale = "en", initialMode = "network") {
   await page.route("https://room-sidebar.test/**", async route => {
     const pathname = new URL(route.request().url()).pathname;
     if (pathname === "/api/rooms") {
-      if (route.request().method() === "POST") return route.fulfill({ status: 409, json: { error: "Creation fixture rejected" } });
+      if (route.request().method() === "POST") {
+        state.postBodies.push(route.request().postDataJSON());
+        return route.fulfill({ status: 409, json: { error: "Creation fixture rejected" } });
+      }
       state.requests++;
       if (state.mode === "network") return route.abort("failed");
       if (state.mode === "http") return route.fulfill({ status: 503, json: { error: "Internal fixture diagnostic" } });
@@ -182,6 +185,98 @@ test("group refresh cancels superseded requests and releases a timed-out retry",
     await page.clock.runFor(20000);
     await page.evaluate(() => window.dispatchEvent(new Event("online")));
     assert.equal(state.requests, before, "unmount removes polling and recovery listeners");
+    assert.deepEqual(state.errors, []);
+  } finally { await page.close(); }
+});
+
+test("project workflow template keeps role controls when adding members", { timeout: 90000 }, async () => {
+  const { page, state, section } = await fixture("zh-CN", "ok");
+  try {
+    await page.setViewportSize({ width: 1180, height: 850 });
+    await section.getByRole("button", { name: /Existing group/ }).first().waitFor();
+    await section.locator("button[aria-expanded]").first().hover();
+    await section.getByRole("button", { name: "新建群聊", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    const projectTemplate = dialog.getByRole("button", { name: /任务编排（高级）/ });
+    await projectTemplate.click();
+    assert.equal(await projectTemplate.getAttribute("aria-pressed"), "true");
+    await dialog.getByRole("button", { name: "添加成员", exact: true }).click();
+    assert.equal(await projectTemplate.getAttribute("aria-pressed"), "true", "adding a member must stay in project template");
+    assert.equal(await dialog.getByLabel(/成员设定（可选）/).count(), 0, "project template must not switch to custom identity textareas");
+    const roleSelect4 = dialog.getByLabel("职责 4", { exact: true });
+    assert.equal(await roleSelect4.inputValue(), "worker");
+    await roleSelect4.selectOption("planner");
+    const create = dialog.getByRole("button", { name: "创建群聊", exact: true });
+    const secondRole = dialog.getByLabel("职责 2", { exact: true });
+    await secondRole.selectOption("coordinator");
+    assert.equal(await dialog.getByLabel("职责 1", { exact: true }).inputValue(), "worker", "selecting a new lead demotes the previous lead");
+    await secondRole.selectOption("worker");
+    assert.equal(await create.isDisabled(), true, "a project roster needs a lead before submission");
+    await dialog.getByText("请选择一位任务编排负责人", { exact: true }).waitFor();
+    await secondRole.selectOption("coordinator");
+    assert.equal(await dialog.getByText("高级选项", { exact: true }).count(), 0, "project mode has no reuse path that drops the template");
+    if (process.env.PIORA_BROWSER_EVIDENCE_DIR) {
+      await mkdir(process.env.PIORA_BROWSER_EVIDENCE_DIR, { recursive: true });
+      await dialog.screenshot({ path: path.join(process.env.PIORA_BROWSER_EVIDENCE_DIR, "639-project-roster.png"), animations: "disabled" });
+    }
+    await create.click();
+    await dialog.getByRole("alert").filter({ hasText: "Creation fixture rejected" }).waitFor();
+    const payload = state.postBodies.at(-1);
+    assert.equal(payload.template, "project");
+    assert.equal(payload.agents.length, 4);
+    assert.deepEqual(payload.agents.map((agent) => agent.role), ["worker", "coordinator", "reviewer", "planner"]);
+    assert.deepEqual(state.errors, []);
+  } finally { await page.close(); }
+});
+
+test("room creation keeps the submitted retry identity separate from the editable draft across reloads", { timeout: 90000 }, async () => {
+  const { page, state, section } = await fixture("en", "ok");
+  const oldId = "legacy-project-creation-id";
+  try {
+    await page.setViewportSize({ width: 1180, height: 850 });
+    await page.evaluate(clientCreationId => localStorage.setItem("piora-room-creation-draft", JSON.stringify({
+      clientCreationId,
+      name: "Old draft",
+      description: "",
+      cwd: "F:/fixture",
+      template: "project",
+      agents: [{ name: "阿策", role: "coordinator" }, { name: "小研", role: "worker" }, { name: "小审", role: "reviewer" }],
+    })), oldId);
+    const open = async () => {
+      await section.getByRole("button", { name: /Existing group/ }).first().waitFor();
+      await section.locator("button[aria-expanded]").first().hover();
+      await section.getByRole("button", { name: "New group", exact: true }).click();
+    };
+    const dialog = page.getByRole("dialog");
+    const name = dialog.getByLabel("Teammate name 1", { exact: true });
+    const lead = dialog.getByLabel("Role 2", { exact: true });
+    const error = dialog.getByRole("alert").filter({ hasText: "Creation fixture rejected" });
+    const create = dialog.getByRole("button", { name: "Create group", exact: true });
+    await open();
+    assert.equal(await name.inputValue(), "阿策");
+    await create.click();
+    await error.waitFor();
+    assert.equal(state.postBodies.at(-1).clientCreationId, oldId);
+
+    await name.fill("Updated teammate");
+    await lead.selectOption("coordinator");
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await open();
+    assert.equal(await name.inputValue(), "Updated teammate");
+    await page.reload();
+    await open();
+    assert.equal(await name.inputValue(), "Updated teammate");
+    assert.equal(await lead.inputValue(), "coordinator");
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("piora-room-creation-draft")).clientCreationId), oldId);
+
+    await create.click();
+    await error.waitFor();
+    const editedSubmission = state.postBodies.at(-1);
+    assert.notEqual(editedSubmission.clientCreationId, oldId);
+    assert.deepEqual(editedSubmission.agents.map(member => member.role), ["worker", "coordinator", "reviewer"]);
+    await dialog.getByRole("button", { name: "Retry creation", exact: true }).click();
+    await error.waitFor();
+    assert.deepEqual(state.postBodies.at(-1), editedSubmission);
     assert.deepEqual(state.errors, []);
   } finally { await page.close(); }
 });

@@ -1,5 +1,5 @@
 export const skillSourcesEn = {
-  "skills.discover": "Discover", "skills.installed": "Installed", "skills.sources": "Sources", "skills.search": "Search skills", "skills.allSources": "All sources",
+  "skills.discover": "Discover", "skills.installed": "Installed", "skills.sources": "Sources", "skills.search": "Search skills", "skills.clearSearch": "Clear", "skills.allSources": "All sources",
   "skills.loading": "Loading…", "skills.empty": "No skills found", "skills.more": "Load more", "skills.refresh": "Refresh", "skills.source": "Source", "skills.publisher": "Publisher",
   "skills.version": "Version", "skills.files": "Files", "skills.requirements": "Declared requirements", "skills.original": "Original page", "skills.install": "Install skill",
   "skills.global": "Global", "skills.project": "Current project", "skills.noProject": "Select a project to install project skills.", "skills.reload": "Saved. New chats can load this skill. In an existing idle chat, run /reload to refresh skills.",
@@ -16,7 +16,7 @@ export const skillSourcesEn = {
   "skills.testBeforeSave": "Enabled sources are tested before saving.", "skills.changedIdentity": "Changing the URL, protocol, ref or subdirectory creates a new source identity. Existing installations keep their original source.", "skills.installFailure": "Installation failed", "skills.description": "Description",
 };
 export const skillSourcesZh: Record<keyof typeof skillSourcesEn, string> = {
-  "skills.discover": "发现", "skills.installed": "已安装", "skills.sources": "来源管理", "skills.search": "搜索技能", "skills.allSources": "全部来源",
+  "skills.discover": "发现", "skills.installed": "已安装", "skills.sources": "来源管理", "skills.search": "搜索技能", "skills.clearSearch": "清空", "skills.allSources": "全部来源",
   "skills.loading": "加载中…", "skills.empty": "没有找到技能", "skills.more": "加载更多", "skills.refresh": "刷新", "skills.source": "来源", "skills.publisher": "发布者",
   "skills.version": "版本", "skills.files": "文件", "skills.requirements": "声明的运行依赖", "skills.original": "原始页面", "skills.install": "安装技能",
   "skills.global": "全局", "skills.project": "当前项目", "skills.noProject": "选择有效项目后可安装项目技能。", "skills.reload": "已保存。新会话可加载此技能；已有会话请在空闲后执行 /reload 刷新技能。",

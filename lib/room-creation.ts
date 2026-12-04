@@ -34,26 +34,46 @@ export async function createManagedRoom(input: ManagedRoomInput, dependencies = 
   if (typeof input.clientCreationId !== "string" || !/^[\w-]{8,160}$/u.test(input.clientCreationId)) throw new TeamError("TEAM_INVALID_INPUT", "创建标识无效。");
   if (typeof input.cwd !== "string" || !existsSync(input.cwd) || !statSync(input.cwd).isDirectory()) throw new TeamError("TEAM_INVALID_INPUT", "请选择存在的项目目录。");
   const cwd = realpathSync(resolve(input.cwd));
-  const agents = input.template === "custom" ? input.agents : ROOM_TEAM_TEMPLATE;
+  const agents = input.template === "project" && input.agents === undefined ? ROOM_TEAM_TEMPLATE : input.agents;
   if (!Array.isArray(agents) || agents.some((agent) => !agent) || agents.length < 1 || agents.length > 12
-    || agents.filter((agent) => agent.role === "coordinator").length > 1
     || agents.some((agent) => agent.role !== undefined && !["coordinator", "planner", "worker", "reviewer", "participant"].includes(agent.role))
-    || agents.some((agent) => typeof agent.name !== "string" || !agent.name.trim() || agent.name.length > 120)) throw new TeamError("TEAM_INVALID_INPUT", "请填写 1–12 位成员的名称。");
+    || agents.some((agent) => typeof agent.name !== "string" || !agent.name.trim() || agent.name.length > 120
+      || ("roleDescription" in agent && agent.roleDescription !== undefined && typeof agent.roleDescription !== "string"))) {
+    throw new TeamError("TEAM_INVALID_INPUT", "请填写 1–12 位成员的有效名称与职责。");
+  }
+  const coordinatorCount = agents.filter((agent) => agent.role === "coordinator").length;
+  if (coordinatorCount > 1 || (input.template === "project" && coordinatorCount !== 1)) {
+    throw new TeamError("TEAM_INVALID_INPUT", "任务编排群必须有且只有一位负责人。");
+  }
   // Keep one internal administration identity without making users assign jobs.
   const coordinatorIndex = Math.max(0, agents.findIndex((agent) => agent.role === "coordinator"));
   const normalized = agents.map((agent, index) => input.template === "project"
-    ? createTeamAgentProfile(agent.role!, { name: agent.name })
+    ? createTeamAgentProfile(agent.role ?? "worker", {
+      name: agent.name,
+      ...("roleDescription" in agent && agent.roleDescription?.trim() ? { roleDescription: agent.roleDescription } : {}),
+    })
     : createRoomChatProfile({ name: agent.name, role: index === coordinatorIndex ? "coordinator" : agent.role ?? "participant",
       roleDescription: "roleDescription" in agent ? agent.roleDescription : "" }));
+  // The old project form kept its default roster in the draft but omitted
+  // agents from the request. Keep that receipt usable for the same roster.
+  const usesDefaultRoster = input.template === "project" && agents.length === ROOM_TEAM_TEMPLATE.length
+    && agents.every((agent, index) => agent.name.trim() === ROOM_TEAM_TEMPLATE[index].name
+      && agent.role === ROOM_TEAM_TEMPLATE[index].role
+      && !("roleDescription" in agent && agent.roleDescription?.trim()));
+  const fingerprintInput = { ...input, cwd, ...(usesDefaultRoster ? { agents: undefined } : {}) };
+  const fingerprint = createHash("sha256").update(JSON.stringify(
+    input.template === "project" && !usesDefaultRoster ? { projectRoster: fingerprintInput } : fingerprintInput,
+  )).digest("hex");
   const root = join(getRoomsRoot(), ".creation", createHash("sha256").update(input.clientCreationId).digest("hex"));
   mkdirSync(root, { recursive: true, mode: 0o700 });
   const release = await lockfile.lock(root, { realpath: false, stale: 120_000, retries: { retries: 100, minTimeout: 50, maxTimeout: 200 } });
   try {
     const receiptPath = join(root, "receipt.json");
-    const fingerprint = createHash("sha256").update(JSON.stringify({ ...input, cwd })).digest("hex");
     type CreationReceipt = { roomId: string; fingerprint: string; memberIds: string[]; initialPlanApproval?: "auto" };
     const saved = existsSync(receiptPath) ? JSON.parse(readFileSync(receiptPath, "utf8")) as CreationReceipt : undefined;
-    if (saved && saved.fingerprint !== fingerprint) throw new TeamError("TEAM_REVISION_CONFLICT", "创建内容已改变，请重新创建群聊。");
+    if (saved && (saved.fingerprint !== fingerprint || saved.memberIds.length !== normalized.length)) {
+      throw new TeamError("TEAM_REVISION_CONFLICT", "创建内容已改变，请重新创建群聊。");
+    }
     const receipt: CreationReceipt = saved ?? {
       roomId: randomUUID(), fingerprint, memberIds: normalized.map(() => randomUUID()), initialPlanApproval: "auto",
     };

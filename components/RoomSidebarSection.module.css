@@ -67,6 +67,10 @@
 .agentRow { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; min-width: 0; }
 .agentCopy { flex: 1; min-width: 0; }
 .agentCopy > div { display: flex; align-items: center; gap: 9px; }
+.projectAgentHeader { flex-wrap: wrap; }
+.projectAgentHeader input, .projectAgentHeader select { margin-top: 0; }
+.projectAgentHeader input { flex: 1 1 110px; max-width: none; min-width: 0; }
+.projectAgentHeader select { flex: 0 0 auto; width: auto; max-width: 120px; }
 .agentCopy strong { font-size: var(--text-sm); font-weight: 550; }
 .roleBadge { display: inline-block; padding: 2px 6px; border-radius: 4px; background: color-mix(in srgb, var(--accent) 7%, var(--bg)); color: var(--accent); font-size: var(--text-xs); }
 .agentCopy small { display: block; margin-top: 6px; font-size: var(--text-xs); color: var(--text-muted); line-height: 1.6; }

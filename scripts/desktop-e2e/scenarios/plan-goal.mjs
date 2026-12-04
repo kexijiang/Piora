@@ -11,7 +11,7 @@ export const planGoal = {
   mode: 'local-model-fixture',
   scope: 'real Electron UI, Next routes, SDK and workflow tools with a deterministic loopback model; an isolated throwaway session warms the event route and API reads verify results',
   coverage: [
-    'laboratory defaults off and is enabled through Settings UI',
+    'laboratory defaults on, ordinary chats start in Agent mode, and Settings can turn it off and back on',
     'zero persistent footer mode picker; Plan and Goal entry via + menu, /plan, /goal and removable mode pills',
     'runtime denial of an attempted Plan write',
     'ProposedPlanCard in transcript, editable PLAN.md side panel, and inline ImplementPlanCard confirmation',
@@ -163,9 +163,20 @@ export const planGoal = {
         assert.equal(handshake.event?.sessionId, handshake.sessionId);
         assert.equal(fixture.requests.length, 0, 'Warmup must not start a model request');
       });
-      await step('laboratory-default-off-and-enable', async () => {
-        assert.equal((await readLaboratory()).planGoalEnabled, false, 'Fresh profiles must not opt into Plan / Goal');
+      await step('laboratory-default-on-and-toggle', async () => {
+        assert.equal((await readLaboratory()).planGoalEnabled, true, 'Fresh profiles expose Plan and Goal');
         assert.equal(await page.getByTestId('workflow-mode-select').count(), 0);
+        assert.equal(await page.getByTestId('workflow-plan-pill').count(), 0);
+        assert.equal(await page.getByTestId('workflow-goal-pill').count(), 0);
+        await openAddMenu();
+        await page.getByTestId('composer-add-plan-mode').waitFor({ state: 'visible' });
+        await page.getByTestId('composer-add-goal-mode').waitFor({ state: 'visible' });
+        await page.keyboard.press('Escape');
+        await setLaboratory(false);
+        await openAddMenu();
+        assert.equal(await page.getByTestId('composer-add-plan-mode').count(), 0);
+        assert.equal(await page.getByTestId('composer-add-goal-mode').count(), 0);
+        await page.keyboard.press('Escape');
         await setLaboratory(true, 'laboratory-enabled.png');
         assert.equal(fixture.requests.filter(request => request.workflow).length, 0, 'Enabling the laboratory does not start a model');
       });

@@ -21,7 +21,8 @@ function sameSnapshot(previous: PromptFileChanges | null, next: PromptFileChange
     && previous.files.every((file, index) => file.path === next.files[index].path
       && file.kind === next.files[index].kind && file.patchRevision === next.files[index].patchRevision
       && file.additions === next.files[index].additions && file.deletions === next.files[index].deletions
-      && file.unavailableReason === next.files[index].unavailableReason);
+      && file.unavailableReason === next.files[index].unavailableReason
+      && Boolean(file.diffOnDemand) === Boolean(next.files[index].diffOnDemand));
 }
 
 export function useRunFileChanges(sessionId: string | null, active: boolean, running: boolean, refreshKey: number) {

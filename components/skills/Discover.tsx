@@ -74,9 +74,20 @@ export function SkillDiscovery({ sources, installed, cwd, onInstalled, onConfigu
   </div>;
   return <>
     <form className={styles.toolbar} onSubmit={e => { e.preventDefault(); setSubmitted(query.trim()); }}>
-      <input aria-label={t("skills.search")} placeholder={t("skills.search")} value={query} maxLength={500} onChange={e => setQuery(e.target.value)}/>
+      <input
+        aria-label={t("skills.search")}
+        placeholder={t("skills.search")}
+        value={query}
+        maxLength={500}
+        onChange={e => {
+          const next = e.target.value;
+          setQuery(next);
+          if (!next.trim() && submitted !== "") setSubmitted("");
+        }}
+      />
+      {(query || submitted) && <button type="button" onClick={() => { setQuery(""); setSubmitted(""); }}>{t("skills.clearSearch")}</button>}
       <select aria-label={t("skills.source")} value={sourceId} onChange={e => setSourceId(e.target.value)}><option value="">{t("skills.allSources")}</option>{sources.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
-      <button className={styles.primary}>{t("skills.search")}</button><button type="button" onClick={() => setGeneration(n => n + 1)}>{t("skills.refresh")}</button>
+      <button className={styles.primary}>{t("skills.search")}</button><button type="button" onClick={() => { setSubmitted(query.trim()); setGeneration(n => n + 1); }}>{t("skills.refresh")}</button>
       <button type="button" onClick={() => onConfigureSource(null)}>{t("skills.addSource")}</button>
     </form>
     {(sourceId ? sources.filter(s => s.id === sourceId) : sources).map(source => {

@@ -39,7 +39,7 @@ export interface RightPanelSideChatProps {
   onDelete: (sideId: string) => Promise<void>;
   onPromote: (sideId: string) => Promise<void>;
   onRestartExpired: (sideId: string) => void;
-  onJumpToParent: () => void;
+  onJumpToParent: (tab: SideChatTabId) => void;
   onOpenFile?: (filePath: string) => void;
   onAgentEnd: (sideId: string) => void;
   onActivityChange?: (sideId: string, activity: SideChatLiveActivity) => void;
@@ -343,7 +343,7 @@ export function SideChatTabPanels({
                 parentRunning={sideChat.parentRunning}
                 launchPayload={sideChat.pendingLaunchBySideId.get(sideId)}
                 onConsumeLaunch={sideChat.onConsumeLaunch}
-                onJumpToParent={sideChat.onJumpToParent}
+                onJumpToParent={() => sideChat.onJumpToParent(tabId)}
                 onRestartExpired={sideChat.onRestartExpired}
                 onOpenFile={sideChat.onOpenFile}
                 onAgentEnd={sideChat.onAgentEnd}
@@ -370,7 +370,7 @@ export function SideChatTabPanels({
               active={panelActive && activeTab === tabId}
               parentSnapshot={sideChat.parentSnapshot}
               parentRunning={sideChat.parentRunning}
-              onJumpToParent={sideChat.onJumpToParent}
+              onJumpToParent={() => sideChat.onJumpToParent(tabId)}
               onRestartExpired={sideChat.onRestartExpired}
               onAgentEnd={sideChat.onAgentEnd}
             />

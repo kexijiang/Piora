@@ -19,7 +19,7 @@ export function readLaboratorySettings(): LaboratorySettings {
   let raw: string;
   try { raw = readFileSync(getLaboratorySettingsPath(), "utf8"); }
   catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { planGoalEnabled: false };
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { planGoalEnabled: true };
     throw error;
   }
   try { return parseLaboratorySettings(JSON.parse(raw)); }

@@ -67,8 +67,11 @@ export function RunChangesDetail({
   const runId = snapshot?.runId;
   const path = file?.path;
   const revision = file?.patchRevision;
+  const onDemand = file?.diffOnDemand === true;
+  const recordedUnavailableReason = file?.unavailableReason;
+  const shouldLoad = Boolean(revision || onDemand) && !recordedUnavailableReason;
   const [retryCount, setRetryCount] = useState(0);
-  const key = JSON.stringify([sessionId, runId, path, revision, retryCount]);
+  const key = JSON.stringify([sessionId, runId, path, revision, onDemand, recordedUnavailableReason, retryCount]);
   const [loaded, setLoaded] = useState<{
     key: string;
     patch: string | null;
@@ -79,7 +82,7 @@ export function RunChangesDetail({
   const [wrap, setWrap] = useState(false);
   const [hunkCursor, setHunkCursor] = useState(0);
   const [revealDiffLine, setRevealDiffLine] = useState<{ line: number; key: number } | null>(null);
-  const current = loaded?.key === key ? loaded : null;
+  const current = shouldLoad && loaded?.key === key ? loaded : null;
 
   useEffect(() => {
     setMode(readStoredMode());
@@ -92,7 +95,7 @@ export function RunChangesDetail({
   }, [key]);
 
   useEffect(() => {
-    if (!active || !sessionId || !runId || !path || !revision) return;
+    if (!active || !sessionId || !runId || !path || !shouldLoad) return;
     const controller = new AbortController();
     const query = new URLSearchParams({ runId, path });
     void fetch(`/api/agent/${encodeURIComponent(sessionId)}/changes?${query}`, { cache: "no-store", signal: controller.signal })
@@ -114,7 +117,7 @@ export function RunChangesDetail({
         if (!controller.signal.aborted) setLoaded({ key, patch: null, error: true });
       });
     return () => controller.abort();
-  }, [active, key, onRefreshRunChanges, path, revision, runId, sessionId]);
+  }, [active, key, onRefreshRunChanges, path, runId, sessionId, shouldLoad]);
 
   const patchNavigation = useMemo(() => {
     if (!current?.patch) return { hunkLines: [] as number[], firstFileLine: 1 };
@@ -159,7 +162,7 @@ export function RunChangesDetail({
 
   const name = file.path.replace(/\\/g, "/").split("/").pop() ?? file.path;
   const directory = formatRelativeDirectory(file.path, snapshot?.cwd);
-  const unavailableReason = current?.unavailableReason ?? file.unavailableReason;
+  const unavailableReason = current?.unavailableReason ?? recordedUnavailableReason;
   const unavailableCopy = unavailableReason
     ? t(`files.runDiffReason.${unavailableReason}`)
     : t("files.runDiffUnavailable");
@@ -269,7 +272,7 @@ export function RunChangesDetail({
       </div>
     </header>
     <div className={styles.runDiffBody}>
-      {revision && !current ? <div className={styles.empty} role="status">{t("files.runDiffLoading")}</div>
+      {shouldLoad && !current ? <div className={styles.empty} role="status">{t("files.runDiffLoading")}</div>
         : current?.patch ? (
           <DiffView
             key={key}

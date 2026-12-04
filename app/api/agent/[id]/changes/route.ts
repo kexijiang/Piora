@@ -3,7 +3,7 @@ import path from "node:path";
 import { NextResponse } from "next/server";
 import { getRpcSession } from "@/lib/rpc-manager";
 import { resolveSessionPath } from "@/lib/session-reader";
-import { preparePromptFileChanges } from "@/lib/prompt-file-changes";
+import { preparePromptFileChanges, resolvePromptFileChangeDiff } from "@/lib/prompt-file-changes";
 import { getAllowedFileRoots, isExistingFilePathAllowed, isFilePathAllowed } from "@/lib/file-access";
 import { workspaceContainsPath, workspaceRootIsCurrent } from "@/lib/file-changes/workspace-file";
 
@@ -105,13 +105,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       finishedAt: changes.finishedAt,
       status: changes.status,
       partial: changes.partial,
-      files: changes.files.map(({ path: filePath, kind, additions, deletions, patchRevision, unavailableReason }) => ({
+      files: changes.files.map(({ path: filePath, kind, additions, deletions, patchRevision, unavailableReason, diffOnDemand }) => ({
         path: filePath,
         kind,
         additions,
         deletions,
         patchRevision,
         ...(unavailableReason ? { unavailableReason } : {}),
+        ...(diffOnDemand ? { diffOnDemand: true } : {}),
       })),
     });
   }
@@ -123,8 +124,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     : undefined;
   if (!file) return unavailable();
   if (!isRunFilePathAuthorized(file.path, captureRoots)) return denied();
+  const resolved = await resolvePromptFileChangeDiff(changes, file);
   return NextResponse.json({
-    patch: file.patch ?? null,
-    ...(file.unavailableReason ? { unavailableReason: file.unavailableReason } : {}),
+    patch: resolved.patch,
+    ...(resolved.unavailableReason ? { unavailableReason: resolved.unavailableReason } : {}),
   });
 }

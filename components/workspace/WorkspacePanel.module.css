@@ -45,6 +45,7 @@
 .runFileName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .runFileDir { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); font-size: calc(var(--text-xs) * 0.9); }
 .runFileStats { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 4px; font-family: var(--font-code-family); font-size: calc(var(--text-xs) * 0.92); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.runFileBadge { flex: 0 0 auto; padding: 1px 5px; border-radius: 4px; border: 1px solid color-mix(in srgb, var(--border) 75%, transparent); color: var(--text-dim); font-size: calc(var(--text-xs) * 0.86); white-space: nowrap; }
 .runFile small { color: var(--text-muted); white-space: nowrap; }
 .fileTreeSplitter { grid-column: 2; position: relative; z-index: 2; cursor: col-resize; touch-action: none; background: color-mix(in srgb, var(--border) 55%, transparent); }
 .fileTreeSplitter::after { content: ""; position: absolute; top: 50%; left: 50%; height: 32px; width: 2px; transform: translate(-50%, -50%); border-radius: 2px; background: var(--text-dim); }
@@ -181,7 +182,7 @@
 .changePageButton:hover,.changePageButton:focus-visible { background: var(--bg-hover); color: var(--text); }
 .changeGroup { display: contents; }
 .groupTitle { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-.changeRow { position: relative; min-height: 36px; display: grid; grid-template-columns: 18px minmax(0,1fr) auto; align-items: center; gap: 7px; padding: 2px 8px; border-radius: var(--radius-control); cursor: pointer; }
+.changeRow { position: relative; min-height: 36px; display: grid; grid-template-columns: 18px minmax(0,1fr) auto; align-items: center; gap: 7px; padding: 4px 8px; border-radius: var(--radius-control); cursor: pointer; }
 .changeRow:hover { background: var(--bg-hover); }
 .selected { background: var(--bg-selected); }
 .selected:hover { background: color-mix(in srgb, var(--bg-selected) 88%, var(--bg-hover)); }
@@ -197,10 +198,10 @@
 .changeRow[data-group="staged"] .statusCode { color: var(--status-ready); }
 .changeRow[data-group="unstaged"] .statusCode { color: var(--accent); }
 .changeRow[data-group="untracked"] .statusCode { color: var(--status-attention); }
-.changeName { min-width: 0; grid-column: 2; display: flex; align-items: baseline; overflow: hidden; }
+.changeName { min-width: 0; grid-column: 2; display: grid; gap: 1px; overflow: hidden; }
 .changeName b,.changeName small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.changeName b { flex: 0 0 auto; color: var(--text); font-size: var(--text-xs); font-weight: 500; }
-.changeName small { min-width: 0; flex: 0 1 auto; color: var(--text-dim); font-size: var(--text-xs); direction: rtl; text-align: left; }
+.changeName b { color: var(--text); font-size: var(--text-xs); font-weight: 500; line-height: 1.3; }
+.changeName small { min-width: 0; color: var(--text-dim); font-size: calc(var(--text-xs) * 0.9); line-height: 1.25; }
 .changeRow .lineStats { grid-column: 3; display: inline-flex; gap: 4px; color: var(--text-dim); }
 .danger { color: var(--status-failed) !important; }
 .reviewFooter { position: relative; border-top: 1px solid color-mix(in srgb, var(--border) 78%, transparent); background: color-mix(in srgb, var(--bg) 96%, var(--surface-raised)); box-shadow: 0 -7px 20px color-mix(in srgb, #000 4%, transparent); }
