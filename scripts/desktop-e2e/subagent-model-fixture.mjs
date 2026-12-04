@@ -20,17 +20,21 @@ export async function prepareSubagentModel({ paths, registerCleanup, report }) {
       const body = JSON.parse(Buffer.concat(chunks)), messages = body.messages ?? [];
       const user = [...messages].reverse().find(message => message.role === 'user'), task = text(user);
       const tools = (body.tools ?? []).map(tool => tool.function?.name);
-      const isChild = /CHILD_(A|B|HOLD|FOLLOWUP|BACKGROUND|FAIL|TOKEN)/.test(task);
+      const systemPrompt = messages.filter(message => message.role === 'system').map(text).join('\n');
+      // Input prediction reads the parent transcript, including earlier tool prompts.
+      const isPrediction = tools.length === 0 && systemPrompt.startsWith('Predict one likely next user message from this conversation.');
+      const isChild = !isPrediction && /CHILD_(A|B|HOLD|FOLLOWUP|BACKGROUND|FAIL|TOKEN)/.test(task);
       const observation = {
         task,
         isChild,
         tools,
-        systemPrompt: messages.filter(message => message.role === 'system').map(text).join('\n'),
+        systemPrompt,
         at: Date.now(),
         model: body.model,
         parentSecretLeaked: isChild && JSON.stringify(messages).includes('PARENT_PRIVATE_CONTEXT'),
       };
       fixture.requests.push(observation);
+      if (isPrediction) return respond(res, null, '');
       if (isChild) {
         if (tools.some(name => ['Agent', 'SendMessage', 'TaskOutput', 'TaskStop'].includes(name))) throw new Error('Nested subagent tools leaked');
         if (observation.parentSecretLeaked) throw new Error('Parent conversation leaked to child');
