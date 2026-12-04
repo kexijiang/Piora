@@ -48,8 +48,10 @@ test("completed background tasks are announced without stealing focus", () => {
 test("sidebar task state shares one polling store without a second poll or completion rescan", () => {
   assert.match(catalog, /useRunningTaskRuntimeState\(\)/);
   assert.doesNotMatch(catalog, /fetch\("\/api\/agent\/running"/);
-  assert.doesNotMatch(catalog, /completed\.length > 0\) void loadSessions/);
-  assert.match(catalog, /completedIds\.has\(session\.id\) \? \{ \.\.\.session, modified \} : session/);
+  const runtimeTransitions = catalog.match(/useEffect\(\(\) => \{\s*const previous = previousRunningSessionIdsRef\.current;([\s\S]*?)\n  \}, \[/)?.[1];
+  assert.ok(runtimeTransitions);
+  assert.doesNotMatch(runtimeTransitions, /loadSessions\(/);
+  assert.match(runtimeTransitions, /bumpSessionsModified\(\[[\s\S]*?\.\.\.completed\.map\(\(sessionId\) => \(\{ sessionId, at: completedAt \}\)\)/);
   assert.match(taskStatusStore, /sessionListeners/);
   assert.match(taskStatusStore, /pollController \|\| listenerCount\(\) === 0/);
   assert.doesNotMatch(taskStatusStore, /new EventSource/);

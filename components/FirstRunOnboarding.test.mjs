@@ -20,7 +20,10 @@ test("first-run guide covers the real model, project, and first-message path", (
   assert.match(guide, /onPrepareFirstPrompt\(t\("onboarding\.chat\.example"\)\)/);
   assert.match(shell, /onOpenModels=\{\(\) => openSettings\("models"\)\}/);
   assert.match(shell, /onProjectSelected=\{setOnboardingProjectCwd\}/);
-  assert.match(shell, /onPromptSubmitted=\{\(\) => setOnboardingPromptSubmittedKey/);
+  const afterSubmission = shell.match(/onPromptSubmitted=\{\(\) => \{([\s\S]*?)\n\s+\}\}/)?.[1];
+  assert.ok(afterSubmission);
+  assert.match(afterSubmission, /setOnboardingPromptSubmittedKey\(\(key\) => key \+ 1\);/);
+  assert.match(afterSubmission, /if \(selectedSession\?\.id\) notifySessionActivity\(selectedSession\.id\);/);
   assert.match(chat, /onSend=\{handleComposerSend\}/);
 });
 

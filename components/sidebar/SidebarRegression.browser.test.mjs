@@ -425,3 +425,38 @@ test("a session moves above newer history immediately and stays there when a sta
     await page.close();
   }
 });
+
+test("shared runtime status updates session activity when a run starts and finishes without rereading the catalog", { timeout: 90000 }, async () => {
+  const { page, errors } = await setupSidebarPage({ paginated: true });
+  try {
+    const sessionId = "task-page2-target";
+    const rows = page.locator("[data-session-drag-id]");
+    await rows.nth(1).waitFor();
+    assert.equal(await rows.first().getAttribute("data-session-drag-id"), "task-alpha");
+
+    let catalogRequests = 0;
+    page.on("request", request => {
+      if (/\/api\/sessions\?view=sidebar(?:&|$)/.test(request.url())) catalogRequests++;
+    });
+    const startedAt = Date.now() - 30_000;
+    const startTime = new Date(startedAt).toISOString();
+    const runtimePoll = /\/api\/agent\/running(?:\?|$)/;
+    let running = true;
+    await page.route(runtimePoll, route => route.fulfill({ json: {
+      runningSessionIds: running ? [sessionId] : [],
+      runningSessions: running ? [{ id: sessionId, runtime: "running", startedAt, pendingApproval: false, lastPromptFailed: false }] : [],
+    } }));
+    await page.waitForFunction(({ sessionId, startTime }) => window.sidebarFixture.findSession(sessionId)?.modified === startTime, { sessionId, startTime });
+    assert.equal(await rows.first().getAttribute("data-session-drag-id"), sessionId);
+
+    running = false;
+    await page.getByRole("status").filter({ hasText: "Task completed: Deep Link Page 2" }).waitFor();
+    await page.waitForFunction(({ sessionId, startTime }) => window.sidebarFixture.findSession(sessionId)?.modified > startTime, { sessionId, startTime });
+    await page.waitForResponse(runtimePoll);
+    assert.equal(catalogRequests, 0, "runtime transitions must not trigger a catalog reload");
+    assert.equal(await rows.first().getAttribute("data-session-drag-id"), sessionId);
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+});

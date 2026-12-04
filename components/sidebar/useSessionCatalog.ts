@@ -184,19 +184,17 @@ export function useSessionCatalog({ selectedSessionId, refreshKey, mutedProjectR
       });
     }
     previousRunningSessionIdsRef.current = runningSessionIds;
-    if (started.length > 0) {
+    if (started.length > 0 || completed.length > 0) {
       const observedAt = Date.now();
       const startedAt = new Map(runtimeState.snapshots.map((snapshot) => [snapshot.id, snapshot.startedAt]));
-      bumpSessionsModified(started.map((sessionId) => ({
-        sessionId, at: new Date(startedAt.get(sessionId) ?? observedAt).toISOString(),
-      })));
+      const completedAt = new Date(observedAt).toISOString();
+      // Apply completion activity from the shared poll without reloading the catalog.
+      bumpSessionsModified([
+        ...started.map((sessionId) => ({ sessionId, at: new Date(startedAt.get(sessionId) ?? observedAt).toISOString() })),
+        ...completed.map((sessionId) => ({ sessionId, at: completedAt })),
+      ]);
     }
-    // A completed run has durable activity on disk. The status poll time is
-    // later than that write and would otherwise keep an unacknowledgeable overlay.
-    if (completed.length > 0 && !loadSessionsRequest.current && allSessions.some((session) => completed.includes(session.id))) {
-      void loadSessions();
-    }
-  }, [allSessions, bumpSessionsModified, loadSessions, mutedProjectRoots, runningSessionIds, runtimeState.snapshots, selectedSessionId]);
+  }, [allSessions, bumpSessionsModified, mutedProjectRoots, runningSessionIds, runtimeState.snapshots, selectedSessionId]);
 
   useEffect(() => {
     setUnreadSessionIds((previous) => {
