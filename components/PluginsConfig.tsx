@@ -183,7 +183,7 @@ export function PluginsConfig({
     setAddMode(true);
   };
 
-  if (embedded) return <div className={pageStyles.scroll}>
+  if (embedded) return <div className={`${pageStyles.scroll} ${styles.embeddedSurface}`} role="region" aria-label={t("common.plugins")}>
     <SettingsPage title={t("common.plugins")} actions={
       addMode || nativeMcpMode ? (
         <button type="button" className={controls.button} disabled={busyKey !== null} onClick={showCatalog}>

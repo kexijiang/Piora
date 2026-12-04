@@ -233,6 +233,10 @@ test('one chat settings page preserves controls, legacy entries and searchable t
     await page.getByRole('button', { name: '关闭', exact: true }).click();
     await page.locator('[data-settings-id="general.runtimeLog"]').getByText('F:/fixture/logs/runtime.log', { exact: true }).waitFor();
     await page.getByRole('heading', { name: '网页登录账户', exact: true }).waitFor();
+    const websiteAccounts = page.locator('details[data-settings-id="data.websiteAccounts"]');
+    assert.equal(await websiteAccounts.evaluate(element => element.open), false);
+    await websiteAccounts.locator('summary').click();
+    assert.equal(await websiteAccounts.evaluate(element => element.open), true);
     assert.equal(await page.getByLabel('自动保存网页登录账户并自动登录', { exact: true }).isChecked(), true);
     await page.getByText('https://login.example/signin · ••••••', { exact: true }).waitFor();
     await page.getByLabel('允许自动登录', { exact: true }).uncheck();

@@ -64,6 +64,7 @@ export function SettingsDialog({
   const activeKey = normalizedKey === "data" && !desktop.available ? "general" : normalizedKey;
   const dialogRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLElement>(null);
+  const navSearchRef = useRef<HTMLInputElement>(null);
   const directoryId = useId();
   const [showDirectory, setShowDirectory] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -130,12 +131,6 @@ export function SettingsDialog({
   const searchItems = useMemo(() => filterSettingsSearchItems(normalizedSearch, t, { hasProject: Boolean(modelCwd), hasDesktop: desktop.available, limit: 100 })
     .filter((item) => availableEntries.some((entry) => entry.key === item.section)),
   [availableEntries, desktop.available, modelCwd, normalizedSearch, t]);
-  const filteredEntries = useMemo(() => {
-    if (!normalizedSearch) return availableEntries;
-    const matches = new Set(searchItems.map((item) => item.section));
-    return availableEntries.filter((entry) => matches.has(entry.key));
-  }, [availableEntries, normalizedSearch, searchItems]);
-
   if (!open || typeof document === "undefined") return null;
 
   const activeEntry = availableEntries.find((entry) => entry.key === activeKey) ?? availableEntries[0] ?? detailEntries[0]!;
@@ -179,12 +174,12 @@ export function SettingsDialog({
             </button>
             <label className={styles.navSearch}>
               <AliIcon name="search" size={16} strokeWidth={1.7} />
-              <input value={searchQuery} onChange={(event) => { setSearchQuery(event.target.value); setShowDirectory(false); }} placeholder={t("settings.searchPlaceholder")} aria-label={t("settings.searchPlaceholder")} />
+              <input ref={navSearchRef} value={searchQuery} onChange={(event) => { setSearchQuery(event.target.value); setShowDirectory(false); }} placeholder={t("settings.searchPlaceholder")} aria-label={t("settings.searchPlaceholder")} />
             </label>
             </div>
             <div className={styles.desktopGroups} id={directoryId}>
             {SETTINGS_GROUPS.map((group) => {
-              const entries = filteredEntries.filter((entry) => entryInGroup(entry, group));
+              const entries = availableEntries.filter((entry) => entryInGroup(entry, group));
               if (entries.length === 0) return null;
               return <div className={styles.navGroup} key={group.labelKey}>
                 <div className={styles.navGroupLabel}>{t(group.labelKey)}</div>
@@ -203,7 +198,6 @@ export function SettingsDialog({
                 ))}</div>
               </div>;
             })}
-            {filteredEntries.length === 0 ? <div className={styles.navEmpty} role="status">{t("settings.searchEmpty")}</div> : null}
             </div>
           </nav>
 
@@ -217,15 +211,30 @@ export function SettingsDialog({
                 <div className={styles.contentHeading}>
                   <h2>{t("settings.searchTitle")}</h2>
                 </div>
+                <div className={`${styles.navSearch} ${styles.contentSearch}`}>
+                  <AliIcon name="search" size={18} strokeWidth={1.7} />
+                  <input value={searchQuery} onChange={(event) => {
+                    const query = event.target.value;
+                    setSearchQuery(query);
+                    if (!query.trim()) navSearchRef.current?.focus();
+                  }} aria-label={t("settings.searchTitle")} />
+                  <button type="button" className={styles.clearSearch} aria-label={t("settings.searchClear")} onClick={() => {
+                    setSearchQuery("");
+                    navSearchRef.current?.focus();
+                  }}>
+                    <AliIcon name="close" size={16} strokeWidth={1.7} />
+                  </button>
+                </div>
                 {searchItems.length > 0 ? <section className={styles.searchResults} aria-label={t("settings.searchResults")}>
                   {searchItems.map((entry) => {
                     const section = availableEntries.find((candidate) => candidate.key === entry.section);
+                    const group = section && SETTINGS_GROUPS.find((candidate) => entryInGroup(section, candidate));
                     return (
                       <button className={styles.settingRow} type="button" key={entry.id} onClick={() => { setSearchQuery(""); setTargetItem({ id: entry.id }); onActiveKeyChange(entry.section); }}>
                         <span className={styles.rowIcon}>{section?.icon}</span>
                         <span className={styles.rowCopy}>
                           <span className={styles.rowTitle}>{t(entry.labelKey)}</span>
-                          {section && entry.labelKey !== section.labelKey && <span className={styles.rowDescription}>{t(section.labelKey)}</span>}
+                          {section && group && <span className={styles.rowDescription}>{t(group.labelKey)} / {t(section.labelKey)}</span>}
                         </span>
                         <AliIcon name="chevron-right" size={16} strokeWidth={1.7} />
                       </button>

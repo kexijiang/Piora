@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { createDiscoveryAbort, requestDiscoveredModels, type DiscoveredModel } from "@/lib/model-discovery";
@@ -62,7 +62,10 @@ export function ModelsExperience({
     subtitle: "Manage model providers and choose their models in chat.", add: "Add provider", custom: "Create custom provider", name: "Provider name", address: "Base URL", key: "API Key", protocol: "API format", context: "Context window", output: "Max output tokens", edit: "Edit model configuration", save: "Save", fetch: "Detect available models", fetching: "Detecting…", limitsHint: "The endpoint did not provide all parameters. Complete the missing fields using your provider's documentation.", endpointOnly: "These models come from the current endpoint. Discovery does not send a chat test request.",
     providers: "Providers", customGroup: "Custom providers", other: "Other", models: "Models", newName: "New provider", smart: "Smart configuration", advanced: "Advanced configuration", reset: "Reset form", disableProvider: "Disable provider", enableProvider: "Enable provider", refresh: "Refresh", modelEmpty: "No models configured. Add a model to use it in chat.", importTitle: "Available models", importModels: "Add selected models", chooseModel: "Choose a model", reasoning: "Reasoning", unsaved: "Unsaved", discardTitle: "Discard unsaved changes?", discardMessage: "Your changes will be lost when you switch.", discardConfirm: "Discard", headers: "Request headers (JSON)", compat: "Compatibility (JSON)", invalidJson: "Enter a valid JSON object."
   }) };
+  const title = embedded ? t("settings.page.models") : c.title;
   const rootRef = useRef<HTMLDivElement>(null);
+  const channelToggle = useRef<HTMLButtonElement>(null);
+  const channelListId = useId();
   const [view, setView] = useState<View>({ kind: "home" });
   const [showChannels, setShowChannels] = useState(false);
   const [config, setConfig] = useState<ModelsJson>({ providers: {} });
@@ -106,6 +109,7 @@ export function ModelsExperience({
   useEffect(() => {
     if (!focusTarget || loading) return;
     if (focusTarget.provider) {
+      setShowChannels(false);
       setView({ kind: "manage", id: focusTarget.provider });
     }
   }, [focusTarget, loading]);
@@ -198,36 +202,40 @@ export function ModelsExperience({
   };
   const closeSettings = async () => { if (!busy && await leaveView()) onClose(); };
   const selectedProvider = view.kind === "manage" || view.kind === "wizard" ? view.id ?? "" : view.kind === "home" ? providerIds[0] ?? "" : "";
+  const closeChannelList = () => {
+    if (showChannels) channelToggle.current?.focus();
+    setShowChannels(false);
+  };
   const selectProvider = async (id: string) => {
     if (dirty && !await requestConfirmation({ title: c.discardTitle, message: c.discardMessage, confirmLabel: c.discardConfirm, tone: "danger" })) return;
-    setDirty(false); setError(null); setShowChannels(false); setView({ kind: "manage", id });
+    setDirty(false); setError(null); closeChannelList(); setView({ kind: "manage", id });
   };
 
   const catalogIds = [...new Set([...apiKeys.map(p => p.id), ...oauth.map(p => p.id), ...Object.keys(config.providers ?? {}).filter(id => removedProviders.has(id))])];
   const displayName = (id: string) => apiKeys.find(p => p.id === id)?.displayName ?? oauth.find(p => p.id === id)?.name ?? id;
-  const openCatalog = async () => { if (await leaveView()) { setShowChannels(false); setView({ kind: "picker" }); } };
+  const openCatalog = async () => { if (await leaveView()) { closeChannelList(); setView({ kind: "picker" }); } };
   const custom = config.providers?.[selectedProvider];
   const switchScope = (action: string, id?: string) => void mutate(async () => { await scopeAction(action, selectedProvider, id); });
-  return <div ref={rootRef} className={styles.root} role={embedded ? "region" : "dialog"} aria-modal={embedded ? undefined : true} aria-label={c.title}>
+  return <div ref={rootRef} className={styles.root} role={embedded ? "region" : "dialog"} aria-modal={embedded ? undefined : true} aria-label={title}>
     <div className={styles.page}>
-      <header className={styles.header}><h2>{c.title}</h2><div className={styles.headerActions}>
+      <header className={styles.header}><h2>{title}</h2><div className={styles.headerActions}>
         <IconButton label={c.refresh} icon="refresh" disabled={busy || loading || dirty} onClick={() => void reload()} />
         <button className={styles.primary} disabled={busy} onClick={() => void openCatalog()}><Glyph name="plus" />{c.add}</button>
         {!embedded && <IconButton label={c.close} icon="close" onClick={() => void closeSettings()} disabled={busy} />}
       </div></header>
       {error && <div className={styles.error} role="alert"><ModelErrorText value={error} /></div>}
       {warning && <div className={styles.notice} role="status">{warning}</div>}
-      <button className={styles.channelSwitch} aria-expanded={showChannels} type="button" onClick={() => setShowChannels((value) => !value)}>
+      <button ref={channelToggle} className={styles.channelSwitch} aria-controls={channelListId} aria-expanded={showChannels} type="button" onClick={() => setShowChannels((value) => !value)}>
         <AliIcon name={showChannels ? "chevron-down" : "arrowleft"} size={16} strokeWidth={1.7} />{c.providers}
       </button>
       <div className={styles.workspace} data-channels={showChannels}>
-        <nav className={styles.sidebar} aria-label={c.providers}>
+        <nav id={channelListId} className={styles.sidebar} aria-label={c.providers}>
           <h3>{c.providers}</h3>
           <p className={styles.orderHint}>{locale === "zh-CN" ? "新对话优先使用设定的默认模型；不可用时按渠道顺序选择" : "New chats use your chosen default, or the first available model in channel order"}</p>
           <ProviderOrderList ids={providerIds} selected={selectedProvider} disabled={busy || loading} locale={locale} displayName={displayName} enabled={id => (scope?.models ?? []).some(m => m.provider === id && m.enabled)} onSelect={id => void selectProvider(id)} onReorder={ids => void reorderProviders(ids)} />
           {view.kind === "wizard" && !view.id && <button className={styles.navItem} aria-current="page"><ModelProviderIcon provider="custom" size={18} /><span>{c.newName}</span><i className={styles.pendingDot} /></button>}
           <button className={styles.navItem} disabled={busy} onClick={() => void openCatalog()}><Glyph name="plus" /><span>{c.add}</span></button>
-          <button className={`${styles.navItem} ${styles.secondaryNav}`} disabled={busy || dirty} aria-current={view.kind === "vision" ? "page" : undefined} onClick={() => { setShowChannels(false); setView({ kind: "vision" }); }}><AliIcon name="eye" size={16} strokeWidth={1.7} /><span>{c.vision}</span></button>
+          <button className={`${styles.navItem} ${styles.secondaryNav}`} disabled={busy || dirty} aria-current={view.kind === "vision" ? "page" : undefined} onClick={() => { closeChannelList(); setView({ kind: "vision" }); }}><AliIcon name="eye" size={16} strokeWidth={1.7} /><span>{c.vision}</span></button>
         </nav>
         <main className={styles.detail}>
           {loading && !providerIds.length && <p className={styles.hint}>{c.loading}</p>}
@@ -238,8 +246,8 @@ export function ModelsExperience({
               <div className={styles.catalog}>
                 <button className={styles.catalogItem} onClick={() => setView({ kind: "wizard" })}>
                   <Glyph name="plus" />
-                  <span>{c.custom}</span>
-                  <span aria-hidden="true">›</span>
+                  <span className={styles.catalogName}>{c.custom}</span>
+                  <AliIcon name="chevron-right" size={16} strokeWidth={1.7} />
                 </button>
                 {catalogIds.map(id => {
                   const name = displayName(id);
@@ -264,8 +272,8 @@ export function ModelsExperience({
                       }}
                     >
                       <ModelProviderIcon provider={id} size={28} />
-                      <span>{name}</span>
-                      <span aria-hidden="true">›</span>
+                      <span className={styles.catalogName}>{name}</span>
+                      <AliIcon name="chevron-right" size={16} strokeWidth={1.7} />
                     </button>
                   );
                 })}

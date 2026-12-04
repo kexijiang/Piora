@@ -322,3 +322,4 @@
 }
 .mcpLink svg:last-child { margin-inline-start: auto; }
 .mcpLink:hover { background: var(--bg-hover); }
+.embeddedSurface { background: var(--settings-page-background, var(--bg)); }

@@ -119,7 +119,7 @@ export function ShortcutSettings({ globalShortcutEnabled, onGlobalShortcutToggle
                   return (
                     <div data-settings-id={item.id === "harmony.screenshot" ? "shortcuts.deviceScreenshot" : item.titleKey === "shortcuts.commandPalette" ? "shortcuts.palette" : item.titleKey === "commands.searchChats" ? "shortcuts.search" : item.id === "composer.voiceInput" ? "shortcuts.voice" : undefined} className={styles.row} data-modified={isChanged || undefined} key={item.id}>
                       <div className={styles.copy}>
-                        <strong>{t(item.titleKey)}{isChanged ? <span className={styles.modifiedDot} aria-label={t("shortcuts.modified")} /> : null}</strong>
+                        <strong>{t(item.titleKey)}{isChanged ? <span className={styles.modifiedDot} role="img" aria-label={t("shortcuts.modified")} title={t("shortcuts.modified")} /> : null}</strong>
                         <span>{t(item.descriptionKey)}</span>
                       </div>
                       <button

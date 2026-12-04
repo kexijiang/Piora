@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const [guide, shell, picker, contextMenu, chat, settings, css] = await Promise.all([
+const [guide, shell, picker, contextMenu, chat, settings, general, css] = await Promise.all([
   readFile(new URL("./FirstRunOnboarding.tsx", import.meta.url), "utf8"),
   readFile(new URL("./AppShell.tsx", import.meta.url), "utf8"),
   readFile(new URL("./NewSessionProjectPicker.tsx", import.meta.url), "utf8"),
   readFile(new URL("./new-session/NewSessionContextMenu.tsx", import.meta.url), "utf8"),
   readFile(new URL("./ChatWindow.tsx", import.meta.url), "utf8"),
   readFile(new URL("./SettingsDialog.tsx", import.meta.url), "utf8"),
+  readFile(new URL("./settings/GeneralSettingsPage.tsx", import.meta.url), "utf8"),
   readFile(new URL("./FirstRunOnboarding.module.css", import.meta.url), "utf8"),
 ]);
 
@@ -33,7 +34,8 @@ test("guide resumes safely and existing users are not auto-interrupted", () => {
   assert.match(guide, /presentation === "paused"/);
   assert.match(guide, /className=\{styles\.resumePill\}/);
   assert.match(guide, /createFirstRunOnboardingState\("dismissed"/);
-  assert.match(settings, /settings\.firstRunGuideAction/);
+  assert.match(settings, /<GeneralSettingsPage[\s\S]*?onOpenOnboarding=\{onOpenOnboarding\}/);
+  assert.match(general, /onClick=\{onOpenOnboarding\}[\s\S]*?settings\.firstRunGuideAction/);
   assert.match(shell, /setOnboardingRestartKey/);
 });
 

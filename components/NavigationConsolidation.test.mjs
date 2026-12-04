@@ -22,7 +22,7 @@ test("the sidebar keeps task state in Projects without a duplicate Activity feed
   assert.match(sidebarNavigation, /onOpenSettings/);
 });
 
-test("settings show every page in a permanently expanded navigation list", () => {
+test("settings show every available page in one directory with a narrow-window toggle", () => {
   assert.match(settingsPages, /labelKey: "settings\.page\.app"/);
   assert.match(settingsPages, /labelKey: "settings\.conversation"/);
   assert.match(settingsPages, /labelKey: "settings\.extensions"/);
@@ -36,8 +36,10 @@ test("settings show every page in a permanently expanded navigation list", () =>
   assert.match(settings, /className=\{styles\.navGroupItems\}/);
   assert.doesNotMatch(settings, /expandedGroup|aria-expanded=\{expanded\}|styles\.mobileCategories|styles\.mobilePages/);
   assert.doesNotMatch(settings, /role="tablist"/);
-  assert.match(settingsCss, /grid-template-columns:\s*258px minmax\(0, 1fr\)/);
-  assert.match(settingsCss, /\.desktopGroups, \.navGroup, \.navGroupItems \{ display: contents; \}/);
+  assert.match(settingsCss, /grid-template-columns:\s*clamp\(192px, 16\.4vw, 252px\) minmax\(0, 1fr\)/);
+  assert.match(settingsCss, /\.desktopGroups\s*\{[^}]*overflow:\s*auto/);
+  assert.match(settings, /aria-controls=\{directoryId\}[\s\S]*?aria-expanded=\{showDirectory\}/);
+  assert.match(settingsCss, /\.workspace\[data-directory="true"\] \.desktopGroups \{ display: block; \}/);
   assert.match(settingsCss, /\.contentCanvas/);
   assert.match(settingsCss, /@media \(max-width: 760px\)/);
   assert.match(settingsCss, /@media \(max-width: 520px\)/);

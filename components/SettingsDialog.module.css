@@ -48,7 +48,8 @@
 
 .backButton {
   width: 100%;
-  min-height: 34px;
+  min-height: var(--control-height);
+  height: 34px;
   display: inline-flex;
   align-items: center;
   justify-content: flex-start;
@@ -139,11 +140,33 @@
   color: var(--text-dim);
 }
 
-.navEmpty {
-  padding: 14px 9px;
-  color: var(--text-dim);
-  font-size: var(--text-xs);
-  line-height: 1.45;
+.contentSearch {
+  margin-top: 20px;
+  height: 40px;
+}
+
+.contentSearch input {
+  font-size: var(--text-sm);
+}
+
+.clearSearch {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--settings-control-radius);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.clearSearch:hover,
+.clearSearch:focus-visible {
+  background: var(--bg-hover);
+  color: var(--text);
 }
 
 .navGroup + .navGroup {
@@ -236,7 +259,7 @@
   width: 100%;
   max-width: 850px;
   min-height: 100%;
-  margin-inline-end: auto;
+  margin-inline: auto;
 }
 
 .contentCanvas[data-embedded="true"] {

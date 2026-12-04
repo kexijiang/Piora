@@ -2086,6 +2086,7 @@ export const zhCNLocale: LocalePlugin = {
     "settings.description": "管理模型、技能、插件与外观",
     "settings.searchPlaceholder": "搜索设置…",
     "settings.searchTitle": "搜索设置",
+    "settings.searchClear": "清空搜索",
     "settings.searchDescription": "“{query}”的搜索结果",
     "settings.searchResults": "设置搜索结果",
     "settings.searchEmpty": "没有匹配的设置项",

@@ -22,12 +22,11 @@
 .detail { padding: 4px 0 32px 25px; min-width: 0; }
 .panelTitle { margin: 3px 0 26px; font-size: var(--text-md); font-weight: 600; }
 .catalog { display: grid; }
-.catalogItem { display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 9px 1px; background: transparent; border: 0; border-bottom: 1px solid var(--settings-rule, var(--border)); color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+.catalogItem { display: grid; grid-template-columns: 28px minmax(0, 1fr) 16px; align-items: center; gap: 12px; min-height: 64px; padding: 9px 1px; background: transparent; border: 0; border-bottom: 1px solid var(--settings-rule, var(--border)); color: var(--text); text-align: left; font: inherit; cursor: pointer; }
 .catalogItem:hover { background: var(--bg-hover); }
-.catalogItem { display: grid; grid-template-columns: 28px minmax(0, 1fr) 12px; }
 .catalogItem > :first-child { justify-self: center; }
-.catalogItem > span:nth-last-child(2) { min-width: 0; overflow-wrap: anywhere; }
-.catalogItem > span:last-child { color: var(--text-dim); }
+.catalogName { min-width: 0; overflow-wrap: anywhere; }
+.catalogItem > :last-child { color: var(--text-dim); }
 .providerHeader { display: flex; align-items: center; gap: 8px; margin-bottom: 18px; min-height: 28px; }
 .providerHeader h3 { font-size: var(--text-md); margin: 0; flex: 1; }
 .root .providerName { border: 0; font-weight: 600; background: transparent; font-size: var(--text-md); flex: 1; min-width: 0; padding: 3px 0; }
@@ -117,7 +116,7 @@
 .importFooter { padding-top: 16px; }
 .importSummary { display: flex; flex-wrap: wrap; gap: 4px 12px; min-width: 0; color: var(--text-muted); font-size: var(--text-xs); }
 .importError { margin: 10px 0 0; max-height: 64px; overflow-y: auto; }
-@container model-page (max-width: 650px) {
+@container model-page (max-width: 680px) {
   .header { margin-bottom: 16px; }
   .channelSwitch { display: inline-flex; align-items: center; gap: 6px; align-self: start; padding: 6px 0; margin-bottom: 10px; border: 0; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
   .workspace { grid-template-columns: minmax(0, 1fr); }

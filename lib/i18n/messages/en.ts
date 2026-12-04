@@ -2086,6 +2086,7 @@ export const enLocale: LocalePlugin = {
     "settings.description": "Manage models, skills, plugins, and appearance",
     "settings.searchPlaceholder": "Search settings…",
     "settings.searchTitle": "Search settings",
+    "settings.searchClear": "Clear search",
     "settings.searchDescription": "Results for “{query}”",
     "settings.searchResults": "Settings search results",
     "settings.searchEmpty": "No matching settings",

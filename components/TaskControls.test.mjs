@@ -74,7 +74,7 @@ test("settings exposes a Codex-style back button on the left", () => {
 test("settings owns archived chats instead of rendering them in project lists", () => {
   assert.match(settingsPages, /key: "archived"/);
   assert.match(settingsPages, /settings\.group\.appData/);
-  assert.match(settingsPages, /icon: "archive"/);
+  assert.match(settingsPages, /key: "archived"[^\n]+icon: "history"/);
   assert.match(appShell, /archived:\s*\([\s\S]*?<ChatStorageSettingsPage/);
   assert.match(chatStoragePage, /<ArchivedChatsSettings/);
   assert.match(chatStoragePage, /<TrashSettings/);
