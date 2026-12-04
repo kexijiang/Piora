@@ -236,7 +236,7 @@ export function ModelsExperience({
           <p className={styles.orderHint}>{locale === "zh-CN" ? "新对话优先使用设定的默认模型；不可用时按渠道顺序选择" : "New chats use your chosen default, or the first available model in channel order"}</p>
           <ProviderOrderList ids={providerIds} selected={selectedProvider} disabled={busy || loading} locale={locale} displayName={displayName} enabled={id => (scope?.models ?? []).some(m => m.provider === id && m.enabled)} onSelect={id => void selectProvider(id)} onReorder={ids => void reorderProviders(ids)} />
           {view.kind === "wizard" && !view.id && <button className={styles.navItem} aria-current="page"><ModelProviderIcon provider="custom" size={18} /><span>{c.newName}</span><i className={styles.pendingDot} /></button>}
-          <button className={styles.navItem} disabled={busy} onClick={() => void openCatalog()}><Glyph name="plus" /><span>{c.add}</span></button>
+          <button className={styles.navItem} aria-current={view.kind === "picker" ? "page" : undefined} disabled={busy} onClick={() => void openCatalog()}><Glyph name="plus" /><span>{c.add}</span></button>
           <button className={`${styles.navItem} ${styles.secondaryNav}`} disabled={busy || dirty} aria-current={view.kind === "vision" ? "page" : undefined} onClick={() => { closeChannelList(); setView({ kind: "vision" }); }}><AliIcon name="eye" size={16} strokeWidth={1.7} /><span>{c.vision}</span></button>
         </nav>
         <main className={styles.detail}>
@@ -244,13 +244,16 @@ export function ModelsExperience({
           {(view.kind === "picker" || (view.kind === "home" && !selectedProvider && !loading)) && (
             <>
               <h3 className={styles.panelTitle}>{c.add}</h3>
-              <p className={styles.groupLabel}>{c.other}</p>
+              <p className={styles.catalogIntro}>{c.subtitle}</p>
               <div className={styles.catalog}>
                 <button className={styles.catalogItem} onClick={() => setView({ kind: "wizard" })}>
                   <Glyph name="plus" />
-                  <span className={styles.catalogName}>{c.custom}</span>
+                  <span className={styles.catalogName}><strong>{c.custom}</strong><small>{c.tip1}</small></span>
                   <AliIcon name="chevron-right" size={16} strokeWidth={1.7} />
                 </button>
+              </div>
+              <SettingsDisclosure summary={c.providerList} meta={String(catalogIds.length)}>
+              <div className={styles.catalog}>
                 {catalogIds.map(id => {
                   const name = displayName(id);
                   const isRemoved = removedProviders.has(id);
@@ -280,9 +283,10 @@ export function ModelsExperience({
                   );
                 })}
               </div>
+              </SettingsDisclosure>
             </>
           )}
-          {view.kind === "vision" && <div className={styles.extras}><h3>{c.vision}</h3><ModelFallbackSetting /><VisionAgentDetail cwd={cwd} /></div>}
+          {view.kind === "vision" && <div className={styles.extras}><h3 className={styles.subviewTitle}>{c.vision}</h3><VisionAgentDetail cwd={cwd} /><ModelFallbackSetting inline /></div>}
           {((["home", "manage"].includes(view.kind) && custom) || view.kind === "wizard") && <ProviderPanel key={custom ? `${selectedProvider}:${JSON.stringify(custom)}` : "new"} c={c} embedded={embedded}
             existingNames={Object.keys(config.providers ?? {})} initialName={custom ? selectedProvider : undefined} initial={custom} scope={scope} imageCapabilities={imageCapabilities} busy={busy} onDirty={setDirty} onModal={setModalOpen} saveError={error}
             focusModelId={focusTarget?.provider === selectedProvider ? focusTarget.modelId : undefined}

@@ -109,13 +109,19 @@ export function CredentialVaultSettings({ browserPage = false, importPasswords }
           </>}
         </div>
       </li>)}</ul>
-      {!rows.length && <p>{search ? copy("没有匹配的账户。", "No matching accounts.") : copy("还没有可见账户。可登录支持的网站自动保存，或解锁后手动添加。", "No accounts are visible yet. Sign in to a supported website to save one, or unlock the vault to add one manually.")}</p>}
-      {browserPage && <button className={browserStyles.outlineButton} type="button" onClick={() => {setTab("settings"); setManagerOpen(true);}}>{state.unlocked ? copy("管理凭据库", "Manage vault") : copy("解锁或创建凭据库", "Open vault")}</button>}
+      {!browserPage && !rows.length && <p>{search ? copy("没有匹配的账户。", "No matching accounts.") : copy("还没有可见账户。可登录支持的网站自动保存，或解锁后手动添加。", "No accounts are visible yet. Sign in to a supported website to save one, or unlock the vault to add one manually.")}</p>}
+      {browserPage && <div className={rows.length ? browserStyles.vaultActions : browserStyles.emptyVault}>
+        {!rows.length && <>
+          <AliIcon name={search ? "search" : "lock"} size={36} strokeWidth={1.25} />
+          <strong>{search ? copy("没有匹配的账户", "No matching accounts") : copy("暂无保存的密码", "No saved passwords")}</strong>
+        </>}
+        <button className={browserStyles.outlineButton} type="button" onClick={() => {setTab("settings"); setManagerOpen(true);}}>{state.unlocked ? copy("管理凭据库", "Manage vault") : copy("解锁或创建凭据库", "Open vault")}</button>
+      </div>}
     </fieldset>}
 
     {(!browserPage || tab === "settings") && <div className={browserPage ? `${settingsStyles.sectionCard} ${browserStyles.advanced}` : undefined}>
     <details data-settings-id="data.credentialVault" open={managerOpen} onToggle={event => setManagerOpen(event.currentTarget.open)}>
-      <summary>{copy("凭据库（本地加密）", "Credential vault (locally encrypted)")}</summary>
+      <summary>{copy("凭据库（本地加密）", "Credential vault (locally encrypted)")}{browserPage && <AliIcon name="chevron-right" size={16} strokeWidth={1.7} />}</summary>
       <p>{copy("主密码至少 12 位，解锁持续 10 分钟；密码始终遮盖，导出备份同样使用主密码加密。", "Master password requires 12+ characters and unlocks for 10 minutes. Backups are encrypted with the same password.")}</p>
       <fieldset disabled={busy || !state.available}>
         <label>{copy("主密码（导入时填写备份密码）", "Master password (backup password for import)")}<input type="password" autoComplete="off" value={password} onChange={event => setPassword(event.target.value)} /></label>
@@ -143,7 +149,7 @@ export function CredentialVaultSettings({ browserPage = false, importPasswords }
     </details>
 
     <details data-settings-id="data.credentialWhitelist">
-      <summary>{copy("HTTP 站点白名单", "HTTP site allowlist")}</summary>
+      <summary>{copy("HTTP 站点白名单", "HTTP site allowlist")}{browserPage && <AliIcon name="chevron-right" size={16} strokeWidth={1.7} />}</summary>
       <p>{copy("仅对明确信任的精确 HTTP origin（http://主机:端口）允许凭据保存与填写，最多 50 项。", "Allow saving and filling only on explicitly trusted exact HTTP origins (http://host:port), up to 50 entries.")}</p>
       <fieldset disabled={busy || !state.available}>
         <label>{copy("允许保存凭据的 HTTP origin", "HTTP origin allowed for credentials")}<input type="url" placeholder="http://intranet.example:8080" value={httpOrigin} onChange={event => setHttpOrigin(event.target.value)} /></label>
@@ -153,7 +159,7 @@ export function CredentialVaultSettings({ browserPage = false, importPasswords }
     </details>
 
     <details data-settings-id="data.credentialSso">
-      <summary>{copy("SSO 登录成功规则", "SSO sign-in completion rules")}</summary>
+      <summary>{copy("SSO 登录成功规则", "SSO sign-in completion rules")}{browserPage && <AliIcon name="chevron-right" size={16} strokeWidth={1.7} />}</summary>
       <p>{copy("关联认证站点与回跳地址以判断登录完成，默认检查退出按钮或用户菜单。", "Associate authentication origins with return URLs to detect completed SSO sign-ins.")}</p>
       <fieldset disabled={busy || !state.available}>
         <ul>{state.ssoRules?.map(item => <li key={item.id}>

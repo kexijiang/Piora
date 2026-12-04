@@ -5,6 +5,7 @@ import { useI18n } from "@/hooks/useI18n";
 import type { AutomationDefinition, AutomationNotificationPolicy, AutomationRun, AutomationSummary } from "@/lib/automation-types";
 import { getSettingsSnapshot, readSettingsJson } from "@/lib/settings-read-client";
 import { AliIcon } from "./AliIcon";
+import { SettingsSwitch } from "./settings/SettingsPrimitives";
 import styles from "./AutomationPanel.module.css";
 
 const SCHEDULES = [
@@ -185,18 +186,17 @@ export function AutomationPanel({ automationId, sessionId, sessionName, cwd, emb
     finally { setSaving(false); }
   };
 
-  const toggleStatus = async () => {
-    if (!effectiveId || !detail) return;
+  const toggleStatus = async ({ id, status }: AutomationSummary) => {
     setSaving(true);
     setMenuOpen(false);
     setError(null);
     try {
-      await jsonRequest(`/api/automations/${encodeURIComponent(effectiveId)}`, {
+      await jsonRequest(`/api/automations/${encodeURIComponent(id)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: detail.automation.status === "ACTIVE" ? "PAUSED" : "ACTIVE" }),
+        body: JSON.stringify({ status: status === "ACTIVE" ? "PAUSED" : "ACTIVE" }),
       });
-      await Promise.all([loadDetail(effectiveId), loadList()]);
+      await Promise.all([effectiveId === id ? loadDetail(id) : Promise.resolve(), loadList()]);
       onAutomationChanged?.();
     } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
     finally { setSaving(false); }
@@ -235,14 +235,14 @@ export function AutomationPanel({ automationId, sessionId, sessionName, cwd, emb
             title={t("automations.new")}
           >
             <AliIcon name="plus" size={14} />
-            <span>{t("automations.newShort")}</span>
+            <span>{t(embedded ? "automations.new" : "automations.newShort")}</span>
           </button>
         ) : null}
         {showingEditor && !creating && detailReady ? <div className={styles.moreWrap}>
           <button type="button" aria-label={t("automations.more")} aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}><AliIcon name="ellipsis" size={16} /></button>
           {menuOpen ? <div className={styles.moreMenu} role="menu">
             <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); void runNow(); }} disabled={saving || detail?.automation.running}>{t("automations.runNow")}</button>
-            <button type="button" role="menuitem" onClick={() => void toggleStatus()} disabled={saving}>{detail?.automation.status === "ACTIVE" ? t("automations.pause") : t("automations.resume")}</button>
+            <button type="button" role="menuitem" onClick={() => detail && void toggleStatus(detail.automation)} disabled={saving}>{detail?.automation.status === "ACTIVE" ? t("automations.pause") : t("automations.resume")}</button>
             <button type="button" role="menuitem" className={styles.menuDanger} onClick={() => { setMenuOpen(false); void remove(); }} disabled={saving}>{t("automations.delete")}</button>
           </div> : null}
         </div> : null}
@@ -250,11 +250,24 @@ export function AutomationPanel({ automationId, sessionId, sessionName, cwd, emb
     </header>
     {error ? <div className={styles.error} role="alert">{error} <button type="button" onClick={() => setRetryKey(key => key + 1)}>{t("common.retry")}</button></div> : null}
     {!showingEditor ? <div className={styles.list}>
-      {items.length === 0 && (loading || error) ? <div className={styles.state} role="status">{loading ? t("automations.loading") : null}</div> : items.length === 0 ? <div className={styles.empty}><AliIcon name="calendar" size={22} /><strong>{t("automations.empty")}</strong><span>{t("automations.emptyDescription")}</span></div> : items.map((item) => <button className={styles.listItem} type="button" key={item.id} aria-label={`${item.name} · ${item.status === "ACTIVE" ? t("automations.active") : t("automations.paused")} · ${scheduleLabel(item.rrule, t)}`} onClick={() => select(item.id)}>
-        <span className={styles.clock}><AliIcon name="calendar" size={16} /></span>
-        <span className={styles.listText}><strong>{item.name}</strong><small>{item.status === "ACTIVE" ? t("automations.active") : t("automations.paused")} · {scheduleLabel(item.rrule, t)}</small></span>
-        <AliIcon name="chevron-right" size={16} strokeWidth={1.7} className={styles.chevron} />
-      </button>)}
+      {items.length === 0 && (loading || error) ? <div className={styles.state} role="status">{loading ? t("automations.loading") : null}</div> : items.length === 0 ? <div className={styles.empty}><AliIcon name="calendar" size={22} /><strong>{t("automations.empty")}</strong><span>{t("automations.emptyDescription")}</span></div> : items.map((item) => {
+        const active = item.status === "ACTIVE";
+        const status = t(active ? "automations.active" : "automations.paused");
+        const schedule = scheduleLabel(item.rrule, t);
+        return <div className={styles.listRow} key={item.id}>
+          <button className={styles.listItem} type="button" aria-label={`${item.name} · ${status} · ${schedule}`} onClick={() => select(item.id)} disabled={saving}>
+            {!embedded && <span className={styles.clock}><AliIcon name="calendar" size={16} /></span>}
+            <span className={styles.listText}><strong>{item.name}</strong><small>
+              {embedded ? <AliIcon name="calendar" size={14} strokeWidth={1.7} /> : `${status} · `}{schedule}
+            </small></span>
+            <AliIcon name="chevron-right" size={16} strokeWidth={1.7} className={styles.chevron} />
+          </button>
+          {embedded && <span className={styles.listStatus}>
+            <SettingsSwitch checked={active} disabled={saving || loading} label={`${item.name} · ${t("automations.status")}`} onToggle={() => void toggleStatus(item)} />
+            <span>{status}</span>
+          </span>}
+        </div>;
+      })}
     </div> : !creating && !detailReady ? <div className={styles.state} role="status">{!error ? t("automations.loading") : null}</div> : <div className={styles.editorFrame}><div className={styles.editor}>
       <label className={styles.promptField}>
         <span>{t("automations.name")}</span>
@@ -297,6 +310,7 @@ export function AutomationPanel({ automationId, sessionId, sessionName, cwd, emb
 
       </div>
       <footer className={styles.footer}>
+        {embedded && creating && <button type="button" onClick={showList} disabled={saving}>{t("i18n.cancel")}</button>}
         {!creating ? <button type="button" onClick={runNow} disabled={saving || detail?.automation.running}>{detail?.automation.running ? t("automations.running") : t("automations.runNow")}</button> : null}
         {!creating ? <button type="button" className={styles.danger} onClick={remove} disabled={saving}>{t("automations.delete")}</button> : null}
         <button type="button" className={styles.primary} onClick={save} disabled={saving || !draft.name.trim() || !draft.prompt.trim()}>{saving ? t("automations.saving") : t("automations.save")}</button>

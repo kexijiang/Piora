@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import { buildUsageDashboard, shiftUsagePeriod, type UsagePeriod } from "@/lib/usage-dashboard";
 import type { UsageStatistics } from "@/lib/usage-statistics";
@@ -22,7 +22,7 @@ function Chevron({ next = false }: { next?: boolean }) {
   </svg>;
 }
 
-export function UsagePeriodDashboard({ data }: { data: UsageStatistics }) {
+export function UsagePeriodDashboard({ data, children }: { data: UsageStatistics; children: ReactNode }) {
   const { locale, t } = useI18n();
   const id = useId();
   const [period, setPeriod] = useState<UsagePeriod>("monthly");
@@ -99,6 +99,8 @@ export function UsagePeriodDashboard({ data }: { data: UsageStatistics }) {
           <dd title={metric.exact ?? metric.value}>{metric.value}</dd>
         </div>)}
       </dl>
+
+      {children}
 
       <div className={styles.dashboardDetails}>
         <section className={styles.periodTrend} aria-label={t(monthly ? "usage.dailyTrend" : "usage.hourlyTrend")}>

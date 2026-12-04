@@ -5,9 +5,9 @@
 .header h2 { margin: 0 0 6px; font-size: var(--text-lg); }
 .muted { color: var(--text-muted); font-size: var(--text-sm); overflow-wrap: anywhere; }
 .tabs { padding: 0 28px; }
-.shell button:not([role=tab]), .shell input, .shell select { font: inherit; font-size: var(--text-sm); border-radius: var(--radius-control, 6px); border: 1px solid var(--border); background: var(--bg-panel); color: var(--text); padding: 8px 12px; }
+.shell button:not([role=tab], [role=switch]), .shell input, .shell select { font: inherit; font-size: var(--text-sm); border-radius: var(--radius-control, 6px); border: 1px solid var(--settings-control-border, var(--border)); background: var(--bg); color: var(--text); padding: 7px 10px; }
 .shell button { cursor: pointer; }
-.shell button:hover { background: var(--bg-hover); }
+.shell button:not([role=switch]):hover { background: var(--bg-hover); }
 .shell button:disabled { opacity: .5; cursor: not-allowed; }
 .shell .primary { color: var(--accent); background: var(--bg-selected); border-color: var(--accent); }
 .shell :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -20,6 +20,20 @@
 .card { border-bottom: 1px solid var(--settings-rule, var(--border)); padding: 12px 0; min-width: 0; }
 .card h3, .card h4 { margin: 0 0 8px; overflow-wrap: anywhere; }
 .card p { margin: 8px 0; }
+.installedCard { position: relative; min-height: 68px; }
+.installedHeading { padding-inline-end: 98px; }
+.installedHeading h3, .sourceCopy h3 { font-size: var(--text-sm); font-weight: 650; margin-bottom: 5px; }
+.skillScope { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 7px; color: var(--text-muted); font-size: var(--text-xs); }
+.invocationSwitch { position: absolute; inset: 19px 40px auto auto; }
+.installedDetails > summary { position: absolute; inset: 14px 0 auto auto; width: 32px; height: 32px; display: grid; place-items: center; cursor: pointer; list-style: none; }
+.installedDetails > summary::-webkit-details-marker { display: none; }
+.installedDetails[open] > summary > svg { transform: rotate(90deg); }
+.installedDetails[open] { margin-top: 12px; padding-top: 4px; border-top: 1px solid var(--settings-rule, var(--border)); }
+.sourceCard { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(0, auto); gap: 12px; align-items: center; }
+.sourceCopy { min-width: 0; }
+.sourceCopy p { margin: 3px 0; font-size: var(--text-xs); }
+.sourceCard > .row { justify-content: flex-end; }
+@media (max-width: 840px) { .sourceCard { grid-template-columns: minmax(0, 1fr); } .sourceCard > .row { justify-content: flex-start; } }
 .shell .cardButton { width: 100%; text-align: left; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; min-height: 59px; padding: 10px 0; border: 0; border-bottom: 1px solid var(--settings-rule, var(--border)); border-radius: 0; background: transparent; }
 .cardButton .description { grid-column: 1; }
 .description { color: var(--text-muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.5; }
@@ -43,6 +57,7 @@
 .embedded .tabs { padding: 0 var(--settings-inline, 28px); }
 .embedded .body { padding: 18px var(--settings-inline, 28px) 34px; }
 .embedded .notice { margin-inline: var(--settings-inline, 28px); }
+.embedded .toolbar:has(> span:first-child) { justify-content: space-between; }
 .shell .toolbar > button[type="submit"], .shell .primary {
   background: var(--settings-accent, var(--btn-primary-bg));
   color: var(--settings-accent-ink, var(--btn-primary-fg));

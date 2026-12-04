@@ -47,15 +47,16 @@ function BudgetNumberField({ field, value, disabled, onCommit }: {
   );
 }
 
-export function PromptBudgetSettings({ budget, busy, onPatch }: {
+export function PromptBudgetSettings({ budget, busy, onPatch, embedded = false }: {
   budget: PromptBudgetConfig;
   busy: boolean;
   onPatch: (patch: { budget: Partial<PromptBudgetConfig> }) => void;
+  embedded?: boolean;
 }) {
   const { t } = useI18n();
   return (
-    <div className={styles.budgetGroup} data-settings-id="conversation.promptBudget">
-      <div className={styles.groupLabel}>{t("runtimePrompt.budget.title")}</div>
+    <div className={styles.budgetGroup} data-settings-id={embedded ? undefined : "conversation.promptBudget"}>
+      {!embedded && <div className={styles.groupLabel}>{t("runtimePrompt.budget.title")}</div>}
       <p className={styles.budgetDescription}>{t("runtimePrompt.budget.description")}</p>
       <label className={styles.budgetToggle}>
         <input

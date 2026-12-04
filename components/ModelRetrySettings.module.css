@@ -49,6 +49,13 @@
   gap: 12px;
 }
 
+.embeddedFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
 .fields label {
   display: grid;
   gap: 6px;

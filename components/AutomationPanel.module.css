@@ -18,7 +18,7 @@
 .list { min-height: 0; overflow-y: auto; padding: 14px 16px 28px; }
 .embedded .list { padding: 20px 30px 40px; }
 .listItem { width: 100%; min-height: 66px; display: flex; align-items: center; gap: 11px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-surface); background: var(--bg); color: var(--text); cursor: pointer; text-align: left; font: inherit; }
-.listItem + .listItem { margin-top: 8px; }
+.listRow + .listRow { margin-top: 8px; }
 .listItem:hover { background: var(--bg-hover); }
 .clock { flex: 0 0 36px; width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--radius-control); background: var(--bg-panel); color: var(--text-muted); }
 .listText { min-width: 0; display: flex; flex: 1; flex-direction: column; gap: 4px; }
@@ -74,9 +74,12 @@
 .embedded .list { padding: 0 var(--settings-inline, 32px) 38px; }
 .embedded .empty { width: 100%; max-width: 850px; min-height: 80px; height: auto; margin: 0; padding: 12px 0; align-items: flex-start; text-align: start; }
 .embedded .empty > svg { display: none; }
-.embedded .listItem { max-width: 980px; min-height: 56px; padding: 8px 0; margin: 0; border: 0; border-bottom: 1px solid var(--settings-rule, var(--border)); border-radius: 0; background: transparent; }
+.embedded .listRow { position: relative; max-width: 980px; margin: 0; border-bottom: 1px solid var(--settings-rule, var(--border)); }
+.embedded .listItem { min-height: 70px; display: grid; grid-template-columns: minmax(0, 1fr) 126px 16px; gap: 10px; padding: 9px 0; margin: 0; border: 0; border-radius: 0; background: transparent; }
 .embedded .listItem:hover { background: var(--bg-hover); }
-.embedded .clock { width: 20px; flex-basis: 20px; height: 20px; color: var(--text); background: transparent; }
+.embedded .listText small { display: flex; align-items: center; gap: 6px; }
+.embedded .chevron { grid-column: 3; }
+.listStatus { position: absolute; inset-inline-end: 28px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 8px; font-size: var(--text-xs); }
 .embedded .editor { padding: 4px var(--settings-inline, 32px) 28px; }
 .embedded .editor > * { max-width: 850px; }
 .embedded .editorFrame .footer { padding-inline: var(--settings-inline, 32px); }
@@ -87,3 +90,8 @@
 .embedded .row select, .embedded .row input { min-height: 33px; text-align: start; }
 .embedded .promptField > span { font-size: var(--text-sm); font-weight: 600; color: var(--text); }
 .embedded .promptField textarea { min-height: 105px; }
+
+@media (min-width: 900px) {
+  .embedded .promptField { display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: start; }
+  .embedded .promptField > span { padding-top: 7px; }
+}

@@ -95,6 +95,7 @@ const ICONS = {
     stroke: ["M8 2v4", "M16 2v4", "M3 10h18", "M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"],
   },
   "chart-no-axes-column": { stroke: ["M5 21v-6", "M12 21V3", "M19 21V9"] },
+  "settings-usage": { stroke: ["M4 15h3v5H4z", "M10.5 11h3v9h-3z", "M17 4h3v16h-3z"] },
   "check": { stroke: ["M20 6 9 17l-5-5"] },
   "puzzle": { stroke: ["M4 7h4a2.5 2.5 0 1 1 4 0h5v4a2.5 2.5 0 1 1 0 4v4h-5a2.5 2.5 0 1 0-4 0H4v-4a2.5 2.5 0 1 0 0-4z"] },
   "chevron-down": { stroke: ["m6 9 6 6 6-6"] },

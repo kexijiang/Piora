@@ -4,7 +4,7 @@
   width: 100%;
   display: grid;
   min-width: 0;
-  gap: 26px;
+  gap: 30px;
 }
 
 .pageHeader {
@@ -39,7 +39,7 @@
 
 .pageStack {
   display: grid;
-  gap: 25px;
+  gap: 28px;
 }
 
 .section {
@@ -83,7 +83,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  min-height: 54px;
+  min-height: var(--settings-row-height, 57px);
   padding: 10px 0;
 }
 
@@ -134,9 +134,9 @@
 
 .switch {
   position: relative;
-  width: 36px;
-  height: 20px;
-  flex: 0 0 36px;
+  width: 44px;
+  height: 24px;
+  flex: 0 0 44px;
   padding: 0;
   border: 1px solid var(--border);
   border-radius: 999px;
@@ -149,8 +149,8 @@
   position: absolute;
   top: 1px;
   left: 1px;
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   background: #fff;
   transition: transform 140ms ease, background 140ms ease;
@@ -162,7 +162,7 @@
 }
 
 .switch[aria-checked="true"] span {
-  transform: translateX(16px);
+  transform: translateX(20px);
 }
 
 .switch:disabled {
@@ -215,9 +215,9 @@
 .select {
   min-width: 170px;
   max-width: 240px;
-  min-height: 33px;
+  min-height: 36px;
   padding: 4px 28px 4px 10px;
-  border: 1px solid color-mix(in srgb, var(--border) 86%, transparent);
+  border: 1px solid var(--settings-control-border, var(--border));
   border-radius: var(--settings-control-radius, var(--radius-control));
   background: var(--bg);
   color: var(--text);
@@ -233,12 +233,12 @@
 }
 
 .button {
-  min-height: 33px;
+  min-height: 36px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 11px;
-  border: 1px solid color-mix(in srgb, var(--border) 88%, transparent);
+  padding: 4px 14px;
+  border: 1px solid var(--settings-control-border, var(--border));
   border-radius: var(--settings-control-radius, var(--radius-control));
   background: var(--bg);
   color: var(--text);
@@ -260,11 +260,11 @@
 }
 
 .buttonPrimary {
-  min-height: 33px;
+  min-height: 36px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 12px;
+  padding: 4px 14px;
   border: 1px solid var(--settings-accent, var(--btn-primary-bg));
   border-radius: var(--settings-control-radius, var(--radius-control));
   background: var(--settings-accent, var(--btn-primary-bg));

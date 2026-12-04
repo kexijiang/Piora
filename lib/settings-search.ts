@@ -39,7 +39,7 @@ export const SETTINGS_GROUPS: readonly { labelKey: string; pages: readonly Setti
   { labelKey: "settings.group.appData", pages: [
     { key: "laboratory", labelKey: "laboratory.title", descriptionKey: "laboratory.description", icon: "flask" },
     { key: "data", labelKey: "settings.page.data", descriptionKey: "settings.page.dataDescription", icon: "database" },
-    { key: "usage", labelKey: "usage.title", descriptionKey: "usage.description", icon: "chart-no-axes-column" },
+    { key: "usage", labelKey: "usage.title", descriptionKey: "usage.description", icon: "settings-usage" },
     { key: "archived", labelKey: "settings.page.history", descriptionKey: "settings.page.historyDescription", icon: "history" },
   ] },
 ];

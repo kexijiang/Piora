@@ -21,12 +21,14 @@
 .orderHint { margin: 4px 8px 10px; color: var(--text-muted); font-size: var(--text-xs); line-height: 1.5; }
 .secondaryNav { color: var(--text-muted); margin-top: 28px; }
 .detail { padding: 4px 0 32px 25px; min-width: 0; }
-.panelTitle { margin: 3px 0 26px; font-size: var(--text-md); font-weight: 600; }
+.panelTitle, .subviewTitle { margin: 3px 0 0; font-size: var(--settings-section-size, var(--text-md)); font-weight: 650; }
+.catalogIntro { margin: 7px 0 16px; color: var(--text-muted); font-size: var(--text-xs); }
 .catalog { display: grid; }
 .catalogItem { display: grid; grid-template-columns: 28px minmax(0, 1fr) 16px; align-items: center; gap: 12px; min-height: 64px; padding: 9px 1px; background: transparent; border: 0; border-bottom: 1px solid var(--settings-rule, var(--border)); color: var(--text); text-align: left; font: inherit; cursor: pointer; }
 .catalogItem:hover { background: var(--bg-hover); }
 .catalogItem > :first-child { justify-self: center; }
 .catalogName { min-width: 0; overflow-wrap: anywhere; }
+.catalogName small { display: block; margin-top: 4px; color: var(--text-muted); font-size: var(--text-xs); }
 .catalogItem > :last-child { color: var(--text-dim); }
 .providerHeader { display: flex; align-items: center; gap: 8px; margin-bottom: 18px; min-height: 28px; }
 .providerHeader h3 { font-size: var(--text-md); margin: 0; flex: 1; }
@@ -80,6 +82,7 @@
 .testResult { font-size: var(--text-xs); padding: 9px 0 0; overflow-wrap: anywhere; }
 .auth { margin: 22px 0 30px; }
 .extras { display: grid; gap: 24px; }
+.extras > [data-settings-id="models.fallback"] { border-block: 1px solid var(--settings-rule, var(--border)); }
 .backdrop { position: fixed; inset: 0; z-index: 220; display: grid; place-items: center; padding: 24px; background: #0009; backdrop-filter: blur(4px); }
 .dialog { display: flex; flex-direction: column; box-sizing: border-box; width: min(672px, 100%); max-height: calc(100dvh - 48px); min-height: 0; padding: 16px; border-radius: 16px; border: 1px solid var(--border); background: var(--bg-panel); color: var(--text); box-shadow: 0 12px 50px #0003; }
 .dialogTitle { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }

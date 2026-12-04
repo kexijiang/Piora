@@ -178,13 +178,18 @@
 .passwordPage > fieldset > ul { padding: 0; margin: 0; list-style: none; }
 .passwordPage > fieldset > ul > li { display: grid; gap: 6px; padding-block: 12px; border-bottom: 1px solid var(--border-soft); }
 .passwordPage > fieldset > p { color: var(--text-muted); margin: 12px 0; }
+.emptyVault { min-height: 250px; padding: 44px 12px 20px; display: grid; gap: 12px; align-content: center; justify-items: center; text-align: center; }
+.emptyVault > svg { color: var(--text-muted); }
+.vaultActions { margin-block-start: 14px; }
 .settingsRows .option { padding: 10px 0; }
 .settingsRows .option > span { font-size: var(--text-sm); }
 .settingsRows .option small { margin-top: 4px; }
-.outlineButton { flex: none; color: var(--text); border: 1px solid var(--border); border-radius: 6px; background: var(--bg); padding: 5px 12px; min-height: 33px; font: inherit; cursor: pointer; }
+.outlineButton { flex: none; color: var(--text); border: 1px solid var(--settings-control-border, var(--border)); border-radius: 6px; background: var(--bg); padding: 5px 12px; min-height: 36px; font: inherit; cursor: pointer; }
 .outlineButton:hover { background: var(--bg-hover); }
 .advanced { padding: 0; border-bottom: 1px solid var(--settings-rule, var(--border)); }
-.advanced summary { color: var(--text); padding: 12px 0; cursor: pointer; }
+.advanced > details > summary { list-style: none; display: flex; justify-content: space-between; gap: 8px; color: var(--text); padding: 12px 0; cursor: pointer; }
+.advanced > details > summary::-webkit-details-marker { display: none; }
+.advanced > details[open] > summary > svg { transform: rotate(90deg); }
 .advanced fieldset { display: grid; gap: 8px; padding-block: 8px 14px; }
 .advanced fieldset > button { justify-self: start; }
 .advanced p { margin: 3px 0 10px; color: var(--text-muted); line-height: 1.5; }
@@ -198,4 +203,17 @@
 .contactEditor .actions { grid-column: 1 / -1; }
 .contactActions { display: flex; justify-content: flex-end; }
 .visitTime { flex: none; color: var(--text-muted); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+.records .recordAction { border: 1px solid var(--settings-control-border, var(--border)); padding: 5px 10px; min-height: 32px; background: var(--bg); white-space: nowrap; }
+.records > div > h4 { margin-block: 12px 2px; font-size: var(--text-sm); }
+.download > svg, .record > svg { flex-shrink: 0; }
+.transferProgress { display: grid; gap: 6px; width: min(34%, 280px); min-width: 90px; margin-inline-end: auto; }
+.transferProgress progress { width: 100%; accent-color: var(--settings-accent, var(--accent)); }
+.transferState { display: flex; align-items: center; gap: 5px; }
+.transferState[data-state="completed"], .transferState[data-state="progressing"] { color: var(--settings-accent, var(--accent)); }
+.transferState:is([data-state="cancelled"], [data-state="interrupted"], [data-state="missing"]) > svg { color: var(--status-failed); }
+@container (max-width: 590px) {
+  .download { flex-wrap: wrap; }
+  .downloadCopy { min-width: min(100%, 145px); }
+  .transferProgress { width: min(100%, 190px); }
+}
 @media (prefers-reduced-motion: reduce) { .switch::before { transition: none; } }

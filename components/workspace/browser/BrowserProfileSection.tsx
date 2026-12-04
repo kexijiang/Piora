@@ -14,7 +14,7 @@ type Destination = BrowserSettingsPage | "import" | "privacy";
 const icons: Record<Destination, AliIconName> = {
   browser: "earth",
   passwordManager: "key",
-  vault: "key",
+  vault: "lock",
   history: "history",
   downloads: "download",
   contacts: "user",

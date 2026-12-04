@@ -10,6 +10,8 @@ import { SkillSources } from "./skills/Sources";
 import { skillsRequest } from "./skills/client";
 import { SettingsTabs } from "./settings/SettingsPrimitives";
 import styles from "./skills/Skills.module.css";
+import { AliIcon } from "./AliIcon";
+import { SettingsSwitch } from "./settings/SettingsPrimitives";
 
 export function SkillsConfig({ cwd, onClose, embedded = false }: { cwd: string; onClose: () => void; embedded?: boolean }) {
   const { t } = useI18n();
@@ -57,14 +59,26 @@ export function SkillsConfig({ cwd, onClose, embedded = false }: { cwd: string; 
         {diagnostics.map((diagnostic, index) => <p className={styles.muted} key={index}>{diagnostic.message} {diagnostic.path}</p>)}
         <div className={styles.grid}>{skills.map(skill => {
           const install = skill.install, status = updates[key(skill)], scope = install?.scope || (skill.sourceInfo?.scope === "project" ? "project" : "global"), url = install?.sourceUrl || install?.skillsShUrl;
-          return <section key={skill.filePath} className={styles.card}>
-            <h3>{skill.name}</h3><details><summary>{t("skills.detail")}</summary><p>{skill.description}</p></details><div className={styles.row}><span className={styles.badge}>{t(`skills.${scope}`)}</span>{install && <span className={styles.badge}>{install.source}</span>}</div>
+          return <section key={skill.filePath} className={`${styles.card} ${styles.installedCard}`}>
+            <div className={styles.installedHeading}>
+              <h3>{skill.name}</h3>
+              <div className={styles.skillScope}><AliIcon name={scope === "project" ? "folder" : "earth"} size={15} strokeWidth={1.7} /><span>{t(`skills.${scope}`)}</span>{install && <span>{install.source}</span>}</div>
+            </div>
+            <div className={styles.invocationSwitch}><SettingsSwitch checked={!skill.disableModelInvocation} disabled={busy}
+              label={`${skill.name} · ${t("skills.enableSkill")}`} onToggle={() => void action(async () => {
+                await skillsRequest("", { filePath: skill.filePath, disableModelInvocation: !skill.disableModelInvocation }, "PATCH");
+                await loadSkills();
+                setNotice(t("skills.reload"));
+              })} /></div>
+            <details className={styles.installedDetails}>
+            <summary aria-label={`${skill.name} · ${t("skills.detail")}`} title={t("skills.detail")}><AliIcon name="chevron-right" size={16} strokeWidth={1.7} /></summary>
+            <p>{skill.description}</p>
             <p className={styles.muted}>{t("skills.path")}: {skill.filePath}</p>{install?.versionHash && <p className={styles.muted}>{t("skills.version")}: {install.versionHash}</p>}{install?.pinned && <p className={styles.muted}>{t("skills.pinned")}</p>}
             {skills.some(s => s.name === skill.name && s.filePath !== skill.filePath) && <p className={styles.muted}>{t("skills.shadow")}</p>}
             {url && /^https?:\/\//.test(url) && <p><a href={url} target="_blank" rel="noreferrer">{t("skills.original")}</a></p>}
-            <label className={styles.row}><input type="checkbox" checked={!skill.disableModelInvocation} disabled={busy} onChange={() => void action(async () => { await skillsRequest("", { filePath: skill.filePath, disableModelInvocation: !skill.disableModelInvocation }, "PATCH"); await loadSkills(); setNotice(t("skills.reload")); })}/>{t("skills.enableSkill")}</label>
             {install && <div className={styles.row}><button disabled={busy} onClick={() => void action(() => check(skill))}>{t("skills.check")}</button>{status?.state === "update-available" && <button disabled={busy} onClick={() => void action(async () => { await skillsRequest("/update", { cwd: effectiveCwd || undefined, scope: install.scope, package: install.package, installId: install.installId }); await loadSkills(); setUpdates(p => { const next = { ...p }; delete next[key(skill)]; return next; }); setNotice(t("skills.reload")); })}>{t("skills.update")}</button>}</div>}
             {status && <p className={status.state === "error" ? styles.error : styles.muted}>{t(status.state === "unsupported" ? "skills.updateUnsupported" : `skills.${status.state}`)}{status.message ? ` · ${status.message}` : ""}</p>}
+            </details>
           </section>;
         })}</div>
       </>}

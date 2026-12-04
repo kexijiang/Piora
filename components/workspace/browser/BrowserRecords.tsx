@@ -1,10 +1,16 @@
 "use client";
 
-import { AliIcon } from "@/components/AliIcon";
+import { AliIcon, type AliIconName } from "@/components/AliIcon";
 import { useEffect, useState } from "react";
 import type { Transfer, TransferAction, Visit } from "@/desktop/src/browser/contracts";
 import { errorText, useBrowserCopy, type ToolsBridge } from "./shared";
 import styles from "./BrowserTools.module.css";
+
+function transferIcon(filename: string): AliIconName {
+  if (/\.(avif|gif|jpe?g|png|svg|webp)$/i.test(filename)) return "picture";
+  if (/\.(7z|gz|rar|tar|zip)$/i.test(filename)) return "archive";
+  return "file";
+}
 
 export function BrowserRecords({
   bridge,
@@ -90,6 +96,9 @@ export function BrowserRecords({
     cancelled: copy("已取消", "Cancelled"),
     interrupted: copy("已中断", "Interrupted"),
   };
+  const stateIcon: Record<Transfer["state"], AliIconName> = {
+    progressing: "reload", paused: "pause", completed: "check-circle", cancelled: "close", interrupted: "close",
+  };
   const actionLabel: Record<TransferAction, string> = {
     pause: copy("暂停", "Pause"),
     resume: copy("继续", "Resume"),
@@ -158,12 +167,14 @@ export function BrowserRecords({
                   </small>
                 </button>
                 <time className={styles.visitTime} dateTime={new Date(row.visited).toISOString()}>{time(row.visited)}</time>
+                <button className={styles.primary} type="button" onClick={() => navigate(row.url)}>{copy("打开", "Open")}</button>
                 <button
                   type="button"
+                  className={styles.recordAction}
                   aria-label={copy("删除访问记录", "Delete visit")}
                   onClick={() => void act(bridge.tools("deleteVisit", row.id))}
                 >
-                  <AliIcon name="close" size={14} />
+                  {copy("移除", "Remove")}
                 </button>
               </div>
             </div>
@@ -180,11 +191,14 @@ export function BrowserRecords({
             }
             return (
               <article className={styles.download} key={row.id} data-transfer-state={row.state}>
-                <AliIcon name="file" size={19} />
+                <AliIcon name={transferIcon(row.filename)} size={21} strokeWidth={1.7} />
                 <div className={styles.downloadCopy}>
                   <strong>{row.filename}</strong>
-                  <small title={row.path}>
-                    {date(row.started)} ·{" "}
+                  <small title={row.path}>{date(row.started)}{row.total > 0 ? ` · ${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(row.total / 1048576)} MB` : ""}</small>
+                </div>
+                <div className={styles.transferProgress}>
+                  <small className={styles.transferState} data-state={row.missing ? "missing" : row.state}>
+                    <AliIcon name={row.missing ? "close" : stateIcon[row.state]} size={16} strokeWidth={1.7} />
                     {row.missing ? copy("文件已移动或删除", "File moved or deleted") : stateLabel[row.state]}
                     {row.live &&
                       " · " +
@@ -199,6 +213,7 @@ export function BrowserRecords({
                     <button
                       key={action}
                       type="button"
+                      className={styles.recordAction}
                       onClick={() => void act(bridge.tools("transfer", { id: row.id, action }))}
                     >
                       {actionLabel[action]}

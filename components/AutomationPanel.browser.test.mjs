@@ -67,6 +67,17 @@ test("automations reopen after saving in settings and the controlled workspace p
       await page.locator("footer .primary").click();
       const row = page.locator(".listItem").filter({ hasText: "测试定时任务" });
       await row.waitFor();
+      if (mode === "settings") {
+        const status = page.getByRole("switch", { name: /测试定时任务/ });
+        assert.equal(await status.getAttribute("aria-checked"), "true");
+        await status.click();
+        await page.waitForFunction(() => document.querySelector('[role="switch"]')?.getAttribute("aria-checked") === "false");
+        assert.equal(automation.status, "PAUSED");
+        assert.equal(await page.locator("textarea").count(), 0, "pausing in the list does not open the editor");
+        await status.click();
+        await page.waitForFunction(() => document.querySelector('[role="switch"]')?.getAttribute("aria-checked") === "true");
+        assert.equal(automation.status, "ACTIVE");
+      }
       holdDetail = true;
       const pendingDetail = new Promise(resolve => { detailRequested = resolve; });
       await row.click();

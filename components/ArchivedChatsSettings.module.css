@@ -20,6 +20,29 @@
 
 .embedded { min-width: 0; }
 
+.embedded .toolbar { display: flex; flex-wrap: wrap; align-items: center; margin-top: 0; }
+.embedded .search { width: min(100%, 300px); background: var(--bg); }
+.embedded .projectFilter { width: min(100%, 190px); background: var(--bg); }
+.embedded .deleteAllButton { margin-inline-start: auto; }
+.embedded .groupHeading {
+  padding: 7px 10px;
+  border-radius: var(--settings-control-radius, var(--radius-control));
+  background: var(--bg-panel);
+}
+.embedded .list { border: 0; border-radius: 0; background: transparent; }
+.embedded .row { padding-inline: 8px; border-bottom: 1px solid var(--settings-rule, var(--border)); }
+.embedded .row + .row { border-top: 0; }
+.embedded .unarchiveButton { border: 1px solid var(--settings-control-border, var(--border)); background: var(--bg); }
+.embedded .trashRow { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr) max-content; }
+.embedded .trashRow .rowCopy > div + div { margin-top: 3px; color: var(--text-muted); font-size: var(--text-xs); }
+.embedded .trashProject { color: var(--text-muted); font-size: var(--text-xs); }
+.embedded > .search + .list { margin-top: 14px; }
+
+@media (max-width: 520px) {
+  .embedded .trashRow { grid-template-columns: minmax(0, 1fr) max-content; }
+  .embedded .trashRow .trashProject { grid-row: 2; }
+}
+
 .header {
   display: flex;
   align-items: flex-start;

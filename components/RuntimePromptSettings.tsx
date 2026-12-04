@@ -170,7 +170,9 @@ export function RuntimePromptSettings({ compact = false }: { compact?: boolean }
               })}
             </div>
           </SettingsDisclosure>
-          <PromptBudgetSettings budget={settings.budget} busy={busy} onPatch={(patch) => void applyPatch(patch)} />
+          <SettingsDisclosure summary={t("runtimePrompt.budget.title")} settingsId="conversation.promptBudget">
+            <PromptBudgetSettings budget={settings.budget} busy={busy} onPatch={(patch) => void applyPatch(patch)} embedded />
+          </SettingsDisclosure>
         </SettingsSection>
       </div>
     );

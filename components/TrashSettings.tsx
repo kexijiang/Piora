@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
+import { getProjectLabel } from "@/lib/session-project-groups";
+import { AliIcon } from "./AliIcon";
 import styles from "./ArchivedChatsSettings.module.css";
 
 interface TrashItem { id: string; title: string; cwd: string; count: number; trashedAt: number; expiresAt: number }
@@ -48,15 +50,16 @@ export function TrashSettings({ embedded = false, onChanged }: { embedded?: bool
   const filtered = items.filter((item) => `${item.title} ${item.cwd}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   return <div className={embedded ? styles.embedded : styles.page} aria-busy={loading}>
     {!embedded ? <header className={styles.header}><div><h2>{t("trash.title")}</h2><p>{t("trash.description")}</p></div></header> : null}
-    <label className={styles.search}><input value={query} onChange={(event) => setQuery(event.target.value)} aria-label={t("trash.search")} placeholder={t("trash.search")} /></label>
+    <label className={styles.search}><AliIcon name="search" size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} aria-label={t("trash.search")} placeholder={t("trash.search")} /></label>
     {restored && <p role="status" className={styles.restoredNotice}>{t("trash.restored", { title: restored.title })} <a href={`?session=${encodeURIComponent(restored.id)}`}>{t("trash.openConversation")}</a></p>}
     {error && <div className={styles.error} role="alert"><span>{t("trash.failed", { error })}</span><button onClick={() => void load()}>{t("archive.retry")}</button></div>}
     {loading ? <p role="status">{t("archive.loading")}</p> : filtered.length === 0 ? <p className={styles.state}>{t("trash.empty")}</p> : null}
     <div className={styles.list}>{filtered.map((item) => <article className={`${styles.row} ${styles.trashRow}`} key={item.id}>
       <div className={styles.rowCopy}><div className={styles.rowTitle}>{item.title}</div>
         <div>{t("trash.item", { count: item.count, date: new Date(item.expiresAt).toLocaleDateString(locale) })}</div>
-        <small title={item.cwd}>{item.cwd}</small>
+        {!embedded && <small title={item.cwd}>{item.cwd}</small>}
       </div>
+      {embedded && <small className={styles.trashProject} title={item.cwd}>{getProjectLabel(item.cwd)}</small>}
       <button type="button" className={styles.unarchiveButton} disabled={busy !== null} onClick={() => void restore(item.id)}>{busy === item.id ? t("archive.working") : t("trash.restore")}</button>
     </article>)}</div>
   </div>;

@@ -166,7 +166,7 @@ export function ModelRetrySettings({ compact = false }: { compact?: boolean }) {
                 onToggle={() => update({ enabled: !draft.enabled })}
               />
             </SettingsRow>
-            <div className={primitiveStyles.gridTwo}>
+            <div className={styles.embeddedFields}>
               <label className={primitiveStyles.field}>
                 <span className={primitiveStyles.fieldLabel}>{t("modelRetry.maxRetries")}</span>
                 <input className={primitiveStyles.input} type="number" min={0} max={10} value={draft.maxRetries} disabled={busy} onChange={(event) => update({ maxRetries: event.target.value })} />

@@ -182,12 +182,7 @@ export function UsageStatsPanel() {
     {!data && loading ? <div className={styles.loading} aria-label={t("usage.loading")}><div /><div /><div /></div> : null}
 
     {data ? <>
-      <UsagePeriodDashboard data={data} />
-      <h3 className={styles.allTimeHeading}>{t("usage.allTime")}</h3>
-      <section className={styles.metrics} aria-label={t("usage.summary")}>
-        {metrics.map(([value, label]) => <div className={styles.metric} key={label}><strong>{value}</strong><span>{label}</span></div>)}
-      </section>
-
+      <UsagePeriodDashboard data={data}>
       <section className={styles.activitySection}>
         <div className={styles.activityHeader}>
           <div><h3>{t("usage.activity")}</h3><p>{t("usage.activityDescription")}</p></div>
@@ -202,13 +197,17 @@ export function UsageStatsPanel() {
           {mode !== "cumulative" ? <div className={styles.legend}><span>{t("usage.less")}</span>{[0, 1, 2, 3, 4].map((level) => <i key={level} data-level={level} />)}<span>{t("usage.more")}</span></div> : null}
         </div>
       </section>
+      </UsagePeriodDashboard>
 
-      <section className={styles.breakdown} aria-label={t("usage.breakdown")}>
-        <div><span>{t("usage.input")}</span><strong>{compactNumber(data.breakdown.input, locale)}</strong></div>
-        <div><span>{t("usage.output")}</span><strong>{compactNumber(data.breakdown.output, locale)}</strong></div>
-        <div><span>{t("usage.cacheRead")}</span><strong>{compactNumber(data.breakdown.cacheRead, locale)}</strong></div>
-        <div><span>{t("usage.cacheWrite")}</span><strong>{compactNumber(data.breakdown.cacheWrite, locale)}</strong></div>
+      <h3 className={styles.allTimeHeading}>{t("usage.allTime")}</h3>
+      <section className={styles.metrics} aria-label={t("usage.summary")}>
+        {metrics.map(([value, label]) => <div className={styles.metric} key={label}><strong>{value}</strong><span>{label}</span></div>)}
       </section>
+      <dl className={styles.breakdown} aria-label={t("usage.breakdown")}>
+        {(["input", "output", "cacheRead", "cacheWrite"] as const).map(key => <div key={key}>
+          <dt>{t(`usage.${key}`)}</dt><dd>{Math.round(data.breakdown[key]).toLocaleString(locale)} {t("usage.tokens")}</dd>
+        </div>)}
+      </dl>
       <p className={styles.privacy}>{t("usage.localOnly", { sessions: data.totals.sessions, days: data.totals.activeDays })}</p>
     </> : null}
   </div>;

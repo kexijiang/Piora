@@ -4,5 +4,5 @@
   font-size: var(--text-sm);
 }
 
-.time { width: 132px; }
+.time { width: min(168px, 34vw); }
 .error { margin: 0; padding: 8px 0; }

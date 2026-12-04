@@ -29,7 +29,7 @@ export function SkillSources({ sources, onChanged, initialSourceId }: { sources:
   }
   function edit(source: SkillSource | null) { setEditing(source); setForm(source ? { ...source, credential: "" } : { ...blank }); setError(""); setNotice(""); }
   return <>
-    <div className={styles.toolbar}><button onClick={() => edit(null)} disabled={busy}>{t("skills.addSource")}</button><span className={styles.muted}>{t("skills.sourceIntro")}</span></div>
+    <div className={styles.toolbar}><span className={styles.muted}>{t("skills.sourceIntro")}</span><button className={styles.primary} onClick={() => edit(null)} disabled={busy}>{t("skills.addSource")}</button></div>
     {error && <p role="alert" className={styles.error}>{error}</p>}{notice && <p role="status">{notice}</p>}
     {form && <form ref={formRef} className={styles.form} onSubmit={e => { e.preventDefault(); void action({ ...form, id: editing?.id }, "POST", true); }}>
       <h3>{editing ? `${t("skills.configure")} · ${editing.name}` : t("skills.addSource")}</h3>
@@ -52,17 +52,19 @@ export function SkillSources({ sources, onChanged, initialSourceId }: { sources:
       <span className={styles.muted}>{t("skills.testBeforeSave")} {editing && !editing.builtin ? t("skills.changedIdentity") : ""}</span>
       <div className={styles.row}><button type="button" disabled={busy} onClick={() => void action({ ...form, id: editing?.id, action: "test" })}>{busy ? t("skills.busy") : t("skills.test")}</button><button className={styles.primary} disabled={busy}>{t("skills.save")}</button><button type="button" disabled={busy} onClick={() => setForm(null)}>{t("skills.cancel")}</button></div>
     </form>}
-    <div className={styles.grid}>{sources.map(source => <section key={source.id} className={styles.card}>
+    <div className={styles.grid}>{sources.map(source => <section key={source.id} className={`${styles.card} ${styles.sourceCard}`}>
+      <div className={styles.sourceCopy}>
       <h3>{source.name} {source.builtin && <span className={styles.badge}>{t("skills.builtin")}</span>}</h3>
       <p className={styles.muted}>{source.url}</p><p className={styles.muted}>{t(`skills.${source.state || "unchecked"}`)} {source.hasCredential && ` · ${t("skills.configured")}`}</p>
       {source.lastRefreshedAt && <p className={styles.muted}>{t("skills.updatedAt")}: {new Date(source.lastRefreshedAt).toLocaleString()}</p>}
+      </div>
       <div className={styles.row}>
         <label><input type="checkbox" checked={source.enabled} disabled={busy} onChange={e => void action({ ...source, enabled: e.target.checked }, "PATCH")}/>{t("skills.enabled")}</label>
         <button disabled={busy} onClick={() => edit(source)}>{t("skills.edit")}</button>
         <button disabled={busy} onClick={() => void action({ id: source.id, action: "test" })}>{t("skills.test")}</button>
         <button disabled={busy || !source.enabled} onClick={() => void action({ id: source.id, action: "refresh" })}>{t("skills.refresh")}</button>
         <button disabled={busy} title={t("skills.deleteHint")} onClick={() => void action({ id: source.id, action: source.builtin ? "restore" : undefined }, source.builtin ? "POST" : "DELETE")}>{t(source.builtin ? "skills.restore" : "skills.delete")}</button>
-      </div><p className={styles.muted}>{t("skills.deleteHint")}</p>
+      </div>
     </section>)}</div>
   </>;
 }
