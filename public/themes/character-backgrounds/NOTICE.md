@@ -43,6 +43,8 @@ atlases from the registered plates, outlines and original paintings.
 
 `claude-live/claude-lamp/` 和 `claude-live/claude-autumn/` 分别以 `claude-lamp.webp` 和 `claude-autumn.webp` 为唯一人物和场景参考。两套舞台、透明角色分层、手势、表情、眨眼和口型由内置 image_gen 分别绘制，随后按各自原图校正。琥珀夜读的台灯光与金尘和秋日手记的落叶由运行时绘制。两套派生资产同样沿用 **CC BY-NC-SA 4.0**，保留 **ZipZipPipe（胖次狐）** 与 **lmy414** 的署名。各套的原始 PNG、标定文件和运行时资产哈希见 `provenance.json`。
 
+三套挥手动作的手掌由内置 ImageGen 参考各自原画重绘，再按原手腕位置对齐。重烘焙时，将 `scripts/claude-puppet/wave-corrections/` 下对应的手掌 PNG 放入该套原始素材的 `--source` 目录，烘焙脚本按标定文件将手掌叠到原袖口上。补绘素材沿用同一署名和改编许可。
+
 ## Kitty humanizations (3 images)
 
 `kitty-ribbon.webp`, `kitty-strawberry.webp`, `kitty-moon.webp` are generated, unofficial Hello Kitty humanizations, not part of ai-chan-sheets. Hello Kitty is a Sanrio character. No rights to the underlying character or trademark, or brand endorsement, are granted by Piora's MIT license or by the AI sheet license.
