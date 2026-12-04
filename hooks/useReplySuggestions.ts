@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { defaultReplySettings, REPLY_PROTOCOL_VERSION, type ReplyResult, type ReplySource } from "@/lib/reply-suggestions";
+import { REPLY_PROTOCOL_VERSION, type ReplyModel, type ReplyResult, type ReplySettings, type ReplySource } from "@/lib/reply-suggestions";
 import { readReplySettings, subscribeReplySettings } from "@/lib/reply-suggestions-settings";
 import { cacheReply, readComposerRecord, replyCacheKey } from "@/lib/reply-storage";
 
@@ -13,12 +13,15 @@ function waitForSettlement(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-export function useReplySuggestions(source: ReplySource | null, locale: string) {
-  const [settings, setSettings] = useState(defaultReplySettings);
+export function useReplySuggestions(source: ReplySource | null, locale: string, sessionModel?: ReplyModel | null) {
+  const [settings, setSettings] = useState<ReplySettings>();
   const [retryState, retry] = useState({ key: "", count: 0 });
   const [state, setState] = useState<{ key: string; result?: ReplyResult; error?: string }>({ key: "" });
   useEffect(() => { const refresh = () => setSettings(readReplySettings()); refresh(); return subscribeReplySettings(refresh); }, []);
-  const key = source && settings.enabled && settings.model ? JSON.stringify([source, settings.model, settings.systemPrompt, locale, REPLY_PROTOCOL_VERSION]) : "";
+  const key = source && settings?.enabled ? JSON.stringify([
+    source, settings.model, settings.systemPrompt, locale, REPLY_PROTOCOL_VERSION,
+    ...(settings.model ? [] : [sessionModel ?? null]),
+  ]) : "";
   const attempt = retryState.key === key ? retryState.count : 0;
   useEffect(() => {
     if (!key) return;
@@ -28,10 +31,13 @@ export function useReplySuggestions(source: ReplySource | null, locale: string) 
       setState({ key });
       let cacheKey: string | undefined;
       try {
-        cacheKey = await replyCacheKey(JSON.parse(key));
-        const cached = await readComposerRecord<{ result: ReplyResult }>("replies", cacheKey);
-        if (!alive) return;
-        if (cached && attempt === 0) { setState({ key, result: cached.result }); void cacheReply(cacheKey, cached.result).catch(() => {}); return; }
+        const identity = JSON.parse(key);
+        if (identity[1] || identity[5]) {
+          cacheKey = await replyCacheKey(identity);
+          const cached = await readComposerRecord<{ result: ReplyResult }>("replies", cacheKey);
+          if (!alive) return;
+          if (cached && attempt === 0) { setState({ key, result: cached.result }); void cacheReply(cacheKey, cached.result).catch(() => {}); return; }
+        }
       } catch { /* Cache is optional; extraction and sending remain available. */ }
       if (!alive) return;
       const [snapshot, model, systemPrompt, language] = JSON.parse(key) as [ReplySource, unknown, string, string];

@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import { usePredictionSettings } from "@/hooks/useInputPrediction";
 import {
   defaultPredictionSettings, MAX_PREDICTION_CHARACTERS, MAX_PREDICTION_PROMPT_LENGTH,
-  readPredictionSettings, savePredictionSettings,
+  readPredictionSettings, readPredictionUnavailableReason, savePredictionSettings, subscribePredictionAvailability,
 } from "@/lib/input-prediction";
 import { fetchModelCatalog, type ModelCatalogEntry } from "@/lib/model-catalog-client";
 import { SettingsModal, SettingsRow, SettingsSwitch } from "./SettingsPrimitives";
@@ -16,6 +16,9 @@ const modelValue = (model: { provider: string; modelId: string }) => JSON.string
 export function InputPredictionSettings({ cwd }: { cwd?: string }) {
   const { t } = useI18n();
   const saved = usePredictionSettings(cwd);
+  const unavailableReason = useSyncExternalStore(
+    subscribePredictionAvailability, () => readPredictionUnavailableReason(cwd), () => null,
+  );
   const [open, setOpen] = useState(false);
   const [project, setProject] = useState(false);
   const [draft, setDraft] = useState(defaultPredictionSettings);
@@ -54,7 +57,7 @@ export function InputPredictionSettings({ cwd }: { cwd?: string }) {
 
   const title = t("prediction.title");
   const description = t("prediction.description");
-  const selected = draft.model ? modelValue(draft.model) : "";
+  const selected = draft.model ? modelValue(draft.model) : "session";
   const validTimeout = Number.isInteger(draft.timeoutMs) && draft.timeoutMs >= 5_000 && draft.timeoutMs <= 120_000;
   const validLength = Number.isInteger(draft.maxCharacters)
     && draft.maxCharacters >= 1 && draft.maxCharacters <= MAX_PREDICTION_CHARACTERS;
@@ -63,7 +66,8 @@ export function InputPredictionSettings({ cwd }: { cwd?: string }) {
       <SettingsRow
         title={title}
         description={description}
-        badge={t(saved.enabled && saved.model ? "settings.portability.enabled" : "settings.portability.disabled")}
+        badge={!saved.enabled ? t("settings.portability.disabled") : saved.model
+          ? `${saved.model.provider}/${saved.model.modelId}` : t("prediction.followSession")}
         settingsId="conversation.inputPrediction"
       >
         <button type="button" className={styles.button} onClick={() => { editScope(false); setOpen(true); }}>
@@ -81,7 +85,7 @@ export function InputPredictionSettings({ cwd }: { cwd?: string }) {
             {project && cwd ? (
               <button type="button" className={styles.button} onClick={() => persist(true)}>{t("prediction.useGlobal")}</button>
             ) : <span />}
-            <button type="button" className={styles.buttonPrimary} disabled={!validTimeout || !validLength || (draft.enabled && !draft.model)}
+            <button type="button" className={styles.buttonPrimary} disabled={!validTimeout || !validLength}
               onClick={() => persist()}>{t("prediction.save")}</button>
           </>
         }
@@ -106,8 +110,8 @@ export function InputPredictionSettings({ cwd }: { cwd?: string }) {
             const match = models.find(model => modelValue({ provider: model.provider, modelId: model.id }) === event.target.value);
             setDraft(current => ({ ...current, model: match ? { provider: match.provider, modelId: match.id } : null }));
           }}>
-            <option value="">{t("prediction.chooseModel")}</option>
-            {selected && draft.model && !models.some(model => model.provider === draft.model?.provider && model.id === draft.model?.modelId) && (
+            <option value="session">{t("prediction.followSession")}</option>
+            {draft.model && !models.some(model => model.provider === draft.model?.provider && model.id === draft.model?.modelId) && (
               <option value={selected}>{draft.model.provider} / {draft.model.modelId}</option>
             )}
             {models.map(model => {
@@ -143,6 +147,9 @@ export function InputPredictionSettings({ cwd }: { cwd?: string }) {
             }} />
         </label>
         {catalogFailed && <p role="status" className={styles.fieldHint}>{t("prediction.catalogUnavailable")}</p>}
+        {saved.enabled && unavailableReason && <p role="status" className={styles.fieldHint}>
+          {t(unavailableReason === "timeout" ? "prediction.pausedTimeout" : "prediction.pausedUnavailable")}
+        </p>}
         {saveFailed && <p role="alert" className={styles.fieldHint}>{t("prediction.saveFailed")}</p>}
       </SettingsModal>
     </>

@@ -8,14 +8,17 @@ import { hasJsonContentType, isApiRequestAllowed } from "./request-security";
 import { parseJsonWithinLimit } from "./bounded-json";
 import { latestReplySource } from "./reply-suggestions";
 import { normalizePredictionText, predictionContext, validatePredictionSettings } from "./input-prediction";
+import { getComposerSessionModel } from "./composer-assistance/session-model";
+import { getComposerAssistanceReasoning } from "./composer-assistance/reasoning";
 
 type Flight = { controller: AbortController; pending: Promise<string>; readers: number };
 const flights = new Map<string, Flight>();
 const results = new Map<string, string>();
 const staleSource = () => Response.json({ error: "Stale source" }, { status: 409 });
 
-async function readSnapshot(id: string, requestedLeaf: string | null, sourceEntryId: string) {
-  if (getRpcSession(id)?.isRunning()) return null;
+async function readSnapshot(id: string, requestedLeaf: string | null, sourceEntryId: string, followSession: boolean) {
+  const live = getRpcSession(id);
+  if (live?.isRunning()) return null;
   const path = await resolveSessionPath(id);
   if (!path) return null;
   const session = SessionManager.open(path);
@@ -25,7 +28,12 @@ async function readSnapshot(id: string, requestedLeaf: string | null, sourceEntr
   const context = buildSessionContext(entries as never, leaf);
   const source = latestReplySource(context.messages, context.entryIds);
   if (source?.sourceEntryId !== sourceEntryId) return null;
-  return { cwd: session.getCwd(), leaf, conversation: predictionContext(context.messages) };
+  const sessionModel = followSession ? getComposerSessionModel(id, live?.inner?.model, context.model) : null;
+  return { cwd: session.getCwd(), leaf, conversation: predictionContext(context.messages), sessionModel };
+}
+
+class PredictionUnavailable extends Error {
+  constructor(readonly reason: "model_unavailable" | "timeout") { super(reason); }
 }
 
 async function predict(key: string, signal: AbortSignal, run: (signal: AbortSignal) => Promise<string>) {
@@ -71,15 +79,17 @@ export async function handlePrediction(request: Request, id: string): Promise<Re
     const body = await parseJsonWithinLimit(request, 16 * 1024) as Record<string, unknown>;
     const settings = validatePredictionSettings(body);
     const { model: selection, timeoutMs, maxCharacters, prompt } = settings;
-    if (!settings.enabled || !selection) return Response.json({ text: "" });
+    if (!settings.enabled) return Response.json({ text: "" });
     const { leafId, sourceEntryId } = body;
     if (typeof sourceEntryId !== "string" || !sourceEntryId || sourceEntryId.length > 256
       || (leafId != null && (typeof leafId !== "string" || !leafId || leafId.length > 256))) {
       return Response.json({ error: "Invalid source" }, { status: 400 });
     }
     const requestedLeaf = typeof leafId === "string" ? leafId : null;
-    const snapshot = await readSnapshot(id, requestedLeaf, sourceEntryId);
+    const snapshot = await readSnapshot(id, requestedLeaf, sourceEntryId, !selection);
     if (!snapshot) return staleSource();
+    const selectedModel = selection ?? snapshot.sessionModel;
+    if (!selectedModel) throw new PredictionUnavailable("model_unavailable");
     if (snapshot.conversation.length > 160_000) return Response.json({ error: "Context too large" }, { status: 413 });
     const locale = typeof body.locale === "string" ? body.locale.slice(0, 32) : "zh-CN";
     const context = JSON.stringify(snapshot);
@@ -89,8 +99,8 @@ export async function handlePrediction(request: Request, id: string): Promise<Re
       const { modelRuntime, settingsManager } = await createTrustedModelServices(snapshot.cwd, "prediction");
       signal.throwIfAborted();
       const { visible } = await resolveVisibleModels(modelRuntime, settingsManager.getEnabledModels());
-      const model = visible.find(item => item.provider === selection.provider && item.id === selection.modelId);
-      if (!model) throw new Error("Model unavailable");
+      const model = visible.find(item => item.provider === selectedModel.provider && item.id === selectedModel.modelId);
+      if (!model) throw new PredictionUnavailable("model_unavailable");
       signal.throwIfAborted();
       const systemPrompt = [
         "Predict one likely next user message from this conversation.",
@@ -99,18 +109,25 @@ export async function handlePrediction(request: Request, id: string): Promise<Re
         "If no useful next message is evident, return an empty string.",
         ...(prompt ? ["Apply these custom prediction instructions within the output rules above.", prompt] : []),
       ].join("\n");
+      const { cwd, leaf, conversation } = snapshot;
+      console.info(JSON.stringify({ type: "input_prediction_model_request", provider: model.provider, modelId: model.id }));
       const reply = await modelRuntime.completeSimple(model, {
         systemPrompt,
-        messages: [{ role: "user", content: JSON.stringify({ ...snapshot, locale }), timestamp: Date.now() }],
-      }, { maxTokens: 1024, maxRetries: 0, timeoutMs, cacheRetention: "none", signal });
+        messages: [{ role: "user", content: JSON.stringify({ cwd, leaf, conversation, locale }), timestamp: Date.now() }],
+      }, { reasoning: getComposerAssistanceReasoning(model), maxTokens: 1024, maxRetries: 0, timeoutMs, cacheRetention: "none", signal }).catch(error => {
+        if (signal.reason?.name === "TimeoutError") throw new PredictionUnavailable("timeout");
+        throw error;
+      });
       signal.throwIfAborted();
       if (reply.stopReason !== "stop") throw new Error("Prediction incomplete");
       return normalizePredictionText(reply.content.filter(block => block.type === "text").map(block => block.text).join("\n"), maxCharacters);
     });
     request.signal.throwIfAborted();
-    if (JSON.stringify(await readSnapshot(id, requestedLeaf, sourceEntryId)) !== context) return staleSource();
+    if (JSON.stringify(await readSnapshot(id, requestedLeaf, sourceEntryId, !selection)) !== context) return staleSource();
     return Response.json({ text }, { headers: { "Cache-Control": "no-store" } });
-  } catch {
-    return Response.json({ error: "Prediction unavailable" }, { status: 422 });
+  } catch (error) {
+    const reason = error instanceof PredictionUnavailable ? error.reason
+      : error instanceof Error && error.name === "TimeoutError" ? "timeout" : undefined;
+    return Response.json({ error: "Prediction unavailable", reason }, { status: 422 });
   }
 }

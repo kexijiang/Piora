@@ -272,7 +272,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
   }, [authoritativeWorkflowMode, authoritativeWorkflowBudget]);
   const parsedCommandInput = parseChatInput(value, commandCatalog ?? createChatCommandCatalog(slashCommands ?? []), commandInputOptions);
   const isCommandInput = parsedCommandInput.kind !== "message";
-  const suggestions = useReplySuggestions(isStreaming || isCompacting ? null : replySource, locale);
+  const suggestions = useReplySuggestions(!predictionActive || isStreaming || isCompacting ? null : replySource, locale, model);
   const [hydratedDraftKey, setHydratedDraftKey] = useState<string | undefined>(undefined);
   const [draftStorageError, setDraftStorageError] = useState(false);
   const [modelDropdownOpen, setModelDropdownOpen] = useState(false);
@@ -1231,7 +1231,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
       && !isStreaming && !isCompacting && !sendDisabled && !permissionSaving && !isAutoModelSelection
       && !composerWorkflow.isGoalDrafting && !workflowAutoContinuing && !localVoiceRecording && !voiceTranscribing
       ? replySource : null,
-    cwd, locale,
+    cwd, locale, model,
   );
 
   useEffect(() => {

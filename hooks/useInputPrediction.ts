@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from "react";
 import {
-  defaultPredictionSettings, normalizePredictionText, readPredictionSettings, subscribePredictionSettings,
+  defaultPredictionSettings, normalizePredictionText, readPredictionSettings, reportPredictionUnavailable, subscribePredictionSettings,
   type PredictionSettings,
 } from "@/lib/input-prediction";
-import type { ReplySource } from "@/lib/reply-suggestions";
+import type { ReplyModel, ReplySource } from "@/lib/reply-suggestions";
 import { cacheComposerReply, readComposerRecord, replyCacheKey } from "@/lib/reply-storage";
 
 export function usePredictionSettings(cwd?: string | null) {
@@ -18,30 +18,34 @@ export function usePredictionSettings(cwd?: string | null) {
   return scope?.cwd === cwd ? scope?.settings ?? defaultPredictionSettings() : defaultPredictionSettings();
 }
 
-export function useInputPrediction(source: ReplySource | null, cwd: string | null | undefined, locale: string) {
+export function useInputPrediction(source: ReplySource | null, cwd: string | null | undefined, locale: string, model?: ReplyModel | null) {
   const settings = usePredictionSettings(cwd);
   const [result, setResult] = useState<{ key: string; text: string }>();
-  const key = source && settings.enabled && settings.model
-    ? JSON.stringify([source.sessionId, source.sourceEntryId, source.leafId, settings, locale])
+  const key = source && settings.enabled
+    ? JSON.stringify([source.sessionId, source.sourceEntryId, source.leafId, settings, locale, settings.model ?? model ?? null])
     : "";
 
   useEffect(() => {
     if (!key) return;
     const controller = new AbortController();
-    const [sessionId, sourceEntryId, leafId, config, language] = JSON.parse(key) as [
-      string, string, string | null, PredictionSettings, string,
+    const [sessionId, sourceEntryId, leafId, config, language, effectiveModel] = JSON.parse(key) as [
+      string, string, string | null, PredictionSettings, string, ReplyModel | null,
     ];
     const headers = { "Content-Type": "application/json" };
     const body = JSON.stringify({ ...config, sourceEntryId, leafId, locale: language });
     const requestPrediction = async () => {
       let cacheKey: string | undefined;
       try {
-        cacheKey = `prediction:v3:${await replyCacheKey([sessionId, sourceEntryId, leafId, config.model, config.maxCharacters, config.prompt, language])}`;
-        const saved = await readComposerRecord<{ text: string }>("replies", cacheKey);
-        if (controller.signal.aborted) return;
-        if (saved && typeof saved.text === "string") {
-          setResult({ key, text: normalizePredictionText(saved.text, config.maxCharacters) });
-          return;
+        if (effectiveModel) {
+          const version = config.model ? "v3" : "follow:v1";
+          cacheKey = `prediction:${version}:${await replyCacheKey([sessionId, sourceEntryId, leafId, effectiveModel, config.maxCharacters, config.prompt, language])}`;
+          const saved = await readComposerRecord<{ text: string }>("replies", cacheKey);
+          if (controller.signal.aborted) return;
+          if (saved && typeof saved.text === "string") {
+            reportPredictionUnavailable(cwd, null);
+            setResult({ key, text: normalizePredictionText(saved.text, config.maxCharacters) });
+            return;
+          }
         }
       } catch { /* Prediction can still run when local storage is unavailable. */ }
       if (controller.signal.aborted) return;
@@ -56,20 +60,27 @@ export function useInputPrediction(source: ReplySource | null, cwd: string | nul
           if (signal.aborted) return;
           response = await run();
         }
-        if (!response.ok) return;
         const data = await response.json();
-        if (signal.aborted || typeof data?.text !== "string") return;
+        if (signal.aborted) return;
+        if (!response.ok) {
+          if (data?.reason === "model_unavailable" || data?.reason === "timeout") reportPredictionUnavailable(cwd, data.reason);
+          return;
+        }
+        if (typeof data?.text !== "string") return;
+        reportPredictionUnavailable(cwd, null);
         const text = normalizePredictionText(data.text, config.maxCharacters);
         setResult({ key, text });
         if (cacheKey) void cacheComposerReply(cacheKey, { text }).catch(() => {});
-      } catch { /* Optional predictions never interrupt the composer. */ }
+      } catch {
+        if (!controller.signal.aborted && signal.reason?.name === "TimeoutError") reportPredictionUnavailable(cwd, "timeout");
+      }
     };
     const timer = setTimeout(() => void requestPrediction(), 700);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [key]);
+  }, [key, cwd]);
 
   return key && result?.key === key ? result.text : "";
 }

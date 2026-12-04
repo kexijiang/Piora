@@ -25,7 +25,7 @@ export interface ReplyOption { id: string; label: string; insertText: string; ev
 export interface ReplyGroup { id: string; title: string; selectionMode: "single" | "multiple"; options: ReplyOption[] }
 export interface ReplyResult { groups: ReplyGroup[] }
 export interface ReplySource { sessionId: string; sourceEntryId: string; leafId: string | null; text: string }
-export const defaultReplySettings = (): ReplySettings => ({ version: 1, enabled: false, model: null, systemPrompt: REPLY_DEFAULT_PROMPT });
+export const defaultReplySettings = (): ReplySettings => ({ version: 1, enabled: true, model: null, systemPrompt: REPLY_DEFAULT_PROMPT });
 export const unicodeLength = (text: string) => Array.from(text).length;
 function contentId(parts: string[]): string {
   // Two independent 32-bit lanes; stable across retries and option reordering.
@@ -68,7 +68,6 @@ export function validateReplySettings(value: unknown): ReplySettings {
   const s = value as ReplySettings;
   if (s.version !== 1 || typeof s.enabled !== "boolean" || typeof s.systemPrompt !== "string" || !s.systemPrompt.trim() || unicodeLength(s.systemPrompt) > REPLY_MAX_PROMPT) throw new Error("invalid_settings");
   if (s.model !== null && (!s.model || typeof s.model.provider !== "string" || !s.model.provider.trim() || s.model.provider.length > 256 || typeof s.model.modelId !== "string" || !s.model.modelId.trim() || s.model.modelId.length > 512)) throw new Error("invalid_model");
-  if (s.enabled && !s.model) throw new Error("invalid_model");
   return { version: 1, enabled: s.enabled, model: s.model ? { provider: s.model.provider, modelId: s.model.modelId } : null, systemPrompt: s.systemPrompt };
 }
 

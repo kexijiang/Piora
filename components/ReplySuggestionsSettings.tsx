@@ -24,8 +24,9 @@ export function ReplySuggestionsSettings({ cwd, compact = false }: { cwd?: strin
   const [modalOpen, setModalOpen] = useState(false);
   const abort = useRef<AbortController | null>(null);
   const draft = useReplyDraft(() => ({ value: "", spans: [] }));
-  const modelValue = config.model ? JSON.stringify(config.model) : "";
+  const modelValue = config.model ? JSON.stringify(config.model) : "session";
   const available = models.some((m) => m.id === config.model?.modelId && m.provider === config.model.provider);
+  const previewHelp = t(config.model ? "reply.previewHelp" : "reply.previewChooseModel");
   const validPrompt = !!config.systemPrompt.trim() && unicodeLength(config.systemPrompt) <= REPLY_MAX_PROMPT;
   const testKey = JSON.stringify([config.model, config.systemPrompt, sample, cwd, locale]);
   const currentTestKey = useRef(testKey); currentTestKey.current = testKey;
@@ -53,23 +54,19 @@ export function ReplySuggestionsSettings({ cwd, compact = false }: { cwd?: strin
   const providers = [...new Set(candidates.map((m) => m.provider))];
   const allProviders = [...new Set(models.map((m) => m.provider))];
   if (compact) {
-    const canSaveCompact = validPrompt && (!config.enabled || !!config.model);
+    const canSaveCompact = validPrompt;
     const toggleCompact = () => {
       const next = { ...config, enabled: !config.enabled };
       setConfig(next);
       setStatus("");
-      if (!next.enabled || next.model) {
-        try { saveReplySettings(next); } catch { setStatus("reply.saveFailed"); }
-      } else {
-        setModalOpen(true);
-      }
+      try { saveReplySettings(next); } catch { setStatus("reply.saveFailed"); }
     };
     return (
       <>
         <SettingsRow
           title={t("reply.title")}
           description={t("reply.description")}
-          badge={config.enabled && config.model ? `${config.model.provider}/${config.model.modelId}` : undefined}
+          badge={config.enabled ? config.model ? `${config.model.provider}/${config.model.modelId}` : t("reply.followSession") : undefined}
           settingsId="conversation.replySuggestions"
           descriptionId="reply-compact-desc"
         >
@@ -78,16 +75,14 @@ export function ReplySuggestionsSettings({ cwd, compact = false }: { cwd?: strin
             aria-label={t("reply.model")}
             value={modelValue}
             onChange={(e) => {
-              const model = e.target.value ? JSON.parse(e.target.value) : null;
+              const model = e.target.value === "session" ? null : JSON.parse(e.target.value);
               const next = { ...config, model };
               setConfig(next);
               setStatus("");
-              if (!next.enabled || next.model) {
-                try { saveReplySettings(next); } catch { setStatus("reply.saveFailed"); }
-              }
+              try { saveReplySettings(next); } catch { setStatus("reply.saveFailed"); }
             }}
           >
-            <option value="">{t("reply.chooseModel")}</option>
+            <option value="session">{t("reply.followSession")}</option>
             {config.model && !available && <option value={modelValue}>{config.model.provider}/{config.model.modelId}{` — ${t("reply.unavailable")}`}</option>}
             {allProviders.map((provider) => (
               <optgroup key={provider} label={provider}>
@@ -138,8 +133,8 @@ export function ReplySuggestionsSettings({ cwd, compact = false }: { cwd?: strin
             <div className={styles.field}>
               <label htmlFor="reply-model-filter">{t("reply.model")}</label>
               <input id="reply-model-filter" type="search" value={filter} placeholder={t("reply.searchModels")} aria-label={t("reply.searchModels")} onChange={(e) => setFilter(e.target.value)} />
-              <select aria-label={t("reply.model")} value={modelValue} onChange={(e) => { setConfig({ ...config, model: e.target.value ? JSON.parse(e.target.value) : null }); setStatus(""); }}>
-                <option value="">{t("reply.chooseModel")}</option>
+              <select aria-label={t("reply.model")} value={modelValue} onChange={(e) => { setConfig({ ...config, model: e.target.value === "session" ? null : JSON.parse(e.target.value) }); setStatus(""); }}>
+                <option value="session">{t("reply.followSession")}</option>
                 {config.model && !candidates.some((m) => m.id === config.model?.modelId && m.provider === config.model.provider) && <option value={modelValue}>{config.model.provider}/{config.model.modelId}{!available ? ` — ${t("reply.unavailable")}` : ""}</option>}
                 {providers.map((provider) => <optgroup key={provider} label={provider}>{candidates.filter((m) => m.provider === provider).map((m) => <option key={m.id} value={JSON.stringify({ provider, modelId: m.id })}>{m.name} · {m.id}</option>)}</optgroup>)}
               </select>
@@ -152,7 +147,7 @@ export function ReplySuggestionsSettings({ cwd, compact = false }: { cwd?: strin
             </label>
             {!validPrompt && <p role="status" className={styles.note}>{t("reply.invalid")}</p>}
             <details className={styles.test}><summary>{t("reply.preview")}</summary><div className={styles.settingsBody}>
-              <p className={styles.note}>{t("reply.previewHelp")}</p>
+              <p className={styles.note}>{previewHelp}</p>
               <label className={styles.field}><span>{t("reply.sample")}</span><textarea value={sample} onChange={(e) => setSample(e.target.value)} /></label>
               <div><button type="button" className={primitiveStyles.button} disabled={testing || !available || !validPrompt || !sample.trim() || unicodeLength(sample) > 24_000} onClick={() => void test()}>{t("reply.test")}</button></div>
               {preview && preview.key !== testKey && <p role="status" className={styles.note}>{t("reply.stalePreview")}</p>}
@@ -176,8 +171,8 @@ export function ReplySuggestionsSettings({ cwd, compact = false }: { cwd?: strin
       <div className={styles.field}>
         <label htmlFor="reply-model-filter">{t("reply.model")}</label>
         <input id="reply-model-filter" type="search" value={filter} placeholder={t("reply.searchModels")} aria-label={t("reply.searchModels")} onChange={(e) => setFilter(e.target.value)} />
-        <select aria-label={t("reply.model")} value={modelValue} onChange={(e) => { setConfig({ ...config, model: e.target.value ? JSON.parse(e.target.value) : null }); setStatus(""); }}>
-          <option value="">{t("reply.chooseModel")}</option>
+        <select aria-label={t("reply.model")} value={modelValue} onChange={(e) => { setConfig({ ...config, model: e.target.value === "session" ? null : JSON.parse(e.target.value) }); setStatus(""); }}>
+          <option value="session">{t("reply.followSession")}</option>
           {config.model && !candidates.some((m) => m.id === config.model?.modelId && m.provider === config.model.provider) && <option value={modelValue}>{config.model.provider}/{config.model.modelId}{!available ? ` — ${t("reply.unavailable")}` : ""}</option>}
           {providers.map((provider) => <optgroup key={provider} label={provider}>{candidates.filter((m) => m.provider === provider).map((m) => <option key={m.id} value={JSON.stringify({ provider, modelId: m.id })}>{m.name} · {m.id}</option>)}</optgroup>)}
         </select>
@@ -186,7 +181,7 @@ export function ReplySuggestionsSettings({ cwd, compact = false }: { cwd?: strin
       <label className={styles.field}><span>{t("reply.prompt")}</span><small>{t("reply.promptHelp")}</small><textarea aria-label={t("reply.prompt")} value={config.systemPrompt} onChange={(e) => { setConfig({ ...config, systemPrompt: e.target.value }); setStatus(""); }} /></label>
       <div className={styles.footer}><span>{unicodeLength(config.systemPrompt).toLocaleString()} / 8,000</span><div className={styles.actions}>
         <button type="button" className={settingsStyles.secondaryButton} onClick={() => { setConfig({ ...config, systemPrompt: REPLY_DEFAULT_PROMPT }); setStatus(""); }}>{t("reply.restore")}</button>
-        <button type="button" aria-label={t("reply.save")} className={settingsStyles.primaryButton} disabled={!validPrompt || (config.enabled && !config.model)} onClick={() => { try { saveReplySettings(config); setStatus("reply.saved"); } catch { setStatus("reply.saveFailed"); } }}>{status === "reply.saved" ? <><AliIcon name="check" size={14} />{t("reply.saved")}</> : t("reply.save")}</button>
+        <button type="button" aria-label={t("reply.save")} className={settingsStyles.primaryButton} disabled={!validPrompt} onClick={() => { try { saveReplySettings(config); setStatus("reply.saved"); } catch { setStatus("reply.saveFailed"); } }}>{status === "reply.saved" ? <><AliIcon name="check" size={14} />{t("reply.saved")}</> : t("reply.save")}</button>
       </div></div>
       {status && <div role={status === "reply.saveFailed" ? "alert" : "status"} className={styles.saveFeedback} data-state={status === "reply.saved" ? "saved" : "error"}>
         <AliIcon name={status === "reply.saved" ? "check" : "alert"} size={16} />
@@ -194,7 +189,7 @@ export function ReplySuggestionsSettings({ cwd, compact = false }: { cwd?: strin
       </div>}
       {!validPrompt && <p role="status" className={styles.note}>{t("reply.invalid")}</p>}
       <details className={styles.test}><summary>{t("reply.preview")}</summary><div className={styles.settingsBody}>
-        <p className={styles.note}>{t("reply.previewHelp")}</p>
+        <p className={styles.note}>{previewHelp}</p>
         <label className={styles.field}><span>{t("reply.sample")}</span><textarea value={sample} onChange={(e) => setSample(e.target.value)} /></label>
         <div><button type="button" className={settingsStyles.secondaryButton} disabled={testing || !available || !validPrompt || !sample.trim() || unicodeLength(sample) > 24_000} onClick={() => void test()}>{t("reply.test")}</button></div>
         {preview && preview.key !== testKey && <p role="status" className={styles.note}>{t("reply.stalePreview")}</p>}
