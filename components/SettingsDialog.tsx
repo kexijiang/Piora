@@ -202,7 +202,7 @@ export function SettingsDialog({
           </nav>
 
           <main ref={contentRef} tabIndex={-1} className={`${styles.content} settings-content`} data-settings-page={searching ? "search" : activeEntry.key}>
-            <div key={activeEntry.key} className={`${styles.contentBody}${embedded ? ` ${styles.contentBodyEmbedded}` : ""}`}>
+            <div key={searching ? "search" : activeEntry.key} className={`${styles.contentBody}${embedded ? ` ${styles.contentBodyEmbedded}` : ""}`}>
             <div className={`${styles.contentCanvas} settings-embedded-section`} data-embedded={embedded} data-wide={widePage}
               data-full-width={embedded && activeKey === "appearance"}>
             <div className={styles.tabPanel}>
