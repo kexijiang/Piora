@@ -498,7 +498,6 @@ a.primaryButton {
 .embedded .header { padding: var(--settings-top, 28px) var(--settings-inline, 32px) 22px; border-bottom: 0; }
 .embedded .title { font-size: var(--settings-title-size, calc(var(--text-lg) * 1.28)); font-weight: 650; letter-spacing: -0.02em; }
 .embedded .body { min-height: 0; padding: 0 var(--settings-inline, 32px) 38px; gap: 0; }
-.embedded .body > * { max-width: 900px; }
 .groupTitle { margin: 0; padding: 5px 0; font-size: var(--settings-section-size, var(--text-sm)); }
 .embedded :is(.displayCard, .modeCard, .modelCard, .importCard) {
   min-height: 54px;

@@ -137,7 +137,6 @@ export function SettingsDialog({
   const searching = searchQuery.trim().length > 0;
   const sectionContent = searching ? undefined : sections[activeKey];
   const embedded = Boolean(sectionContent) && activeKey !== "shell" && activeKey !== "archived";
-  const widePage = embedded && ["models", "automations", "usage", "companion"].includes(activeKey);
   const selectEntry = (entry: SettingsEntry) => {
     setTargetItem(null);
     setSearchQuery("");
@@ -203,8 +202,7 @@ export function SettingsDialog({
 
           <main ref={contentRef} tabIndex={-1} className={`${styles.content} settings-content`} data-settings-page={searching ? "search" : activeEntry.key}>
             <div key={searching ? "search" : activeEntry.key} className={`${styles.contentBody}${embedded ? ` ${styles.contentBodyEmbedded}` : ""}`}>
-            <div className={`${styles.contentCanvas} settings-embedded-section`} data-embedded={embedded} data-wide={widePage}
-              data-full-width={embedded && activeKey === "appearance"}>
+            <div className={`${styles.contentCanvas} settings-embedded-section`} data-embedded={embedded}>
             <div className={styles.tabPanel}>
             {searching ? (
               <>

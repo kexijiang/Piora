@@ -20,6 +20,7 @@
   --text-sm: calc(var(--ui-font-size, 14px) * 1.12);
   --text-base: calc(var(--ui-font-size, 14px) * 1.2);
   --settings-inline: clamp(26px, 5.35vw, 86px);
+  --settings-content-max: 1440px;
   --settings-top: 46px;
   --settings-title-size: calc(var(--ui-font-size, 14px) * 2.25);
   --settings-section-size: calc(var(--ui-font-size, 14px) * 1.46);
@@ -269,20 +270,19 @@
 
 .contentCanvas {
   width: 100%;
-  max-width: 900px;
+  max-width: var(--settings-content-max);
   min-height: 100%;
+  margin-inline: auto;
 }
 
 .contentCanvas[data-embedded="true"] {
   height: 100%;
-  max-width: calc(900px + 2 * var(--settings-inline));
+  max-width: calc(var(--settings-content-max) + 2 * var(--settings-inline));
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
 
-.contentCanvas[data-wide="true"] { max-width: 1320px; }
-.contentCanvas[data-full-width="true"] { max-width: none; }
 .contentCanvas[data-embedded="true"] > :last-child { flex: 1; min-height: 0; }
 .tabPanel { min-height: 0; flex: 1; }
 .contentCanvas[data-embedded="true"] .tabPanel { display: flex; flex-direction: column; overflow: hidden; }

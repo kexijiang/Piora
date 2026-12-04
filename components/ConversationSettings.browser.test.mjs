@@ -85,8 +85,9 @@ test('one chat settings page preserves controls, legacy entries and searchable t
       const content = await page.locator('.settings-embedded-section').boundingBox();
       const inset = Math.min(86, Math.max(26, page.viewportSize().width * .0535));
       assert.ok(Math.abs(content.x - pane.x - inset) <= 2, 'settings align with the reviewed left inset');
-      assert.ok(Math.abs(content.width - 900) <= 2 && content.x + content.width <= pane.x + pane.width - inset + 2,
-        'settings use the reviewed 900 px content column and retain right-side breathing room');
+      const rightInset = pane.x + pane.width - content.x - content.width;
+      assert.ok(Math.abs(rightInset - inset) <= 2,
+        'settings fill the available content width with equal horizontal margins');
     };
     await assertContentInset();
     assert.equal(await page.getByRole('heading', { name: '指令与提示词', exact: true }).locator('..').locator('p').count(), 0);

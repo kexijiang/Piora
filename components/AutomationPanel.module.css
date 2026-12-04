@@ -72,16 +72,15 @@
 .embedded .header p { max-width: 640px; margin-top: 6px; }
 .embedded .header p + p { margin-top: 2px; }
 .embedded .list { padding: 0 var(--settings-inline, 32px) 38px; }
-.embedded .empty { width: 100%; max-width: 850px; min-height: 80px; height: auto; margin: 0; padding: 12px 0; align-items: flex-start; text-align: start; }
+.embedded .empty { width: 100%; min-height: 80px; height: auto; margin: 0; padding: 12px 0; align-items: flex-start; text-align: start; }
 .embedded .empty > svg { display: none; }
-.embedded .listRow { position: relative; max-width: 980px; margin: 0; border-bottom: 1px solid var(--settings-rule, var(--border)); }
+.embedded .listRow { position: relative; margin: 0; border-bottom: 1px solid var(--settings-rule, var(--border)); }
 .embedded .listItem { min-height: 70px; display: grid; grid-template-columns: minmax(0, 1fr) 126px 16px; gap: 10px; padding: 9px 0; margin: 0; border: 0; border-radius: 0; background: transparent; }
 .embedded .listItem:hover { background: var(--bg-hover); }
 .embedded .listText small { display: flex; align-items: center; gap: 6px; }
 .embedded .chevron { grid-column: 3; }
 .listStatus { position: absolute; inset-inline-end: 28px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 8px; font-size: var(--text-xs); }
 .embedded .editor { padding: 4px var(--settings-inline, 32px) 28px; }
-.embedded .editor > * { max-width: 850px; }
 .embedded .editorFrame .footer { padding-inline: var(--settings-inline, 32px); }
 .embedded .group h3 { margin: 0 0 9px; color: var(--text); font-size: var(--settings-section-size, var(--text-sm)); font-weight: 650; }
 .embedded :is(.row, .runSummary, .ruleField, .run, .noRuns) { padding-inline: 0; border: 0; border-bottom: 1px solid var(--settings-rule, var(--border)); border-radius: 0 !important; background: var(--bg); }

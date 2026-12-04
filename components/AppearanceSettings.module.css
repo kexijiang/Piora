@@ -4,7 +4,6 @@
 .header h2 { margin: 0; font-size: var(--settings-title-size, calc(var(--text-lg) * 1.22)); font-weight: 650; }
 .header p { margin: 7px 0 0; color: var(--text-muted); font-size: var(--text-sm); line-height: 1.5; }
 .panel { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 19px 2px 34px; scrollbar-width: thin; }
-.panel > :is([data-settings-id="appearance.font"], [data-settings-id="appearance.transparency"]) { max-width: 850px; }
 .panel[hidden] { display: none; }
 .panel:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .background { padding: 0; border-top: 0; }
