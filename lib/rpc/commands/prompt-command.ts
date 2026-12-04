@@ -26,6 +26,7 @@ import { findWorkflowRuntime, getWorkflowRuntime, WorkflowError } from "../../wo
 import { classifyErrorKind, classifyRunOutcome, extractRunMetrics } from "../run-outcome";
 import { formatTelemetryModel, logRunEvent, redactTelemetryText, type RunInterruptionInfo } from "../run-telemetry";
 import type { RpcCommandHost } from "./host";
+import { configureTeamAgentTools } from "../../team-agent-tools";
 
 function validatePromptOrQueueImages(
   host: RpcCommandHost,
@@ -132,10 +133,7 @@ export async function handlePromptCommand(
     // Reused ordinary sessions can inherit a coding preset without the
     // collaboration tool. Enable it only for authenticated room admission;
     // set_team_tools still enforces project restrictions and tool budgets.
-    await host.send({
-      type: "set_team_tools",
-      toolNames: member.profile.toolPolicy.mode === "allowlist" ? member.profile.toolPolicy.toolNames : host.inner.getActiveToolNames(),
-    });
+    await configureTeamAgentTools(host, member.profile);
     if (!host.isAlive() || host.stopping || abortGeneration !== host.abortGeneration) {
       throw new Error("Prompt cancelled");
     }

@@ -179,6 +179,7 @@ export interface RoomSubmission {
   targetMemberIds: string[];
   commandIds: string[];
   teamRunId?: string;
+  supplementedRun?: true;
   memberSelection?: RoomMemberSelection;
   error?: string;
   createdAt: number;

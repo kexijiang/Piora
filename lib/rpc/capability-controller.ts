@@ -318,25 +318,27 @@ export class SessionCapabilityController {
     });
   }
 
-  setTeamTools(rawToolNames: unknown): null {
+  setTeamTools(rawToolNames: unknown, limitToProject = false): null {
     this.host.assertSessionIdle("change Team tools");
     if (this.host.runtimeProfile !== "normal") throw new Error("Team Agent tools require the normal runtime profile.");
     const available = new Set(this.host.getInner().getAllTools().map((tool) => tool.name));
     const requested = Array.isArray(rawToolNames)
       ? rawToolNames.filter((name): name is string => typeof name === "string")
       : [];
-    const exact = [...new Set([...requested, "piora_room"])];
-    if (exact.some((name) => !available.has(name))) throw new Error("Team tool allowlist contains an unavailable tool.");
     // Every Team needs its coordination protocol, including projects whose
     // coding/chat preset does not select it. Keep project restrictions on
     // all actual workspace tools; do not expand the project's saved policy.
-    if (this.projectAllowedToolNames && exact.some((name) => name !== "piora_room" && !this.projectAllowedToolNames?.has(name))) {
+    const projectAllows = (name: string) => name === "piora_room" || !this.projectAllowedToolNames || this.projectAllowedToolNames.has(name);
+    const exact = [...new Set([...requested, "piora_room"])];
+    const selected = limitToProject ? exact.filter(projectAllows) : exact;
+    if (selected.some((name) => !available.has(name))) throw new Error("Team tool allowlist contains an unavailable tool.");
+    if (selected.some((name) => !projectAllows(name))) {
       throw new Error("Team tool allowlist contains a tool disabled by project settings.");
     }
     const previousCeiling = this.toolNameCeiling;
-    this.toolNameCeiling = new Set(exact);
+    this.toolNameCeiling = new Set(selected);
     const nextPolicy = createSessionCapabilityPolicy(
-      selectionFromToolNames(exact, this.capabilityCatalog),
+      selectionFromToolNames(selected, this.capabilityCatalog),
       this.capabilityCatalog,
       this.host.runtimeProfile,
       this.capabilityPolicy.revision,

@@ -1171,7 +1171,7 @@ export class AgentSessionWrapper {
       case "get_commands": return handleGetCommandsCommand(host);
       case "set_tools": return this.capabilities.setTools(command.toolNames);
       case "set_capabilities": return this.capabilities.setCapabilities(command);
-      case "set_team_tools": return this.capabilities.setTeamTools(command.toolNames);
+      case "set_team_tools": return this.capabilities.setTeamTools(command.toolNames, command.limitToProject === true);
       case "reload": return handleReloadCommand(host);
       case "restart_extensions":
         this.assertSessionIdle("restart extensions");

@@ -47,7 +47,7 @@ function readRecord(roomId: string, id: string): SavedSubmission | undefined {
 }
 
 function writeRecord(record: SavedSubmission): void {
-  record.updatedAt = Date.now();
+  record.updatedAt = Math.max(Date.now(), record.updatedAt + 1);
   const path = recordPath(record.roomId, record.clientPromptId);
   const temporary = `${path}.${randomUUID()}.tmp`;
   writeFileSync(temporary, JSON.stringify(record), { encoding: "utf8", mode: 0o600, flush: true });
@@ -64,8 +64,14 @@ export function listRoomSubmissions(roomId: string): RoomSubmission[] {
   }).sort((a, b) => a.createdAt - b.createdAt);
 }
 
-async function withSubmissionLock<T>(roomId: string, action: () => Promise<T>): Promise<T> {
+async function withRoomDeliveryLock<T>(roomId: string, action: () => Promise<T>): Promise<T> {
   const release = await lockfile.lock(directory(roomId), { realpath: false, stale: 120_000, retries: { retries: 100, minTimeout: 20, maxTimeout: 100 } });
+  try { return await action(); } finally { await release(); }
+}
+
+async function withReceiptLock<T>(roomId: string, id: string, action: () => T | Promise<T>): Promise<T> {
+  const release = await lockfile.lock(recordPath(roomId, id), { realpath: false, stale: 120_000, update: 15_000,
+    retries: { retries: 1200, minTimeout: 50, maxTimeout: 250 } });
   try { return await action(); } finally { await release(); }
 }
 
@@ -153,6 +159,7 @@ async function deliver(record: SavedSubmission): Promise<SavedSubmission> {
         source: "room", roomContext: { roomId: room.id, messageId: message.id }, delivery: "steer", idempotencyKey: `room:${message.id}:${sessionId}:supplement` });
       record.commandIds.push(receipt.commandId);
     }
+    record.supplementedRun = true;
   } else {
     let targetIds = record.targetMemberIds;
     if (!targetIds.length && parent?.author.kind === "session") {
@@ -182,18 +189,18 @@ async function deliver(record: SavedSubmission): Promise<SavedSubmission> {
 }
 
 export async function startRoomIntakeTask(roomId: string, sessionId: string, messageId: string, objective: string) {
-  return withSubmissionLock(roomId, async () => {
-  const room = getRoom(roomId);
-  const message = findRoomMessage(roomId, messageId);
-  if (!message?.clientPromptId || message.author.kind !== "user" || !room.members.some((member) => member.binding.sessionId === sessionId)) throw new TeamError("TEAM_INVALID_CONTEXT", "只能从当前群聊用户消息建立任务。");
-  const record = readRecord(roomId, message.clientPromptId);
-  if (record?.memberSelection?.selectedMemberId && !room.members.some(member => member.memberId === record.memberSelection!.selectedMemberId && member.binding.sessionId === sessionId)) throw new TeamError("TEAM_INVALID_CONTEXT", "只有本条消息选定的处理人可以建立任务。");
-  if (record?.memberSelection?.clarificationOnly) throw new TeamError("TEAM_INVALID_CONTEXT", "成员均未认领时请先澄清需求，不能直接创建执行任务。");
-  const { getTeamCoordinatorService } = await import("./team-coordinator-service");
-  const run = await getTeamCoordinatorService().createRun({ roomId, objective, coordinatorMemberId: room.coordination.coordinatorMemberId,
-    createdBy: { kind: "user", id: message.author.id }, correlationId: `room:${message.id}`, sourceMessageId: message.id });
-  if (record) { record.teamRunId = run.id; writeRecord(record); }
-  return run;
+  return withRoomDeliveryLock(roomId, async () => {
+    const room = getRoom(roomId);
+    const message = findRoomMessage(roomId, messageId);
+    if (!message?.clientPromptId || message.author.kind !== "user" || !room.members.some((member) => member.binding.sessionId === sessionId)) throw new TeamError("TEAM_INVALID_CONTEXT", "只能从当前群聊用户消息建立任务。");
+    const record = readRecord(roomId, message.clientPromptId);
+    if (record?.memberSelection?.selectedMemberId && !room.members.some(member => member.memberId === record.memberSelection!.selectedMemberId && member.binding.sessionId === sessionId)) throw new TeamError("TEAM_INVALID_CONTEXT", "只有本条消息选定的处理人可以建立任务。");
+    if (record?.memberSelection?.clarificationOnly) throw new TeamError("TEAM_INVALID_CONTEXT", "成员均未认领时请先澄清需求，不能直接创建执行任务。");
+    const { getTeamCoordinatorService } = await import("./team-coordinator-service");
+    const run = await getTeamCoordinatorService().createRun({ roomId, objective, coordinatorMemberId: room.coordination.coordinatorMemberId,
+      createdBy: { kind: "user", id: message.author.id }, correlationId: `room:${message.id}`, sourceMessageId: message.id });
+    if (record) { record.teamRunId = run.id; writeRecord(record); }
+    return run;
   });
 }
 
@@ -202,47 +209,43 @@ async function processSubmission(roomId: string, id: string, services?: RoomSubm
   const key = recordPath(roomId, id);
   const existing = flights.get(key);
   if (existing) return existing;
-  const flight = (async () => {
-    const release = await lockfile.lock(recordPath(roomId, id), { realpath: false, stale: 120_000, update: 15_000,
-      retries: { retries: 1200, minTimeout: 50, maxTimeout: 250 } });
+  const flight = withReceiptLock(roomId, id, async () => {
+    const record = readRecord(roomId, id)!;
+    if (record.status === "delivered") return record;
+    if (record.status === "queued" && await activeRun(roomId)) return record;
+    if (record.status === "error") { record.status = "accepted"; delete record.error; writeRecord(record); }
     try {
-      const record = readRecord(roomId, id)!;
-      if (record.status === "delivered") return record;
-      if (record.status === "queued" && await activeRun(roomId)) return record;
-      if (record.status === "error") { record.status = "accepted"; delete record.error; writeRecord(record); }
-      try {
-        const room = ensureRoomSessionIsolation(roomId);
-        const message = findRoomMessage(roomId, record.messageId)!;
-        const parent = message.replyTo ? findRoomMessage(roomId, message.replyTo) : undefined;
-        const replyOwner = parent?.author.kind === "session" && room.members.some(member => member.binding.sessionId === parent.author.id || member.binding.previousSessionIds?.includes(parent.author.id));
-        if (record.intent === "auto" && !record.targetMemberIds.length && !replyOwner && !isRoomBroadcast(message.content)
-          && (!await activeRun(roomId) || Boolean(message.replyTo))) {
-          const content = readRoomMessageFullContent(roomId, message);
-          const classificationInput = content + (message.attachments?.length ? `\n附件：${message.attachments.map(file => file.name).join("、")}` : "");
-          const coordinator = room.members.find((member) => member.memberId === room.coordination.coordinatorMemberId);
-          if (room.coordination.mode === "team" && !message.replyTo && record.input.content.trim() && !record.memberSelection && !record.commandIds.length
-            && !record.autoTeamTask && coordinator && Buffer.byteLength(submissionObjective(content, message), "utf8") <= TEAM_DEFAULTS.maxInputBytes
-            && await shouldStartTeamTask(coordinator, classificationInput, services?.classifyTeamTask)) {
-            record.autoTeamTask = true;
-            writeRecord(record);
-          }
-          if (!record.autoTeamTask || getRoom(roomId).coordination.mode !== "team") {
-            record.memberSelection ??= { assessments: [] };
-            writeRecord(record);
-            await selectRoomMessageHandler(roomId, message.id, classificationInput, record.memberSelection, () => writeRecord(record), services);
-          }
+      const room = ensureRoomSessionIsolation(roomId);
+      const message = findRoomMessage(roomId, record.messageId)!;
+      const parent = message.replyTo ? findRoomMessage(roomId, message.replyTo) : undefined;
+      const replyOwner = parent?.author.kind === "session" && room.members.some(member => member.binding.sessionId === parent.author.id || member.binding.previousSessionIds?.includes(parent.author.id));
+      if (record.intent === "auto" && !record.targetMemberIds.length && !replyOwner && !isRoomBroadcast(message.content)
+        && (!await activeRun(roomId) || Boolean(message.replyTo))) {
+        const content = readRoomMessageFullContent(roomId, message);
+        const classificationInput = content + (message.attachments?.length ? `\n附件：${message.attachments.map(file => file.name).join("、")}` : "");
+        const coordinator = room.members.find((member) => member.memberId === room.coordination.coordinatorMemberId);
+        if (room.coordination.mode === "team" && !message.replyTo && record.input.content.trim() && !record.memberSelection && !record.commandIds.length
+          && !record.autoTeamTask && coordinator && Buffer.byteLength(submissionObjective(content, message), "utf8") <= TEAM_DEFAULTS.maxInputBytes
+          && await shouldStartTeamTask(coordinator, classificationInput, services?.classifyTeamTask)) {
+          record.autoTeamTask = true;
+          writeRecord(record);
         }
-        return await withSubmissionLock(roomId, async () => {
-          const latest = readRecord(roomId, id)!;
-          try { return await deliver(latest); }
-          catch (error) { latest.status = "error"; latest.error = error instanceof Error ? error.message : String(error); writeRecord(latest); return latest; }
-        });
-      } catch (error) {
-        record.status = "error"; record.error = error instanceof Error ? error.message : String(error); writeRecord(record);
-        return record;
+        if (!record.autoTeamTask || getRoom(roomId).coordination.mode !== "team") {
+          record.memberSelection ??= { assessments: [] };
+          writeRecord(record);
+          await selectRoomMessageHandler(roomId, message.id, classificationInput, record.memberSelection, () => writeRecord(record), services);
+        }
       }
-    } finally { await release(); }
-  })();
+      return await withRoomDeliveryLock(roomId, async () => {
+        const latest = readRecord(roomId, id)!;
+        try { return await deliver(latest); }
+        catch (error) { latest.status = "error"; latest.error = error instanceof Error ? error.message : String(error); writeRecord(latest); return latest; }
+      });
+    } catch (error) {
+      record.status = "error"; record.error = error instanceof Error ? error.message : String(error); writeRecord(record);
+      return record;
+    }
+  });
   flights.set(key, flight);
   try { return await flight; } finally { if (flights.get(key) === flight) flights.delete(key); }
 }
@@ -283,13 +286,12 @@ export async function submitRoomMessage(roomId: string, input: RoomSubmissionInp
       if (typeof file.name !== "string" || typeof file.path !== "string" || !isExistingFilePathAllowed(file.path, roots)) throw new TeamError("TEAM_INVALID_INPUT", "附件不存在或不在允许的目录中。");
     }
   }
-  const prepared = await withSubmissionLock(roomId, async () => {
-    const requestHash = createHash("sha256").update(JSON.stringify({ sessionId: known?.input.sessionId ?? input.sessionId, clientPromptId: input.clientPromptId, content: input.content,
+  const requestHash = createHash("sha256").update(JSON.stringify({ sessionId: known?.input.sessionId ?? input.sessionId, clientPromptId: input.clientPromptId, content: input.content,
       intent: input.intent ?? "auto", mentions: (input.mentions ?? []).map(({ memberId, start, end }) => ({ memberId, start, end })),
       replyTo: input.replyTo ?? null, attachments: (input.attachments ?? []).map(({ name, path, mimeType }) => ({ name, path, mimeType: mimeType ?? null })) })).digest("hex");
-    const saved = readRecord(roomId, input.clientPromptId);
+  const prepare = (saved: SavedSubmission | undefined) => {
     if (saved && saved.requestHash !== requestHash) throw new TeamError("TEAM_REVISION_CONFLICT", "这个发送标识已用于另一条消息。");
-    if (saved?.status === "delivered" || saved?.status === "queued") return { message: findRoomMessage(roomId, saved.messageId), submission: saved };
+    if (saved && saved.status !== "error") return { message: findRoomMessage(roomId, saved.messageId)!, submission: saved };
     const parent = input.replyTo ? findRoomMessage(roomId, input.replyTo) : undefined;
     if (input.replyTo && !parent) throw new TeamError("TEAM_INVALID_INPUT", "回复的消息不存在。");
     const targetMemberIds = resolveRoomMentions(room, input.content, input.mentions);
@@ -302,11 +304,13 @@ export async function submitRoomMessage(roomId: string, input: RoomSubmissionInp
     });
     const record: SavedSubmission = saved ?? { clientPromptId: input.clientPromptId, roomId, messageId: message.id, status: "accepted",
       intent: input.intent ?? "auto", targetMemberIds, commandIds: [], createdAt: message.createdAt, updatedAt: Date.now(), input, requestHash, actorMemberId: actor!.memberId };
-    if (!saved || record.status === "error") {
-      record.status = "accepted"; delete record.error; writeRecord(record);
-    }
+    record.status = "accepted"; delete record.error; writeRecord(record);
     return { message, submission: record };
-  });
+  };
+  // Admission only needs this ID's receipt and the journal's own append lock.
+  // A cold member or slow Run dispatch can keep the delivery lock busy.
+  const prepared = known && known.status !== "error" ? prepare(known)
+    : await withReceiptLock(roomId, input.clientPromptId, () => prepare(readRecord(roomId, input.clientPromptId)));
   if (prepared.submission.status === "delivered" || prepared.submission.status === "queued") return prepared;
   if (background) {
     void processSubmission(roomId, input.clientPromptId, services).catch(() => {});

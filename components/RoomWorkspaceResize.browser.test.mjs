@@ -25,7 +25,22 @@ const room={id:"11111111-1111-4111-8111-111111111111",name:"调整布局",projec
 const messages=Array.from({length:6},(_,i)=>({id:"msg"+i,seq:i+1,createdAt:Date.now(),author:{id:"user",kind:"user",name:"我"},content:"群聊消息 "+i,payload:{truncated:false,lineCount:1,byteLength:30}}));
 const snapshot={type:"snapshot",room,messages,tasks:[],artifacts:[],runs:[],submissions:[]};
 window.EventSource=class{constructor(){setTimeout(()=>{this.onopen?.();this.onmessage?.({data:JSON.stringify(snapshot)});},0)}addEventListener(){}close(){}};
-window.fetch=async()=>new Response(JSON.stringify(snapshot),{headers:{"Content-Type":"application/json"}});
+window.fetch=async(url,init)=>{
+  const fixture=window.roomSendFixture;
+  if (!fixture || !new URL(url,location.href).pathname.endsWith('/messages')) return Response.json(snapshot);
+  if (init?.method !== 'POST') return Response.json({...snapshot,messages:[...messages,...fixture.messages],submissions:fixture.submissions});
+  const input=JSON.parse(init.body);
+  fixture.requests.push(input);
+  const status=await new Promise(resolve=>{fixture.respond=resolve});
+  if (status === 'network-error') throw new Error('Connection lost');
+  const message=fixture.messages.find(item=>item.clientPromptId===input.clientPromptId) ?? {
+    ...messages[0],id:input.clientPromptId,seq:messages.length+fixture.messages.length+1,clientPromptId:input.clientPromptId,content:input.content,
+  };
+  fixture.messages=[...fixture.messages.filter(item=>item.id!==message.id),message];
+  const submission={clientPromptId:input.clientPromptId,messageId:message.id,roomId:room.id,status,intent:input.intent,targetMemberIds:[],commandIds:[],createdAt:message.createdAt,updatedAt:++fixture.version};
+  fixture.submissions=[...fixture.submissions.filter(item=>item.clientPromptId!==input.clientPromptId),submission];
+  return Response.json({message,submission},{status:201});
+};
 function App(){const [width,setWidth]=useState(1200);window.setFixtureWidth=setWidth;return <I18nProvider><div id="fixture" style={{width,maxWidth:"100%",height:"100vh"}}><RoomWorkspace initialRoom={room} onRoomDeleted={()=>{}} onOpenBrowser={()=>{}}/></div></I18nProvider>}
 createRoot(document.getElementById("root")).render(<App/>);`);
     const compiler = webpack({ mode: "development", target: "web", devtool: false,
@@ -42,7 +57,7 @@ createRoot(document.getElementById("root")).render(<App/>);`);
     const errors = [];
     page.on("pageerror", (error) => { errors.push(error.message); t.diagnostic(error.stack); });
     await page.addInitScript(() => localStorage.setItem("pi-locale", "zh-CN"));
-    await page.route("http://room-resize.test/**", async (route) => {
+    await page.route("https://room-resize.test/**", async (route) => {
       const pathname = new URL(route.request().url()).pathname;
       if (pathname.endsWith(".js")) return route.fulfill({ contentType: "text/javascript", body: await readFile(path.join(directory, path.basename(pathname))) });
       return route.fulfill({ contentType: "text/html", body: `<!doctype html><html><meta charset="utf-8"><style>${css}body{margin:0;height:100vh;overflow:hidden;font-family:var(--ui-font-family)}</style><div id="root"></div><script src="/bundle.js"></script></html>` });
@@ -60,7 +75,7 @@ createRoot(document.getElementById("root")).render(<App/>);`);
       if (beforeRelease) await beforeRelease();
       await page.mouse.up();
     };
-    await page.goto("http://room-resize.test/");
+    await page.goto("https://room-resize.test/");
     await openResults();
     await waitWidth(324);
     const chatWidth = await width(page.locator(".conversation"));
@@ -107,6 +122,56 @@ createRoot(document.getElementById("root")).render(<App/>);`);
     await page.waitForFunction(() => Number(document.querySelector('[aria-label="调整群聊正文宽度"]').getAttribute("aria-valuenow")) < 2000);
     assert.equal(await page.evaluate(() => localStorage.getItem("pi-room-column-width:ratio")), "1");
     assert.deepEqual(errors, []);
+
+    await t.test("an unaddressed send stays pending until its receipt, and retry keeps the original ID", async () => {
+      await page.setViewportSize({ width: 1200, height: 900 });
+      await page.reload();
+      await page.evaluate(() => { window.roomSendFixture = { requests: [], messages: [], submissions: [], version: 0 }; });
+      const composer = page.locator(".room-workspace-composer");
+      const draft = composer.locator("textarea");
+      const status = composer.getByRole("status");
+      const retry = composer.getByRole("button", { name: "重试发送", exact: true });
+      const unconfirmed = composer.getByText("尚未确认送达，可重试发送", { exact: true });
+      const content = "没有指定成员的群消息";
+      await draft.fill(content);
+      await composer.getByRole("button", { name: "发送", exact: true }).click();
+      await page.waitForFunction(() => window.roomSendFixture.requests.length === 1);
+      assert.equal(await status.innerText(), "正在发送…");
+      assert.equal(await retry.count(), 0);
+      assert.equal(await unconfirmed.count(), 0);
+      await page.evaluate(() => window.roomSendFixture.respond("accepted"));
+      await status.getByText("已保存到群聊，正在处理").waitFor();
+      await page.getByText(content, { exact: true }).waitFor();
+      assert.equal(await unconfirmed.count(), 0);
+
+      await page.evaluate(() => {
+        const fixture = window.roomSendFixture;
+        fixture.submissions = [{ ...fixture.submissions[0], updatedAt: ++fixture.version, status: "error", error: "成员暂时不可用" }];
+        window.dispatchEvent(new Event("online"));
+      });
+      await composer.getByText("已保存到群聊，处理失败", { exact: true }).waitFor();
+      await composer.getByText("成员暂时不可用", { exact: true }).waitFor();
+      assert.equal(await unconfirmed.count(), 0);
+      await retry.click();
+      await page.waitForFunction(() => window.roomSendFixture.requests.length === 2);
+      assert.equal(await status.innerText(), "正在发送…");
+      assert.equal(await retry.count(), 0);
+      await page.evaluate(() => window.roomSendFixture.respond("delivered"));
+      await status.getByText("已送达").waitFor();
+      assert.equal(await page.getByText(content, { exact: true }).count(), 1);
+      const requests = await page.evaluate(() => window.roomSendFixture.requests);
+      assert.deepEqual(requests[0].mentions, []);
+      assert.deepEqual(requests[1], requests[0]);
+
+      await draft.fill("网络中断时要保留的消息");
+      await composer.getByRole("button", { name: "发送", exact: true }).click();
+      await page.waitForFunction(() => window.roomSendFixture.requests.length === 3);
+      assert.equal(await unconfirmed.count(), 0);
+      await page.evaluate(() => window.roomSendFixture.respond("network-error"));
+      await unconfirmed.waitFor();
+      assert.equal(await draft.inputValue(), "网络中断时要保留的消息");
+      assert.deepEqual(errors, []);
+    });
   } finally {
     await browser?.close();
     assert.equal(path.dirname(directory), path.resolve(tmpdir()));

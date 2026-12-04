@@ -9,7 +9,7 @@ import { roomConversationEntries } from "@/lib/room-conversation";
 import { isCurrentRoomQuestion } from "@/lib/room-question";
 import { planApprovalCorrelation } from "@/lib/team/plan-approval";
 import { shouldShowScrollToBottom } from "@/lib/chat-scroll";
-import { roomActor, mergeRoomMessages, useRoomData } from "@/hooks/useRoomData";
+import { roomActor, mergeRoomMessages, mergeRoomSubmissions, useRoomData } from "@/hooks/useRoomData";
 import { useI18n } from "@/hooks/useI18n";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { useResizablePanel } from "@/hooks/useResizablePanel";
@@ -180,7 +180,7 @@ export function RoomWorkspace({ initialRoom, onRoomChange, onRoomDeleted, onOpen
     if (!response.ok || !result.submission) throw new Error(typeof result.error === "string" ? result.error : result.error?.message ?? `HTTP ${response.status}`);
     if (currentRoomId.current === id) {
       if (result.message) data.setMessages((previous) => mergeRoomMessages(previous, [result.message]));
-      data.setSubmissions((previous) => [...previous.filter((item) => item.clientPromptId !== result.submission.clientPromptId), result.submission]);
+      data.setSubmissions((previous) => mergeRoomSubmissions(previous, [result.submission]));
       if (input.replyTo) {
         const parent = messages.find((message) => message.id === input.replyTo);
         if (parent) { setThreadId(parent.threadRootId ?? parent.id); setPanel("thread"); }
@@ -340,7 +340,7 @@ export function RoomWorkspace({ initialRoom, onRoomChange, onRoomDeleted, onOpen
           </div>
           {showLatest ? <button type="button" className={styles.scrollToBottom} aria-label={t("roomUx.latest")} onClick={scrollLatest}><AliIcon name="arrowdown" size={17} /></button> : null}
         </div>
-        <RoomComposer key={room.id} room={room} actorSessionId={actor} submissions={data.submissions} onSubmit={submit} handleRef={composer} />
+        <RoomComposer key={room.id} room={room} actorSessionId={actor} submissions={data.submissions} checkingSubmissions={data.checkingSubmissions} onSubmit={submit} handleRef={composer} />
       </div>
       {!overlay && messages.length > 4 ? <RoomMessageNavigator messages={messages.filter((message) => !message.threadRootId)} scrollContainer={viewport} messageRefs={messageRefs} /> : null}
       {panel ? <>

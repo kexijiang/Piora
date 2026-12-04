@@ -6,13 +6,13 @@ import { confirmPendingPrompts, dismissPendingPrompt, dismissPendingPrompts, PRO
 import { storeBrowserFiles } from "@/lib/file-attachments";
 import { adjustRoomMentions } from "@/lib/room-composer";
 import { matchesSendShortcut, isPlainEnter } from "@/lib/send-shortcut";
-import { formatShortcutBinding } from "@/lib/keyboard-shortcuts";
 import type { CollaborationRoom, RoomMessage, RoomSubmission } from "@/lib/room-types";
 import type { RoomSubmissionInput } from "@/lib/room-submissions";
 import { useSendShortcut } from "@/hooks/useSendShortcut";
 import { useI18n } from "@/hooks/useI18n";
 import { AliIcon } from "./AliIcon";
 import { RoomAvatar } from "./RoomUi";
+import { RoomSendHint } from "./room-team/RoomSendHint";
 import styles from "./RoomWorkspace.module.css";
 
 export interface RoomComposerHandle {
@@ -61,12 +61,6 @@ function formatRoomError(reason: unknown, t: (key: string) => string): string {
   return raw;
 }
 
-function receiptLabel(response: RoomSubmission, intent: RoomSubmissionInput["intent"]) {
-  if (response.status === "queued") return "roomUx.queued";
-  if (response.teamRunId && intent === "auto") return "roomUx.supplemented";
-  return response.status === "delivered" ? "roomUx.delivered" : "roomUx.accepted";
-}
-
 const isConfirmed = (response: RoomSubmission) => response.status === "delivered" || response.status === "queued";
 
 function isRecoveryDraft(draft: ChatDraft, record: PendingPrompt, actor: string): boolean {
@@ -74,19 +68,19 @@ function isRecoveryDraft(draft: ChatDraft, record: PendingPrompt, actor: string)
     && JSON.stringify(draft.images) === JSON.stringify(record.draft.images);
 }
 
-export function RoomComposer({ room, actorSessionId, submissions, onSubmit, handleRef }: {
-  room: CollaborationRoom; actorSessionId: string; submissions: RoomSubmission[];
+export function RoomComposer({ room, actorSessionId, submissions, checkingSubmissions = false, onSubmit, handleRef }: {
+  room: CollaborationRoom; actorSessionId: string; submissions: RoomSubmission[]; checkingSubmissions?: boolean;
   onSubmit: (input: RoomSubmissionInput) => Promise<RoomSubmission>; handleRef?: Ref<RoomComposerHandle>;
 }) {
   const { t } = useI18n();
   const { shortcut, newlineShortcut } = useSendShortcut();
   const scope = `room:${room.id}`;
   const [draft, updateDraft] = useState<ChatDraft>(() => getDraft(scope) ?? { value: "", images: [], files: [] });
-  const [busy, setBusy] = useState(false);
+  const [sendingId, setSendingId] = useState<string | null>(null);
   const [dismissing, setDismissing] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [receipt, setReceipt] = useState<string | null>(null);
+  const [receipt, setReceipt] = useState<RoomSubmission | null>(null);
   const [pending, setPending] = useState<PendingPrompt[]>([]);
   const [query, setQuery] = useState<{ start: number; end: number; text: string } | null>(null);
   const [mentionIndex, setMentionIndex] = useState(0);
@@ -121,7 +115,7 @@ export function RoomComposer({ room, actorSessionId, submissions, onSubmit, hand
   }, [scope, t]);
 
   useEffect(() => {
-    const ids = new Set(submissions.filter((item) => item.status === "delivered" || item.status === "queued").map((item) => item.clientPromptId));
+    const ids = new Set(submissions.filter(isConfirmed).map((item) => item.clientPromptId));
     const confirmed = pending.filter((item) => ids.has(item.id)).map((item) => item.id);
     if (!confirmed.length) return;
     let disposed = false;
@@ -191,10 +185,10 @@ export function RoomComposer({ room, actorSessionId, submissions, onSubmit, hand
     if (!original.value.trim() && !original.files.length) return;
     const key = scope;
     const version = revision.current;
-    sending.current = true; setBusy(true); setError(null); setReceipt(null);
-    const release = deferDraftPersistence(key);
     const record = recovery ?? recoveryRecord(key, original, actorSessionId);
     const id = record.id;
+    sending.current = true; setSendingId(id); setError(null); setReceipt(null);
+    const release = deferDraftPersistence(key);
     let clearedAt: number | undefined;
     try {
       await savePendingPrompt(record);
@@ -211,14 +205,14 @@ export function RoomComposer({ room, actorSessionId, submissions, onSubmit, hand
       if (confirmed) await confirmPendingPrompts([id]);
       if (currentScope.current !== key) return;
       if (confirmed) setPending((previous) => previous.filter((item) => item.id !== id));
-      setReceipt(t(receiptLabel(response, input.intent)));
+      setReceipt(response);
     } catch (reason) {
       if (currentScope.current !== key) return;
       if (clearedAt !== undefined && revision.current === clearedAt && !current.current.value && !current.current.files.length) commit(original);
       setError(formatRoomError(reason, t));
     } finally {
       release(); sending.current = false;
-      if (currentScope.current === key) { setBusy(false); focus(); }
+      if (currentScope.current === key) { setSendingId(null); focus(); }
     }
   };
 
@@ -243,7 +237,13 @@ export function RoomComposer({ room, actorSessionId, submissions, onSubmit, hand
     if (event.key === "Enter") event.preventDefault();
   };
 
-  const recoverable = pending.filter(record => !submissions.some(item => item.clientPromptId === record.id && item.status === "accepted"));
+  const receipts = new Map(submissions.map((item) => [item.clientPromptId, item]));
+  const recoverable = pending.filter((record) => {
+    const saved = receipts.get(record.id);
+    return record.id !== sendingId && (saved ? saved.status === "error" : !checkingSubmissions);
+  });
+  const latestReceipt = receipt && (receipts.get(receipt.clientPromptId) ?? receipt);
+  const busy = sendingId !== null;
   const actionDisabled = busy || dismissing;
   return <div className={`${styles.composerWrap} room-workspace-composer`}>
     {recoverable.length ? <div className={styles.recoveryList}>
@@ -252,13 +252,16 @@ export function RoomComposer({ room, actorSessionId, submissions, onSubmit, hand
       </div> : null}
       {recoverable.map((record) => {
         const { bindingInvalid } = resolveRecoverySessionId(record, actorSessionId, memberSessionIds, submissions);
+        const failure = receipts.get(record.id);
+        const label = bindingInvalid ? "roomUx.recoveryBindingInvalid" : failure ? "roomUx.processingFailed" : "roomUx.recover";
         return <div key={record.id} className={styles.recoveryRow}>
           <span>
-            <strong>{t(bindingInvalid ? "roomUx.recoveryBindingInvalid" : "roomUx.recover")}</strong>
+            <strong>{t(label)}</strong>
             <small>{record.draft.value.slice(0, 140)}</small>
+            {failure?.error ? <small>{formatRoomError(failure.error, t)}</small> : null}
           </span>
           <div className={styles.recoveryActions}>
-            {!bindingInvalid ? <button type="button" disabled={actionDisabled} onClick={() => void send(record)}>{t("roomUx.retry")}</button> : null}
+            {!bindingInvalid ? <button type="button" disabled={actionDisabled} onClick={() => void send(record)}>{t("roomUx.retrySend")}</button> : null}
             <button type="button" className={styles.iconButton} disabled={actionDisabled} aria-label={t("roomUx.dismissRecovery")} title={t("roomUx.dismissRecovery")} onClick={() => void dismissRecoveries([record.id])}><AliIcon name="close" size={12} /></button>
           </div>
         </div>;
@@ -278,7 +281,7 @@ export function RoomComposer({ room, actorSessionId, submissions, onSubmit, hand
         <button type="button" className={styles.iconButton} aria-label={t("roomUx.attach")} disabled={uploading} onClick={() => fileInput.current?.click()}><AliIcon name="plus" size={19} /></button>
         <button type="button" className={styles.iconButton} aria-label={t("roomUx.selectMember")} onClick={() => { const caret = textarea.current?.selectionStart ?? draft.value.length; setQuery({ start: caret, end: caret, text: "" }); setMentionIndex(0); focus(); }}>@</button>
         {room.coordination.mode === "team" ? <button type="button" className={styles.newTaskButton} aria-pressed={roomInput.intent === "new_task"} title={t("roomUx.newTaskHint")} onClick={() => { commit({ ...draft, roomInput: { intent: "new_task", mentions: roomInput.mentions } }); focus(); }}>{t("roomUx.newTask")}</button> : null}
-        <span className={styles.sendHint}>{receipt ? <span role="status"><AliIcon name="check" size={13} />{receipt}</span> : [shortcut && t("settings.sendShortcutHint", { shortcut: formatShortcutBinding(shortcut) }), newlineShortcut && t("settings.newlineShortcutHint", { shortcut: formatShortcutBinding(newlineShortcut) })].filter(Boolean).join(" · ")}</span>
+        <RoomSendHint sending={busy} receipt={latestReceipt} shortcut={shortcut} newlineShortcut={newlineShortcut} />
         <button type="button" className={styles.sendButton} aria-label={t("roomUx.send")} disabled={busy || uploading || (!draft.value.trim() && !draft.files.length)} onClick={() => void send()}><AliIcon name="send" size={18} /></button>
       </div>
       <input ref={fileInput} type="file" hidden multiple onChange={(event) => {

@@ -10,6 +10,15 @@ import { mergeRoomActivities } from "@/lib/room-conversation";
 export const roomActor = (room: CollaborationRoom) => room.members.find((member) => member.memberId === room.coordination.coordinatorMemberId)?.binding.sessionId ?? room.members[0]?.binding.sessionId ?? "";
 export const mergeRoomMessages = (current: RoomMessage[], incoming: RoomMessage[]) => [...new Map([...current, ...incoming].map((message) => [message.id, message])).values()].sort((a, b) => a.seq - b.seq);
 
+export function mergeRoomSubmissions(current: RoomSubmission[], incoming: RoomSubmission[]): RoomSubmission[] {
+  const receipts = new Map(current.map((receipt) => [receipt.clientPromptId, receipt]));
+  for (const receipt of incoming) {
+    const previous = receipts.get(receipt.clientPromptId);
+    if (!previous || receipt.updatedAt > previous.updatedAt) receipts.set(receipt.clientPromptId, receipt);
+  }
+  return [...receipts.values()];
+}
+
 export function useRoomData(initialRoom: CollaborationRoom, onRoomChange?: (room: CollaborationRoom) => void) {
   const [uiRequests, setUiRequests] = useState<RoomUiRequest[]>([]);
   const [room, setRoom] = useState(initialRoom);
@@ -19,6 +28,7 @@ export function useRoomData(initialRoom: CollaborationRoom, onRoomChange?: (room
   const [artifacts, setArtifacts] = useState<RoomArtifact[]>([]);
   const [activities, setActivities] = useState<RoomActivity[]>([]);
   const [submissions, setSubmissions] = useState<RoomSubmission[]>([]);
+  const [checkingSubmissions, setCheckingSubmissions] = useState(true);
   const [presence, setPresence] = useState<Map<string, RoomPresence>>(new Map());
   const [connection, setConnection] = useState("connecting");
   const callbackRef = useRef(onRoomChange);
@@ -38,18 +48,30 @@ export function useRoomData(initialRoom: CollaborationRoom, onRoomChange?: (room
     let disposed = false;
     const current = () => !disposed && epochRef.current === epoch;
     setUiRequests([]); setRoom(initialRoom); setMessages([]); setTasks([]); setRuns([]); setArtifacts([]); setActivities([]); setSubmissions([]); setPresence(new Map()); setConnection("connecting");
+    setCheckingSubmissions(true);
     const base = `/api/rooms/${encodeURIComponent(id)}`;
     const query = `sessionId=${encodeURIComponent(actor)}`;
+    const refreshMessages = async () => {
+      try {
+        const response = await fetch(`${base}/messages?${query}`, { cache: "no-store" });
+        if (!response.ok) return;
+        const deliveries = await response.json();
+        if (!current()) return;
+        if (deliveries.messages) setMessages((previous) => mergeRoomMessages(previous, deliveries.messages));
+        if (deliveries.submissions) setSubmissions((previous) => mergeRoomSubmissions(previous, deliveries.submissions));
+      } finally {
+        if (current()) setCheckingSubmissions(false);
+      }
+    };
     const refresh = async () => {
-      const results = await Promise.allSettled([
+      const [snapshotResult, teamResult] = await Promise.allSettled([
         fetch(`${base}?${query}`, { cache: "no-store" }).then(async (response) => response.ok ? response.json() : undefined),
         fetch(`${base}/runs?${query}`, { cache: "no-store" }).then(async (response) => response.ok ? response.json() : undefined),
-        fetch(`${base}/messages?${query}`, { cache: "no-store" }).then(async (response) => response.ok ? response.json() : undefined),
+        refreshMessages(),
       ]);
       if (!current()) return;
-      const snapshot = results[0].status === "fulfilled" ? results[0].value : undefined;
-      const team = results[1].status === "fulfilled" ? results[1].value : undefined;
-      const deliveries = results[2].status === "fulfilled" ? results[2].value : undefined;
+      const snapshot = snapshotResult.status === "fulfilled" ? snapshotResult.value : undefined;
+      const team = teamResult.status === "fulfilled" ? teamResult.value : undefined;
       if (snapshot?.uiRequests) setUiRequests(snapshot.uiRequests);
       if (snapshot?.room) acceptRoom(snapshot.room);
       if (snapshot?.messages) setMessages((previous) => mergeRoomMessages(previous, snapshot.messages));
@@ -60,8 +82,6 @@ export function useRoomData(initialRoom: CollaborationRoom, onRoomChange?: (room
         for (const run of team.runs as TeamRunState[]) if ((byId.get(run.id)?.revision ?? -1) <= run.revision) byId.set(run.id, run);
         return [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt);
       });
-      if (deliveries?.messages) setMessages((previous) => mergeRoomMessages(previous, deliveries.messages));
-      if (deliveries?.submissions) setSubmissions(deliveries.submissions);
     };
     refreshRef.current = refresh;
     const source = new EventSource(`${base}/events?${query}`);
@@ -115,6 +135,6 @@ export function useRoomData(initialRoom: CollaborationRoom, onRoomChange?: (room
     return () => { disposed = true; source.close(); };
   }, [id, actor, activeRunId, acceptRun]);
 
-  return { uiRequests, room, messages, setMessages, tasks, runs, artifacts, activities, submissions, setSubmissions, presence, connection, acceptRoom, acceptRun,
+  return { uiRequests, room, messages, setMessages, tasks, runs, artifacts, activities, submissions, setSubmissions, checkingSubmissions, presence, connection, acceptRoom, acceptRun,
     refresh: useCallback(() => refreshRef.current(), []) };
 }
