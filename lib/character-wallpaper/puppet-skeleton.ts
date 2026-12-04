@@ -44,7 +44,7 @@ export function createPuppetSkeleton(rig: PuppetRig) {
       front_hair_l: { angle: p.bangs * 0.66 },
       front_hair_r: { angle: p.bangs * 0.85 },
       hair_ornament: { angle: p.ornament },
-      arm_front: { angle: p.arm, y: p.wave * -2 },
+      arm_front: { angle: p.arm },
       tassel_ribbon: { angle: p.silk },
     };
     for (const name of BONES) {

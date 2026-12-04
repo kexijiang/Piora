@@ -8,7 +8,7 @@ export const MOUTHS = ["closed", "half", "open"] as const;
 
 type Pose = {
   lean: number; lift: number; head: number; headX: number; headY: number;
-  arm: number; book: number; page: number; breath: number; talk: number; wave: number;
+  arm: number; book: number; page: number; breath: number; talk: number;
 };
 type Stance = {
   motion: Partial<Pose>;
@@ -31,10 +31,10 @@ const STANCES: Record<CharacterState, Stance> = {
     motion: { lean: -1.8, lift: -5, head: 3.5, headX: -5, headY: -5, book: 2, talk: 1 }, face: "neutral", hand: "idle",
   },
   waiting_approval: {
-    motion: { lean: 1, lift: -5, head: -3.5, headX: -6, headY: -5, arm: -6 }, face: "thinking", hand: "wave_greet",
+    motion: { lean: 1, lift: -5, head: -3.5, headX: -6, headY: -5, arm: -6 }, face: "thinking", hand: "chin_rest",
   },
   success: {
-    motion: { lean: -2.5, lift: -6, head: 5, headY: -2, arm: -6, wave: 0.65 }, face: "smile", hand: "wave_greet",
+    motion: { lean: -1.5, lift: -3, head: 4, headY: -2 }, face: "smile", hand: "idle",
   },
   error: {
     motion: { lean: -4, lift: 2, head: -5, headY: 4, arm: 4, breath: 0.74 }, face: "worried", hand: "idle",
@@ -43,12 +43,12 @@ const STANCES: Record<CharacterState, Stance> = {
     motion: { lean: 4, lift: 5, head: -8, headX: -2, headY: 10, arm: 6, breath: 0.55 }, face: "sleepy", hand: "idle",
   },
   greet: {
-    motion: { lean: -2, lift: -4, head: 7, headX: -4, headY: -3, arm: -9, wave: 1 }, face: "smile", hand: "wave_greet",
+    motion: { lean: -1.6, lift: -2, head: 5, headX: -3, headY: -2 }, face: "smile", hand: "idle",
   },
 };
 
 const NEUTRAL: Pose = {
-  lean: 0, lift: 0, head: 0, headX: 0, headY: 0, arm: 0, book: 0, page: 0, breath: 1, talk: 0, wave: 0,
+  lean: 0, lift: 0, head: 0, headX: 0, headY: 0, arm: 0, book: 0, page: 0, breath: 1, talk: 0,
 };
 const POSE_CHANNELS = Object.keys(NEUTRAL) as (keyof Pose)[];
 
@@ -186,9 +186,9 @@ export function createPuppetDirector(random = Math.random, scene: PuppetScene = 
       breathTime += pose.breath * dt;
       pose.lift += (1 - Math.cos(breathTime * 2 * Math.PI / 4.6)) * -1.65;
       pose.lean += Math.sin(time * 2 * Math.PI / 9) * 0.7 + reach * 1.9;
-      pose.head += story.head * share + Math.sin(time * 3.1) * (pose.wave * 1.9 + pose.talk);
+      pose.head += story.head * share + Math.sin(time * 3.1) * pose.talk;
       pose.headY += reach * 3.5;
-      pose.arm += reach * (scene === "lamp" ? 3 : -8) + pose.wave * Math.sin(time * 9.4) * 6.5;
+      pose.arm += reach * (scene === "lamp" ? 3 : -8);
       pose.page = clamp(story.page * share + pose.page * (0.5 - 0.5 * Math.cos(time * 2.85)));
       pose.bookCarry = share * (vignette?.motion.carry ?? 0);
       pose.book += pose.page * -3.4 - pose.bookCarry * 8;
@@ -205,7 +205,7 @@ export function createPuppetDirector(random = Math.random, scene: PuppetScene = 
       pose.gazeY = approach(gazeY, clamp(pointerY + storyY, -1, 1), dt, 8);
       pose.backHair = swing(backHair, pose.head * 0.36 + Math.sin(time * 1.4) * 1.4, dt, 11);
       pose.bangs = swing(bangs, pose.head * -0.27 + pose.gazeX, dt, 16);
-      pose.ornament = swing(ornament, pose.head * -0.22 + pose.wave * Math.sin(time * 7), dt, 20);
+      pose.ornament = swing(ornament, pose.head * -0.22, dt, 20);
       pose.silk = swing(silk, pose.book * -0.46 + Math.sin(time * 2.5) * 2.4, dt, 19);
 
       if (time >= nextBlink) {

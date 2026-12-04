@@ -247,7 +247,8 @@ export function CharacterBackgroundMotion({ preset, live2dEnabled }: { preset: B
         const layers = hasAtlas ? { performance: module.getCharacterPerformance(id), atlas } : undefined;
         const performance = id === TIDE_PERFORMANCE_BACKGROUND_ID ? TIDE_PERFORMANCE : undefined;
         const clip = live2dEnabled ? performance : undefined;
-        const view = performance?.view ?? (id === "character-gpt-cloud" ? { focusX: 0.8 } : undefined);
+        const rightAlignedPortrait = id === "character-gpt-cloud" || id === "character-claude-rainlight";
+        const view = performance?.view ?? (rightAlignedPortrait ? { focusX: 0.8 } : undefined);
         const renderer = module.createCharacterWallpaperRenderer(canvas, artwork, rig, layers, view);
         if (renderer || clip) {
           stop = playCharacterWallpaper(canvas, renderer, artwork, rig, view?.focusX ?? 0.5, clip);

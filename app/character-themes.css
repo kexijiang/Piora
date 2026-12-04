@@ -329,6 +329,36 @@ html[data-theme="character-gemini-prism"] {
   --radius-panel: 18px;
 }
 
+html[data-theme="character-claude-rainlight"] {
+  color-scheme: light;
+  --bg: #F3EBDF;
+  --bg-panel: #FFF9EF;
+  --bg-hover: #f2e5d5;
+  --bg-selected: #e9d6c4;
+  --border: #d5c1ac;
+  --border-strong: #ad9683;
+  --text: #352B24;
+  --text-muted: #605249;
+  --text-dim: #6c5d52;
+  --accent: #8C4C38;
+  --accent-hover: #76412f;
+  --accent-subtle: #f1e2d6;
+  --btn-primary-bg: #8C4C38;
+  --btn-primary-fg: #ffffff;
+  --btn-primary-bg-hover: #76412f;
+  --user-bg: #f1e2d6;
+  --assistant-bg: #FFF9EF;
+  --tool-bg: #FFF9EF;
+  --bg-subtle: #f8f1e7;
+  --surface-glass: color-mix(in srgb, var(--bg) 86%, transparent);
+  --surface-highlight: color-mix(in srgb, var(--bg-panel) 72%, transparent);
+  --ambient-primary: transparent;
+  --ambient-secondary: transparent;
+  --radius-control: 10px;
+  --radius-surface: 14px;
+  --radius-panel: 18px;
+}
+
 html[data-theme="character-claude-paper"] {
   color-scheme: light;
   --bg: #FAF4E9;

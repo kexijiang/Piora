@@ -29,7 +29,7 @@ const gestures = {
 } as const;
 
 const choreography: Record<string, keyof typeof gestures> = {
-  "claude-autumn": "read", "claude-lamp": "read", "claude-paper": "offer",
+  "claude-autumn": "read", "claude-lamp": "read", "claude-paper": "offer", "claude-rainlight": "float",
   "ernie-garden": "read", "gemini-prism": "listen", "glm-ink": "listen",
   "gpt-cloud": "float", "gpt-ivory": "unfurl", "gpt-orbit": "unfurl",
   "grok-eclipse": "unfurl", "kimi-moon": "play",

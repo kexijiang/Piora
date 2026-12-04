@@ -262,6 +262,24 @@ export const CHARACTER_THEMES = [
     "blur": 0
   },
   {
+    "id": "character-claude-rainlight",
+    "group": "claude",
+    "nameZh": "Claude 娘 · 雨窗手稿",
+    "nameEn": "Claude · Rainlight Studio",
+    "isDark": false,
+    "asset": "/themes/character-backgrounds/claude-rainlight.webp",
+    "colors": {
+      "bg": "#F3EBDF",
+      "panel": "#FFF9EF",
+      "accent": "#8C4C38",
+      "text": "#352B24"
+    },
+    "overlay": 64,
+    "sidebarOverlay": 36,
+    "filePanelOverlay": 42,
+    "blur": 0
+  },
+  {
     "id": "character-claude-paper",
     "group": "claude",
     "nameZh": "Claude 娘 · 杏纸书房",

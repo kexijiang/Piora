@@ -101,6 +101,14 @@
       "fallback": "linear-gradient(135deg, #1B1B39, #2A2C50)"
     },
     {
+      "id": "character-claude-rainlight",
+      "nameKey": "background.preset.character-claude-rainlight",
+      "asset": "/themes/character-backgrounds/claude-rainlight.webp",
+      "artworkStatus": "available",
+      "appearance": "light",
+      "fallback": "linear-gradient(135deg, #F3EBDF, #D7B89A)"
+    },
+    {
       "id": "character-claude-paper",
       "nameKey": "background.preset.character-claude-paper",
       "asset": "/themes/character-backgrounds/claude-paper.webp",

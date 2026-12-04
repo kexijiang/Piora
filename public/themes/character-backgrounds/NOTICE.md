@@ -43,7 +43,9 @@ atlases from the registered plates, outlines and original paintings.
 
 `claude-live/claude-lamp/` 和 `claude-live/claude-autumn/` 分别以 `claude-lamp.webp` 和 `claude-autumn.webp` 为唯一人物和场景参考。两套舞台、透明角色分层、手势、表情、眨眼和口型由内置 image_gen 分别绘制，随后按各自原图校正。琥珀夜读的台灯光与金尘和秋日手记的落叶由运行时绘制。两套派生资产同样沿用 **CC BY-NC-SA 4.0**，保留 **ZipZipPipe（胖次狐）** 与 **lmy414** 的署名。各套的原始 PNG、标定文件和运行时资产哈希见 `provenance.json`。
 
-三套挥手动作的手掌由内置 ImageGen 参考各自原画重绘，再按原手腕位置对齐。重烘焙时，将 `scripts/claude-puppet/wave-corrections/` 下对应的手掌 PNG 放入该套原始素材的 `--source` 目录，烘焙脚本按标定文件将手掌叠到原袖口上。补绘素材沿用同一署名和改编许可。
+### Claude 雨窗手稿
+
+`claude-rainlight.webp` 是以文字提示通过内置 ImageGen 创作的完整画面，参考 Claude 公开资料中的暖白和陶土色搭配。人物、服装和雨窗工作室均为本次原创设计。桌面动态来自原画中的尤加利枝叶，人物双手保持在画册上。该图为非官方主题，生成记录和哈希见 `provenance.json`。
 
 ## Kitty humanizations (3 images)
 

@@ -16,6 +16,22 @@ export interface CharacterWallpaperRig {
 // Rest-pose pixels in each original WebP. The chest and loose material can
 // follow the head. Pins trace rigid limbs, held objects and points of contact.
 const rigs: Record<string, CharacterWallpaperRig> = {
+  "character-claude-rainlight": {
+    head: [1380, 230, 199, 177],
+    rigidFace: [1361, 311, 96, 75],
+    chest: [1505, 491, 83, 102],
+    chestBreathScale: 0.42,
+    sway: [[1240, 364, 41, 38], [1518, 317, 45, 36]],
+    pins: [
+      [1241, 643, 1083, 699, 39],
+      [1083, 699, 1019, 682, 31],
+      [1028, 598, 1070, 739, 15],
+      [1558, 774, 1306, 734, 38],
+      [1306, 734, 1222, 769, 25],
+      [1080, 761, 1438, 832, 32],
+    ],
+    eyes: [[1318, 295, 1350, 282, 7, 8]],
+  },
   "character-claude-autumn": {
     head: [1211, 185, 150, 188],
     headContact: [1191, 230],

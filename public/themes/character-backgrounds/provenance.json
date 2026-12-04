@@ -3,6 +3,15 @@
   "date": "2026-10-30",
   "artwork": [
     {
+      "id": "character-claude-rainlight",
+      "date": "2026-12-04",
+      "method": "Codex built-in ImageGen from text, then encoded as WebP",
+      "paletteReference": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-4-8",
+      "originalSha256": "056f83dbef408a11cfab309f5125a7ef135e7a737017a18b463475188e0dc3b5",
+      "outputSha256": "2ea360728e6972c6cd1497bc14879fc967fe7e558750b802f6d61c355ec9dd2d",
+      "prompt": "Create ONE extremely polished, original 16:9 desktop wallpaper for a Claude-inspired anime character theme called Rainlight Studio. Start completely fresh from this text, design an original character rather than adapting any existing fan illustration. Art direction is editorial Claude warmth: muted clay terracotta, warm parchment, charcoal and sparsely used moss/teal. The scene is an independent botanical illustrator's studio on a drizzly early morning, with a tall shallow-arch steel window over a misty sage courtyard, a small sprig of eucalyptus in a glass cylinder, a handmade ceramic ink bowl, slender walnut writing desk and tactile warm plaster. One quietly confident adult woman in a three-quarter candid profile at the far right. Modern clay-red knit work jacket with rolled sleeves over a cream blouse, dark charcoal apron, chin-length layered reddish chestnut hair held behind one ear with a simple brass pencil clip, thoughtful amber eyes. She is absorbed in making a tiny botanical sketch in a bound journal on the desk. Her right hand holds a pencil in the ordinary three-finger writing grip with wrist lightly supported on the paper; her left hand lies loosely, naturally keeping the other page flat, foreshortened at the edge of the book. Both forearms visibly connect to the correct shoulders and rest at the table, realistic proportions and natural partial occlusion. Show the moment of concentration rather than a performance for the camera. Nobody looks into the camera, no raised hand, no wave, no conspicuous finger display. Carefully drawn hand anatomy and separate human silhouettes; keep both hands at normal scale. Character's head centered around x=80%, y=30%, desk and forms on the right 41% of the image, fully readable character pose in the right third. The left 59% is spacious understated warm greige plaster with soft tonal shadows, fine subtle paper texture and very low detail for readable UI. Window and all crisp detail remain behind the subject on the right. Blend finely observed anime editorial illustration, living ink linework, softly painted light, subtle gouache/rag-paper grain and realistic posture. Intentional sophisticated loose edges, not oversaturated or glossy. Costume and furnishings feel contemporary artisanal, no princess dress, ornate gold, long braids, big flowers or exaggerated fantasy props. No text, lettering, logo, watermark, border, UI mockup, collages or sketches on the left. The completed piece should feel like a patient, unposed still from an illustrated film."
+    },
+    {
       "id": "character-glm-ink",
       "source": {
         "repository": "https://github.com/JohnJAS/ai-chan-sheets",
@@ -179,17 +188,6 @@
           "faces_sheet.png": "1c0c9057c2d37e9be9bdeaefee844ae5009ac08daad517e12e9ad250f9d4a54c",
           "blink_sheet.png": "6e3d8fc06eecb089da11ebc8c1194ceebd1c2dae05ca58fe3c611369f7a5fdbe",
           "mouth_sheet.png": "6921f00de0eba469a09f7eb0f0ffa073e085a7a032ef67e81f0506581e9c048c"
-        },
-        "waveHandCorrection": {
-          "source": "scripts/claude-puppet/wave-corrections/claude-paper-wave-hand.png",
-          "sourceSha256": "3fe816ff91e493553b038ed0f66fc98c9f40538237207e7c2cf200942dbd3529",
-          "method": "Built-in ImageGen palm redraw registered to the original wrist"
-        },
-        "outputSha256": {
-          "face-atlas.webp": "fe3607aa1a5f145d852b473ddc16d8a653fce4cb45c013e8cb964ea0e7f9cdb9",
-          "parts-atlas.webp": "89bdcc4c04f2fbec23909c215a94f3e65fea39f797324d814761ef4e0ac14747",
-          "rig.json": "521c34a10a8394d3ed7f922de5e4c32f040cfafd4d7e43ed4f445307285a7184",
-          "stage.webp": "3517dfeb7e28e486605b2d12809d5c0bcf79c4d2945b188b65c0abf15ac3cba8"
         }
       },
       "source": {
@@ -307,15 +305,10 @@
           "arm_back.png": "b2fa55b44f66871d914162e187819223c068ff6724c8d1378f02b293d4ddcf72",
           "head_base.png": "a708914342d6dcfb3c7601c3174e89351fe7383790dde78bc58e0e27a137d3cb"
         },
-        "waveHandCorrection": {
-          "source": "scripts/claude-puppet/wave-corrections/claude-lamp-wave-hand.png",
-          "sourceSha256": "3b2465d0d3973411db41224d587a296c9cde102cddcdfcf78ad7901e2ef2e5be",
-          "method": "Built-in ImageGen palm redraw registered to the original wrist"
-        },
         "outputSha256": {
           "face-atlas.webp": "81fd4e4934373cf2b4a8e646f0f5c2a7230d562f264a14e5cb06a769b5a9e73e",
-          "parts-atlas.webp": "48b09ad6f7bda5a20fbc6ee5c7e616d692d753953fca4de56fef80406a1a804d",
-          "rig.json": "87659707801d7c8e86ac80eecf7d5ddc352dd835ba3db7605776c657dc7ae147",
+          "parts-atlas.webp": "25a4d1a6bedb01a319201312840cb5968b5722c5ed69abba01898d430154471c",
+          "rig.json": "eca0dba931b552a1acbe79e5cdf3b783db21f93a8bee73fad7bed89e600abd30",
           "stage.webp": "7e72eaf95324bcbef6552e46c8404d4fe3779b1c52fd1c1c0be3d1f0e176caad"
         }
       },
@@ -374,15 +367,10 @@
           "arm_back.png": "f84cade2bd98cf0dabe2ba3dc56ef8eba12619e10610fd3cd20bc8450814d314",
           "head_base.png": "772b295699221ec01212eba637e941dab1335aad1e649c73a1f2ed38bd1e8ac6"
         },
-        "waveHandCorrection": {
-          "source": "scripts/claude-puppet/wave-corrections/claude-autumn-wave-hand.png",
-          "sourceSha256": "b73c6e17d8f6007b6a93b1b3cd43db6f9de2e61d38f387134e5106b3ad3de2c9",
-          "method": "Built-in ImageGen palm redraw registered to the original wrist"
-        },
         "outputSha256": {
           "face-atlas.webp": "ebb537e7b402457d7ef47ce290a2144c87360e0579162348b66957f675685b06",
-          "parts-atlas.webp": "f8670dd670f52b586d546b9f1f0609c9f6eb285f0593a59ccb00464fe3ae4f89",
-          "rig.json": "bb08b2a765da1af29459dd8e1f4e72fa6420acfda1f63c1ea5fcba9289839caa",
+          "parts-atlas.webp": "7c4800eef96347fb0f5cbb4cbfa66b89490207592c45be6e40557b85366b7440",
+          "rig.json": "3034bb98835bcb7e56e039165b7a2f1289ec9c5c24e36f115e14a130d75780e2",
           "stage.webp": "4403c8efe80dcbc945c7a139257c49663bc5c9c50679469baad194baebd4478a"
         }
       },
