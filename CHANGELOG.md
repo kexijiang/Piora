@@ -4,6 +4,12 @@ All notable changes to Piora are documented here. The project follows [Semantic 
 
 ## [Unreleased]
 
+## [0.6.7-beta.12] - 2026-12-05
+
+### 修复
+
+- 设置正文随窗口宽度展开，最大化时减少右侧留白。统一应用行为、设置搜索、外观、定时任务和宠物设置等页面的内容边距。
+
 ## [0.6.7-beta.11] - 2026-12-05
 
 ### 修复
