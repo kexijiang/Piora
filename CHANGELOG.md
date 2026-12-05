@@ -4,6 +4,16 @@ All notable changes to Piora are documented here. The project follows [Semantic 
 
 ## [Unreleased]
 
+## [0.6.7-beta.13] - 2026-12-05
+
+### 新增
+
+- 侧栏新增「活动视图」。点击搜索旁的脉冲按钮或按 Ctrl+Alt+U，可集中查看待审批、待回答、运行中和有新消息的会话，按日期浏览近期活动，并直接打开对应会话。
+
+### 改进
+
+- 调整设置页的标题、分组与正文大小，减少默认字号的放大幅度，继续随界面字号设置缩放。
+
 ## [0.6.7-beta.12] - 2026-12-05
 
 ### 修复
