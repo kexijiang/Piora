@@ -20,6 +20,7 @@ import {
   getImageMime,
 } from "@/lib/file-types";
 import { parsePresentationPreview, PresentationTooLargeError } from "@/lib/file-preview/pptx-parser";
+import { canOpenResolvedFileWithSystemApp } from "@/lib/file-preview/system-open-file";
 import { resolveDirentIsDirectory } from "@/lib/file-dirent";
 import { isFilePathReferencedBySession } from "@/lib/session-file-references";
 import { hasJsonContentType, isApiRequestAllowed } from "@/lib/request-security";
@@ -528,12 +529,14 @@ export async function GET(
       return NextResponse.json({ error: "Invalid file request type" }, { status: 400 });
     }
     const sessionId = request.nextUrl.searchParams.get("sessionId");
+    const forSystemOpen = type === "meta" && request.nextUrl.searchParams.get("systemOpen") === "1";
 
     const allowedRoots = await getAllowedFileRoots();
     const allowedByRoot = isFilePathAllowed(filePath, allowedRoots);
     const allowedBySessionReference =
       !allowedByRoot &&
       type !== "list" &&
+      !forSystemOpen &&
       await isFilePathReferencedBySession(filePath, sessionId);
     if (!allowedByRoot && !allowedBySessionReference) {
       return NextResponse.json({ error: "Access denied" }, { status: 403 });
@@ -549,7 +552,7 @@ export async function GET(
       return NextResponse.json({ error: "Unable to inspect file", code: "FILE_STAT_FAILED" }, { status: 500 });
     }
 
-    if (!allowedBySessionReference && !isExistingFilePathAllowed(filePath, allowedRoots)) {
+    if (!forSystemOpen && !allowedBySessionReference && !isExistingFilePathAllowed(filePath, allowedRoots)) {
       return NextResponse.json({ error: "Access denied" }, { status: 403 });
     }
 
@@ -593,6 +596,14 @@ export async function GET(
     if (type === "meta") {
       if (!stat.isFile()) {
         return NextResponse.json({ error: "Not a file" }, { status: 400 });
+      }
+      if (forSystemOpen) {
+        const realPath = fs.realpathSync(filePath);
+        if (!isExistingFilePathAllowed(realPath, allowedRoots)) {
+          return NextResponse.json({ error: "Access denied" }, { status: 403 });
+        }
+        const systemOpenPath = canOpenResolvedFileWithSystemApp(filePath, realPath) ? normalizeSlashes(realPath) : null;
+        return NextResponse.json({ systemOpenPath }, { headers: { "Cache-Control": "no-store" } });
       }
       const imageMime = getImageMime(filePath);
       const audioMime = getAudioMime(filePath);

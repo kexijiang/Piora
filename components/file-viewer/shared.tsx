@@ -18,6 +18,7 @@ export interface FileViewerProps {
   revealLine?: number;
   revealColumn?: number;
   revealKey?: number;
+  preferBuiltIn?: boolean;
   active?: boolean;
   onDirtyChange?: (dirty: boolean) => void;
   onSaved?: () => void;

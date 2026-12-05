@@ -76,12 +76,13 @@ import {
   CHAT_DISCLOSURE_SETTLE_EVENT,
   CHAT_DISCLOSURE_TOGGLE_EVENT,
   CHAT_TAIL_SPACER_SYNC_EVENT,
+  clampLiveTailScrollPosition,
   getChatScrollKeyDirection,
   getChatWheelDirection,
-  getLiveTailScrollLimit,
   isChatScrollRailTarget,
   measureChatContentScrollHeight,
   nestedChatCanScroll,
+  scrollLiveTailKey,
   scrollLiveTailWheel,
   setLiveTailPinnedScrollTop,
   type ChatDisclosureSettleDetail,
@@ -3271,22 +3272,15 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     startInitialBottomPin();
   }, [startInitialBottomPin, stopInitialBottomPin]);
 
-  const scrollUserMsgToTop = useCallback(() => {
-    stopInitialBottomPin();
+  const scrollSentPromptToBottom = useCallback(() => {
     const container = scrollContainerRef.current;
-    const el = lastUserMsgRef.current;
-    if (!container || !el || !el.isConnected || !container.contains(el) || container.clientHeight === 0 || container.getClientRects().length === 0) return false;
-    const elAbsTop = el.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop;
-    const targetScrollTop = Math.max(0, elAbsTop - 16);
-    liveTailPinnedScrollTopRef.current = targetScrollTop;
-    container.dispatchEvent(new Event(CHAT_TAIL_SPACER_SYNC_EVENT));
-    ignoreProgrammaticScrollUntilRef.current = Date.now() + PROGRAMMATIC_SCROLL_IGNORE_MS;
-    // Virtual rows publish measured heights in the next frame. A smooth
-    // animation still sits at the old viewport when that frame captures its
-    // reading anchor, so the correction can cancel the send jump entirely.
-    container.scrollTo({ top: targetScrollTop, behavior: "instant" });
-    return Math.abs(container.scrollTop - targetScrollTop) <= 2;
-  }, [stopInitialBottomPin]);
+    if (!container?.clientHeight || container.getClientRects().length === 0) return false;
+    stopInitialBottomPin();
+    // A hidden chat may already contain a long reply when it becomes visible.
+    // Align the conversation tail even if the new user row is above it.
+    scrollToBottom("instant");
+    return true;
+  }, [scrollToBottom, stopInitialBottomPin]);
 
   const clampLiveTailScroll = useCallback((): boolean => {
     const container = scrollContainerRef.current;
@@ -3297,26 +3291,18 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       setLiveTailPinnedScrollTop(container, null);
       return false;
     }
-    const maxScrollTop = getLiveTailScrollLimit({
-      scrollHeight: container.scrollHeight,
-      scrollTop: container.scrollTop,
-      clientHeight: container.clientHeight,
-      transientTailHeight: spacer.offsetHeight,
-      pinnedScrollTop: liveTailPinnedScrollTopRef.current,
-    });
-    if (container.scrollTop <= maxScrollTop + 1) return false;
+    if (!clampLiveTailScrollPosition(container, liveTailPinnedScrollTopRef.current)) return false;
     ignoreProgrammaticScrollUntilRef.current = Date.now() + PROGRAMMATIC_SCROLL_IGNORE_MS;
-    container.scrollTop = maxScrollTop;
     return true;
   }, []);
 
   const retryPendingScrollToUser = useCallback(() => {
     if (!viewVisible || loading || !pendingScrollToUserRef.current) return;
-    if (scrollUserMsgToTop()) {
+    if (scrollSentPromptToBottom()) {
       pendingScrollToUserRef.current = false;
       initialScrollDoneRef.current = true;
     }
-  }, [viewVisible, loading, scrollUserMsgToTop]);
+  }, [viewVisible, loading, scrollSentPromptToBottom]);
 
   const markUserScrollIntent = useCallback((event: Event) => {
     const container = scrollContainerRef.current;
@@ -3348,6 +3334,10 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       // Dragging the custom rail explicitly takes control of the viewport.
       direction = -1;
     }
+    if (direction > 0 && !isRail) {
+      const maxContentScrollTop = Math.max(0, measureChatContentScrollHeight(container) - container.clientHeight);
+      if (maxContentScrollTop - container.scrollTop <= 8) return;
+    }
     stopInitialBottomPin();
     userScrollIntentUntilRef.current = Date.now() + USER_SCROLL_INTENT_MS;
     if (!direction || (!agentRunningRef.current && !bashRunningRef.current)) return;
@@ -3363,11 +3353,13 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   }, [viewVisible, liveOutputAutoScrollEnabled, stopInitialBottomPin]);
 
   const handleScrollPositionChange = useCallback(() => {
-    if (!viewVisible) return;
+    const container = scrollContainerRef.current;
+    if (!viewVisible || !container) return;
     if (clampLiveTailScroll()) return;
     if (!agentRunningRef.current && !bashRunningRef.current) return;
     if (Date.now() < ignoreProgrammaticScrollUntilRef.current) return;
     if (Date.now() > userScrollIntentUntilRef.current) return;
+    if (measureChatContentScrollHeight(container) - container.clientHeight - container.scrollTop <= 8) return;
     completionScrollAllowedRef.current = false;
     if (liveOutputAutoScrollEnabled) {
       liveOutputFollowRef.current = false;
@@ -3446,17 +3438,24 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   }, [data?.tree, activeLeafId, handleLeafChange, onBranchDataChange]);
 
   useEffect(() => {
-    window.addEventListener("keydown", markUserScrollIntent, true);
+    const onKeyDown = (event: KeyboardEvent) => {
+      markUserScrollIntent(event);
+      const container = scrollContainerRef.current;
+      if (viewVisible && container) {
+        scrollLiveTailKey(container, event, liveTailPinnedScrollTopRef.current);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
     // Capture the custom rail before its drag handler stops propagation, and
     // capture wheel input on the rail before it scrolls the chat viewport.
     window.addEventListener("pointerdown", markUserScrollIntent, { capture: true, passive: true });
     window.addEventListener("wheel", markUserScrollIntent, { capture: true, passive: true });
     return () => {
-      window.removeEventListener("keydown", markUserScrollIntent, true);
+      window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("pointerdown", markUserScrollIntent, true);
       window.removeEventListener("wheel", markUserScrollIntent, true);
     };
-  }, [markUserScrollIntent]);
+  }, [markUserScrollIntent, viewVisible]);
 
   useEffect(() => {
     const container = scrollContainerRef.current;
@@ -3478,9 +3477,6 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       ignoreProgrammaticScrollUntilRef.current = Date.now() + PROGRAMMATIC_SCROLL_IGNORE_MS;
       // Remember that follow was only paused to inspect a disclosure so
       // collapsing back at the bottom can seamlessly resume live following.
-      // Never overwrite liveTailPinnedScrollTopRef with container.scrollTop:
-      // that pin belongs solely to scrollUserMsgToTop and must not strand
-      // collapsed blank space below real content.
       if (wasFollowing) disclosurePausedFollowRef.current = true;
     };
     const onDisclosureSettle = (event: Event) => {
@@ -3557,6 +3553,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     // scroll until that container is mounted, otherwise switching sessions
     // can leave the newly selected conversation at the top.
     if (!viewVisible || loading || messages.length === 0) return;
+    if (!scrollContainerRef.current?.clientHeight) return;
     // Revealing an unchanged idle chat is not a completion event. Keep the
     // reader's position, but reconcile a run that finished while hidden.
     const previous = lastScrollUpdateRef.current;
@@ -3565,17 +3562,14 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     lastScrollUpdateRef.current = { count: messages.length, running: agentRunning, autoScroll: liveOutputAutoScrollEnabled };
 
     if (pendingScrollToUserRef.current) {
-      if (scrollUserMsgToTop()) {
-        pendingScrollToUserRef.current = false;
-        initialScrollDoneRef.current = true;
-      }
+      retryPendingScrollToUser();
     } else if (!initialScrollDoneRef.current) {
       initialScrollDoneRef.current = true;
       startInitialBottomPin();
     } else if (changed && !agentRunningRef.current && !bashRunningRef.current && completionScrollAllowedRef.current && liveOutputAutoScrollEnabled) {
       scrollToBottom("smooth");
     }
-  }, [viewVisible, messages.length, agentRunning, liveOutputAutoScrollEnabled, loading, scrollToBottom, scrollUserMsgToTop, startInitialBottomPin]);
+  }, [viewVisible, messages.length, agentRunning, liveOutputAutoScrollEnabled, loading, scrollToBottom, retryPendingScrollToUser, startInitialBottomPin]);
 
   // Load model list
   useEffect(() => {

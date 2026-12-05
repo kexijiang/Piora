@@ -316,7 +316,8 @@ export function getChatWheelDirection(container: HTMLElement, event: WheelEvent)
 
 export function getChatScrollKeyDirection(event: KeyboardEvent): number {
   const target = event.target instanceof Element ? event.target : null;
-  if (event.defaultPrevented || target?.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])")) return 0;
+  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey
+    || target?.closest("input, textarea, select, [role='menu'], [contenteditable]:not([contenteditable='false'])")) return 0;
   switch (event.key) {
     case "ArrowUp":
     case "PageUp":
@@ -340,17 +341,82 @@ export function isChatScrollRailTarget(container: HTMLElement, target: Element |
   return Boolean(rail && container.parentElement?.contains(rail));
 }
 
+function getActiveLiveTailScrollLimit(container: HTMLElement, pinnedScrollTop: number | null): number | null {
+  const spacer = container.querySelector<HTMLElement>("[data-chat-tail-spacer]");
+  if (!container.clientHeight || !spacer?.offsetHeight) return null;
+  const realBottom = Math.max(0, measureChatContentScrollHeight(container) - container.clientHeight);
+  return Math.min(container.scrollHeight - container.clientHeight, Math.max(realBottom, pinnedScrollTop ?? 0));
+}
+
 /** Consume viewport wheel input before the compositor enters the invisible tail.
  * Correcting scrollTop in a later scroll event produces visible bounce on Windows.
  */
 export function scrollLiveTailWheel(container: HTMLElement, event: WheelEvent, pinnedScrollTop: number | null): boolean {
-  const spacer = container.querySelector<HTMLElement>("[data-chat-tail-spacer]");
-  if (!spacer || !event.cancelable || !getChatWheelDirection(container, event)) return false;
-  const max = getLiveTailScrollLimit({ scrollHeight: container.scrollHeight, scrollTop: container.scrollTop, clientHeight: container.clientHeight, transientTailHeight: spacer.offsetHeight, pinnedScrollTop });
+  const max = getActiveLiveTailScrollLimit(container, pinnedScrollTop);
+  if (max === null || !event.cancelable || !getChatWheelDirection(container, event)) return false;
   const unit = event.deltaMode === 2 ? container.clientHeight : event.deltaMode === 1 ? 16 : 1;
   const top = Math.max(0, Math.min(max, container.scrollTop + event.deltaY * unit));
   event.preventDefault();
   if (Math.abs(top - container.scrollTop) > 0.01) container.scrollTo({ top, behavior: "instant" });
+  return true;
+}
+
+/** Consume viewport scroll keys (PageDown / End / ArrowDown / Space) before
+ * native key scrolling can jump into an active live-tail spacer.
+ */
+export function scrollLiveTailKey(container: HTMLElement, event: KeyboardEvent, pinnedScrollTop: number | null): boolean {
+  const max = getActiveLiveTailScrollLimit(container, pinnedScrollTop);
+  if (max === null || !event.cancelable) return false;
+  const target = event.target instanceof Element ? event.target : null;
+  const isRail = isChatScrollRailTarget(container, target);
+  const inViewport = container.contains(target) || isRail
+    || (typeof document !== "undefined" && (target === document.body || target === document.documentElement));
+  if (!inViewport) return false;
+  const direction = getChatScrollKeyDirection(event);
+  if (!direction || (!isRail && container.contains(target) && nestedChatCanScroll(container, target, direction))) return false;
+  const lineStep = 56;
+  const pageStep = Math.max(lineStep, container.clientHeight * 0.85);
+  let nextTop: number;
+  switch (event.key) {
+    case "Home":
+      nextTop = 0;
+      break;
+    case "End":
+      nextTop = max;
+      break;
+    case "ArrowUp":
+      nextTop = container.scrollTop - lineStep;
+      break;
+    case "ArrowDown":
+      nextTop = container.scrollTop + lineStep;
+      break;
+    case "PageUp":
+      nextTop = container.scrollTop - pageStep;
+      break;
+    case "PageDown":
+      nextTop = container.scrollTop + pageStep;
+      break;
+    case " ":
+    case "Space":
+    case "Spacebar":
+      nextTop = container.scrollTop + (event.shiftKey ? -pageStep : pageStep);
+      break;
+    default:
+      return false;
+  }
+  const top = Math.max(0, Math.min(max, nextTop));
+  event.preventDefault();
+  if (Math.abs(top - container.scrollTop) > 0.01) container.scrollTo({ top, behavior: "instant" });
+  return true;
+}
+
+/** Hard-clamp any non-wheel scroll (scrollbar drag, track click, trackpad
+ * inertia, touch fling) before the viewport rests inside a live-tail spacer.
+ */
+export function clampLiveTailScrollPosition(container: HTMLElement, pinnedScrollTop: number | null): boolean {
+  const maxScrollTop = getActiveLiveTailScrollLimit(container, pinnedScrollTop);
+  if (maxScrollTop === null || container.scrollTop <= maxScrollTop + 0.5) return false;
+  container.scrollTo({ top: maxScrollTop, behavior: "instant" });
   return true;
 }
 

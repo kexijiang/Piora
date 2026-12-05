@@ -241,7 +241,20 @@ export function UserMessageView({
           onRetryWithoutImages={onRetryWithoutImages ? () => onRetryWithoutImages(message, entryId) : undefined}
         />
       ) : sendError && (
-        <div role="alert" style={{ marginTop: -10, marginBottom: 10, color: "var(--status-failed, #dc2626)", fontSize: "var(--text-xs)", maxWidth: "85%" }}>
+        <div
+          role="alert"
+          className="message-user-send-error"
+          style={{
+            marginTop: 6,
+            marginBottom: 4,
+            color: "var(--status-failed, #dc2626)",
+            fontSize: "var(--text-xs)",
+            lineHeight: 1.45,
+            maxWidth: "85%",
+            textAlign: "right",
+            overflowWrap: "anywhere",
+          }}
+        >
           {t(message.sendUnconfirmed ? "chat.sendUnconfirmed" : "chat.sendFailed")}：{sendError}
         </div>
       )}

@@ -170,7 +170,8 @@ function ChatHistoryContent({ visible: _visible, messages: savedMessages, hasOld
 
   // Mount the newly sent prompt before the session hook's layout scroll runs.
   const pendingUserKey = pendingScrollToUserRef.current ? base.userRowKey : undefined;
-  return <VirtualList keys={keys} pinnedKeys={pendingUserKey ? [pendingUserKey] : []} estimate={160} initialTail scrollContainer={scrollContainer} handleRef={list} renderItem={(_key, rowIndex) => {
+  // During live output the session owns following so a resize cannot override a reader's position.
+  return <VirtualList keys={keys} pinnedKeys={pendingUserKey ? [pendingUserKey] : []} estimate={160} initialTail keepBottomOnContentResize={!busy && !streaming} scrollContainer={scrollContainer} handleRef={list} renderItem={(_key, rowIndex) => {
     const row = rows.get(rowIndex)!;
     if (row.modelChange) return <ModelChangeNotice notice={row.modelChange} modelNames={messageProps.modelNames} />;
     if (row.operation) return commandActions ? <ChatCommandCard record={row.operation} actions={commandActions} /> : null;

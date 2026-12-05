@@ -49,8 +49,9 @@ import { useAgentThemeMoodPublisher } from "@/hooks/useAgentThemeMood";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { copyText } from "@/lib/clipboard";
 import { getFileName } from "@/lib/file-paths";
-import { resolveFileReferenceTarget } from "@/lib/file-references";
+import { resolveFileReferenceTarget, type OpenFileReference } from "@/lib/file-references";
 import { showPioraMessage } from "./PioraMessage";
+import { openChatFile } from "./file-viewer/open-chat-file";
 import { buildAtMentionText, buildFileAtMentionsText, buildFileLineMentionText } from "@/lib/file-fuzzy";
 import { getInitialNavigation } from "@/lib/initial-navigation";
 import { historyLocationUrl, readHistoryLocation, type HistoryChatControls, type HistoryLocation } from "@/lib/history-navigation";
@@ -1617,12 +1618,13 @@ export function AppShell() {
   const handleOpenFile = useCallback((
     filePath: string,
     fileName: string,
-    options?: { sourceSessionId?: string | null; modeHint?: "diff"; line?: number; column?: number },
+    options?: { sourceSessionId?: string | null; modeHint?: "diff"; line?: number; column?: number; preferBuiltIn?: boolean },
   ) => {
     const sourceSessionId = options?.sourceSessionId;
     const modeHint = options?.modeHint;
     const revealLine = options?.line;
     const revealColumn = options?.column;
+    const preferBuiltIn = options?.preferBuiltIn;
     const tabId = `file:${filePath}`;
     setClosedFileTabs((current) => current.filter((tab) => tab.id !== tabId));
     setFileTabs((prev) => {
@@ -1635,17 +1637,20 @@ export function AppShell() {
           cwd: workspaceCwd ?? undefined,
           sourceSessionId,
           initialDisplayMode: modeHint,
+          ...(preferBuiltIn ? { preferBuiltIn } : {}),
           ...(revealLine ? { revealLine, revealColumn, revealKey: Date.now() } : {}),
         }];
       }
       const sourceUnchanged = !sourceSessionId || existing.sourceSessionId === sourceSessionId;
       const modeUnchanged = !modeHint || existing.initialDisplayMode === modeHint;
-      if (sourceUnchanged && modeUnchanged && !revealLine) return prev;
+      const builtInUnchanged = preferBuiltIn === undefined || existing.preferBuiltIn === preferBuiltIn;
+      if (sourceUnchanged && modeUnchanged && builtInUnchanged && !revealLine) return prev;
       return prev.map((t) => {
         if (t.id !== tabId) return t;
         const next: Tab = { ...t };
         if (sourceSessionId) next.sourceSessionId = sourceSessionId;
         if (modeHint) next.initialDisplayMode = modeHint;
+        if (preferBuiltIn !== undefined) next.preferBuiltIn = preferBuiltIn;
         if (revealLine) { next.revealLine = revealLine; next.revealColumn = revealColumn; next.revealKey = Date.now(); }
         return next;
       });
@@ -1658,17 +1663,21 @@ export function AppShell() {
     if (isMobile) setSidebarOpen(false);
   }, [workspaceCwd, isMobile, setRightPanelOpen, setRightPanelTab]);
 
-  const handleOpenLinkedFile = useCallback((filePath: string) => {
+  const handleOpenLinkedFile = useCallback<OpenFileReference>((filePath, options) => {
     const cwd = selectedSession?.cwd ?? newSessionCwd ?? activeCwd ?? undefined;
     const reference = resolveFileReferenceTarget(filePath, cwd);
     if (!reference) {
       void showPioraMessage({ title: translate("fileReference.unavailable"), message: translate("fileReference.invalidPath", { path: filePath }), tone: "error", presentation: "notice", durationMs: 5000, actions: [{ id: "done", label: translate("i18n.close") }] });
       return;
     }
-    handleOpenFile(reference.filePath, getFileName(reference.filePath), {
+    const openInBuiltIn = (preferBuiltIn = false) => handleOpenFile(reference.filePath, getFileName(reference.filePath), {
       sourceSessionId: selectedSession?.id ?? null,
-      line: reference.line, column: reference.column,
+      line: reference.line,
+      column: reference.column,
+      ...(preferBuiltIn ? { preferBuiltIn: true } : {}),
     });
+    if (options?.preferBuiltIn) openInBuiltIn(true);
+    else void openChatFile(reference.filePath, openInBuiltIn, translate);
   }, [activeCwd, handleOpenFile, newSessionCwd, selectedSession?.cwd, selectedSession?.id, translate]);
 
   const handleCloseFileTab = useCallback(async (tabId: string) => {

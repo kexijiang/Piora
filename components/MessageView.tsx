@@ -33,6 +33,7 @@ import type {
 } from "@/lib/types";
 import { AliIcon } from "./AliIcon";
 import { ChatContentContextMenu } from "./ChatContentContextMenu";
+import type { OpenFileReference } from "@/lib/file-references";
 import { LazyMarkdownBody as MarkdownBody } from "./LazyMarkdownBody";
 import { ProcessStack } from "./ProcessStack";
 import { SubagentTaskCard } from "./SubagentTaskCard";
@@ -72,7 +73,7 @@ interface Props {
   toolResults?: Pick<ReadonlyMap<string, ToolResultMessage>, "get">;
   modelNames?: Record<string, string>;
   cwd?: string;
-  onOpenFile?: (filePath: string) => void;
+  onOpenFile?: OpenFileReference;
   entryId?: string;
   onFork?: (entryId: string) => void;
   forking?: boolean;
@@ -106,7 +107,7 @@ export const MessageView = memo(function MessageView(props: Props) {
     <HistoryModeContext.Provider value={history}>
       <ToolRunActiveContext.Provider value={!history && (props.toolRunActive ?? props.isStreaming ?? false)}>
         <HistoryVersionContext.Provider value={props.historyVersion}>
-          <ChatContentContextMenu cwd={props.cwd} onOpenFile={props.onOpenFile}>
+          <ChatContentContextMenu cwd={props.cwd} sessionId={props.sessionId} onOpenFile={props.onOpenFile}>
             <DeferredEntryContent sessionId={props.sessionId} message={props.message} render={message => <MessageContent
               {...props}
               message={message}

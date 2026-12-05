@@ -4,7 +4,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { createPortal } from "react-dom";
 import { copyText } from "@/lib/clipboard";
 import { resolveLocalFileHref } from "@/lib/file-links";
-import { FILE_REFERENCE_HREF, formatFileReference, parseFileReference, resolveFileReferenceTarget } from "@/lib/file-references";
+import { buildFileMetaUrl, openFileWithSystemDefaultApp } from "@/lib/file-preview/open-linked-file";
+import { FILE_REFERENCE_HREF, formatFileReference, parseFileReference, resolveFileReferenceTarget, type OpenFileReference } from "@/lib/file-references";
+import { canOpenWithSystemDefaultApp, getFileViewerKind } from "@/lib/file-types";
 import { useI18n } from "@/hooks/useI18n";
 import { AliIcon } from "./AliIcon";
 import styles from "./ChatContentContextMenu.module.css";
@@ -37,7 +39,7 @@ function contextTarget(element: Element, cwd?: string): Target {
 }
 
 /** One delegated menu per message, including links nested in tool result cards. */
-export function ChatContentContextMenu({ children, cwd, onOpenFile }: { children: ReactNode; cwd?: string; onOpenFile?: (path: string) => void }) {
+export function ChatContentContextMenu({ children, cwd, sessionId, onOpenFile }: { children: ReactNode; cwd?: string; sessionId?: string; onOpenFile?: OpenFileReference }) {
   const [menu, setMenu] = useState<MenuState | null>(null);
   const close = useCallback(() => setMenu(null), []);
   const show = (element: Element, container: HTMLElement, x: number, y: number) => {
@@ -66,11 +68,11 @@ export function ChatContentContextMenu({ children, cwd, onOpenFile }: { children
       }
     }}>
     {children}
-    {menu ? <ContentMenu key={`${menu.x}:${menu.y}:${menu.target.path ?? menu.target.href ?? menu.target.text}`} menu={menu} onClose={close} onOpenFile={onOpenFile} /> : null}
+    {menu ? <ContentMenu key={`${menu.x}:${menu.y}:${menu.target.path ?? menu.target.href ?? menu.target.text}`} menu={menu} onClose={close} onOpenFile={onOpenFile} sessionId={sessionId} /> : null}
   </div>;
 }
 
-function ContentMenu({ menu, onClose, onOpenFile }: { menu: MenuState; onClose: () => void; onOpenFile?: (path: string) => void }) {
+function ContentMenu({ menu, onClose, onOpenFile, sessionId }: { menu: MenuState; onClose: () => void; onOpenFile?: OpenFileReference; sessionId?: string }) {
   const { t } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
   const [error, setError] = useState("");
@@ -120,6 +122,9 @@ function ContentMenu({ menu, onClose, onOpenFile }: { menu: MenuState; onClose: 
   };
   const copy = (value: string) => { void run(() => copyText(value), "chatContext.copyFailed"); };
   const { target, selection } = menu;
+  const filePath = target.filePath;
+  const allowSystemOpen = Boolean(filePath && canOpenWithSystemDefaultApp(filePath));
+  const revealOnly = Boolean(filePath && !allowSystemOpen && getFileViewerKind(filePath) === "unsupported");
 
   return createPortal(<div ref={ref} className={styles.menu} role="menu" aria-label={t("chatContext.menu")} aria-busy={busy}
     style={{ left: menu.x, top: menu.y }} onContextMenu={event => { event.preventDefault(); event.stopPropagation(); }}
@@ -138,10 +143,27 @@ function ContentMenu({ menu, onClose, onOpenFile }: { menu: MenuState; onClose: 
     {target.path ? <>
       <button type="button" role="menuitem" aria-disabled={busy} onClick={() => copy(target.path!)}><AliIcon name="copy" size={15} />{t("files.copyPath")}</button>
       {target.filePath && target.filePath !== target.path ? <button type="button" role="menuitem" aria-disabled={busy} onClick={() => copy(target.filePath!)}><AliIcon name="copy" size={15} />{t("chatContext.copyFilePath")}</button> : null}
-      <button type="button" role="menuitem" aria-disabled={busy || !target.filePath || !desktop?.revealPath} disabled={!target.filePath || !desktop?.revealPath}
+      <button type="button" role="menuitem" aria-disabled={busy || !filePath || !desktop?.revealPath} disabled={!filePath || !desktop?.revealPath}
         title={!desktop?.revealPath ? t("chatContext.desktopOnly") : undefined}
-        onClick={() => { void run(() => target.filePath && desktop?.revealPath ? desktop.revealPath(target.filePath) : Promise.resolve(false), "chatContext.revealFailed"); }}><AliIcon name="folder-open" size={15} />{t("chatContext.reveal")}</button>
-      {target.openPath && onOpenFile ? <button type="button" role="menuitem" aria-disabled={busy} onClick={() => { if (busy) return; closeAndRestoreFocus(); onOpenFile(target.openPath!); }}><AliIcon name="file" size={15} />{t("files.openInPiora")}</button> : null}
+        onClick={() => {
+          const revealPath = desktop?.revealPath;
+          if (!filePath || !revealPath) return;
+          void run(async () => {
+            if (revealOnly) {
+              const response = await fetch(buildFileMetaUrl(filePath, { sessionId }), { cache: "no-store", redirect: "error" });
+              if (!response.ok || !active.current) return false;
+            }
+            return revealPath(filePath);
+          }, "chatContext.revealFailed");
+        }}><AliIcon name="folder-open" size={15} />{t("chatContext.reveal")}</button>
+      {filePath && target.openPath && allowSystemOpen && desktop?.openPath ? <button type="button" role="menuitem" aria-disabled={busy}
+        onClick={() => {
+          void run(async () => {
+            const result = await openFileWithSystemDefaultApp({ filePath, desktop });
+            return result.kind === "opened-external";
+          }, "files.openWithDefaultAppFailed");
+        }}><AliIcon name="export" size={15} />{t("files.openWithDefaultApp")}</button> : null}
+      {target.openPath && onOpenFile && !revealOnly ? <button type="button" role="menuitem" aria-disabled={busy} onClick={() => { if (busy) return; closeAndRestoreFocus(); onOpenFile(target.openPath!, { preferBuiltIn: true }); }}><AliIcon name="file" size={15} />{t("files.openInPiora")}</button> : null}
     </> : target.href ? <button type="button" role="menuitem" aria-disabled={busy} onClick={() => copy(target.href!)}><AliIcon name="link" size={15} />{t("chatContext.copyLink")}</button> : null}
     {target.text && target.text !== selection && target.text !== (target.path ?? target.href) ? <button type="button" role="menuitem" aria-disabled={busy} onClick={() => copy(target.text)}><AliIcon name="copy" size={15} />{t("chatContext.copyText")}</button> : null}
     {error ? <p className={styles.error} role="alert">{error}</p> : null}

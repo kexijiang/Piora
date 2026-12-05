@@ -132,19 +132,11 @@ export function ChatTailSpacer({
       let targetScrollTop: number | null = null;
 
       if (pendingScrollToUserRef.current) {
-        const userEl = lastUserMsgRef.current;
-        if (userEl && userEl.isConnected && container.contains(userEl)) {
-          bindingRef.current = capturePromptBinding(userEl);
-          const userAbsTop = userEl.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop;
-          targetScrollTop = Math.max(0, userAbsTop - USER_PROMPT_TOP_INSET);
-        } else {
-          // Hold one viewport briefly while the newly sent prompt row mounts.
-          applyHeight(clientHeight);
-          return;
-        }
+        // Newly sent messages stay at the bottom of the conversation rather than
+        // inflating a viewport-sized blank tail below them.
+        bindingRef.current = null;
+        pinnedScrollTopRef.current = null;
       } else if (pinnedScrollTopRef.current !== null) {
-        // Bind on first observation if a pin was established without pending flag
-        // (e.g. a caller directly invoking scrollUserMsgToTop).
         if (!bindingRef.current && lastUserMsgRef.current?.isConnected && container.contains(lastUserMsgRef.current)) {
           bindingRef.current = capturePromptBinding(lastUserMsgRef.current);
         }
@@ -155,8 +147,6 @@ export function ChatTailSpacer({
           targetScrollTop = promptPinTop;
           pinnedScrollTopRef.current = promptPinTop;
         } else {
-          // Bound prompt is currently virtualized offscreen: retain its pinned offset
-          // rather than jumping to a newer steer / follow-up user message.
           targetScrollTop = pinnedScrollTopRef.current;
         }
       } else {

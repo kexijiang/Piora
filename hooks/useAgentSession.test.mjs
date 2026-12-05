@@ -1875,7 +1875,7 @@ test("pins a newly selected session to the bottom while async content settles", 
   );
 
   assert.match(pinSource, /followChatBottom\(container, \(\) => scrollToBottom\("instant"\)\)/);
-  const jumpSource = source.slice(source.indexOf("const handleScrollToBottom"), source.indexOf("const scrollUserMsgToTop"));
+  const jumpSource = source.slice(source.indexOf("const handleScrollToBottom"), source.indexOf("const scrollSentPromptToBottom"));
   assert.match(jumpSource, /startInitialBottomPin\(\)/);
   assert.match(userIntentSource, /stopInitialBottomPin\(\)/);
 });
@@ -1911,7 +1911,7 @@ test("manual scrolling pauses live follow until jump-to-latest resumes it", () =
   );
   const jumpSource = source.slice(
     source.indexOf("const handleScrollToBottom"),
-    source.indexOf("const scrollUserMsgToTop"),
+    source.indexOf("const scrollSentPromptToBottom"),
   );
 
   assert.match(scrollIntentSource, /event instanceof WheelEvent/);
@@ -1935,11 +1935,14 @@ test("clamps the native chat scroller before it enters the live tail spacer", ()
     source.indexOf("const handleScrollPositionChange"),
     source.indexOf("// Load session on mount"),
   );
+  const keydownSource = source.slice(
+    source.indexOf("const onKeyDown = (event: KeyboardEvent)"),
+    source.indexOf("window.addEventListener(\"pointerdown\""),
+  );
 
-  assert.match(clampSource, /getLiveTailScrollLimit/);
-  assert.match(clampSource, /pinnedScrollTop: liveTailPinnedScrollTopRef\.current/);
-  assert.match(clampSource, /container\.scrollTop = maxScrollTop/);
+  assert.match(clampSource, /clampLiveTailScrollPosition\(container, liveTailPinnedScrollTopRef\.current\)/);
   assert.match(positionChangeSource, /if \(clampLiveTailScroll\(\)\) return/);
+  assert.match(keydownSource, /scrollLiveTailKey\(container, event, liveTailPinnedScrollTopRef\.current\)/);
 });
 
 

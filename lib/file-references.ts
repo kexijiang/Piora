@@ -1,6 +1,7 @@
 import { resolveLocalFileHref, resolveWorkspaceFilePath } from "./file-links";
 
 export interface FileReference { path: string; line?: number; column?: number }
+export type OpenFileReference = (filePath: string, options?: { preferBuiltIn?: boolean }) => void;
 export const FILE_REFERENCE_HREF = "#piora-file=";
 export const FILE_REFERENCE_INSTRUCTIONS = "When linking local files in replies, put the full workspace-relative path (or absolute path for files outside the workspace) and optional :line:column in the Markdown link target, and keep the visible link label concise (for example `[name.ts](path/to/name.ts:12)`).";
 

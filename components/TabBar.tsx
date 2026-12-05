@@ -18,6 +18,7 @@ export interface Tab {
   revealLine?: number;
   revealColumn?: number;
   revealKey?: number;
+  preferBuiltIn?: boolean;
   isDirty?: boolean;
 }
 

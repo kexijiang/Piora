@@ -30,7 +30,6 @@ import type { NewSessionInitialPrompt } from "./new-session-types";
 import { persistentChatInputOptions } from "@/lib/chat-command-input";
 import { ChatMinimap } from "./ChatMinimap";
 import { ChatScrollRail } from "./ChatScrollRail";
-import { ChatTailSpacer } from "./ChatTailSpacer";
 import { useI18n } from "@/hooks/useI18n";
 import { useAgentSession, type AgentPhase, type NoticeItem, type SlashCommandInfo } from "@/hooks/useAgentSession";
 import { TaskDuration } from "./TaskDuration";
@@ -250,8 +249,6 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
     sessionIdRef, messagesEndRef, scrollContainerRef, activityClockRef, statusClock,
     lastUserMsgRef,
     pendingScrollToUserRef,
-    liveTailPinnedScrollTopRef,
-    retryPendingScrollToUser,
     handleSend, handleResumeInterrupted, handleDismissInterruption, handleAbort, handleWorkflowAction, handleFork, handleBranch, handleNavigate, handleRewindRecovery, handleModelChange, handleScrollToBottom, pauseHistoryFollow, handleDeleteMessage, deletingMessage,
     handleCompact, handleDismissCompactError, handleDismissCompactResult, handleSteer, handleFollowUp, handlePromptWithStreamingBehavior, handleAbortCompaction,
     handlePendingInputAction,
@@ -1009,7 +1006,7 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
         >
           <div>
             {loadError}
-            <NoticeShelf notices={notices} align="right" />
+            <NoticeShelf notices={notices} />
             {chatCommands.records.map(record => <ChatCommandCard key={record.commandId} record={record} actions={commandActions} />)}
             {chatInputElement}
           </div>
@@ -1017,21 +1014,6 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
       ) : (
       <>
       <div className="relative flex flex-1 overflow-hidden">
-        <div
-          style={{
-            position: "absolute",
-            top: 12,
-            left: 0,
-            right: isMobile ? 0 : CHAT_MINIMAP_WIDTH,
-            zIndex: 40,
-            padding: `0 ${isMobile ? CHAT_COLUMN_PADDING : CHAT_COLUMN_RIGHT_PADDING}px 0 ${CHAT_COLUMN_LEFT_PADDING}px`,
-            pointerEvents: "none",
-          }}
-        >
-          <div className="chat-column">
-            <NoticeShelf notices={notices} floating align="right" />
-          </div>
-        </div>
         <div id="chat-scroll-container" ref={scrollContainerRef} className="chat-scroll-container flex-1 overflow-y-auto pt-4">
           <SideChatSelectionMenu
             containerRef={scrollContainerRef}
@@ -1122,17 +1104,6 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
 
             <div ref={messagesEndRef} />
             </div>
-
-            {agentRunning && (
-              <ChatTailSpacer
-                scrollContainer={scrollContainerRef}
-                lastUserMsgRef={lastUserMsgRef}
-                pinnedScrollTopRef={liveTailPinnedScrollTopRef}
-                pendingScrollToUserRef={pendingScrollToUserRef}
-                syncKey={`${visible ? 1 : 0}:${messages.length}`}
-                onSpacerReady={retryPendingScrollToUser}
-              />
-            )}
             </div>
           </div>
         </div>
@@ -1190,6 +1161,7 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
           }}
         >
           <div className="chat-column">
+            <NoticeShelf notices={notices} />
             <TaskDuration
               locale={locale}
               key={session?.id ?? sessionIdRef.current ?? "new"}
@@ -1243,11 +1215,11 @@ function ExtensionWidgets({ widgets }: { widgets: Array<{ key: string; lines: st
   );
 }
 
-function NoticeShelf({ notices, floating = false, align = "left" }: { notices: NoticeItem[]; floating?: boolean; align?: "left" | "right" }) {
+function NoticeShelf({ notices }: { notices: NoticeItem[] }) {
   const { t } = useI18n();
   if (notices.length === 0) return null;
   return (
-    <div className={`notice-shelf${floating ? " is-floating" : ""}${align === "right" ? " is-right" : ""}`}>
+    <div className="notice-shelf">
       {notices.map((notice, index) => {
         const timeout = notice.type === "error" ? modelTimeoutDisplay(notice.message) : null;
         return (

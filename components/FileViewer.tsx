@@ -9,7 +9,7 @@ import {
   useMemo,
   useId,
 } from "react";
-import { getFileViewerKind, isMarkdownPath } from "@/lib/file-types";
+import { canOpenWithSystemDefaultApp, getFileViewerKind, isMarkdownPath } from "@/lib/file-types";
 import { getFileDirectory, getFileName, getRelativeFilePath } from "@/lib/file-paths";
 import { normalizeDisplayMath } from "@/lib/markdown";
 import { useMarkdownRehypePlugins } from "@/hooks/useMarkdownRehypePlugins";
@@ -79,14 +79,25 @@ function FileViewerContent({
   revealLine,
   revealColumn,
   revealKey,
+  preferBuiltIn = false,
   active = true,
   onDirtyChange,
   onSaved,
   onLocateFile,
 }: FileViewerProps & { onLocateFile: (path: string) => void }) {
+  const [forceTextPath, setForceTextPath] = useState<string | null>(null);
   const viewerKind = getFileViewerKind(filePath);
-  if (viewerKind === "unsupported") {
-    return <UnsupportedFileViewer key={filePath} filePath={filePath} sourceSessionId={sourceSessionId} active={active} />;
+  const forceBuiltInText = (preferBuiltIn || forceTextPath === filePath) && canOpenWithSystemDefaultApp(filePath);
+  if (viewerKind === "unsupported" && !forceBuiltInText) {
+    return (
+      <UnsupportedFileViewer
+        key={filePath}
+        filePath={filePath}
+        sourceSessionId={sourceSessionId}
+        active={active}
+        onTryBuiltIn={() => setForceTextPath(filePath)}
+      />
+    );
   }
   if (viewerKind === "image") {
     return <ImageViewer filePath={filePath} cwd={cwd} sourceSessionId={sourceSessionId} active={active} />;
@@ -109,6 +120,7 @@ function FileViewerContent({
       revealLine={revealLine}
       revealColumn={revealColumn}
       revealKey={revealKey}
+      builtInAttempted={forceBuiltInText}
       active={active}
       onDirtyChange={onDirtyChange}
       onSaved={onSaved}
@@ -128,11 +140,12 @@ function TextFileViewer({
   revealLine,
   revealColumn,
   revealKey,
+  builtInAttempted = false,
   active = true,
   onDirtyChange,
   onSaved,
   onLocateFile,
-}: FileViewerProps & { onLocateFile: (path: string) => void }) {
+}: FileViewerProps & { onLocateFile: (path: string) => void; builtInAttempted?: boolean }) {
   const updateBlockerId = useId();
   const { t } = useI18n();
   const [data, setData] = useState<FileData | null>(null);
@@ -658,7 +671,17 @@ function TextFileViewer({
   }
 
   if (error && !isDeletedDiff) {
-    if (unsupported) return <UnsupportedFileViewer key={filePath} filePath={filePath} sourceSessionId={sourceSessionId} active={active} />;
+    if (unsupported) {
+      return (
+        <UnsupportedFileViewer
+          key={filePath}
+          filePath={filePath}
+          sourceSessionId={sourceSessionId}
+          active={active}
+          builtInAttempted={builtInAttempted}
+        />
+      );
+    }
     if (missing) return <FileReferenceRecovery key={filePath} filePath={filePath} cwd={cwd} active={active} onFound={onLocateFile} />;
     return (
       <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "#f87171", fontSize: "var(--text-base)" }}>

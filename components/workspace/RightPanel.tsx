@@ -161,6 +161,7 @@ const FileViewerTabSlot = memo(function FileViewerTabSlot({
       revealLine={tab.revealLine}
       revealColumn={tab.revealColumn}
       revealKey={tab.revealKey}
+      preferBuiltIn={tab.preferBuiltIn}
       active={panelActive && selected}
       onDirtyChange={handleDirtyChange}
       onSaved={onRefresh}

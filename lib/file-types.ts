@@ -81,6 +81,32 @@ export function isDocumentPreviewPath(filePath: string): boolean {
   return documentPreviewKind(filePath) !== null;
 }
 
+const EXECUTABLE_FILE_EXT_RE = /^(?:exe|dll|msi|msp|msu|bat|cmd|com|scr|pif|vbe|jse|wsf|wsh|hta|cpl|reg|lnk|url|website|scf|shs|sct|msc|inf|xll|application|appref-ms|appx(?:bundle)?|msix(?:bundle)?|gadget|bin|app|command|pkg|dmg|deb|rpm|appimage|jar|desktop|apk|hap)$/i;
+const SCRIPT_FILE_EXT_RE = /^(?:ps1|ps1xml|psm1|psd1|vbs|js|mjs|cjs|py|pyw|rb|pl|sh|bash|zsh|fish)$/i;
+const UNSUPPORTED_FILE_EXT_RE = /^(?:xlsx?|xlsm|xlsb|doc|odt|ods|odp|key|pages|numbers|epub|zip|7z|rar|tar|gz|bz2|xz|mp4|mov|mkv|avi|wmv|flv|psd|ai|iso)$/i;
+
+function getLaunchFileExt(filePath: string): string {
+  // Check the base file even when Windows strips trailing dots/spaces or a stream name is present.
+  return getFileExt(getBaseName(filePath).split(":", 1)[0].replace(/[. ]+$/, ""));
+}
+
+/**
+ * Executable or OS-script formats must never be launched automatically via the
+ * system shell; callers should reveal them in the file manager instead.
+ */
+export function isExecutableFilePath(filePath: string): boolean {
+  const extension = getLaunchFileExt(filePath);
+  return EXECUTABLE_FILE_EXT_RE.test(extension) || SCRIPT_FILE_EXT_RE.test(extension);
+}
+
+/**
+ * Whether an unsupported file may be handed off to the OS default application
+ * (equivalent to double-clicking a non-executable document or archive).
+ */
+export function canOpenWithSystemDefaultApp(filePath: string): boolean {
+  return !getBaseName(filePath).includes(":") && !isExecutableFilePath(filePath);
+}
+
 /**
  * Select the UI used to open a file. The text viewer still validates the
  * actual bytes as UTF-8 and enforces the 1 MiB limit before it enables the
@@ -90,6 +116,6 @@ export function getFileViewerKind(filePath: string): FileViewerKind {
   if (isImagePath(filePath)) return "image";
   if (isAudioPath(filePath)) return "audio";
   if (isDocumentPreviewPath(filePath)) return "document";
-  if (/^(?:xlsx?|xlsm|doc|odt|ods|odp|zip|7z|rar|exe|dll|msi|bin)$/i.test(getFileExt(filePath))) return "unsupported";
+  if (EXECUTABLE_FILE_EXT_RE.test(getLaunchFileExt(filePath)) || UNSUPPORTED_FILE_EXT_RE.test(getFileExt(filePath))) return "unsupported";
   return "text";
 }

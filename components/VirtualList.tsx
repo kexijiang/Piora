@@ -28,6 +28,7 @@ interface Props {
   handleRef?: Ref<VirtualListHandle>;
   initialTail?: boolean;
   pinnedKeys?: readonly string[];
+  keepBottomOnContentResize?: boolean;
 }
 
 const MeasuredRow = memo(function MeasuredRow({ rowKey, measure, children }: { rowKey: string; measure: (key: string, height: number) => void; children: ReactNode }) {
@@ -58,7 +59,7 @@ const MeasuredRow = memo(function MeasuredRow({ rowKey, measure, children }: { r
 const INITIAL_WINDOW_ROWS = 10;
 
 /** Variable-height windowing with retained measurements and a stable scroll anchor. */
-export function VirtualList({ keys, renderItem, estimate, scrollContainer, handleRef, initialTail = false, pinnedKeys = [] }: Props) {
+export function VirtualList({ keys, renderItem, estimate, scrollContainer, handleRef, initialTail = false, pinnedKeys = [], keepBottomOnContentResize = true }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const parent = useRef<HTMLElement | null>(null);
   const heights = useRef(new Map<string, number>());
@@ -284,7 +285,7 @@ export function VirtualList({ keys, renderItem, estimate, scrollContainer, handl
     // Shrinking content can clamp native scrolling before ResizeObserver is
     // delivered. Preserve an already-visible bottom instead of interpreting
     // that clamp as navigation into older messages using the previous offsets.
-    if (scroller && viewportSnapshot.current.atBottom && !disclosureAnchor.current && !navigation.current && !isChatBottomFollowing(scroller)
+    if (keepBottomOnContentResize && scroller && viewportSnapshot.current.atBottom && !disclosureAnchor.current && !navigation.current && !isChatBottomFollowing(scroller)
       && !scroller.querySelector("[data-chat-tail-spacer]")) {
       resizeBottomAnchor.current = true;
       anchor.current = null;
@@ -302,7 +303,7 @@ export function VirtualList({ keys, renderItem, estimate, scrollContainer, handl
       // another scroll event can consume the old geometry.
       flushSync(() => setMeasurementVersion((version) => version + 1));
     });
-  }, [estimate, listTop, settleBottomResize]);
+  }, [estimate, keepBottomOnContentResize, listTop, settleBottomResize]);
 
   const measureChangedLayout = useCallback(() => {
     const element = root.current;
@@ -330,7 +331,7 @@ export function VirtualList({ keys, renderItem, estimate, scrollContainer, handl
       // Reaching the bottom with the wheel needs the same stable tail window
       // as an explicit jump. Keep it through row recycling and deferred sizes;
       // otherwise the native clamp can look like a request for older rows.
-      if (!navigation.current && !isChatBottomFollowing(element)
+      if (keepBottomOnContentResize && !navigation.current && !isChatBottomFollowing(element)
         && Math.abs(element.scrollHeight - element.clientHeight - element.scrollTop) <= 2
         && !element.querySelector("[data-chat-tail-spacer]")) {
         resizeBottomAnchor.current = true;
@@ -444,7 +445,7 @@ export function VirtualList({ keys, renderItem, estimate, scrollContainer, handl
       document.removeEventListener("pointerdown", onInput, true);
       document.removeEventListener("keydown", onInput);
     };
-  }, [scrollContainer, syncRange, cancelNavigation, releaseDisclosure, listTop, rememberViewport, settleBottomResize, measureChangedLayout, preserveElementPosition]);
+  }, [scrollContainer, syncRange, cancelNavigation, releaseDisclosure, listTop, rememberViewport, settleBottomResize, measureChangedLayout, preserveElementPosition, keepBottomOnContentResize]);
 
   useLayoutEffect(() => {
     const scroller = parent.current;
