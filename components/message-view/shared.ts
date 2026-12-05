@@ -19,26 +19,9 @@ export const ToolRunActiveContext = createContext(false);
 
 const MAX_THINKING_CACHE_ENTRIES = 100;
 const THINKING_LOAD_TIMEOUT_MS = 15_000;
-const USER_MESSAGE_COLLAPSE_LINE_THRESHOLD = 12;
-const USER_MESSAGE_PREVIEW_LINES = 8;
-const USER_MESSAGE_COLLAPSE_CHAR_THRESHOLD = 2_400;
-const USER_MESSAGE_PREVIEW_CHARS = 1_800;
 
 type ThinkingCacheEntry = { promise: Promise<string> };
 const thinkingContentCache = new Map<string, ThinkingCacheEntry>();
-
-export function getUserMessagePreview(content: string): { collapsible: boolean; preview: string; lineCount: number } {
-  const lines = content.split(/\r\n|\r|\n/);
-  const collapsible = lines.length > USER_MESSAGE_COLLAPSE_LINE_THRESHOLD
-    || content.length > USER_MESSAGE_COLLAPSE_CHAR_THRESHOLD;
-  if (!collapsible) return { collapsible: false, preview: content, lineCount: lines.length };
-
-  const linePreview = lines.slice(0, USER_MESSAGE_PREVIEW_LINES).join("\n");
-  const preview = linePreview.length > USER_MESSAGE_PREVIEW_CHARS
-    ? `${linePreview.slice(0, USER_MESSAGE_PREVIEW_CHARS).trimEnd()}…`
-    : linePreview;
-  return { collapsible: true, preview, lineCount: lines.length };
-}
 
 export function loadThinkingContent(sessionId: string, entryId: string, blockIndex: number, historyVersion?: string): Promise<string> {
   const key = `${sessionId}:${entryId}:${blockIndex}:${historyVersion ?? "chat"}`;

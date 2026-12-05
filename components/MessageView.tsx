@@ -55,7 +55,7 @@ import { InterruptionNotice } from "./message-view/InterruptionNotice";
 import { deriveAssistantInterruption, type RunInterruptionInfo } from "@/lib/prompt-interruption";
 import type { ModelSettingsFocusTarget } from "@/lib/model-image-error";
 
-export { getAutomationToolCardDetails, getUserMessagePreview } from "./message-view/shared";
+export { getAutomationToolCardDetails } from "./message-view/shared";
 
 const AutomationCard = dynamic(
   () => import("./AutomationPanel").then((module) => module.AutomationCard),

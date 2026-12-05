@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import { copyText } from "@/lib/clipboard";
 import { getMessageImageSource, messageImageUrl } from "@/lib/message-images";
@@ -10,14 +10,14 @@ import type { ImageContent, TextContent, UserMessage } from "@/lib/types";
 import { isEditedPlanImplementationMessage, isPlanImplementationMessage } from "@/lib/workflow/plan-prompt";
 import { MODEL_IMAGE_UNSUPPORTED, type ModelSettingsFocusTarget } from "@/lib/model-image-error";
 import { AliIcon } from "../AliIcon";
-import { DisclosureChevron } from "../ChatDisclosure";
+import { togglePreservingScroll } from "../ChatDisclosure";
 import { ImageUnsupportedFailureCard } from "../chat-input/ImageUnsupportedNotice";
 import { MessageImage, MessageImageViewer } from "../MessageImage";
 import { UserMessageText } from "../UserMessageText";
 import { useVirtualRowToggle } from "../VirtualRowState";
+import { UserMessageBody } from "./UserMessageBody";
 import {
   formatTime,
-  getUserMessagePreview,
   HistoryModeContext,
   HistoryVersionContext,
   imageSource,
@@ -62,7 +62,7 @@ export function UserMessageView({
   onSelectModel?: (provider: string, modelId: string) => Promise<boolean>;
   onOpenModels?: (target?: ModelSettingsFocusTarget) => void;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const [hovered, setHovered] = useState(false);
   const [copied, setCopied] = useState(false);
   const [retrying, setRetrying] = useState(false);
@@ -86,6 +86,7 @@ export function UserMessageView({
   const historyVersion = useContext(HistoryVersionContext);
   const historyMode = useContext(HistoryModeContext);
   const hasDeferredContent = message.deferredContent === true && loadedContent === null;
+  const expanded = contentExpanded && !hasDeferredContent;
 
   const imageBlocks: ImageContent[] =
     Array.isArray(message.content)
@@ -97,28 +98,13 @@ export function UserMessageView({
   const canFork = !!entryId && !!onFork;
   const canNavigate = !!entryId && !!prevAssistantEntryId && !!onNavigate;
   const isPlanImplementation = !hasDeferredContent && isPlanImplementationMessage(content);
-  const contentPreview = useMemo(() => {
-    if (isPlanImplementation) {
-      return { preview: content, collapsible: false, lineCount: 1 };
-    }
-    const preview = getUserMessagePreview(content);
-    return hasDeferredContent
-      ? { ...preview, collapsible: true, lineCount: message.deferredLineCount ?? preview.lineCount }
-      : preview;
-  }, [content, hasDeferredContent, isPlanImplementation, message.deferredLineCount]);
-  const displayedContent = isPlanImplementation
-    ? t(isEditedPlanImplementationMessage(content) ? "workflow.plan.implementEditedYes" : "workflow.plan.implementYes")
-    : contentPreview.collapsible && !contentExpanded
-      ? contentPreview.preview
-      : content;
-  const contentLineCount = contentPreview.lineCount.toLocaleString(locale);
 
   const loadFullContent = useCallback(async (): Promise<string> => {
     if (!hasDeferredContent) return content;
-    if (!sessionId || !entryId) throw new Error(t("chat.longMessageUnavailable"));
     setContentLoading(true);
     setContentLoadError(null);
     try {
+      if (!sessionId || !entryId) throw new Error(t("chat.longMessageUnavailable"));
       if (message.deferredEntryId && !historyVersion) {
         const fullText = await readProjectedUserText(sessionId, entryId, message);
         setLoadedContent(fullText);
@@ -156,16 +142,18 @@ export function UserMessageView({
     }).catch(() => {});
   };
 
-  const toggleContent = () => {
-    if (contentExpanded) {
-      setContentExpanded(false);
+  const toggleContent = (button: HTMLButtonElement, body: HTMLElement | null) => {
+    const toggle = () => togglePreservingScroll(button, () => setContentExpanded(!expanded), {
+      anchor: expanded ? button : body,
+      revealOnExpand: false,
+    });
+    if (hasDeferredContent) {
+      void loadFullContent().then(() => {
+        if (button.isConnected) toggle();
+      }).catch(() => {});
       return;
     }
-    if (!hasDeferredContent) {
-      setContentExpanded(true);
-      return;
-    }
-    void loadFullContent().then(() => setContentExpanded(true)).catch(() => {});
+    toggle();
   };
 
   return (
@@ -206,27 +194,24 @@ export function UserMessageView({
               onClose={() => setOpenImageIndex(null)}
             />
           )}
-          {content && (
-            <>
-              <UserMessageText text={displayedContent} cwd={cwd} onOpenFile={onOpenFile} />
-              {contentPreview.collapsible && (
-                <button
-                  type="button"
-                  className="message-user-expand"
-                  aria-expanded={contentExpanded}
-                  aria-label={t(contentExpanded ? "chat.collapseLongMessage" : "chat.expandLongMessage", { count: contentLineCount })}
-                  onClick={toggleContent}
-                  disabled={contentLoading}
-                >
-                  <DisclosureChevron />
-                  {contentLoading
-                    ? t("chat.loadingLongMessage")
-                    : t(contentExpanded ? "chat.collapseLongMessage" : "chat.expandLongMessage", { count: contentLineCount })}
-                </button>
-              )}
-              {contentLoadError && <div role="alert" style={{ marginTop: 6, color: "var(--status-failed)", fontSize: "var(--text-xs)" }}>{contentLoadError}</div>}
-            </>
+          {isPlanImplementation ? (
+            <UserMessageText
+              text={t(isEditedPlanImplementationMessage(content) ? "workflow.plan.implementEditedYes" : "workflow.plan.implementYes")}
+              cwd={cwd}
+              onOpenFile={onOpenFile}
+            />
+          ) : (content || hasDeferredContent) && (
+            <UserMessageBody
+              text={content}
+              cwd={cwd}
+              onOpenFile={onOpenFile}
+              expanded={expanded}
+              deferred={hasDeferredContent}
+              loading={contentLoading}
+              onToggle={toggleContent}
+            />
           )}
+          {contentLoadError && <div role="alert" style={{ marginTop: 6, color: "var(--status-failed)", fontSize: "var(--text-xs)" }}>{contentLoadError}</div>}
         </div>
       </div>
 

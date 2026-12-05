@@ -16,7 +16,7 @@ const jiti = createJiti(import.meta.url, {
     "./Workflow.module.css": fileURLToPath(new URL("../lib/css-module-test-stub.mjs", import.meta.url)),
   },
 });
-const { MessageView, getAutomationToolCardDetails, getUserMessagePreview } = await jiti.import("./MessageView.tsx");
+const { MessageView, getAutomationToolCardDetails } = await jiti.import("./MessageView.tsx");
 // Import through the same tsconfig alias used by the component so Jiti reuses
 // the exact context module instead of creating a second provider instance.
 const { I18nProvider } = await jiti.import("@/hooks/useI18n");
@@ -237,19 +237,16 @@ test("failed shell rows stay collapsed until their details are explicitly opened
   assert.match(commandLogSource, /preventScroll:\s*true/);
 });
 
-test("collapses long user queries to an eight-line preview", () => {
-  const content = Array.from({ length: 20 }, (_, index) => `log line ${index + 1}`).join("\n");
-  const preview = getUserMessagePreview(content);
+test("collapses long user queries to the first eighteen lines and adds a disclosure", () => {
+  const content = Array.from({ length: 22 }, (_, index) => `log line ${index + 1}`).join("\r\n");
   const html = renderMessage({ role: "user", content, timestamp: Date.now() });
 
-  assert.equal(preview.collapsible, true);
-  assert.equal(preview.lineCount, 20);
-  assert.match(preview.preview, /log line 8$/);
-  assert.doesNotMatch(preview.preview, /log line 9/);
+  assert.match(html, /log line 17\r\nlog line 18<\/p>/);
+  assert.doesNotMatch(html, /log line 19/);
+  assert.match(html, /class="message-user-ellipsis" aria-hidden="true">…<\/div>/);
   assert.match(html, /class="message-user-expand"/);
   assert.match(html, /aria-expanded="false"/);
-  assert.match(html, /展开完整消息 · 20 行/);
-  assert.doesNotMatch(html, /log line 9/);
+  assert.match(html, /显示更多/);
 });
 
 test("fresh message mounts restore the virtual row's expanded and collapsed choices", () => {
@@ -259,7 +256,10 @@ test("fresh message mounts restore the virtual row's expanded and collapsed choi
     React.createElement(VirtualRowStateContext.Provider, { value: rowState }, React.createElement(MessageView, { message }))));
   assert.match(mount(), /aria-expanded="false"/);
   rowState.set("user-content", true);
-  assert.match(mount(), /aria-expanded="true"/);
+  const expanded = mount();
+  assert.match(expanded, /aria-expanded="true"[^>]*>收起/);
+  assert.match(expanded, /saved line 20<\/p>/);
+  assert.doesNotMatch(expanded, /message-user-ellipsis/);
   rowState.set("user-content", false);
   assert.match(mount(), /aria-expanded="false"/);
 });
@@ -294,7 +294,7 @@ test("renders user messages as escaped plain text and keeps assistant Markdown",
   }
   assert.match(html, /复制/);
   assert.doesNotMatch(history, /复制|从这里编辑|重新发送/);
-  assert.match(userSource, /<UserMessageText text=\{displayedContent\} cwd=\{cwd\} onOpenFile=\{onOpenFile\} \/>/);
+  assert.match(userSource, /<UserMessageBody\s+text=\{content\}\s+cwd=\{cwd\}\s+onOpenFile=\{onOpenFile\}/);
   assert.match(userSource, /copyContent/);
   assert.doesNotMatch(userSource, /MarkdownBody|dangerouslySetInnerHTML/);
   assert.doesNotMatch(userMessageTextSource, /dangerouslySetInnerHTML|MarkdownBody/);
@@ -324,7 +324,7 @@ test("renders user images as keyboard-accessible zoom controls", () => {
   assert.match(messageImageSource, /onCancel=\{event => \{ event\.preventDefault\(\); onClose\(\); \}\}/);
 });
 
-test("renders deferred prompt material as a collapsed preview with its full line count", () => {
+test("renders a disclosure and omission marker when the full prompt material is deferred", () => {
   const html = renderMessage({
     role: "user",
     content: "preview only",
@@ -332,8 +332,9 @@ test("renders deferred prompt material as a collapsed preview with its full line
     deferredLineCount: 12_345,
     deferredByteLength: 500_000,
   }, { sessionId: "session-1", entryId: "entry-1" });
-  assert.match(html, /message-user-expand/);
-  assert.match(html, /展开完整消息 · 12,345 行/);
+  assert.match(html, /class="user-message-text">preview only<\/p>/);
+  assert.match(html, /class="message-user-ellipsis" aria-hidden="true">…<\/div>/);
+  assert.match(html, /class="message-user-expand"[^>]*aria-expanded="false"[^>]*>显示更多/);
 });
 
 test("renders a provider error when the assistant message has no content", () => {

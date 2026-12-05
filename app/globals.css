@@ -4521,10 +4521,31 @@ pre, code {
 .markdown-body .katex {
   font-size: 1.05em;
 }
+.message-user-preview-probe,
 .user-message-text {
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.message-user-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.message-user-body > * {
+  grid-area: 1 / 1;
+}
+
+.message-user-preview-measure {
+  height: 0;
+  overflow: clip;
+  user-select: none;
+  visibility: hidden;
+}
+
+.message-user-ellipsis {
+  color: var(--text-muted);
 }
 
 .message-user-expand {
@@ -4547,6 +4568,25 @@ pre, code {
 .message-user-expand:hover {
   background: var(--bg-hover);
   color: var(--accent);
+}
+
+.message-user-bubble .message-user-expand {
+  width: fit-content;
+  min-height: 24px;
+  margin-top: 3px;
+  padding: 1px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+.message-user-bubble .message-user-expand:hover {
+  color: var(--accent);
+}
+
+.message-user-bubble .message-user-expand[aria-expanded="true"] > .chat-disclosure-chevron {
+  transform: rotate(180deg);
 }
 
 .markdown-custom-message {
