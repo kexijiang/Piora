@@ -141,11 +141,20 @@ export const activityView = {
       await step("entry-button-shortcut-and-chat-preservation", async () => {
         await toggle.waitFor();
         assert.equal(await toggle.getAttribute("aria-pressed"), "false");
+        const inactiveColor = await toggle.evaluate(button => getComputedStyle(button).color);
         await toggle.click();
         await activity(item).waitFor();
+        assert.match(await toggle.getAttribute("title") ?? "", /返回会话列表|Return to chat list/);
+        assert.notEqual(await toggle.evaluate(button => getComputedStyle(button).color), inactiveColor);
         await select(item);
         const composer = surface(item).locator("textarea").first();
         await composer.fill("活动视图切换测试草稿");
+        await toggle.click();
+        await waitUntil(async () => await toggle.getAttribute("aria-pressed") === "false", "clicking the active icon returns to the chat list");
+        assert.equal(await activity(item).isVisible(), false);
+        assert.equal(await composer.inputValue(), "活动视图切换测试草稿");
+        await toggle.click();
+        await activity(item).waitFor();
         await page.keyboard.press("Control+Alt+u");
         await waitUntil(async () => await toggle.getAttribute("aria-pressed") === "false", "activity shortcut closed the view");
         await page.keyboard.press("Control+Alt+u");

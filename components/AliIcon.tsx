@@ -202,6 +202,7 @@ const ICONS = {
     ],
   },
   "filter": { stroke: ["M22 3H2l8 9.46V19l4 2v-8.54L22 3z"] },
+  "list-filter": { stroke: ["M3 7h18", "M6 12h12", "M9 17h6"] },
   "folder": {
     stroke: ["M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"],
   },

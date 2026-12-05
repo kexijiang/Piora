@@ -1762,6 +1762,7 @@ export const zhCNLocale: LocalePlugin = {
     "commands.openSearch": "打开工作区搜索",
     "commands.toggleSidebar": "切换侧边栏",
     "commands.activityView": "活动视图",
+    "activity.returnToChats": "返回会话列表",
     "activity.priority": "优先事项",
     "activity.recent": "最近活动",
     "activity.options": "活动视图选项",

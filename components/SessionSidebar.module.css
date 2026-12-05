@@ -67,6 +67,7 @@
   outline: none;
 }
 
+.activityButton { border-radius: 50%; }
 .activityButton[aria-pressed="true"] {
   background: color-mix(in srgb, var(--activity-accent, var(--accent)) 15%, var(--bg-panel));
   color: var(--activity-accent, var(--accent));

@@ -1762,6 +1762,7 @@ export const enLocale: LocalePlugin = {
     "commands.openSearch": "Open workspace search",
     "commands.toggleSidebar": "Toggle sidebar",
     "commands.activityView": "Activity view",
+    "activity.returnToChats": "Return to chat list",
     "activity.priority": "Priorities",
     "activity.recent": "Recent activity",
     "activity.options": "Activity view options",

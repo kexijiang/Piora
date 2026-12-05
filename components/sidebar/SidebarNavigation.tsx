@@ -31,6 +31,7 @@ interface Props {
 export function SidebarNavigation(props: Props) {
   const { t } = useI18n();
   const activityLabel = t("commands.activityView");
+  const activityActionLabel = props.activityView ? t("activity.returnToChats") : activityLabel;
   const { onOpenConversationSearch, primaryActionRef, onOpenSettings, selectedCwd, selectedCwdProp, projectGroups, pinnedProjectGroups, projectAliases, setSelectedCwd, setCollapsedProjectKeys, handleNewSessionInProject, onRequestNewSession, handleDefaultCwd, togglePinnedProject } = props;
   return <>
       <div className={styles.brandRow}>
@@ -52,11 +53,12 @@ export function SidebarNavigation(props: Props) {
             type="button"
             className={`${styles.iconButton} ${styles.activityButton}`}
             aria-label={activityLabel}
+            aria-description={props.activityView ? activityActionLabel : undefined}
             aria-pressed={props.activityView}
-            title={props.activityShortcut ? `${activityLabel} (${props.activityShortcut})` : activityLabel}
+            title={props.activityShortcut ? `${activityActionLabel} (${props.activityShortcut})` : activityActionLabel}
             onClick={props.onToggleActivity}
           >
-            <AliIcon name="activity" size={17} />
+            <AliIcon name="list-filter" size={17} />
           </button>
           {onOpenConversationSearch && (
             <button
