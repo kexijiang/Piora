@@ -1186,6 +1186,21 @@ async function main() {
     if (!companionPageResponse.ok) {
       throw new Error(`Packaged companion page returned ${companionPageResponse.status}`);
     }
+    const threeResponse = await fetch(`${origin}/api/backgrounds/three-runtime`, {
+      headers: { "X-Pi-Desktop-Token": token },
+    });
+    if (!threeResponse.ok || threeResponse.headers.get("content-type") !== "application/octet-stream") {
+      throw new Error(`Packaged Three.js runtime endpoint returned ${threeResponse.status}`);
+    }
+    const threeRuntime = Buffer.from(await threeResponse.arrayBuffer());
+    const [threeCore, threeModule] = await Promise.all(["three.core.js", "three.module.js"].map(file =>
+      readFile(join(projectRoot, "node_modules", "three", "build", file))));
+    if (threeRuntime.length !== 4 + threeCore.length + threeModule.length ||
+        threeRuntime.readUInt32LE(0) !== threeCore.length ||
+        !threeRuntime.subarray(4, 4 + threeCore.length).equals(threeCore) ||
+        !threeRuntime.subarray(4 + threeCore.length).equals(threeModule)) {
+      throw new Error("Packaged wallpaper sandbox did not serve the pinned Three.js runtime");
+    }
     if (process.platform === "win32") {
       const headers = { "X-Pi-Desktop-Token": token };
       const speech = await fetch(`${origin}/api/speech/settings`, { headers }).then(response => response.json());
@@ -1401,6 +1416,7 @@ async function main() {
       healthStatus: 200,
       rootStatus: rootResponse.status,
       companionPageStatus: companionPageResponse.status,
+      threeWallpaperRuntimeStatus: threeResponse.status,
       clipboardPageStatuses,
       clipboardNative: electronShell.clipboard ?? null,
       agentSessionStatus: newSessionResponse.status,

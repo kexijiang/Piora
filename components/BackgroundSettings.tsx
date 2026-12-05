@@ -5,6 +5,7 @@ import { useBackground } from "@/hooks/useBackground";
 import { useI18n } from "@/hooks/useI18n";
 import { getBackgroundMotionKind, getBackgroundPreset, SUPPORTED_BACKGROUND_MIME_TYPES, TIDE_PERFORMANCE_BACKGROUND_ID } from "@/lib/backgrounds";
 import type { BackgroundStorageErrorCode } from "@/lib/background-storage";
+import { CustomThreeScriptSettings } from "./CustomThreeScriptSettings";
 import styles from "./BackgroundSettings.module.css";
 
 const ERROR_KEYS: Record<BackgroundStorageErrorCode, string> = {
@@ -291,6 +292,13 @@ export function BackgroundSettings({ compact = false, className }: BackgroundSet
         <p className={styles.status} role="status">{t("background.artworkPending")}</p>
       ) : null}
       {error ? <p className={styles.error} role="alert">{t(ERROR_KEYS[error])}</p> : null}
+
+      {!compact ? (
+        <CustomThreeScriptSettings
+          hasBackground={preference.source !== "none"}
+          motionEnabled={preference.motionEnabled !== false}
+        />
+      ) : null}
     </section>
   );
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 export const settingsTheme = {
   id: 'settings-theme',
   scope: 'real Electron development window; theme UI and reload persistence',
-  coverage: ['actual settings navigation and radio clicks', 'rendered theme and localStorage agreement', 'reload persistence', 'glacier parallax and character pixel motion with fixed scenery', 'automatic whale-tide performance and return to idle', 'motion toggle and reduced motion', 'uncaught renderer errors'],
+  coverage: ['actual settings navigation and radio clicks', 'rendered theme and localStorage agreement', 'reload persistence', 'glacier parallax and character pixel motion with a quiet reading area', 'automatic whale-tide performance and return to idle', 'motion toggle and reduced motion', 'uncaught renderer errors'],
   limits: ['model calls and chat sending', 'native system dialogs', 'packaged builds and updates', 'visual design acceptance'],
   async run({ page, reload, screenshot, step, waitUntil }) {
     const settingsButton = page.getByRole('button', { name: /^(Settings|设置)$/ });
@@ -75,7 +75,9 @@ export const settingsTheme = {
     function readCharacterFrame(canvas) {
       // Read a rendered frame before the browser clears the WebGL back buffer.
       return canvas.evaluate(element => new Promise(resolve => {
-        const gl = element.getContext('webgl');
+        const three = element.hasAttribute('data-three-wallpaper');
+        const gl = element.getContext(three ? 'webgl2' : 'webgl');
+        if (!gl || gl.isContextLost()) { resolve(null); return; }
         const tile = (x, y) => {
           const size = 32;
           const pixels = new Uint8Array(size * size * 4);
@@ -86,7 +88,7 @@ export const settingsTheme = {
         let attempts = 0;
         function sample() {
           const scenery = tile(0.18, 0.22);
-          if (scenery.some(color => color > 0)) resolve({ scenery, character: tile(0.76, 0.23) });
+          if (scenery.some(color => color > 0)) resolve({ three, scenery, character: tile(0.76, 0.23) });
           else if (++attempts < 4) requestAnimationFrame(sample);
           else resolve(null);
         }
@@ -101,7 +103,13 @@ export const settingsTheme = {
       await waitUntil(async () => {
         const next = await readCharacterFrame(canvas);
         if (!next) return false;
-        assert.deepEqual(next.scenery, first.scenery, 'The scenery must stay in place during the character animation');
+        if (next.three) {
+          const meanSceneryDelta = next.scenery.reduce((sum, color, index) =>
+            sum + Math.abs(color - first.scenery[index]), 0) / next.scenery.length;
+          assert.ok(meanSceneryDelta < 4, `Background effects must remain subtle in the reading area (${meanSceneryDelta})`);
+        } else {
+          assert.deepEqual(next.scenery, first.scenery, 'The scenery must stay in place during the character animation');
+        }
         return next.character.filter((color, index) => Math.abs(color - first.character[index]) > 6).length > 100;
       }, `character pixels move without pointer input in ${host}`);
       assert.equal(await characterScene.count(), 1);

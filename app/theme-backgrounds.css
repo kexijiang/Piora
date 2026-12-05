@@ -44,7 +44,8 @@ html[data-app-background-active="true"] body::after {
 }
 
 .character-background-motion,
-.character-background-performance {
+.character-background-performance,
+.three-custom-script-layer {
   position: fixed;
   z-index: 0;
   inset: -32px;
@@ -54,6 +55,17 @@ html[data-app-background-active="true"] body::after {
   visibility: hidden;
   filter: blur(var(--app-background-blur, 0px));
   transform: scale(1.035);
+}
+
+.three-custom-script-layer {
+  border: 0;
+  background: transparent;
+  opacity: 0;
+  transition: opacity 180ms ease-out;
+}
+
+.three-custom-script-layer[data-ready="true"] {
+  opacity: 1;
 }
 
 .character-background-performance {
@@ -68,22 +80,29 @@ html[data-app-background-active="true"] body::after {
   transition: opacity 180ms ease-out;
 }
 
-.character-background-motion[data-puppet-wallpaper] {
+.character-background-motion[data-puppet-wallpaper],
+.character-background-motion[data-three-wallpaper] {
   opacity: 0;
   transition: opacity 180ms ease-out;
 }
 
-.character-background-motion[data-puppet-wallpaper][data-ready="true"] {
+.character-background-motion[data-puppet-wallpaper][data-ready="true"],
+.character-background-motion[data-three-wallpaper][data-ready="true"] {
   opacity: 1;
 }
 
 .settings-backdrop > .character-background-motion,
-.settings-backdrop > .character-background-performance {
+.settings-backdrop > .character-background-performance,
+.settings-backdrop > .three-custom-script-layer {
   position: absolute;
 }
 
 @media (prefers-reduced-motion: no-preference) {
   html[data-app-background-active="true"]:not(.desktop-pet-document) .character-background-motion[data-ready="true"] {
+    visibility: visible;
+  }
+
+  html:not(.desktop-pet-document) .three-custom-script-layer[data-ready="true"] {
     visibility: visible;
   }
 

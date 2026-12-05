@@ -64,6 +64,10 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: __dirname,
   // Runtime-only Harmony worker and signing helper are staged explicitly.
   outputFileTracingIncludes: {
+    "/api/backgrounds/three-runtime": [
+      "./node_modules/three/build/three.core.js",
+      "./node_modules/three/build/three.module.js",
+    ],
     "/*": [
       "./.harmony-worker/**/*",
       "./lib/harmony/runtime/deveco-password.mjs",
