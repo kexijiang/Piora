@@ -90,6 +90,70 @@ test('one chat settings page preserves controls, legacy entries and searchable t
         'settings fill the available content width with equal horizontal margins');
     };
     await assertContentInset();
+
+    const navigation = page.getByRole('navigation', { name: '设置分类' });
+    const separator = page.getByRole('separator', { name: '调整侧边栏宽度' });
+    const sidebarWidth = async () => (await navigation.boundingBox()).width;
+    const waitForSidebarWidth = width => page.waitForFunction(expected =>
+      Math.abs(document.querySelector('.settings-navigation').getBoundingClientRect().width - expected) <= 1, width);
+    const layout = await navigation.evaluate(element => {
+      const center = rect => rect.top + rect.height / 2;
+      let lastRow;
+      return [...element.querySelectorAll('[class*="navGroupLabel"]')].map(heading => {
+        const headingBox = heading.getBoundingClientRect();
+        const headingTextX = headingBox.left + parseFloat(getComputedStyle(heading).paddingLeft);
+        const rows = [...heading.nextElementSibling.querySelectorAll('button')];
+        const firstRow = rows[0].getBoundingClientRect();
+        const spacing = {
+          offsets: rows.map(row => row.querySelector('svg').getBoundingClientRect().left - headingTextX),
+          titleToRow: center(firstRow) - center(headingBox),
+          previousToTitle: lastRow ? center(headingBox) - center(lastRow) : null,
+          pitch: rows[1] ? rows[1].getBoundingClientRect().top - firstRow.top : null,
+        };
+        lastRow = rows.at(-1).getBoundingClientRect();
+        return spacing;
+      });
+    });
+    assert.ok(layout.length > 1, 'the fixture exposes multiple settings groups');
+    for (const { offsets, titleToRow, previousToTitle, pitch } of layout) {
+      assert.ok(offsets.every(offset => Math.abs(offset) <= 1), 'group headings and icons share a left edge');
+      assert.ok(titleToRow >= 28 && titleToRow <= 34, 'headings stay close to their first row');
+      if (previousToTitle !== null) assert.ok(previousToTitle >= 42 && previousToTitle <= 49, 'groups have a distinct break');
+      if (pitch !== null) assert.equal(pitch, 31);
+    }
+
+    const defaultWidth = await sidebarWidth();
+    const handle = await separator.boundingBox();
+    assert.equal(await separator.getAttribute('aria-controls'), await navigation.getAttribute('id'));
+    const dragX = handle.x + handle.width / 2;
+    const dragY = handle.y + handle.height / 2;
+    await page.mouse.move(dragX, dragY);
+    await page.mouse.down();
+    await page.mouse.move(dragX + 68, dragY, { steps: 6 });
+    await waitForSidebarWidth(defaultWidth + 68);
+    await page.mouse.up();
+    await assertContentInset();
+    await page.reload();
+    await separator.waitFor();
+    await waitForSidebarWidth(defaultWidth + 68);
+    await separator.press('ArrowRight');
+    await waitForSidebarWidth(defaultWidth + 80);
+    await separator.press('End');
+    await waitForSidebarWidth(400);
+    await page.setViewportSize({ width: 820, height: 950 });
+    await waitForSidebarWidth(300);
+    assert.ok((await page.locator('.settings-content').boundingBox()).width >= 520);
+    await page.setViewportSize({ width: 700, height: 950 });
+    assert.equal(await separator.isVisible(), false);
+    const directoryButton = navigation.getByRole('button', { name: '设置目录' });
+    await directoryButton.click();
+    await navigation.getByRole('button', { name: '对话与任务' }).waitFor();
+    await directoryButton.click();
+    await page.setViewportSize({ width: 1440, height: 950 });
+    await waitForSidebarWidth(400);
+    await separator.dblclick();
+    await waitForSidebarWidth(defaultWidth);
+
     assert.equal(await page.getByRole('heading', { name: '指令与提示词', exact: true }).locator('..').locator('p').count(), 0);
     assert.equal(await page.getByRole('button', { name: '对话与任务', exact: true }).count(), 1);
     assert.equal(await page.getByRole('button', { name: '指令与提示词', exact: true }).count(), 1);

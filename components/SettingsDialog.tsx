@@ -1,8 +1,9 @@
 "use client";
-import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { useI18n } from "@/hooks/useI18n";
+import { useResizablePanel } from "@/hooks/useResizablePanel";
 import { filterSettingsSearchItems, normalizeSettingsKey, SETTINGS_GROUPS, type SettingsKey } from "@/lib/settings-search";
 import { AliIcon } from "./AliIcon";
 import { BrowserSettings } from "./BrowserSettings";
@@ -45,6 +46,55 @@ interface SettingsEntry {
 
 function entryInGroup(entry: SettingsEntry, group: typeof SETTINGS_GROUPS[number]): boolean {
   return group.pages.some((page) => page.key === entry.key);
+}
+
+const SETTINGS_NAV_DEFAULT_WIDTH = 252;
+const SETTINGS_NAV_MAX_WIDTH = 400;
+const SETTINGS_CONTENT_MIN_WIDTH = 520;
+
+function getSettingsNavigationMaxWidth() {
+  return typeof window === "undefined" ? SETTINGS_NAV_MAX_WIDTH : window.innerWidth - SETTINGS_CONTENT_MIN_WIDTH;
+}
+
+function SettingsWorkspace({ showDirectory, navigation, children }: {
+  showDirectory: boolean;
+  navigation: ReactNode;
+  children: ReactNode;
+}) {
+  const { t } = useI18n();
+  const navigationId = useId();
+  const navigationRef = useRef<HTMLElement>(null);
+  const widthRef = useRef(SETTINGS_NAV_DEFAULT_WIDTH);
+  const getCurrentWidth = useCallback(() => navigationRef.current?.getBoundingClientRect().width ?? widthRef.current, []);
+  const resizeLabel = t("layout.resizeSidebar");
+  const resizer = useResizablePanel({
+    ariaLabel: resizeLabel,
+    cssVariable: "--settings-nav-width",
+    defaultWidth: SETTINGS_NAV_DEFAULT_WIDTH,
+    followDefaultWidth: true,
+    getCurrentWidth,
+    getMaxWidth: getSettingsNavigationMaxWidth,
+    growthDirection: "right",
+    maxWidth: SETTINGS_NAV_MAX_WIDTH,
+    minWidth: 192,
+    storageKey: "pi-settings-sidebar-width",
+    widthRef,
+  });
+
+  return (
+    <div ref={resizer.panelRef} className={styles.workspace} data-directory={showDirectory}>
+      <nav ref={navigationRef} id={navigationId} className={`${styles.navigation} settings-navigation`} aria-label={t("settings.navigation")}>
+        {navigation}
+      </nav>
+      <div
+        {...resizer.separatorProps}
+        aria-controls={navigationId}
+        className={`panel-resize-handle ${styles.navResizeHandle}${resizer.isResizing ? " is-resizing" : ""}`}
+        title={`${resizeLabel}. ${t("layout.resizeHint")}`}
+      />
+      {children}
+    </div>
+  );
 }
 
 export function SettingsDialog({
@@ -153,8 +203,7 @@ export function SettingsDialog({
       aria-label={t("sidebar.settings")}
     >
       <div ref={dialogRef} className={`${styles.dialog} settings-dialog`}>
-        <div className={styles.workspace} data-directory={showDirectory}>
-          <nav className={`${styles.navigation} settings-navigation`} aria-label={t("settings.navigation")}>
+        <SettingsWorkspace showDirectory={showDirectory} navigation={<>
             <div className={styles.navHeader}>
             <button
               className={styles.backButton}
@@ -198,7 +247,7 @@ export function SettingsDialog({
               </div>;
             })}
             </div>
-          </nav>
+        </>}>
 
           <main ref={contentRef} tabIndex={-1} className={`${styles.content} settings-content`} data-settings-page={searching ? "search" : activeEntry.key}>
             <div key={searching ? "search" : activeEntry.key} className={`${styles.contentBody}${embedded ? ` ${styles.contentBodyEmbedded}` : ""}`}>
@@ -274,7 +323,7 @@ export function SettingsDialog({
             </div>
             </div>
           </main>
-        </div>
+        </SettingsWorkspace>
       </div>
     </div>,
     document.body,

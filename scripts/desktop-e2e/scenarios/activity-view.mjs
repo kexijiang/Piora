@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 const provider = "activity-fixture";
 const model = "sidebar";
+const questionTool = "activity_fixture_question";
 const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
 const records = [
   ["检查设置页布局", "Piora", "检查设置页在宽窗口下的布局。", "approve"],
@@ -26,8 +27,24 @@ async function prepareActivity({ paths, directory, registerCleanup, report }) {
   fixture = { sessions: [], holds: [], requests: [] };
   const sessionDir = join(paths.agent, "sessions", "--activity-view--");
   const permissionDir = join(paths.agent, "piora", "tool-permissions");
+  const questionExtension = join(directory, "activity-question.ts");
   await mkdir(sessionDir, { recursive: true });
   await mkdir(permissionDir, { recursive: true });
+  await writeFile(questionExtension, `export default function(api) {
+  api.registerTool({
+    name: ${JSON.stringify(questionTool)},
+    label: "Activity QA question",
+    description: "Open a question card for the activity view test.",
+    parameters: { type: "object", properties: {}, additionalProperties: false },
+    async execute(_id, _params, signal, _onUpdate, context) {
+      const result = await context.ui.requestUserInput("确认调试环境", undefined, [
+        { id: "environment", kind: "text", question: "请输入调试环境名称。", required: true },
+      ], { signal, timeout: 300000 });
+      return { content: [{ type: "text", text: JSON.stringify(result) }] };
+    },
+  });
+}
+`);
   for (const [name, project, prompt, action, age = 0] of records) {
     const id = randomUUID();
     const cwd = join(directory, "projects", project);
@@ -79,8 +96,7 @@ async function prepareActivity({ paths, directory, registerCleanup, report }) {
         emit({ role: "assistant", content: "已核对页面，准备写入测试记录。" });
         call("write", { path: session.approvalPath, content: "Approved activity fixture" });
       } else if (session.action === "input") {
-        call("piora_request_user_input", { title: "确认调试环境", timeoutSeconds: 300,
-          questions: [{ id: "environment", kind: "text", question: "请输入调试环境名称。" }] });
+        call(questionTool, {});
       } else {
         emit({ role: "assistant", content: "正在执行回归，" });
         const hold = { id: session.id, released: false, closed: false, release() {
@@ -106,7 +122,13 @@ async function prepareActivity({ paths, directory, registerCleanup, report }) {
   } } }));
   const settingsPath = join(paths.agent, "settings.json");
   const settings = JSON.parse(await readFile(settingsPath, "utf8"));
-  await writeFile(settingsPath, JSON.stringify({ ...settings, defaultProvider: provider, defaultModel: model, enabledModels: [`${provider}/${model}`] }));
+  await writeFile(settingsPath, JSON.stringify({
+    ...settings,
+    extensions: [...settings.extensions, questionExtension],
+    defaultProvider: provider,
+    defaultModel: model,
+    enabledModels: [`${provider}/${model}`],
+  }));
   report.fixture = { mode: "synthetic histories; real SDK sessions with a deterministic loopback provider", sessions: fixture.sessions.map(({ id, name, action }) => ({ id, name, action })) };
 }
 

@@ -82,10 +82,32 @@
 }
 
 .workspace {
+  --settings-nav-width: clamp(192px, 16.4vw, 252px);
+  --settings-nav-inset: 10px;
+  position: relative;
   height: 100%;
   min-height: 0;
   display: grid;
-  grid-template-columns: clamp(192px, 16.4vw, 252px) minmax(0, 1fr);
+  grid-template-columns: var(--settings-nav-width) minmax(0, 1fr);
+}
+
+.workspace .navResizeHandle {
+  position: absolute;
+  inset-block: 0;
+  left: var(--settings-nav-width);
+}
+
+.navResizeHandle::before {
+  position: absolute;
+  top: 50%;
+  left: 5px;
+  width: 2px;
+  height: 26px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--text-muted) 55%, transparent);
+  transform: translateY(-50%);
+  pointer-events: none;
+  content: "";
 }
 
 .navigation {
@@ -100,7 +122,7 @@
 .navHeader {
   display: grid;
   gap: 6px;
-  padding: 12px 18px 8px;
+  padding: 12px 18px 10px;
 }
 
 .directoryButton { display: none; }
@@ -109,7 +131,7 @@
   min-height: 0;
   flex: 1;
   overflow: auto;
-  padding: 2px 0 10px 12px;
+  padding: 4px 10px 16px 12px;
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--text-muted) 28%, transparent) transparent;
 }
@@ -177,28 +199,29 @@
 }
 
 .navGroup + .navGroup {
-  margin-top: 8px;
+  margin-top: 22px;
 }
 
 .navGroupLabel {
-  padding: 0 10px 4px;
+  margin-bottom: 7px;
+  padding-inline: var(--settings-nav-inset);
   color: var(--text-muted);
   font-size: var(--text-xs);
   font-weight: 500;
-  line-height: 1.25;
+  line-height: 1.35;
   letter-spacing: 0.01em;
 }
 
 .navItem {
   position: relative;
   width: 100%;
-  min-height: 29px;
+  min-height: 31px;
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 4px 10px 4px 24px;
+  gap: 9px;
+  padding: 4px var(--settings-nav-inset);
   border: 0;
-  border-radius: 4px 0 0 4px;
+  border-radius: 4px;
   background: transparent;
   color: var(--text);
   cursor: pointer;
@@ -908,6 +931,8 @@
     grid-template-columns: 1fr;
     grid-template-rows: auto minmax(0, 1fr);
   }
+
+  .workspace .navResizeHandle { display: none; }
 
   .navigation {
     border-right: 0;

@@ -42,7 +42,8 @@ test("settings show every available page in one directory with a narrow-window t
   assert.match(settings, /className=\{styles\.navGroupItems\}/);
   assert.doesNotMatch(settings, /expandedGroup|aria-expanded=\{expanded\}|styles\.mobileCategories|styles\.mobilePages/);
   assert.doesNotMatch(settings, /role="tablist"/);
-  assert.match(settingsCss, /grid-template-columns:\s*clamp\(192px, 16\.4vw, 252px\) minmax\(0, 1fr\)/);
+  assert.match(settingsCss, /--settings-nav-width:\s*clamp\(192px, 16\.4vw, 252px\)/);
+  assert.match(settingsCss, /grid-template-columns:\s*var\(--settings-nav-width\) minmax\(0, 1fr\)/);
   assert.match(settingsCss, /\.desktopGroups\s*\{[^}]*overflow:\s*auto/);
   assert.match(settings, /aria-controls=\{directoryId\}[\s\S]*?aria-expanded=\{showDirectory\}/);
   assert.match(settingsCss, /\.workspace\[data-directory="true"\] \.desktopGroups \{ display: block; \}/);
