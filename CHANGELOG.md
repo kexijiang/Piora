@@ -11,6 +11,10 @@ All notable changes to Piora are documented here. The project follows [Semantic 
 - 19 款人物背景加入 Three.js 动效。星棱幻彩的立体棱镜会随指针和会话活动变化，其他人物按场景搭配星轨、潮汐、窗雨、花瓣或云雾特效。
 - 外观设置支持导入本地 Three.js 特效脚本并叠加到当前背景。可下载示例、开启预览、停用或移除脚本，已启用的特效会随应用重新打开恢复。
 
+### 修复
+
+- 修复 Windows 安装版从应用归档读取沙箱特效的 Three.js 运行时路径，让已导入的脚本能够正常启动。
+
 ## [0.6.7-beta.16] - 2026-12-05
 
 ### 修复
