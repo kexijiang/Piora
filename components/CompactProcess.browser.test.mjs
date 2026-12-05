@@ -323,7 +323,7 @@ createRoot(document.getElementById("root")).render(location.search.includes("pag
     await direct.locator(".command-execution-toggle").first().click();
     await direct.locator(".command-output-section").waitFor();
     await direct.evaluate(() => { window.finish(); window.next(); });
-    await direct.getByText("下一轮输入", { exact: true }).waitFor();
+    await direct.getByText("下一轮输入", { exact: true }).filter({ visible: true }).waitFor();
     assert.equal(await direct.locator(".compact-process-toggle").count(), 0);
     assert.equal(await direct.locator(".command-execution-card").count(), 3);
     await direct.evaluate(() => window.activities());
@@ -575,7 +575,7 @@ createRoot(document.getElementById("root")).render(location.search.includes("pag
     await second.locator(".markdown-assistant-message h2").waitFor();
     assert.equal(await second.locator(".compact-process-toggle").getAttribute("aria-expanded"), "false");
     await second.evaluate(() => window.next());
-    await second.getByText("下一轮输入", {exact:true}).waitFor();
+    await second.getByText("下一轮输入", { exact: true }).filter({ visible: true }).waitFor();
     assert.equal(await second.locator(".compact-process-toggle").getAttribute("aria-expanded"), "false");
     assert.equal(await second.getByText("正在流式生成的正式回复", { exact: true }).count(), 0);
     await page.evaluate(() => window.waitForUser());
@@ -667,7 +667,7 @@ createRoot(document.getElementById("root")).render(location.search.includes("pag
         }
       }
       await check.evaluate(() => window.next());
-      await check.getByText("下一轮输入", {exact:true}).waitFor();
+      await check.getByText("下一轮输入", { exact: true }).filter({ visible: true }).waitFor();
       const keepOpen = ["manual-open", "log-open", "failed"].includes(scenario);
       assert.equal(await heading.getAttribute("aria-expanded"), String(keepOpen), scenario + " after next input");
       assert.equal(await check.locator(".command-execution-card").count(), keepOpen ? 3 : 0);
