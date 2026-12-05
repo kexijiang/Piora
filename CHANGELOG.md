@@ -4,6 +4,12 @@ All notable changes to Piora are documented here. The project follows [Semantic 
 
 ## [Unreleased]
 
+## [0.6.7-beta.15] - 2026-12-05
+
+### 修复
+
+- 修复点击三横线按钮后无法切回普通会话列表的问题。点击按钮和使用快捷键都可以来回切换，并保留当前会话和草稿。
+
 ## [0.6.7-beta.14] - 2026-12-05
 
 ### 改进
