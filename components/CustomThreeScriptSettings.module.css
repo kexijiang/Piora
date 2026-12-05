@@ -19,20 +19,20 @@
 
 .title {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--text);
 }
 
 .subtitle {
   margin: 2px 0 0;
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.45;
   color: var(--text-muted);
 }
 
 .badge {
-  font-size: 11px;
+  font-size: var(--text-xs);
   line-height: 1.2;
   padding: 3px 7px;
   border-radius: 999px;
@@ -57,7 +57,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--text-muted);
   flex-wrap: wrap;
 }
@@ -85,7 +85,7 @@
   border: 1px solid var(--border);
   background: color-mix(in srgb, var(--bg-panel) 78%, transparent);
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.3;
   cursor: pointer;
 }
@@ -109,14 +109,14 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text);
   cursor: pointer;
 }
 
 .error {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.4;
   color: var(--status-failed, #d9534f);
   word-break: break-word;
@@ -124,7 +124,7 @@
 
 .hint {
   margin: 0;
-  font-size: 11.5px;
+  font-size: var(--text-xs);
   line-height: 1.45;
   color: var(--text-muted);
 }
@@ -132,7 +132,7 @@
 .apiDetails {
   border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
   padding-top: 8px;
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--text-muted);
 }
 
@@ -150,7 +150,7 @@
   border: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
   white-space: pre-wrap;
   word-break: break-word;
-  font-size: 11.5px;
+  font-size: var(--text-xs);
   line-height: 1.5;
   color: var(--text-muted);
   font-family: var(--font-code-family, ui-monospace, monospace);

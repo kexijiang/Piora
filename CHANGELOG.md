@@ -13,7 +13,9 @@ All notable changes to Piora are documented here. The project follows [Semantic 
 
 ### 修复
 
+- 修复深色主题下自定义特效的透明区域遮住原画的问题，叠加脚本时仍可看到人物和原有背景。
 - 修复 Windows 安装版从应用归档读取沙箱特效的 Three.js 运行时路径，让已导入的脚本能够正常启动。
+- 自定义 Three.js 特效设置的标题、状态、按钮与脚本说明随应用字号调整。
 
 ## [0.6.7-beta.16] - 2026-12-05
 

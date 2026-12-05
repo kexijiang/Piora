@@ -271,6 +271,7 @@ self.addEventListener("message", (event) => {
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${sessionToken}' blob:; worker-src blob:; style-src 'nonce-${sessionToken}'; connect-src 'none'; base-uri 'none'; form-action 'none';">
 <style nonce="${sessionToken}">
+:root { color-scheme: only light; }
 html, body, canvas {
   margin: 0;
   padding: 0;
