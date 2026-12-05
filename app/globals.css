@@ -4544,6 +4544,10 @@ pre, code {
   visibility: hidden;
 }
 
+.message-user-preview-probe:empty::before {
+  content: attr(data-preview-text);
+}
+
 .message-user-ellipsis {
   color: var(--text-muted);
 }

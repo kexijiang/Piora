@@ -105,6 +105,7 @@ test("user message previews follow the rendered lines and expand in place", { ti
   const showMore = row => row.getByRole("button", { name: "显示更多", exact: true });
   const showLess = row => row.getByRole("button", { name: "收起", exact: true });
   await showMore(longRow).waitFor();
+  assert.equal(await page.getByText("我会先复查验收记录。", { exact: true }).count(), 1);
   assert.equal(await showMore(page.locator("#short")).count(), 0);
   assert.equal(await showMore(page.locator("#wrapped")).count(), 0);
   assert.equal(await longText.textContent(), long.split("\n").slice(0, 18).join("\n"));
@@ -147,6 +148,7 @@ test("user message previews follow the rendered lines and expand in place", { ti
   assert.equal(await wrappedRow.getByRole("link").count(), 0);
   const visualLines = await wrappedText.evaluate(text => text.offsetHeight / Number.parseFloat(getComputedStyle(text).lineHeight));
   assert.ok(Math.abs(visualLines - 18) < 0.1, `the narrow preview shows 18 rendered lines, got ${visualLines}`);
+  assert.equal(await wrappedRow.locator(".message-user-preview-probe").textContent(), "");
   await showMore(wrappedRow).press("Enter");
   assert.equal(await wrappedText.textContent(), wrapped);
   assert.equal(await wrappedRow.getByRole("link", { name: "https://example.test/notes" }).count(), 1);

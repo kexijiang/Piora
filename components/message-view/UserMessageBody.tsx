@@ -23,25 +23,29 @@ function getPreviewSource(text: string) {
   };
 }
 
-function getVisibleLength(probe: HTMLDivElement) {
-  const source = probe.firstChild;
-  if (!(source instanceof Text)) return 0;
+function getVisibleLength(probe: HTMLDivElement, text: string) {
   const { top, height } = probe.getBoundingClientRect();
   const maxHeight = Number.parseFloat(getComputedStyle(probe).lineHeight) * PREVIEW_LINES;
-  if (!Number.isFinite(maxHeight) || height <= maxHeight + 0.5) return source.length;
+  if (!Number.isFinite(maxHeight) || height <= maxHeight + 0.5) return text.length;
 
-  // Measure the rendered lines so wrapped paragraphs use the same limit as explicit newlines.
-  const range = document.createRange();
-  range.setStart(source, 0);
-  let start = 0;
-  let end = source.length;
-  while (start < end) {
-    const middle = Math.ceil((start + end) / 2);
-    range.setEnd(source, middle);
-    if (range.getBoundingClientRect().bottom <= top + maxHeight + 0.5) start = middle;
-    else end = middle - 1;
+  // A Range needs a text node. Use one only while finding the last character that fits.
+  const source = probe.ownerDocument.createTextNode(text);
+  probe.append(source);
+  try {
+    const range = probe.ownerDocument.createRange();
+    range.setStart(source, 0);
+    let start = 0;
+    let end = source.length;
+    while (start < end) {
+      const middle = Math.ceil((start + end) / 2);
+      range.setEnd(source, middle);
+      if (range.getBoundingClientRect().bottom <= top + maxHeight + 0.5) start = middle;
+      else end = middle - 1;
+    }
+    return text.slice(0, start).replace(/[\uD800-\uDBFF]$/u, "").trimEnd().length;
+  } finally {
+    source.remove();
   }
-  return source.data.slice(0, start).replace(/[\uD800-\uDBFF]$/u, "").trimEnd().length;
 }
 
 export function UserMessageBody({ text, cwd, onOpenFile, expanded, deferred, loading, onToggle }: {
@@ -65,7 +69,7 @@ export function UserMessageBody({ text, cwd, onOpenFile, expanded, deferred, loa
     if (!probe) return;
     const measure = () => {
       if (!probe.offsetWidth) return;
-      const length = getVisibleLength(probe);
+      const length = getVisibleLength(probe, preview.text);
       setMeasurement(previous => previous?.text === preview.text && previous.length === length ? previous : { text: preview.text, length });
     };
     measure();
@@ -88,7 +92,7 @@ export function UserMessageBody({ text, cwd, onOpenFile, expanded, deferred, loa
           onOpenFile={onOpenFile}
         />
         <div className="message-user-preview-measure" aria-hidden="true">
-          <div className="message-user-preview-probe" ref={probeRef}>{preview.text}</div>
+          <div className="message-user-preview-probe" ref={probeRef} data-preview-text={preview.text} />
         </div>
       </div>
       {collapsible && !expanded && <div className="message-user-ellipsis" aria-hidden="true">…</div>}
