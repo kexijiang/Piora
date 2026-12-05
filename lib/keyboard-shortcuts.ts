@@ -5,6 +5,7 @@ export const APPLICATION_SHORTCUTS = [
   { id: "navigate.chooseProject", titleKey: "commands.chooseProject", descriptionKey: "shortcuts.chooseProjectDescription", defaultBinding: "Mod+O" },
   { id: "navigate.searchFiles", titleKey: "commands.searchFiles", descriptionKey: "shortcuts.searchFilesDescription", defaultBinding: "Mod+P" },
   { id: "navigate.searchChats", titleKey: "commands.searchChats", descriptionKey: "shortcuts.searchChatsDescription", defaultBinding: "Mod+Shift+F" },
+  { id: "navigate.activity", titleKey: "commands.activityView", descriptionKey: "shortcuts.activityViewDescription", defaultBinding: "Mod+Alt+U" },
   { id: "palette.open", titleKey: "shortcuts.commandPalette", descriptionKey: "shortcuts.commandPaletteDescription", defaultBinding: "Mod+K" },
   { id: "panel.toggleSidebar", titleKey: "commands.toggleSidebar", descriptionKey: "shortcuts.toggleSidebarDescription", defaultBinding: "Mod+B" },
   { id: "panel.files", titleKey: "commands.openFiles", descriptionKey: "shortcuts.openFilesDescription", defaultBinding: "Mod+J" },

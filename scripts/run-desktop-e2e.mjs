@@ -26,10 +26,11 @@ import { workspaceIssueFixes } from './desktop-e2e/scenarios/workspace-issue-fix
 import { worktreeChatLayout } from './desktop-e2e/scenarios/worktree-chat-layout.mjs';
 import { workspaceAppearance } from './desktop-e2e/scenarios/workspace-appearance.mjs';
 import { trashRestore } from './desktop-e2e/scenarios/trash-restore.mjs';
+import { activityView } from './desktop-e2e/scenarios/activity-view.mjs';
 
 const scenarios = [sendPredictionNavigation, companionScaling, settingsTheme, stopShell, stopBash, desktopExtensions, browserHome, browserPersistence, browserMenu, browserMenuNative, browserMenuAppearance, browserLogin, browserUpload, browserSettings, harmonyMirror, companionPanel, harmonyLogs, planGoal, usageDashboard, subagents, subagentsReal, chatContextMenu, chatHistoryFull, workspaceIssueFixes, worktreeChatLayout];
 
-scenarios.push(browserSessionNavigation, workspaceAppearance, trashRestore);
+scenarios.push(browserSessionNavigation, workspaceAppearance, trashRestore, activityView);
 
 export function parseOptions(args) {
   const options = { scenario: 'settings-theme' };

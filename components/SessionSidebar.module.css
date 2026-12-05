@@ -67,6 +67,16 @@
   outline: none;
 }
 
+.activityButton[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--activity-accent, var(--accent)) 15%, var(--bg-panel));
+  color: var(--activity-accent, var(--accent));
+}
+
+:global(html[data-theme="light"]) .activityButton { --activity-accent: #0b766b; }
+.activityButton:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.projectMode { display: contents; }
+.projectMode[hidden] { display: none; }
+
 .primaryNav {
   display: grid;
   gap: 1px;

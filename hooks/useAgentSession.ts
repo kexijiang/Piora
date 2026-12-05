@@ -11,7 +11,7 @@ import { createSharedCommandStreamChannel } from "@/lib/shared-command-stream";
 import { savePendingPrompt, dismissPendingPrompt, readPendingPrompts, mergePendingPrompts, replaceFailedPromptMessage, confirmPendingPrompts, type PendingPrompt } from "@/lib/prompt-recovery";
 
 import { useState, useCallback, useRef, useEffect, useLayoutEffect, useMemo, useReducer } from "react";
-import { cancelPendingSessionPrefetch, forgetSessionHistory, invalidatePrefetchedSession, peekSessionHistory, peekSessionSwitchView, retainSessionHistory, takePrefetchedSession } from "@/lib/session-prefetch";
+import { cancelPendingSessionPrefetch, forgetSessionHistory, invalidatePrefetchedSession, notifySessionHistoryChanged, peekSessionHistory, peekSessionSwitchView, retainSessionHistory, takePrefetchedSession } from "@/lib/session-prefetch";
 import { chatHistoryUrl, isSessionChatHistory, readChatHistorySnapshot, restoreChatHistory, type SessionData } from "@/lib/chat-history-client";
 import type {
   AgentMessage,
@@ -2788,6 +2788,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     }
     const result = await sendAgentCommand<{ cancelled?: boolean }>(sid, { type: "navigate_tree", targetId: entryId });
     if (result?.cancelled || sessionIdRef.current !== sid) return false;
+    notifySessionHistoryChanged(sid);
     editedBranchRef.current = { sid, target: entryId, previousLeaf: editedBranchRef.current?.sid === sid ? editedBranchRef.current.previousLeaf : data?.leafId ?? activeLeafId };
     if (!await loadContext(sid, entryId)) throw new Error(t("history.loadError"));
     setActiveLeafId(entryId);
@@ -2826,7 +2827,9 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     if (!sid) return;
     await loadContext(sid, leafId);
     if (leafId) {
-      sendAgentCommand(sid, { type: "navigate_tree", targetId: leafId }).catch(() => {});
+      sendAgentCommand<{ cancelled?: boolean }>(sid, { type: "navigate_tree", targetId: leafId })
+        .then(result => { if (!result?.cancelled) notifySessionHistoryChanged(sid); })
+        .catch(() => {});
     }
   }, [loadContext]);
 
@@ -2835,6 +2838,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     if (!sid || agentRunningRef.current || bashRunningRef.current || isCompacting) throw new Error(t("history.busy"));
     const result = await sendAgentCommand<{ cancelled?: boolean }>(sid, { type: "navigate_tree", targetId: leafId });
     if (result?.cancelled || sessionIdRef.current !== sid) return false;
+    notifySessionHistoryChanged(sid);
     if (!await loadContext(sid, leafId)) throw new Error(t("history.loadError"));
     editedBranchRef.current = null;
     setActiveLeafId(leafId);

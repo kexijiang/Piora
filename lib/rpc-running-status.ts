@@ -1,5 +1,5 @@
 import type { AgentSessionWrapper } from "./rpc-manager";
-import type { TaskRuntimeSnapshot } from "./task-status";
+import { getActivityWait, type SideChatActivity, type TaskRuntimeSnapshot } from "./task-status";
 
 declare global {
   var __piSessions: Map<string, AgentSessionWrapper> | undefined;
@@ -15,7 +15,7 @@ export function getRunningRpcSessionIds(): string[] {
 
 export function getRunningRpcSessionStatuses(includeIdle = false): TaskRuntimeSnapshot[] {
   const byId = new Map<string, TaskRuntimeSnapshot>();
-  const runningSideChatsByParent = new Map<string, string[]>();
+  const sideChatsByParent = new Map<string, SideChatActivity[]>();
 
   for (const session of globalThis.__piSessions?.values() ?? []) {
     if (!session.isAlive() || session.isSubagentSession?.()) continue;
@@ -32,10 +32,16 @@ export function getRunningRpcSessionStatuses(includeIdle = false): TaskRuntimeSn
         };
     if (session.isSideConversation?.()) {
       const parentId = session.getSideChatParentId?.();
-      if (parentId && (snapshot.runtime !== "idle" || snapshot.pendingApproval)) {
-        const list = runningSideChatsByParent.get(parentId) ?? [];
-        list.push(session.sessionId);
-        runningSideChatsByParent.set(parentId, list);
+      const wait = getActivityWait(snapshot);
+      if (parentId && (snapshot.runtime !== "idle" || wait)) {
+        const list = sideChatsByParent.get(parentId) ?? [];
+        list.push({
+          id: snapshot.id,
+          runtime: snapshot.runtime,
+          ...(snapshot.startedAt !== undefined && { startedAt: snapshot.startedAt }),
+          ...(wait && { wait }),
+        });
+        sideChatsByParent.set(parentId, list);
       }
       continue;
     }
@@ -55,20 +61,13 @@ export function getRunningRpcSessionStatuses(includeIdle = false): TaskRuntimeSn
     }
   }
 
-  for (const [parentId, sideIds] of runningSideChatsByParent) {
-    sideIds.sort((left, right) => left.localeCompare(right));
-    const existing = byId.get(parentId);
-    if (existing) {
-      byId.set(parentId, { ...existing, runningSideChatIds: sideIds });
-    } else {
-      byId.set(parentId, {
-        id: parentId,
-        runtime: "idle",
-        pendingApproval: false,
-        lastPromptFailed: false,
-        runningSideChatIds: sideIds,
-      });
-    }
+  for (const [parentId, sideChatActivity] of sideChatsByParent) {
+    sideChatActivity.sort((left, right) => left.id.localeCompare(right.id));
+    byId.set(parentId, {
+      ...(byId.get(parentId) ?? { id: parentId, runtime: "idle", pendingApproval: false, lastPromptFailed: false }),
+      runningSideChatIds: sideChatActivity.map(side => side.id),
+      sideChatActivity,
+    });
   }
 
   return [...byId.values()].sort((left, right) => left.id.localeCompare(right.id));

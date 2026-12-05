@@ -29,11 +29,25 @@ export interface TaskStatusInput {
 
 export type TaskStatusPresentationKey = Attention | "running";
 
+export interface ActivityWait {
+  kind: "approval" | "input" | "interaction";
+  since?: number;
+}
+
+export interface SideChatActivity {
+  id: string;
+  runtime: Runtime;
+  startedAt?: number;
+  wait?: ActivityWait;
+}
+
 export interface TaskRuntimeSnapshot {
   id: string;
   runtime: Runtime;
   runningSubagentCount?: number;
   runningSideChatIds?: string[];
+  sideChatActivity?: SideChatActivity[];
+  activityWait?: ActivityWait;
   pendingApproval: boolean;
   lastPromptFailed: boolean;
   errorSummary?: string;
@@ -47,6 +61,15 @@ export interface TaskRuntimeSnapshot {
   activeGoal?: boolean;
   /** True when a Plan run is awaiting user implementation confirmation. */
   awaitingPlanApproval?: boolean;
+}
+
+export function getActivityWait(snapshot: TaskRuntimeSnapshot): ActivityWait | undefined {
+  if (snapshot.activityWait) return snapshot.activityWait;
+  if (snapshot.awaitingPlanApproval || snapshot.taskRun?.phase === "waiting_approval") {
+    return { kind: "approval", ...(snapshot.taskRun && { since: snapshot.taskRun.updatedAt }) };
+  }
+  if (snapshot.taskRun?.phase === "waiting_user") return { kind: "input", since: snapshot.taskRun.updatedAt };
+  if (snapshot.pendingApproval) return { kind: "interaction" };
 }
 
 export type TaskRuntimeActivityKind =

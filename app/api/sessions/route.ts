@@ -13,12 +13,11 @@ import {
 import { isProjectlessChatCwd } from "@/lib/projectless-chat-path";
 import { listManagedRoomSessionIds } from "@/lib/rooms/storage";
 import { listSubagentParents } from "@/lib/subagent-store";
+import { getAutomationStore } from "@/lib/automation-store";
+import { readSessionFlags } from "@/lib/session-flags";
+import { readActivityPreviews } from "@/lib/session-index/activity-preview";
 
 const SIDEBAR_PAGE_SIZE = 400;
-
-function preview(session: SessionInfo): SessionInfo {
-  return { ...session, firstMessage: session.firstMessage.slice(0, 240) };
-}
 
 // pi only writes a session file once an assistant message exists, so a
 // brand-new session is missing from the disk scan until its first turn
@@ -61,7 +60,12 @@ export async function GET(request: Request) {
     const runtimeProfile = getAgentRuntimeProfile();
     const profileStore = readAgentProfileStore();
     const query = new URL(request.url).searchParams;
-    const sidebar = query.get("view") === "sidebar";
+    const view = query.get("view");
+    const previewIds = view === "activity-preview" ? new Set(query.getAll("sessionId")) : null;
+    if (previewIds && (previewIds.size === 0 || previewIds.size > 32)) {
+      return NextResponse.json({ error: "Expected 1–32 session IDs" }, { status: 400 });
+    }
+    const sidebar = view === "sidebar";
     const trySnapshot = sidebar && query.get("snapshot") === "1"
       && Number(query.get("offset") ?? "0") === 0 && !query.has("version");
     const catalog = trySnapshot ? await readSidebarCatalogSnapshot() : null;
@@ -73,6 +77,22 @@ export async function GET(request: Request) {
     const sessions = allSessions.filter((session) =>
       !roomSessions.has(session.id) && isSessionVisibleInAgentRuntimeProfile(session.id, runtimeProfile, profileStore)
     );
+    if (previewIds) {
+      const flags = readSessionFlags();
+      const targets = sessions.filter(session => previewIds.has(session.id) && !flags[session.id]?.archived);
+      const items = await readActivityPreviews(targets, request.signal);
+      return NextResponse.json({ items }, { headers: { "Cache-Control": "no-store" } });
+    }
+    let scheduledIds: Set<string> | undefined;
+    if (sidebar || view === "metadata") {
+      try { scheduledIds = getAutomationStore().listProjectRunSessionIds(); }
+      catch { /* A broken scheduling store does not prevent opening chats. */ }
+    }
+    const preview = (session: SessionInfo): SessionInfo => ({
+      ...session,
+      firstMessage: session.firstMessage.slice(0, 240),
+      ...(scheduledIds?.has(session.id) && { scheduledSession: true }),
+    });
     const visibleIds = new Set(sessions.map((session) => session.id));
     const runningSessionIds = getRunningRpcSessionIds().filter((id) => visibleIds.has(id));
     if (query.get("view") === "metadata" || query.get("view") === "subagents") {

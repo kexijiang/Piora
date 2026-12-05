@@ -131,6 +131,7 @@ export class AutomationRuntime {
           ...(automation.reasoningEffort ? { thinkingLevel: parseSessionThinkingLevel(automation.reasoningEffort) } : {}),
         });
         sessionId = created.sessionId;
+        await this.store.updateRun(run.id, { sessionId });
       }
       notificationSessionId = sessionId;
       const receipt = await getSessionMessageRouter().dispatchSessionMessage({

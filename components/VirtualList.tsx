@@ -23,7 +23,7 @@ export interface VirtualListHandle { scrollToKey(key: string): void; cancelNavig
 interface Props {
   keys: readonly string[];
   renderItem: (key: string, index: number) => ReactNode;
-  estimate: number;
+  estimate: number | ((key: string) => number);
   scrollContainer?: RefObject<HTMLElement | null>;
   handleRef?: Ref<VirtualListHandle>;
   initialTail?: boolean;
@@ -279,7 +279,7 @@ export function VirtualList({ keys, renderItem, estimate, scrollContainer, handl
 
   const measure = useCallback((key: string, height: number) => {
     height = Math.max(1, height);
-    if (Math.abs((heights.current.get(key) ?? estimate) - height) < 1) return;
+    if (Math.abs((heights.current.get(key) ?? (typeof estimate === "number" ? estimate : estimate(key))) - height) < 1) return;
     const scroller = parent.current;
     // Shrinking content can clamp native scrolling before ResizeObserver is
     // delivered. Preserve an already-visible bottom instead of interpreting

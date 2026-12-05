@@ -3,6 +3,7 @@ import type { ChatCommandPhase } from "../chat-command-types";
 import { createHeadlessCustomUiTui, DEFAULT_CUSTOM_UI_COLUMNS } from "../custom-ui-terminal";
 import type { AgentSessionLike, ExtensionUiContextLike } from "../pi-types";
 import { notifyRunningChange } from "../rpc-running-status";
+import type { ActivityWait } from "../task-status";
 import { CUSTOM_UI_KEYBINDINGS, PLAIN_TEXT_THEME } from "../rpc-ui-adapter";
 import type { ExtensionUiRequest, ExtensionUiResponse, ExtensionWidgetItem } from "../types";
 import { userInputTimeoutMs, type UserInputResult } from "../user-input";
@@ -63,6 +64,21 @@ export class ExtensionUiBridge {
 
   hasPendingApproval(): boolean {
     return this.pendingUiResponses.size > 0 || this.activeCustomUis.size > 0;
+  }
+
+  getActivityWait(): ActivityWait | undefined {
+    const first = this.pendingUiResponses.entries().next().value;
+    if (first) {
+      const [id, response] = first;
+      const request = this.pendingUiRequests.get(id);
+      return {
+        kind: request?.method === "request_user_input" ? "input"
+          : request?.method === "confirm" && request.toolApproval === true ? "approval" : "interaction",
+        ...(response.requestedAt !== undefined && { since: response.requestedAt }),
+      };
+    }
+    const custom = this.activeCustomUis.values().next().value;
+    if (custom) return { kind: "interaction", ...(custom.requestedAt !== undefined && { since: custom.requestedAt }) };
   }
 
   getPendingUiRequests(): ExtensionUiRequest[] {
@@ -236,6 +252,7 @@ export class ExtensionUiBridge {
             resolve: (value) => finish(value as T),
             settled: false,
           };
+          custom.requestedAt = Date.now();
           this.activeCustomUis.set(id, custom);
           this.emitCustomUiRender(id, custom);
         })
@@ -377,6 +394,7 @@ export class ExtensionUiBridge {
 
       this.pendingUiRequests.set(id, fullRequest as AgentEvent);
       this.pendingUiResponses.set(id, {
+        requestedAt: Date.now(),
         resolve: (response) => {
           // Check wall time as well: a delayed timer must not admit a late answer.
           if (fullRequest.expiresAt && Date.now() >= fullRequest.expiresAt) settle(timeoutValue, "timeout");

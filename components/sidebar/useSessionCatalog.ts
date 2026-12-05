@@ -38,7 +38,7 @@ export function useSessionCatalog({ selectedSessionId, refreshKey, mutedProjectR
     return new Set(runtimeState.snapshots
       .filter((snapshot) => snapshot.runtime !== "idle")
       .map((snapshot) => snapshot.id));
-  }, [fallbackRunningSessionIds, runtimeState]);
+  }, [fallbackRunningSessionIds, runtimeState.ready, runtimeState.snapshots]);
 
   const bumpSessionsModified = useCallback((activities: readonly SessionActivityDetail[]) => {
     const now = Date.now();
@@ -220,5 +220,12 @@ export function useSessionCatalog({ selectedSessionId, refreshKey, mutedProjectR
     });
   }, []);
 
-  return { allSessions, loading, catalogComplete, error, runningSessionIds, unreadSessionIds, completionAnnouncement, loadSessions, markSessionUnread, subagentCounts };
+  const markSessionsRead = useCallback((ids: ReadonlySet<string>) => {
+    setUnreadSessionIds(previous => {
+      const next = new Set([...previous].filter(id => !ids.has(id)));
+      return next.size === previous.size ? previous : next;
+    });
+  }, []);
+
+  return { allSessions, loading, catalogComplete, error, runningSessionIds, unreadSessionIds, completionAnnouncement, loadSessions, markSessionUnread, markSessionsRead, subagentCounts, runtimeState };
 }

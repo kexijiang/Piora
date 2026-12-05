@@ -335,7 +335,14 @@ function retainRecentSession(sessionId: string, entry: RecentSession): void {
   }
 }
 
+export const SESSION_HISTORY_CHANGED_EVENT = "piora:session-history-changed";
+
+export function notifySessionHistoryChanged(sessionId: string): void {
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(SESSION_HISTORY_CHANGED_EVENT, { detail: sessionId }));
+}
+
 export function forgetSessionHistory(sessionId: string): void {
+  notifySessionHistoryChanged(sessionId);
   invalidatePrefetchedSession(sessionId);
   removeRecentSession(sessionId);
 }

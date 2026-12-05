@@ -366,6 +366,8 @@ export interface SessionInfo {
   worktreeBranch?: string;
   /** Piora-managed conversation with no user project attached. */
   projectless?: boolean;
+  /** The session was created for a project automation run. */
+  scheduledSession?: boolean;
 }
 
 export interface SessionContext {

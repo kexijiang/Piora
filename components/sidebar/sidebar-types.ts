@@ -224,6 +224,8 @@ export interface SessionSidebarProps {
   selectedSessionId: string | null;
   selectedRoomId?: string | null;
   onSelectSession: (session: SessionInfo, isRestore?: boolean) => void;
+  onSelectActivitySession?: (session: SessionInfo, sideId?: string) => Promise<boolean>;
+  activityShortcut?: string;
   onSelectSearchResult?: (session: SessionInfo, entryId: string) => void;
   onOpenSearchFile?: (path: string, name: string, options?: { line?: number; column?: number }) => void;
   onSelectRoom?: (room: CollaborationRoom, isRestore?: boolean) => void;
@@ -246,5 +248,6 @@ export interface SessionSidebarHandle {
   openProjectPicker: () => void;
   openConversationSearch: () => void;
   focusPrimaryNavigation: () => void;
+  toggleActivityView: (forceOpen?: boolean) => void;
   findSession: (id: string) => SessionInfo | undefined;
 }

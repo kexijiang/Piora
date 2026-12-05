@@ -128,6 +128,12 @@ export class AutomationStore {
     return this.read().runs.filter((run) => run.automationId === automationId).sort((a, b) => b.createdAt - a.createdAt).slice(0, Math.max(1, Math.min(200, limit)));
   }
 
+  listProjectRunSessionIds(): Set<string> {
+    const state = this.read();
+    const projectAutomationIds = new Set(state.automations.filter(item => item.target.type === "project").map(item => item.id));
+    return new Set(state.runs.flatMap(run => run.sessionId && projectAutomationIds.has(run.automationId) ? [run.sessionId] : []));
+  }
+
   async create(input: CreateAutomationInput, now = Date.now()): Promise<AutomationDefinition> {
     const normalized = normalizeInput(input, now);
     return this.mutate((state) => {

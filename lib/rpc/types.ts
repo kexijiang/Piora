@@ -13,6 +13,7 @@ export interface AgentEvent {
 export type EventListener = (event: AgentEvent) => void;
 
 export type PendingUiResponse = {
+  requestedAt?: number;
   resolve: (response: ExtensionUiResponse) => void;
   cancel: () => void;
 };
@@ -25,6 +26,7 @@ export type CustomUiComponent = {
 };
 
 export type ActiveCustomUi = {
+  requestedAt?: number;
   component: CustomUiComponent;
   width: number;
   resolve: (value: unknown) => void;

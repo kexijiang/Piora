@@ -13,6 +13,7 @@ import { buildContinueSubagentPrompt } from "./subagents/format";
 import type { SubagentDetail, SubagentSelection } from "@/lib/subagent-types";
 import { useApplicationShortcuts } from "@/hooks/useApplicationShortcuts";
 import { SessionSidebar, type SessionSidebarHandle } from "./SessionSidebar";
+import { useActivityNavigation } from "./sidebar/activity-view/useActivityNavigation";
 import { notifySessionActivity } from "./sidebar/sidebar-utils";
 import { ChatWindow, type TaskControls } from "./ChatWindow";
 import { NewSessionProjectPicker } from "./NewSessionProjectPicker";
@@ -635,6 +636,11 @@ export function AppShell() {
     if (rightPanelOverlayMode && nextOpen) setRightPanelOpen(false);
     setSidebarOpen(nextOpen);
   }, [isMobile, rightPanelOverlayMode, sidebarOpen, setRightPanelOpen]);
+
+  const handleToggleActivity = useCallback(() => {
+    if (!sidebarOpen) handleSidebarToggle();
+    sessionSidebarRef.current?.toggleActivityView(sidebarOpen ? undefined : true);
+  }, [handleSidebarToggle, sidebarOpen]);
 
   const handleOpenProjectPicker = useCallback(() => {
     setActiveTopPanel(null);
@@ -1296,6 +1302,9 @@ export function AppShell() {
         case "toggle-sidebar":
           handleSidebarToggle();
           break;
+        case "activity-view":
+          handleToggleActivity();
+          break;
         case "toggle-files":
           setRightPanelOpen((open) => !open);
           break;
@@ -1353,7 +1362,7 @@ export function AppShell() {
       }
     });
     return unsubscribe;
-  }, [handleOpenDesktopUpdate, handleOpenProjectPicker, handleRequestNewSession, handleSidebarToggle, openSettings, setCompanionOpen, setRightPanelOpen, setRightPanelTab, toggleCompanion]);
+  }, [handleOpenDesktopUpdate, handleOpenProjectPicker, handleRequestNewSession, handleSidebarToggle, handleToggleActivity, openSettings, setCompanionOpen, setRightPanelOpen, setRightPanelTab, toggleCompanion]);
 
   // Electron's titleBarOverlay does not make the browser-only
   // `(display-mode: window-controls-overlay)` media query true. Use the
@@ -2023,6 +2032,10 @@ export function AppShell() {
     onJumpToParent: handleJumpToMainChat,
     onOpenFile: handleOpenLinkedFile,
   });
+  const selectActivitySession = useActivityNavigation({
+    sessionId: selectedSession?.id, navigationVersion: workspaceNavigationVersionRef, selectSession: handleSelectSession,
+    compact: isMobile, closeSidebar: setSidebarOpen, sideChats: sideChat.items, selectSideChat: sideChat.selectSideChat,
+  });
   useEffect(() => {
     setSideChatSwitcherOpen(false);
   }, [selectedSession?.id, sideChatEnabled]);
@@ -2032,6 +2045,7 @@ export function AppShell() {
     "navigate.chooseProject": handleOpenProjectPicker,
     "navigate.searchFiles": () => { setRightPanelTab("files"); setRightPanelOpen(true); requestAnimationFrame(() => rightPanelRef.current?.focusFileSearch()); },
     "navigate.searchChats": () => sessionSidebarRef.current?.openConversationSearch(),
+    "navigate.activity": handleToggleActivity,
     "navigate.focusComposer": () => chatInputRef.current?.focus(),
     "navigate.history": handleViewFullHistory,
     "session.rename": (argument) => argument?.trim() ? void handleTaskRename(argument.trim()) : chatInputRef.current?.insertText("/name "),
@@ -2072,7 +2086,7 @@ export function AppShell() {
       }, 0);
     },
     "git.refresh": handleExplorerRefresh,
-  }), [currentProjectCwd, handleExplorerRefresh, handleNewSessionInCurrentProject, handleOpenProjectPicker, handleTaskExport, handleTaskRename, handleViewFullHistory, openSettings, setRightPanelOpen, setRightPanelTab, sideChat]);
+  }), [currentProjectCwd, handleExplorerRefresh, handleNewSessionInCurrentProject, handleOpenProjectPicker, handleTaskExport, handleTaskRename, handleToggleActivity, handleViewFullHistory, openSettings, setRightPanelOpen, setRightPanelTab, sideChat]);
   const commandContext = useMemo<CommandContext>(() => ({
     hasProject: Boolean(currentProjectCwd),
     hasSession: Boolean(selectedSession),
@@ -2103,7 +2117,8 @@ export function AppShell() {
       // Device capture belongs to the visible Harmony panel, never a global command.
       if (shortcut.id === "harmony.screenshot") return;
       const insideComposer = Boolean((event.target instanceof Element ? event.target : null)?.closest(".chat-composer-surface"));
-      const allowInsideComposer = shortcut.id === "panel.openSideChat" || shortcut.id === "composer.focusMainChat";
+      if (shortcut.id === "navigate.activity" && (event.repeat || event.isComposing || event.getModifierState("AltGraph"))) return;
+      const allowInsideComposer = shortcut.id === "panel.openSideChat" || shortcut.id === "composer.focusMainChat" || shortcut.id === "navigate.activity";
       if (shouldPreserveApplicationShortcut(event.target) && !(allowInsideComposer && insideComposer)) return;
       if (historyDialogOpen && shortcut.id.startsWith("session.")) return;
       event.preventDefault();
@@ -2215,6 +2230,8 @@ export function AppShell() {
       onOpenSubagent={openSidebarSubagent}
       selectedRoomId={selectedRoom?.id ?? null}
       onSelectSession={handleSelectSession}
+      onSelectActivitySession={selectActivitySession}
+      activityShortcut={formatShortcutBinding(shortcutBindings["navigate.activity"], isMacPlatform(typeof window === "undefined" ? undefined : window.piDesktop?.platform))}
       onSelectSearchResult={handleSelectSearchResult}
       onOpenSearchFile={handleOpenFile}
       onSelectRoom={handleSelectRoom}

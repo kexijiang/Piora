@@ -12,6 +12,9 @@ interface Props {
   onOpenConversationSearch?: () => void;
   primaryActionRef: RefObject<HTMLButtonElement | null>;
   onOpenSettings?: () => void;
+  activityView: boolean;
+  activityShortcut?: string;
+  onToggleActivity: () => void;
   selectedCwd: string | null;
   selectedCwdProp?: string | null;
   projectGroups: SessionProjectGroup[];
@@ -27,6 +30,7 @@ interface Props {
 
 export function SidebarNavigation(props: Props) {
   const { t } = useI18n();
+  const activityLabel = t("commands.activityView");
   const { onOpenConversationSearch, primaryActionRef, onOpenSettings, selectedCwd, selectedCwdProp, projectGroups, pinnedProjectGroups, projectAliases, setSelectedCwd, setCollapsedProjectKeys, handleNewSessionInProject, onRequestNewSession, handleDefaultCwd, togglePinnedProject } = props;
   return <>
       <div className={styles.brandRow}>
@@ -43,6 +47,16 @@ export function SidebarNavigation(props: Props) {
             aria-label={t("sidebar.settings")}
           >
             <AliIcon name="setting" size={15} />
+          </button>
+          <button
+            type="button"
+            className={`${styles.iconButton} ${styles.activityButton}`}
+            aria-label={activityLabel}
+            aria-pressed={props.activityView}
+            title={props.activityShortcut ? `${activityLabel} (${props.activityShortcut})` : activityLabel}
+            onClick={props.onToggleActivity}
+          >
+            <AliIcon name="activity" size={17} />
           </button>
           {onOpenConversationSearch && (
             <button
@@ -79,7 +93,7 @@ export function SidebarNavigation(props: Props) {
       </nav>
 
       {pinnedProjectGroups.length > 0 && (
-        <div>
+        <div hidden={props.activityView}>
           <div className={styles.sectionLabel}>{t("sidebar.pinned")}</div>
           <div className={styles.pinnedList}>
             {pinnedProjectGroups.map((group) => (

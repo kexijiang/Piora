@@ -22,7 +22,9 @@ const runtimeBySession = new Map<string, TaskRuntimeSnapshot>();
 const snapshotSignatures = new Map<string, string>();
 const sessionListeners = new Map<string, Set<() => void>>();
 const storeListeners = new Set<() => void>();
-let runtimeStoreState: { ready: boolean; snapshots: TaskRuntimeSnapshot[] } = { ready: false, snapshots: [] };
+let runtimeStoreState: { ready: boolean; snapshots: TaskRuntimeSnapshot[]; unavailable: boolean } = {
+  ready: false, snapshots: [], unavailable: false,
+};
 let subagentRefreshEpoch: string | undefined;
 let subagentRefreshCursor: number | undefined;
 const subagentListeners = new Map<string, Set<() => void>>();
@@ -111,7 +113,13 @@ function applyPayload(payload: Partial<RunningSessionsPayload>): void {
     if (!current) changedSessionIds.add(id);
     if (previous.runtime !== "idle" && (current?.runtime ?? "idle") === "idle") refreshCompletedSessionHistory(id);
   }
-  if (runtimeStoreState.ready && changedSessionIds.size === 0) return;
+  if (runtimeStoreState.ready && changedSessionIds.size === 0) {
+    if (runtimeStoreState.unavailable) {
+      runtimeStoreState = { ...runtimeStoreState, unavailable: false };
+      emitChange(changedSessionIds);
+    }
+    return;
+  }
 
   runtimeBySession.clear();
   for (const [id, session] of next) runtimeBySession.set(id, session);
@@ -119,6 +127,7 @@ function applyPayload(payload: Partial<RunningSessionsPayload>): void {
   for (const [id, signature] of nextSignatures) snapshotSignatures.set(id, signature);
   runtimeStoreState = {
     ready: true,
+    unavailable: false,
     snapshots: [...runtimeBySession.values()].sort((left, right) => (left.startedAt ?? 0) - (right.startedAt ?? 0)),
   };
   emitChange(changedSessionIds);
@@ -133,15 +142,17 @@ async function pollSnapshot(): Promise<void> {
     const query = subagentRefreshEpoch && subagentRefreshCursor !== undefined
       ? "?subagentsEpoch=" + encodeURIComponent(subagentRefreshEpoch) + "&subagentsAfter=" + subagentRefreshCursor : "";
     const response = await fetch("/api/agent/running" + query, { cache: "no-store", signal: controller.signal });
-    if (response.ok) {
-      const payload = await response.json() as RunningSessionsPayload;
-      if (!controller.signal.aborted) {
-        applyPayload(payload);
-        applySubagentUpdates(payload);
-      }
+    if (!response.ok) throw new Error("Could not refresh the running sessions");
+    const payload = await response.json() as RunningSessionsPayload;
+    if (!controller.signal.aborted) {
+      applyPayload(payload);
+      applySubagentUpdates(payload);
     }
   } catch {
-    // The next visible poll retries transient failures.
+    if (pollController === controller && !runtimeStoreState.unavailable) {
+      runtimeStoreState = { ...runtimeStoreState, unavailable: true };
+      emitChange(new Set());
+    }
   } finally {
     clearTimeout(timeout);
     if (pollController === controller) {
@@ -224,6 +235,10 @@ export function useRunningTaskSnapshots(): TaskRuntimeSnapshot[] {
 
 export function useRunningTaskRuntimeState(): typeof runtimeStoreState {
   return useSyncExternalStore(subscribeStore, getRuntimeStoreState, getRuntimeStoreState);
+}
+
+export function refreshRunningTaskSnapshots(): void {
+  handleVisibilityChange();
 }
 
 export function useTaskStatus({

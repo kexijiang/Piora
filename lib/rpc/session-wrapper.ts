@@ -564,7 +564,8 @@ export class AgentSessionWrapper {
         // Corrupt workflow JSON must never break task list snapshots.
       }
     }
-    return this.activity.buildTaskRuntimeSnapshot({
+    const activityWait = this.uiBridge.getActivityWait?.();
+    return { ...this.activity.buildTaskRuntimeSnapshot({
       sessionId: this.sessionId,
       runtime: this.getRuntime(),
       pendingApproval: this.uiBridge.hasPendingApproval(),
@@ -576,7 +577,7 @@ export class AgentSessionWrapper {
       runningSubagentCount: this.subagents?.activeCount,
       activeGoal,
       awaitingPlanApproval,
-    });
+    }), ...(activityWait && { activityWait }) };
   }
 
   setSessionName(name: string): void {

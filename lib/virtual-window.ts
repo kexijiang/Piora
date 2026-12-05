@@ -1,6 +1,6 @@
-export function buildVirtualOffsets(keys: readonly string[], heights: ReadonlyMap<string, number>, estimate: number): number[] {
+export function buildVirtualOffsets(keys: readonly string[], heights: ReadonlyMap<string, number>, estimate: number | ((key: string) => number)): number[] {
   const offsets = [0];
-  for (const key of keys) offsets.push(offsets[offsets.length - 1] + (heights.get(key) ?? estimate));
+  for (const key of keys) offsets.push(offsets[offsets.length - 1] + (heights.get(key) ?? (typeof estimate === "number" ? estimate : estimate(key))));
   return offsets;
 }
 

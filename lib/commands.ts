@@ -78,6 +78,7 @@ export const GUI_COMMANDS: Command[] = [
   command("navigate.searchChats", "navigate", "commands.searchChats"),
   command("navigate.focusComposer", "navigate", "commands.focusComposer", { needs: "project" }),
   command("navigate.history", "navigate", "commands.history", { needs: "session" }),
+  command("navigate.activity", "navigate", "commands.activityView"),
   command("session.rename", "session", "commands.rename", { needs: "session", whenIdle: true, argument: { alias: "rename", aliases: ["name", "重命名"], placeholder: "commands.argument.taskName", required: true } }),
   command("session.duplicate", "session", "commands.duplicate", { needs: "session", whenIdle: true }),
   command("session.archive", "session", "commands.archive", { needs: "session", whenIdle: true }),

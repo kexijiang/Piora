@@ -26,6 +26,9 @@ import { ConversationSearchDialog } from "./ConversationSearchDialog";
 import type { SessionMoveTarget } from "./sidebar/TaskContextMenu";
 import { useProjectNotificationPreferences } from "@/hooks/useProjectNotificationPreferences";
 import { SubagentSidebarContext } from "@/hooks/useSubagents";
+import { SidebarActivityArea } from "./sidebar/activity-view/SidebarActivityArea";
+import { ACTIVITY_MODE_KEY } from "./sidebar/activity-view/activity-rows";
+import styles from "./SessionSidebar.module.css";
 
 export type { SessionSidebarHandle } from "./sidebar/sidebar-types";
 
@@ -37,9 +40,20 @@ function createTemporarySessionId(): string {
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
 }
 
-export const SessionSidebar = memo(forwardRef<SessionSidebarHandle, Props>(function SessionSidebar({ selectedSession, selectedSessionId, selectedSubagent, onOpenSubagent, selectedRoomId, onSelectSession, onSelectSearchResult, onOpenSearchFile, onSelectRoom, onNewSession, onRequestNewSession, initialSessionId, initialRoomId, skipInitialProjectSelection, onInitialRestoreDone, onInitialRoomRestoreDone, refreshKey, onSessionDeleted, selectedCwd: selectedCwdProp, onCwdChange, onOpenSettings, activeProjectRoot }, ref) {
+export const SessionSidebar = memo(forwardRef<SessionSidebarHandle, Props>(function SessionSidebar({ selectedSession, selectedSessionId, selectedSubagent, onOpenSubagent, selectedRoomId, onSelectSession, onSelectActivitySession, activityShortcut, onSelectSearchResult, onOpenSearchFile, onSelectRoom, onNewSession, onRequestNewSession, initialSessionId, initialRoomId, skipInitialProjectSelection, onInitialRestoreDone, onInitialRoomRestoreDone, refreshKey, onSessionDeleted, selectedCwd: selectedCwdProp, onCwdChange, onOpenSettings, activeProjectRoot }, ref) {
   const { t } = useI18n();
   const [sessionFlags, setSessionFlags] = useState<SessionFlags>({});
+  const [flagsReady, setFlagsReady] = useState(false);
+  const [activity, setActivity] = useState({ open: false, mounted: false });
+  useEffect(() => {
+    try { if (window.sessionStorage.getItem(ACTIVITY_MODE_KEY) === "on") setActivity({ open: true, mounted: true }); }
+    catch { /* Sidebar mode can be kept in memory. */ }
+  }, []);
+  const toggleActivityView = useCallback((forceOpen?: boolean) => {
+    const open = forceOpen ?? !activity.open;
+    setActivity({ open, mounted: open || activity.mounted });
+    try { window.sessionStorage.setItem(ACTIVITY_MODE_KEY, open ? "on" : "off"); } catch { /* Storage is optional. */ }
+  }, [activity]);
   const primaryActionRef = useRef<HTMLButtonElement>(null);
   const [selectedCwd, setSelectedCwd] = useState<string | null>(null);
   const [deletedSessionToast, setDeletedSessionToast] = useState<{ session: SessionInfo; key: number } | null>(null);
@@ -67,7 +81,7 @@ export const SessionSidebar = memo(forwardRef<SessionSidebarHandle, Props>(funct
     customPathOpen, setCustomPathOpen, customPathError, setCustomPathError,
     customPathValidating, commitCustomPath, handleCustomPathClick, handleDefaultCwd,
   } = useProjectPicker({ setSelectedCwd, setRememberedProjectRoots, setHiddenProjectRoots, onProjectSelected: handlePickedProject });
-  const { allSessions, loading, catalogComplete, error, runningSessionIds, unreadSessionIds, completionAnnouncement, loadSessions, markSessionUnread, subagentCounts } = useSessionCatalog({ selectedSessionId, refreshKey, mutedProjectRoots });
+  const { allSessions, loading, catalogComplete, error, runningSessionIds, unreadSessionIds, completionAnnouncement, loadSessions, markSessionUnread, markSessionsRead, subagentCounts, runtimeState } = useSessionCatalog({ selectedSessionId, refreshKey, mutedProjectRoots });
   const subagentSidebar = useMemo(() => ({ activeCounts: subagentCounts, open: onOpenSubagent, selected: selectedSubagent }),
     [subagentCounts, onOpenSubagent, selectedSubagent]);
   const { state: worktreeState, error: worktreeError } = useWorktrees(selectedCwd, true, refreshKey);
@@ -79,6 +93,7 @@ export const SessionSidebar = memo(forwardRef<SessionSidebarHandle, Props>(funct
       .then((response) => response.ok ? response.json() : Promise.reject(new Error(`HTTP ${response.status}`)))
       .then((data: { flags?: SessionFlags }) => {
         if (cancelled) return;
+        setFlagsReady(true);
         const incoming = data.flags ?? {};
         const nextConfirmed: SessionFlags = { ...confirmedSessionFlagsRef.current };
         const isProtected = (id: string) =>
@@ -202,7 +217,8 @@ export const SessionSidebar = memo(forwardRef<SessionSidebarHandle, Props>(funct
     openProjectPicker: handleCustomPathClick,
     openConversationSearch() { setConversationSearchOpen(true); },
     focusPrimaryNavigation() { primaryActionRef.current?.focus({ preventScroll: true }); },
-  }), [allSessions, handleCustomPathClick]);
+    toggleActivityView,
+  }), [allSessions, handleCustomPathClick, toggleActivityView]);
   const handleSelectSessionFromList = useCallback((s: SessionInfo) => {
     // The selected-session prop synchronizes cwd after the selection commits.
     onSelectSession(s);
@@ -517,6 +533,9 @@ export const SessionSidebar = memo(forwardRef<SessionSidebarHandle, Props>(funct
         onOpenConversationSearch={() => setConversationSearchOpen(true)}
         primaryActionRef={primaryActionRef}
         onOpenSettings={onOpenSettings}
+        activityView={activity.open}
+        activityShortcut={activityShortcut}
+        onToggleActivity={toggleActivityView}
         selectedCwd={selectedCwd}
         selectedCwdProp={selectedCwdProp}
         projectGroups={projectGroups}
@@ -541,6 +560,16 @@ export const SessionSidebar = memo(forwardRef<SessionSidebarHandle, Props>(funct
           onInitialRestoreDone={onInitialRoomRestoreDone}
         />
       ) : null}
+      {activity.mounted && <SidebarActivityArea
+        active={activity.open} catalog={allSessions} flags={sessionFlags} flagsReady={flagsReady}
+        catalogComplete={catalogComplete} loading={loading} unavailable={Boolean(error) || runtimeState.unavailable}
+        snapshots={runtimeState.snapshots} running={runningSessionIds} unread={unreadSessionIds}
+        selectedId={selectedSessionId} projectAliases={projectAliases}
+        select={onSelectActivitySession ?? (async session => { onSelectSession(session); return true; })}
+        retryCatalog={() => { void loadSessions(); }} markRead={markSessionsRead}
+        openArchived={() => onOpenSettings?.("archived")}
+      />}
+      <div className={styles.projectMode} hidden={activity.open}>
       <SubagentSidebarContext.Provider value={subagentSidebar}>
       <SidebarProjectArea
         loading={loading} error={error}
@@ -578,6 +607,7 @@ export const SessionSidebar = memo(forwardRef<SessionSidebarHandle, Props>(funct
         onReorderSessions={reorderSessions}
       />
       </SubagentSidebarContext.Provider>
+      </div>
       <SidebarFooter
         deletedToast={deletedSessionToast}
         archivedToast={archivedSessionToast}
