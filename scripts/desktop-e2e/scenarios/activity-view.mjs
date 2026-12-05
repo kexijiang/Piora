@@ -120,6 +120,7 @@ export const activityView = {
   async run({ page, step, waitUntil, reload, directory }) {
     const toggle = page.getByRole("button", { name: /^(活动视图|Activity view)$/ });
     const options = page.getByRole("button", { name: /^(活动视图选项|Activity view options)$/ });
+    const roomSection = page.getByRole("region", { name: /^(群聊|Group chats|Groups)$/ });
     const activity = item => page.locator(`[data-activity-session="${item.id}"]`);
     const surface = item => page.locator(`[data-chat-surface][data-session-id="${item.id}"]`);
     const item = fixture.sessions[0];
@@ -141,9 +142,11 @@ export const activityView = {
       await step("entry-button-shortcut-and-chat-preservation", async () => {
         await toggle.waitFor();
         assert.equal(await toggle.getAttribute("aria-pressed"), "false");
+        const hadRoomSection = await roomSection.isVisible();
         const inactiveColor = await toggle.evaluate(button => getComputedStyle(button).color);
         await toggle.click();
         await activity(item).waitFor();
+        assert.equal(await roomSection.isVisible(), false);
         assert.match(await toggle.getAttribute("title") ?? "", /返回会话列表|Return to chat list/);
         assert.notEqual(await toggle.evaluate(button => getComputedStyle(button).color), inactiveColor);
         await select(item);
@@ -152,6 +155,7 @@ export const activityView = {
         await toggle.click();
         await waitUntil(async () => await toggle.getAttribute("aria-pressed") === "false", "clicking the active icon returns to the chat list");
         assert.equal(await activity(item).isVisible(), false);
+        if (hadRoomSection) assert.equal(await roomSection.isVisible(), true);
         assert.equal(await composer.inputValue(), "活动视图切换测试草稿");
         await toggle.click();
         await activity(item).waitFor();

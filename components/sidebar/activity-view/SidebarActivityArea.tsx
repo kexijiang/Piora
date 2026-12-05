@@ -22,7 +22,7 @@ const statusLabels = {
   running: "activity.running", retry: "activity.retry", compacting: "activity.compacting",
   stopping: "activity.stopping", subagents: "activity.subagents", unread: "activity.unread",
 } as const satisfies Record<ActivityState, string>;
-const estimateRow = (key: string) => key.startsWith("heading:") ? 28 : 68;
+const estimateRow = (key: string) => key.startsWith("heading:") ? 44 : 68;
 const emptyRows: SessionInfo[] = [];
 
 function loadOptions(): ActivityOptions {
@@ -187,7 +187,7 @@ export function SidebarActivityArea({
             if (row.kind === "heading") {
               const label = row.label === "pinned" ? t("activity.pinned")
                 : activityDateLabel(row.date!, today, locale, t("activity.today"), t("activity.yesterday"));
-              return <h3 className={styles.heading}>{label}</h3>;
+              return <h3 className={styles.heading} data-activity-group={row.label}>{label}</h3>;
             }
             const { session, status } = row;
             const root = session.projectRoot ?? session.cwd;

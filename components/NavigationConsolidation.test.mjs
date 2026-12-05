@@ -19,6 +19,7 @@ const [sidebar, sidebarNavigation, settings, settingsCss, rightPanel, workspaceC
 test("Activity replaces project navigation in the sidebar without a second workspace feed", () => {
   assert.equal((sidebar.match(/<SidebarActivityArea\b/g) ?? []).length, 1);
   assert.match(sidebar, /className=\{styles\.projectMode\} hidden=\{activity\.open\}/);
+  assert.match(sidebar, /<div className=\{styles\.projectMode\} hidden=\{activity\.open\}>\s*\{onSelectRoom \? \(\s*<RoomSidebarSection/);
   assert.match(sidebarNavigation, /aria-pressed=\{props\.activityView\}/);
   assert.match(sidebarNavigation, /activityView \? t\("activity\.returnToChats"\) : activityLabel/);
   assert.match(sidebarNavigation, /onClick=\{props\.onToggleActivity\}[\s\S]*?<AliIcon name="list-filter"/);

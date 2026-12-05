@@ -548,6 +548,16 @@ export const SessionSidebar = memo(forwardRef<SessionSidebarHandle, Props>(funct
         handleDefaultCwd={handleDefaultCwd}
         togglePinnedProject={togglePinnedProject}
       />
+      {activity.mounted && <SidebarActivityArea
+        active={activity.open && sidebarVisible} catalog={allSessions} flags={sessionFlags} flagsReady={flagsReady}
+        catalogComplete={catalogComplete} loading={loading} unavailable={Boolean(error) || runtimeState.unavailable}
+        snapshots={runtimeState.snapshots} running={runningSessionIds} unread={unreadSessionIds}
+        selectedId={selectedSessionId} projectAliases={projectAliases}
+        select={onSelectActivitySession ?? (async session => { onSelectSession(session); return true; })}
+        retryCatalog={() => { void loadSessions(); }} markRead={markSessionsRead}
+        openArchived={() => onOpenSettings?.("archived")}
+      />}
+      <div className={styles.projectMode} hidden={activity.open}>
       {onSelectRoom ? (
         <RoomSidebarSection
           sessions={activeSessions}
@@ -560,16 +570,6 @@ export const SessionSidebar = memo(forwardRef<SessionSidebarHandle, Props>(funct
           onInitialRestoreDone={onInitialRoomRestoreDone}
         />
       ) : null}
-      {activity.mounted && <SidebarActivityArea
-        active={activity.open && sidebarVisible} catalog={allSessions} flags={sessionFlags} flagsReady={flagsReady}
-        catalogComplete={catalogComplete} loading={loading} unavailable={Boolean(error) || runtimeState.unavailable}
-        snapshots={runtimeState.snapshots} running={runningSessionIds} unread={unreadSessionIds}
-        selectedId={selectedSessionId} projectAliases={projectAliases}
-        select={onSelectActivitySession ?? (async session => { onSelectSession(session); return true; })}
-        retryCatalog={() => { void loadSessions(); }} markRead={markSessionsRead}
-        openArchived={() => onOpenSettings?.("archived")}
-      />}
-      <div className={styles.projectMode} hidden={activity.open}>
       <SubagentSidebarContext.Provider value={subagentSidebar}>
       <SidebarProjectArea
         loading={loading} error={error}
