@@ -2788,10 +2788,10 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     }
     const result = await sendAgentCommand<{ cancelled?: boolean }>(sid, { type: "navigate_tree", targetId: entryId });
     if (result?.cancelled || sessionIdRef.current !== sid) return false;
-    notifySessionHistoryChanged(sid);
     editedBranchRef.current = { sid, target: entryId, previousLeaf: editedBranchRef.current?.sid === sid ? editedBranchRef.current.previousLeaf : data?.leafId ?? activeLeafId };
     if (!await loadContext(sid, entryId)) throw new Error(t("history.loadError"));
     setActiveLeafId(entryId);
+    notifySessionHistoryChanged(sid);
     return true;
   }, [activeLeafId, data?.leafId, isCompacting, loadContext, t]);
 
@@ -2838,10 +2838,10 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     if (!sid || agentRunningRef.current || bashRunningRef.current || isCompacting) throw new Error(t("history.busy"));
     const result = await sendAgentCommand<{ cancelled?: boolean }>(sid, { type: "navigate_tree", targetId: leafId });
     if (result?.cancelled || sessionIdRef.current !== sid) return false;
-    notifySessionHistoryChanged(sid);
     if (!await loadContext(sid, leafId)) throw new Error(t("history.loadError"));
     editedBranchRef.current = null;
     setActiveLeafId(leafId);
+    notifySessionHistoryChanged(sid);
     return true;
   }, [isCompacting, loadContext, t]);
 

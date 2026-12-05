@@ -41,6 +41,7 @@ function historyHarness(overrides = {}) {
     useCallback: callback => callback, sessionIdRef: { current: "session" }, agentRunningRef: { current: false }, bashRunningRef: { current: false }, isCompacting: false,
     t: key => key, sendAgentCommand: async (_id, command) => { events.push(command.type); return command.type === "fork" ? { newSessionId: "new-session" } : {}; },
     loadContext: async () => { events.push("context"); return true; }, setActiveLeafId: id => events.push(`leaf:${id}`),
+    notifySessionHistoryChanged: id => events.push(`preview:${id}`),
     setDraft: (id, draft) => events.push({ id, draft }), onSessionForked: id => events.push(`open:${id}`), ...overrides,
   };
   const js = ts.transpileModule(callbacks, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
@@ -50,7 +51,7 @@ function historyHarness(overrides = {}) {
 test("history switches only after success and preserves the preview on cancellation or load failure", async () => {
   const success = historyHarness();
   assert.equal(await success.switchHistoryBranch("leaf"), true);
-  assert.deepEqual(success.events, ["navigate_tree", "context", "leaf:leaf"]);
+  assert.deepEqual(success.events, ["navigate_tree", "context", "leaf:leaf", "preview:session"]);
   const cancelled = historyHarness({ sendAgentCommand: async () => ({ cancelled: true }) });
   assert.equal(await cancelled.switchHistoryBranch("leaf"), false);
   assert.deepEqual(cancelled.events, []);
@@ -2036,12 +2037,13 @@ function editNavigationHarness(overrides = {}) {
   const callback = source.slice(source.indexOf("  const handleNavigate = useCallback"), source.indexOf("  const handleRewindRecovery = useCallback"));
   const events = [];
   const env = { editedBranchRef: { current: null }, activeLeafId: null, data: null, entryIds: [], useCallback: fn => fn, sessionIdRef: { current: "session" }, agentRunningRef: { current: false }, bashRunningRef: { current: false }, isCompacting: false,
-    t: key => key, sendAgentCommand: async () => { events.push("navigate"); return {}; }, loadContext: async () => { events.push("context"); return true; }, setActiveLeafId: id => events.push(id), ...overrides };
+    t: key => key, sendAgentCommand: async () => { events.push("navigate"); return {}; }, loadContext: async () => { events.push("context"); return true; }, setActiveLeafId: id => events.push(id),
+    notifySessionHistoryChanged: id => events.push(`preview:${id}`), ...overrides };
   const js = ts.transpileModule(callback, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
   return { navigate: new Function("env", `with(env) { ${js}; return handleNavigate; }`)(env), events };
 }
 test("edit navigation waits for server success and context, and propagates failure without changing the leaf", async () => {
-  const ok = editNavigationHarness(); assert.equal(await ok.navigate("parent"), true); assert.deepEqual(ok.events, ["navigate", "context", "parent"]);
+  const ok = editNavigationHarness(); assert.equal(await ok.navigate("parent"), true); assert.deepEqual(ok.events, ["navigate", "context", "parent", "preview:session"]);
   const rejected = editNavigationHarness({ sendAgentCommand: async () => { throw new Error("provider unavailable"); } });
   await assert.rejects(rejected.navigate("parent"), /provider unavailable/); assert.deepEqual(rejected.events, []);
   const cancelled = editNavigationHarness({ sendAgentCommand: async () => ({ cancelled: true }) });
