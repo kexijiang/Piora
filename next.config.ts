@@ -67,6 +67,8 @@ const nextConfig: NextConfig = {
     "/api/backgrounds/three-runtime": [
       "./node_modules/three/build/three.core.js",
       "./node_modules/three/build/three.module.js",
+      "./node_modules/three/LICENSE",
+      "./node_modules/three/package.json",
     ],
     "/*": [
       "./.harmony-worker/**/*",

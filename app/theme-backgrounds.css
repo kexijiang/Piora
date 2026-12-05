@@ -60,6 +60,8 @@ html[data-app-background-active="true"] body::after {
 .three-custom-script-layer {
   border: 0;
   background: transparent;
+  /* Match the sandbox document so the browser keeps its canvas transparent. */
+  color-scheme: only light;
   opacity: 0;
   transition: opacity 180ms ease-out;
 }
