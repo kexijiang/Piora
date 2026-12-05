@@ -40,7 +40,7 @@ function createTemporarySessionId(): string {
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
 }
 
-export const SessionSidebar = memo(forwardRef<SessionSidebarHandle, Props>(function SessionSidebar({ selectedSession, selectedSessionId, selectedSubagent, onOpenSubagent, selectedRoomId, onSelectSession, onSelectActivitySession, activityShortcut, onSelectSearchResult, onOpenSearchFile, onSelectRoom, onNewSession, onRequestNewSession, initialSessionId, initialRoomId, skipInitialProjectSelection, onInitialRestoreDone, onInitialRoomRestoreDone, refreshKey, onSessionDeleted, selectedCwd: selectedCwdProp, onCwdChange, onOpenSettings, activeProjectRoot }, ref) {
+export const SessionSidebar = memo(forwardRef<SessionSidebarHandle, Props>(function SessionSidebar({ selectedSession, selectedSessionId, selectedSubagent, onOpenSubagent, selectedRoomId, onSelectSession, onSelectActivitySession, activityShortcut, sidebarVisible = true, onSelectSearchResult, onOpenSearchFile, onSelectRoom, onNewSession, onRequestNewSession, initialSessionId, initialRoomId, skipInitialProjectSelection, onInitialRestoreDone, onInitialRoomRestoreDone, refreshKey, onSessionDeleted, selectedCwd: selectedCwdProp, onCwdChange, onOpenSettings, activeProjectRoot }, ref) {
   const { t } = useI18n();
   const [sessionFlags, setSessionFlags] = useState<SessionFlags>({});
   const [flagsReady, setFlagsReady] = useState(false);
@@ -561,7 +561,7 @@ export const SessionSidebar = memo(forwardRef<SessionSidebarHandle, Props>(funct
         />
       ) : null}
       {activity.mounted && <SidebarActivityArea
-        active={activity.open} catalog={allSessions} flags={sessionFlags} flagsReady={flagsReady}
+        active={activity.open && sidebarVisible} catalog={allSessions} flags={sessionFlags} flagsReady={flagsReady}
         catalogComplete={catalogComplete} loading={loading} unavailable={Boolean(error) || runtimeState.unavailable}
         snapshots={runtimeState.snapshots} running={runningSessionIds} unread={unreadSessionIds}
         selectedId={selectedSessionId} projectAliases={projectAliases}

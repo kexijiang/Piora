@@ -2221,6 +2221,7 @@ export function AppShell() {
     return () => observer.disconnect();
   }, [windowTitle]);
 
+  const effectiveRightPanelMaximized = rightPanelMaximized && !shownSubagent;
   const sidebarContent = (
     <SessionSidebar
       ref={sessionSidebarRef}
@@ -2232,6 +2233,7 @@ export function AppShell() {
       onSelectSession={handleSelectSession}
       onSelectActivitySession={selectActivitySession}
       activityShortcut={formatShortcutBinding(shortcutBindings["navigate.activity"], isMacPlatform(typeof window === "undefined" ? undefined : window.piDesktop?.platform))}
+      sidebarVisible={sidebarOpen && !effectiveRightPanelMaximized && !(shownSubagent && (rightPanelOverlayMode || isMobile))}
       onSelectSearchResult={handleSelectSearchResult}
       onOpenSearchFile={handleOpenFile}
       onSelectRoom={handleSelectRoom}
@@ -2369,7 +2371,6 @@ export function AppShell() {
       }}
     />
   ) : null;
-  const effectiveRightPanelMaximized = rightPanelMaximized && !shownSubagent;
   const rightPanelIsResizing = subagentPanelOpen ? subagentPanelResizer.isResizing : rightPanelResizer.isResizing;
 
   return (

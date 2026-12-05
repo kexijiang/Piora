@@ -16,8 +16,11 @@ const [sidebar, sidebarNavigation, settings, settingsCss, rightPanel, workspaceC
   readFile(new URL("../lib/settings-search.ts", import.meta.url), "utf8"),
 ]);
 
-test("the sidebar keeps task state in Projects without a duplicate Activity feed", () => {
-  assert.doesNotMatch(sidebar, /SidebarActivity|sidebar\.activity/);
+test("Activity replaces project navigation in the sidebar without a second workspace feed", () => {
+  assert.equal((sidebar.match(/<SidebarActivityArea\b/g) ?? []).length, 1);
+  assert.match(sidebar, /className=\{styles\.projectMode\} hidden=\{activity\.open\}/);
+  assert.match(sidebarNavigation, /aria-pressed=\{props\.activityView\}/);
+  assert.doesNotMatch(shell, /SidebarActivityArea|ActivityWorkspace/);
   assert.doesNotMatch(sidebarNavigation, /onOpenPlugins|onOpenSkills/);
   assert.match(sidebarNavigation, /onOpenSettings/);
 });

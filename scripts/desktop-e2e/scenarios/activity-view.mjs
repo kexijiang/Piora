@@ -114,6 +114,7 @@ export const activityView = {
   id: "activity-view",
   mode: "local-model-fixture",
   scope: "Windows Electron UI, live Piora sessions, permissions and activity polling, real history and settings CSS",
+  coverage: ["button and shortcut", "opening chats with concurrent sessions", "approval and question states", "options and unread", "settings typography and reload"],
   limits: ["local scripted provider", "non-default DPI and narrow widths use Chromium viewport emulation when native size is unavailable"],
   prepare: prepareActivity,
   async run({ page, step, waitUntil, reload, directory }) {
