@@ -22,7 +22,7 @@ test("Activity replaces project navigation in the sidebar without a second works
   assert.match(sidebar, /<div className=\{styles\.projectMode\} hidden=\{activity\.open\}>\s*\{onSelectRoom \? \(\s*<RoomSidebarSection/);
   assert.match(sidebarNavigation, /aria-pressed=\{props\.activityView\}/);
   assert.match(sidebarNavigation, /activityView \? t\("activity\.returnToChats"\) : activityLabel/);
-  assert.match(sidebarNavigation, /onClick=\{props\.onToggleActivity\}[\s\S]*?<AliIcon name="list-filter"/);
+  assert.match(sidebarNavigation, /onClick=\{\(\) => props\.onToggleActivity\(\)\}[\s\S]*?<AliIcon name="list-filter"/);
   assert.doesNotMatch(shell, /SidebarActivityArea|ActivityWorkspace/);
   assert.doesNotMatch(sidebarNavigation, /onOpenPlugins|onOpenSkills/);
   assert.match(sidebarNavigation, /onOpenSettings/);

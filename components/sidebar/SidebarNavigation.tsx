@@ -56,7 +56,7 @@ export function SidebarNavigation(props: Props) {
             aria-description={props.activityView ? activityActionLabel : undefined}
             aria-pressed={props.activityView}
             title={props.activityShortcut ? `${activityActionLabel} (${props.activityShortcut})` : activityActionLabel}
-            onClick={props.onToggleActivity}
+            onClick={() => props.onToggleActivity()}
           >
             <AliIcon name="list-filter" size={17} />
           </button>

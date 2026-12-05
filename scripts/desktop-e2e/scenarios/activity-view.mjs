@@ -168,8 +168,9 @@ export const activityView = {
         const inactiveColor = await toggle.evaluate(button => getComputedStyle(button).color);
         await toggle.click();
         await activity(item).waitFor();
+        assert.equal(await toggle.getAttribute("aria-pressed"), "true");
         assert.equal(await roomSection.isVisible(), false);
-        assert.match(await toggle.getAttribute("title") ?? "", /返回会话列表|Return to chat list/);
+        assert.match(await toggle.getAttribute("aria-description") ?? "", /返回会话列表|Return to chat list/);
         assert.notEqual(await toggle.evaluate(button => getComputedStyle(button).color), inactiveColor);
         await select(item);
         const composer = surface(item).locator("textarea").first();
@@ -181,6 +182,7 @@ export const activityView = {
         assert.equal(await composer.inputValue(), "活动视图切换测试草稿");
         await toggle.click();
         await activity(item).waitFor();
+        assert.equal(await toggle.getAttribute("aria-pressed"), "true");
         await page.keyboard.press("Control+Alt+u");
         await waitUntil(async () => await toggle.getAttribute("aria-pressed") === "false", "activity shortcut closed the view");
         await page.keyboard.press("Control+Alt+u");
