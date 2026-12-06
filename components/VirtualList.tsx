@@ -8,7 +8,7 @@ import { CHAT_BOTTOM_FOLLOW_EVENT, isChatBottomFollowing, pinChatBottom } from "
 import { CHAT_DISCLOSURE_TOGGLE_EVENT } from "@/lib/chat-scroll";
 import { VirtualRowStateContext } from "./VirtualRowState";
 
-export interface VirtualListHandle { scrollToKey(key: string): void; cancelNavigation(): void }
+export interface VirtualListHandle { scrollToKey(key: string): void; cancelNavigation(): void; preserveViewport(): void }
 interface Props {
   keys: readonly string[];
   renderItem: (key: string, index: number) => ReactNode;
@@ -154,7 +154,15 @@ export function VirtualList({ keys, renderItem, estimate, scrollContainer, handl
     syncRange();
   }, [listTop, syncRange, releaseDisclosure]);
   const cancelNavigation = useCallback(() => { navigation.current = null; anchor.current = null; resizeBottomAnchor.current = false; setNavigationKey(null); releaseDisclosure(); }, [releaseDisclosure]);
-  useImperativeHandle(handleRef, () => ({ scrollToKey, cancelNavigation }), [scrollToKey, cancelNavigation]);
+  const preserveViewport = useCallback(() => {
+    if (!parent.current || !current.current.keys.length) return;
+    cancelNavigation();
+    const top = parent.current.scrollTop - listTop();
+    const index = virtualIndexAt(current.current.offsets, top);
+    const key = current.current.keys[index];
+    if (key) anchor.current = { key, inset: top - current.current.offsets[index] };
+  }, [cancelNavigation, listTop]);
+  useImperativeHandle(handleRef, () => ({ scrollToKey, cancelNavigation, preserveViewport }), [scrollToKey, cancelNavigation, preserveViewport]);
 
   const measure = useCallback((key: string, height: number) => {
     height = Math.max(1, height);

@@ -21,6 +21,11 @@ function normalizeToolCallBlock(block: unknown): ToolCallContent | null {
       : (typeof block.arguments === "object" && block.arguments !== null && !Array.isArray(block.arguments)
         ? block.arguments as Record<string, unknown>
         : {}),
+    ...(block.deferredInput === true ? {
+      deferredInput: true,
+      deferredByteLength: typeof block.deferredByteLength === "number" ? block.deferredByteLength : undefined,
+      deferredEntryId: typeof block.deferredEntryId === "string" ? block.deferredEntryId : undefined,
+    } : {}),
   };
 }
 

@@ -56,6 +56,7 @@ import {
 } from "./message-view/shared";
 import { ToolCallBlock } from "./message-view/ToolCallBlock";
 import { UserMessageView } from "./message-view/UserMessageView";
+import { DeferredEntryContent } from "./message-view/DeferredEntryContent";
 import { InterruptionNotice } from "./message-view/InterruptionNotice";
 import { deriveAssistantInterruption, type RunInterruptionInfo } from "@/lib/prompt-interruption";
 import type { ModelSettingsFocusTarget } from "@/lib/model-image-error";
@@ -84,7 +85,7 @@ interface Props {
   forking?: boolean;
   onNavigate?: (entryId: string) => Promise<boolean>;
   prevAssistantEntryId?: string;
-  onEditContent?: (content: string) => void;
+  onEditContent?: (content: string, images?: import("@/lib/image-attachments").Base64ImageAttachment[]) => void;
   onEditFailed?: (message: UserMessage) => Promise<void>;
   onRetry?: (message: UserMessage, entryId?: string) => Promise<void>;
   onRetryWithoutImages?: (message: UserMessage, entryId?: string) => Promise<void>;
@@ -113,8 +114,9 @@ export const MessageView = memo(function MessageView(props: Props) {
       <ToolRunActiveContext.Provider value={!history && (props.toolRunActive ?? props.isStreaming ?? false)}>
         <HistoryVersionContext.Provider value={props.historyVersion}>
           <ChatContentContextMenu cwd={props.cwd} onOpenFile={props.onOpenFile}>
-            <MessageContent
+            <DeferredEntryContent sessionId={props.sessionId} message={props.message} render={message => <MessageContent
               {...props}
+              message={message}
               onFork={history ? undefined : props.onFork}
               onNavigate={history ? undefined : props.onNavigate}
               onEditFailed={history ? undefined : props.onEditFailed}
@@ -122,7 +124,7 @@ export const MessageView = memo(function MessageView(props: Props) {
               onRetryWithoutImages={history ? undefined : props.onRetryWithoutImages}
               onEditContent={history ? undefined : props.onEditContent}
               onOpenAutomation={history ? undefined : props.onOpenAutomation}
-            />
+            />} />
           </ChatContentContextMenu>
         </HistoryVersionContext.Provider>
       </ToolRunActiveContext.Provider>

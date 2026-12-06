@@ -979,8 +979,9 @@ async function main() {
   for (const name of ["store-worker.cjs", "history-import.cjs", "integration.ps1", "integration.bash", "integration.zsh"]) {
     await assertFile(join(`${packagedRuntimeArchive}.unpacked`, "lib", "shell", "runtime", name));
   }
-  for (const name of ["worker.mjs", "session-history.mjs", "file-index.mjs", "file-ranking.mjs"]) {
-    await assertFile(join(`${packagedRuntimeArchive}.unpacked`, "lib", "read-runtime", name));
+  const readRuntimeSources = await readdir(join(projectRoot, "lib", "read-runtime"), { withFileTypes: true });
+  for (const module of readRuntimeSources.filter(file => file.isFile() && file.name.endsWith(".mjs"))) {
+    await assertFile(join(`${packagedRuntimeArchive}.unpacked`, "lib", "read-runtime", module.name));
   }
   await assertFile(join(`${packagedRuntimeArchive}.unpacked`, "lib", "harmony", "runtime", "sqlite-inspector.cjs"));
   await assertFile(join(`${packagedRuntimeArchive}.unpacked`, "lib", "harmony", "runtime", "sqlite-error-location.cjs"));

@@ -1,6 +1,7 @@
 "use client";
 
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { useDeferredToolPayload } from "@/hooks/session/useDeferredToolPayload";
 import dynamic from "next/dynamic";
 import { useI18n } from "@/hooks/useI18n";
 import { commandExitCode, commandResultMetadata, commandStatus, isCommandToolName, toolResultText, type CommandExecutionData } from "@/lib/command-execution";
@@ -78,6 +79,7 @@ function FileChangeBlock({
   expanded,
   diagnosticsOpen,
   diagnostics,
+  payloadStatus,
   onOpenFile,
   onExpandedChange,
   onDiagnosticsOpenChange,
@@ -88,6 +90,7 @@ function FileChangeBlock({
   expanded: boolean;
   diagnosticsOpen: boolean;
   diagnostics: string;
+  payloadStatus?: string;
   onOpenFile?: (filePath: string) => void;
   onExpandedChange: (value: boolean) => void;
   onDiagnosticsOpenChange: (value: boolean) => void;
@@ -151,7 +154,7 @@ function FileChangeBlock({
         </button>
       ) : null}
     >
-      {change.patch ? (
+      {payloadStatus ? <div className="chat-disclosure-notice" role="status">{payloadStatus}</div> : change.patch ? (
         <DiffView className="file-change-diff" patch={change.patch} filePath={change.path} mode="unified" showFileHeader={false} />
       ) : change.status === "failed" ? (
         <PairedResult text={resultText} isEmpty={!resultText.trim()} isError />
@@ -170,17 +173,7 @@ function FileChangeBlock({
   );
 }
 
-export function ToolCallBlock({
-  block,
-  preparing,
-  result,
-  duration,
-  cwd,
-  sessionId,
-  onOpenFile,
-  onOpenAutomation,
-  onOpenCommandExecution,
-}: {
+interface ToolCallBlockProps {
   block: ToolCallContent;
   preparing?: boolean;
   result?: ToolResultMessage;
@@ -190,12 +183,33 @@ export function ToolCallBlock({
   onOpenFile?: (filePath: string) => void;
   onOpenAutomation?: (automationId: string) => void;
   onOpenCommandExecution?: (data: CommandExecutionData) => void;
-}) {
+}
+
+export function ToolCallBlock(props: ToolCallBlockProps) {
+  const { block, result, cwd, sessionId } = props;
+  const runActive = useContext(ToolRunActiveContext);
+  const pending = runActive && (!result || result.isStreaming === true);
+  if (block.toolName === "piora_submit_plan") {
+    return <ProposedPlanCard block={block} result={result} pending={pending} cwd={cwd} sessionId={sessionId} />;
+  }
+  if (block.toolName === "piora_request_user_input") {
+    return <UserInputHistoryDisclosure block={block} result={result} pending={pending} sessionId={sessionId} />;
+  }
+  return <StandardToolCallBlock {...props} runActive={runActive} />;
+}
+
+function StandardToolCallBlock({
+  block: initialBlock, preparing, result: initialResult, duration, cwd, sessionId,
+  onOpenFile, onOpenAutomation, onOpenCommandExecution, runActive,
+}: ToolCallBlockProps & { runActive: boolean }) {
   const { t } = useI18n();
   const historyMode = useContext(HistoryModeContext);
-  const [expanded, setExpanded] = useVirtualRowToggle(`tool:${block.toolCallId}`, Boolean(result?.isError && !result.isStreaming));
-  const [diagnosticsOpen, setDiagnosticsOpen] = useVirtualRowToggle(`diagnostics:${block.toolCallId}`);
-  const runActive = useContext(ToolRunActiveContext);
+  const [expanded, setExpanded] = useVirtualRowToggle(`tool:${initialBlock.toolCallId}`, Boolean(initialResult?.isError && !initialResult.isStreaming));
+  const [diagnosticsOpen, setDiagnosticsOpen] = useVirtualRowToggle(`diagnostics:${initialBlock.toolCallId}`);
+  const [commandExpanded, setCommandExpanded] = useState(false);
+  const payload = useDeferredToolPayload(sessionId, initialBlock, initialResult, expanded || diagnosticsOpen || commandExpanded);
+  const { block, result } = payload;
+  const payloadStatus = payload.loading ? t("chat.loadingLongMessage") : payload.error;
   const pending = runActive && (!result || result.isStreaming === true);
   const [waitSeconds, setWaitSeconds] = useState(0);
   useEffect(() => {
@@ -206,14 +220,15 @@ export function ToolCallBlock({
   }, [pending, block.toolCallId]);
   const phase = result && !result.isStreaming ? result.isError ? "error" : "ok" : !runActive ? "unfinished" : preparing && !result ? "preparing" : "running";
   const longWait = t(phase === "preparing" ? "toolSummary.preparingLong" : "toolSummary.waitingLong");
-  const diagnostics = safeJson({
+  const getDiagnostics = useCallback(() => safeJson({
     toolName: block.toolName,
     state: phase,
     streamingParameters: phase === "preparing",
     waitingSeconds: pending ? waitSeconds : undefined,
     input: block.input,
     result: result ?? null,
-  });
+  }), [block.input, block.toolName, pending, phase, result, waitSeconds]);
+  const diagnostics = useMemo(() => diagnosticsOpen ? getDiagnostics() : "", [diagnosticsOpen, getDiagnostics]);
   const fileChange = getFileChangeInfo(block, result);
   const resultDiff = result && !result.isError ? getResultDiff(result) : null;
   const summary = summarizeToolDisclosure(block.toolName, block.input, result?.isStreaming ? undefined : result, t);
@@ -221,48 +236,26 @@ export function ToolCallBlock({
   const nestedCalls = useNestedToolCalls(block.toolCallId, result?.nestedCalls);
   const fileResult = useMemo(() => fileToolResult(block, result, cwd), [block, result, cwd]);
 
-  if (block.toolName === "piora_submit_plan") {
-    return (
-      <ProposedPlanCard
-        block={block}
-        result={result}
-        pending={pending}
-        cwd={cwd}
-        sessionId={sessionId}
-      />
-    );
-  }
-
-  if (block.toolName === "piora_request_user_input") {
-    return (
-      <UserInputHistoryDisclosure
-        block={block}
-        result={result}
-        pending={pending}
-      />
-    );
-  }
-
   if (isCommandToolName(block.toolName)) {
-    const output = toolResultText(result);
-    const metadata = commandResultMetadata(result);
-    const data: CommandExecutionData = {
-      id: block.toolCallId,
-      toolName: block.toolName,
-      command: typeof block.input.command === "string" ? block.input.command : "",
-      output,
-      status: commandStatus(result, output),
-      isStreaming: pending,
-      historical: historyMode || !runActive && (!result || result.isStreaming === true),
-      duration,
-      cwd,
-      exitCode: commandExitCode(result, output),
-      truncated: metadata.truncated,
-      fullOutputPath: metadata.fullOutputPath,
-      sessionId,
-      diagnostics,
+    const commandData = (block: ToolCallContent, result?: ToolResultMessage): CommandExecutionData => {
+      const output = toolResultText(result);
+      const metadata = commandResultMetadata(result);
+      return {
+        id: block.toolCallId, toolName: block.toolName,
+        command: typeof block.input.command === "string" ? block.input.command : "",
+        output, status: commandStatus(result, output), isStreaming: pending,
+        historical: historyMode || payload.deferred || !runActive && (!result || result.isStreaming === true),
+        duration, cwd, exitCode: commandExitCode(result, output),
+        truncated: metadata.truncated, fullOutputPath: metadata.fullOutputPath, sessionId,
+      };
     };
-    return <CommandExecutionCard data={data} onOpen={onOpenCommandExecution} />;
+    const open = onOpenCommandExecution && (() => {
+      if (!payload.deferred) return onOpenCommandExecution(commandData(block, result));
+      setCommandExpanded(true);
+      void payload.load().then(next => onOpenCommandExecution(commandData(next.block ?? block, next.result ?? result))).catch(() => {});
+    });
+    return <CommandExecutionCard data={commandData(block, result)} onOpen={open} onDetailVisibility={setCommandExpanded}
+      getDiagnostics={getDiagnostics} payloadStatus={payloadStatus} />;
   }
 
   if (block.toolName === "browser" && block.input.action === "wait_for_user") {
@@ -307,6 +300,7 @@ export function ToolCallBlock({
         expanded={expanded}
         diagnosticsOpen={diagnosticsOpen}
         diagnostics={diagnostics}
+        payloadStatus={payloadStatus}
         onOpenFile={onOpenFile}
         onExpandedChange={setExpanded}
         onDiagnosticsOpenChange={setDiagnosticsOpen}
@@ -341,6 +335,7 @@ export function ToolCallBlock({
         </>
       }
     >
+      {payloadStatus ? <div className="chat-disclosure-notice" role="status">{payloadStatus}</div> : null}
       {result ? resultDiff
         ? <PairedDiffResult diff={resultDiff} />
         : fileResult ? <FileToolResultView model={fileResult} toolCallId={block.toolCallId} onOpenFile={onOpenFile} />

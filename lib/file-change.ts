@@ -21,10 +21,12 @@ export function getFileChangeInfo(
   const path = firstNonEmptyString(block.input.path, block.input.file_path, details.path);
   const patch = unifiedPatch(details.patch) ?? unifiedPatch(details.diff) ?? null;
   const isKnownFileMutation = block.toolName === "edit" || block.toolName === "write";
+  const summary = result?.deferredPayload && isRecord(details.deferredPatch) ? details.deferredPatch : null;
+  const hasStats = summary && typeof summary.added === "number" && typeof summary.removed === "number";
 
-  if (!path || (!isKnownFileMutation && !patch)) return null;
+  if (!path || (!isKnownFileMutation && !patch && !hasStats)) return null;
 
-  const stats = countPatchLines(patch);
+  const stats = !patch && hasStats ? { added: Number(summary.added), removed: Number(summary.removed) } : countPatchLines(patch);
   const status = !result ? "running" : result.isError ? "failed" : "completed";
   const declaredKind = details.changeKind;
   const kind: FileChangeKind = declaredKind === "created" || declaredKind === "updated" || declaredKind === "unchanged"

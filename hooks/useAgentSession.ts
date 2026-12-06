@@ -33,6 +33,8 @@ import { useI18n } from "@/hooks/useI18n";
 import { useExtensionDialog } from "@/hooks/useExtensionDialog";
 import { markSubagentChanged } from "@/hooks/useTaskStatus";
 import { useChatCommandOperations } from "@/hooks/useChatCommandOperations";
+import type { ChatStateBundle } from "@/lib/session-index/state-bundle-types";
+import { chatTimingPromptIds, fetchChatStateBundle, fetchChatStateFallback } from "./session/session-state-client";
 import { createChatCommandCatalog, persistentChatInputOptions } from "@/lib/chat-command-input";
 import type { ChatCommandCatalog, ChatCommandView, ChatInputOptions } from "@/lib/chat-command-types";
 import type { WorkflowAction, WorkflowPromptOptions, WorkflowSnapshot, WorkflowStateStatus } from "@/lib/workflow-types";
@@ -45,7 +47,7 @@ import {
 } from "@/lib/prompt-interruption";
 import { extractAppendedCustomMessage } from "@/lib/workflow/goal-continuation";
 import type { ContextUsage, SessionStatsInfo } from "@/lib/pi-types";
-import { estimateSessionContextUsage, mergeContextUsageWithEstimate } from "@/lib/context-usage";
+import { estimateProjectedSessionContextUsage, mergeContextUsageWithEstimate } from "@/lib/context-usage";
 import { isPromptMaterialRuntimeMessage, type PromptMaterialReference } from "@/lib/prompt-material-format";
 import { isProjectlessChatCwd } from "@/lib/projectless-chat-path";
 import { fetchModelCatalog, type ModelCatalogEntry } from "@/lib/model-catalog-client";
@@ -552,6 +554,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const [queuedMessages, setQueuedMessages] = useState<QueuedMessages>({ steering: [], followUp: [] });
   const [liveWorkflowSnapshot, setLiveWorkflowSnapshot] = useState<WorkflowSnapshot | null>(null);
   const [liveWorkflowCorrupt, setLiveWorkflowCorrupt] = useState(false);
+  const [chatStateBundle, setChatStateBundle] = useState<ChatStateBundle<AgentStateResponse> | null>(null);
   const [capabilities, setCapabilities] = useState<SessionCapabilitiesState>(() => createDefaultSessionCapabilitiesState());
   const [capabilitiesSaving, setCapabilitiesSaving] = useState(false);
 
@@ -591,26 +594,24 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       toolReviewsSessionRef.current = sid;
       setToolReviews([]);
     }
-    if (!sid || sessionHydrating) return;
+    if (!sid || sessionHydrating || (!agentRunning && !bashRunning)) return;
     const controller = new AbortController();
     const refresh = () => {
       void fetch(`/api/sessions/${encodeURIComponent(sid)}/tool-reviews`, { signal: controller.signal }).then(response => response.ok ? response.json() : null).then(data => {
         if (!controller.signal.aborted && Array.isArray(data?.reviews)) acceptToolReviews(data.reviews);
       }).catch(() => undefined);
     };
-    refresh();
     const refreshVisible = () => { if (document.visibilityState !== "hidden") refresh(); };
-    const timer = agentRunning || bashRunning ? window.setInterval(refreshVisible, 5000) : null;
+    const timer = window.setInterval(refreshVisible, 5000);
     document.addEventListener("visibilitychange", refreshVisible);
-    return () => { controller.abort(); if (timer !== null) window.clearInterval(timer); document.removeEventListener("visibilitychange", refreshVisible); };
+    return () => { controller.abort(); window.clearInterval(timer); document.removeEventListener("visibilitychange", refreshVisible); };
   }, [session?.id, sessionHydrating, agentRunning, bashRunning, acceptToolReviews]);
   const [toolPermission, setToolPermission] = useState<ToolPermissionState | null>(() => opts.newSessionInitialPermissionMode
     ? { mode: opts.newSessionInitialPermissionMode, revision: 0 } : null);
-  const permissionHydratedSessionRef = useRef<string | null>(null);
   const acceptToolPermission = useCallback((next: ToolPermissionState) => {
-    if (sessionIdRef.current) permissionHydratedSessionRef.current = sessionIdRef.current;
     setToolPermission(current => !current || next.revision >= current.revision ? next : current);
   }, []);
+  const permissionReady = toolPermission !== null;
   const [permissionSaving, setPermissionSaving] = useState(false);
   const permissionSavingRef = useRef(false);
   const permissionReadGeneration = useRef(0);
@@ -620,7 +621,6 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     let disposed = false;
     if (session?.id && permissionOwnerRef.current !== session.id) {
       permissionOwnerRef.current = session.id;
-      permissionHydratedSessionRef.current = null;
       permissionOverrideRef.current = undefined;
       setToolPermission(null);
     }
@@ -638,13 +638,17 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         }
       } catch { /* Keep the control disabled until authoritative state is available. */ }
     };
-    if (!session?.id || permissionHydratedSessionRef.current !== session.id) {
-      void refresh();
-    }
+    if (!session?.id || !permissionReady) void refresh();
+    const retry = session?.id && !permissionReady ? window.setInterval(refresh, 5_000) : null;
     window.addEventListener("focus", refresh);
     window.addEventListener(DEFAULT_TOOL_PERMISSION_CHANGED, refresh);
-    return () => { disposed = true; window.removeEventListener("focus", refresh); window.removeEventListener(DEFAULT_TOOL_PERMISSION_CHANGED, refresh); };
-  }, [session?.id, sessionHydrating, newSessionCwd, acceptToolPermission]);
+    return () => {
+      disposed = true;
+      if (retry !== null) window.clearInterval(retry);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener(DEFAULT_TOOL_PERMISSION_CHANGED, refresh);
+    };
+  }, [session?.id, sessionHydrating, newSessionCwd, acceptToolPermission, permissionReady]);
 
   const agentRunningRef = useRef(initiallyRunning);
   const [backgroundSubagents, setBackgroundSubagents] = useState(false);
@@ -739,8 +743,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     const contextWindow = modelList.find((entry) => (
       entry.provider === displayModel.provider && entry.id === displayModel.modelId
     ))?.contextWindow ?? 0;
-    return estimateSessionContextUsage(messages, contextWindow, entryIds);
-  }, [displayModel, entryIds, messages, modelList]);
+    return estimateProjectedSessionContextUsage(messages, contextWindow, entryIds, data?.contextUsageSeed, data?.context.entryIds.at(-1));
+  }, [data?.contextUsageSeed, data?.context.entryIds, displayModel, entryIds, messages, modelList]);
   const effectiveContextUsage = useMemo(() => {
     return mergeContextUsageWithEstimate(contextUsage, estimatedContextUsage);
   }, [contextUsage, estimatedContextUsage]);
@@ -773,21 +777,13 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       controller.abort();
       cancelPendingSessionPrefetch(sid);
     }, 30_000);
-    const fetchState = () => fetch(`/api/sessions/${encodeURIComponent(sid)}/state?view=chat`, {
-      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
-      cache: "no-store",
-    }).then(async response => response.ok ? await response.json() as {
-      running: boolean;
-      state?: AgentStateResponse;
-      workflowSnapshot?: WorkflowSnapshot | null;
-      workflowStateStatus?: WorkflowStateStatus;
-    } : null)
-      .catch(() => null);
     try {
       if (showLoading) setLoading(true);
-      // Start both reads at the same time. Cold history can paint while the
-      // runtime lookup is pending, and cached history is already on screen.
-      const stateRequest = initialSession && includeState ? fetchState() : null;
+      const cached = initialSession && peekSessionHistory(initialSession);
+      const stateRequest = includeState ? fetchChatStateBundle<AgentStateResponse>(
+        sid, cached ? chatTimingPromptIds(cached.context.messages) : undefined,
+        AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
+      ).catch(() => null) : null;
       let history = initialSession ? await wait(takePrefetchedSession(initialSession)) : null;
       if (controller.signal.aborted) return null;
       if (!history) {
@@ -819,7 +815,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         const response = await wait(fetch(chatHistoryUrl(sid, { leafId: editedBranch.target }), { signal: controller.signal }));
         if (!response.ok) throw await sessionResponseError(response);
         const branch = await wait(response.json());
-        d = { ...d, context: branch.context, leafId: editedBranch.target, persistedPromptIds: branch.persistedPromptIds };
+        d = { ...d, ...branch, leafId: editedBranch.target };
       } else if (editedBranch?.sid === sid && editedBranchRef.current === editedBranch) {
         editedBranchRef.current = null;
       }
@@ -834,7 +830,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       setActiveLeafId(d.leafId);
       const preservedFailures = failedPromptErrorsRef.current;
       for (const confirmedId of recovered.confirmedIds) preservedFailures.delete(confirmedId);
-      setMessages(recovered.messages.map((entry) => {
+      setMessages(preservedFailures.size ? recovered.messages.map((entry) => {
         if (entry.role !== "user" || !entry.clientPromptId) return entry;
         const failure = preservedFailures.get(entry.clientPromptId);
         if (!failure) return entry;
@@ -845,7 +841,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           ...(failure.sendErrorCode ? { sendErrorCode: failure.sendErrorCode } : {}),
           ...(failure.sendErrorDetails ? { sendErrorDetails: failure.sendErrorDetails } : {}),
         };
-      }));
+      }) : recovered.messages);
       setEntryIds(recovered.entryIds);
       void confirmPendingPrompts(recovered.confirmedIds).catch(console.error);
       setSystemPromptBinding(d.systemPromptBinding ?? null);
@@ -863,12 +859,16 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       if (!includeState) return null;
 
       try {
-        const agentState = await wait(stateRequest ?? fetchState());
+        const bundle = await wait(stateRequest);
+        const agentState = bundle ?? await wait(fetchChatStateFallback<AgentStateResponse>(sid, controller.signal));
         if (!agentState) return null;
         if (controller.signal.aborted || sessionIdRef.current !== sid || promptRunIdRef.current !== runId) return null;
 
         const liveState = agentState.state;
+        setChatStateBundle(bundle);
         applyInlineWorkflow(sid, agentState.workflowSnapshot, agentState.workflowStateStatus);
+        if (agentState.toolReviews) acceptToolReviews(agentState.toolReviews);
+        if (!permissionSavingRef.current && agentState.toolPermission) acceptToolPermission(agentState.toolPermission);
         if (liveState) {
           if (liveState.subagentsRunning) {
             backgroundSubagentsRef.current = true;
@@ -913,7 +913,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         setLoading(false);
       }
     }
-  }, [nestedCallsStore, acceptToolPermission, applyInlineWorkflow]);
+  }, [nestedCallsStore, acceptToolPermission, acceptToolReviews, applyInlineWorkflow]);
 
   const loadContext = useCallback(async (sid: string, leafId: string | null) => {
     forgetSessionHistory(sid);
@@ -922,11 +922,13 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     try {
       const res = await fetch(chatHistoryUrl(sid, { leafId }));
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const d = await res.json() as { context: { messages: AgentMessage[]; entryIds: string[]; modelChanges?: ModelChangeNotice[] }; persistedPromptIds?: string[] };
-      const recovered = mergePendingPrompts(d.context.messages, d.context.entryIds ?? [], await readPendingPrompts(sid), d.persistedPromptIds);
+      const d = await res.json() as SessionData;
+      const recovered = d.historyPage ? await restoreChatHistory(sid, d)
+        : mergePendingPrompts(d.context.messages, d.context.entryIds ?? [], await readPendingPrompts(sid), d.persistedPromptIds);
       if (sessionIdRef.current !== sid || promptRunIdRef.current !== runId || historyRevisionRef.current !== revision) return;
       // An explicit historical position contains only its persisted ancestry.
       // Recovery copies stay stored and return in the normal conversation view.
+      if (d.historyPage) setData(d);
       setMessages(leafId ? d.context.messages : recovered.messages);
       setEntryIds(leafId ? d.context.entryIds : recovered.entryIds);
       setModelChanges(d.context.modelChanges ?? []);
@@ -2086,7 +2088,9 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     }
   }, [closeEvents, ensureEventsConnected, waitForPromptSettlement]);
 
-  const timingPromptIds = useMemo(() => messages.flatMap(message => message.role === "user" && message.clientPromptId ? [message.clientPromptId] : []), [messages]);
+  const [pageTimingIds, setPageTimingIds] = useState<string[] | null>(null);
+  const timingPromptIds = useMemo(() => pageTimingIds ?? chatTimingPromptIds(data?.context.messages ?? []), [data?.context.messages, pageTimingIds]);
+  const sessionBundle = chatStateBundle?.sessionId === session?.id ? chatStateBundle : null;
   const chatCommands = useChatCommandOperations({
     conversationKey: commandConversationKey,
     sessionId: session?.id ?? null,
@@ -2102,6 +2106,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     connectModelEvents: ensureEventsConnected,
     sharedCommandStream,
     deferStandaloneStream: sessionHydrating,
+    running: agentRunning || bashRunning,
+    initialBundle: sessionBundle,
     resumeQueuedInput,
     uploadFiles: uploadPromptMaterialFiles,
     onAccepted: () => { if (isNew) promoteNewSession(); },
@@ -3456,13 +3462,13 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   return {
     // State
     toolPermission, permissionSaving, handleToolPermission, toolReviews,
-    nestedCallsStore, data, loading, sessionHydrating, error, retrySessionLoad, activeLeafId, messages, entryIds, modelChanges, streamState, replyHistorySettling,
+    nestedCallsStore, data, loadSession, setPageTimingIds, loading, sessionHydrating, error, retrySessionLoad, activeLeafId, messages, entryIds, modelChanges, streamState, replyHistorySettling,
     agentRunning, backgroundSubagents, modelNames, modelList, modelError, modelThinkingLevels, modelThinkingLevelMaps, newSessionModel, thinkingLevel,
     retryInfo, contextUsage: effectiveContextUsage, promptBudget, systemPrompt, systemPromptBinding, systemPromptSelection, systemPromptSaving, forkingEntryId,
     isCompacting, compactionStartedAt, compactError, compactResult, currentModel, displayModel, sessionStats,
     slashCommands, slashCommandsLoading, slashCommandsError, commandCatalog, chatCommands, queuedMessages, capabilities, capabilitiesSaving,
     liveOutputFollowPaused: liveOutputAutoScrollEnabled && agentRunning && liveOutputFollowPaused,
-    notices: noticeState.visible, extensionDialog, extensionCustomUi, extensionStatuses, extensionWidgets, respondToExtensionUi, sendExtensionCustomInput, liveWorkflowSnapshot, liveWorkflowCorrupt,
+    notices: noticeState.visible, extensionDialog, extensionCustomUi, extensionStatuses, extensionWidgets, respondToExtensionUi, sendExtensionCustomInput, liveWorkflowSnapshot, liveWorkflowCorrupt, sessionBundle,
     isAutoModelSelection: isNew && displayModel === null,
     agentPhase,
     interruptedRunId: cancelledPromptRunIdRef.current,

@@ -3,8 +3,9 @@ import { chatHistoryUrl, isSessionChatHistory, readChatHistorySnapshot, type Cha
 
 const PREFETCH_TTL_MS = 30_000;
 const MAX_PREFETCH_CACHE_BYTES = 16 * 1024 * 1024;
-const MAX_RECENT_SESSION_COUNT = 10;
-const MAX_RECENT_SESSION_BYTES = 16 * 1024 * 1024;
+const MAX_RECENT_SESSION_COUNT = 40;
+const MAX_RECENT_SESSION_BYTES = 24 * 1024 * 1024;
+const RECENT_REVALIDATION_DELAY_MS = 5_000;
 
 interface PrefetchEntry {
   sessionId: string;
@@ -15,6 +16,7 @@ interface PrefetchEntry {
   byteLength: number;
   settled: boolean;
   cancelOnLeave: boolean;
+  priority?: "prefetch";
   controller: AbortController;
   promise: Promise<ChatHistorySnapshot | null>;
   snapshot?: ChatHistorySnapshot;
@@ -24,7 +26,7 @@ interface PrefetchEntry {
 const prefetchedSessions = new Map<string, PrefetchEntry>();
 let activePrefetch: PrefetchEntry | null = null;
 let cachedPrefetchBytes = 0;
-const recentSessions = new Map<string, ChatHistorySnapshot>();
+const recentSessions = new Map<string, { snapshot: ChatHistorySnapshot; checkedAt: number; modified?: string }>();
 let recentSessionBytes = 0;
 
 function removePrefetch(entry: PrefetchEntry, abort = false): void {
@@ -55,13 +57,14 @@ function prunePrefetchedSessions(now = Date.now()): void {
 function createPrefetch(
   session: Pick<SessionInfo, "id" | "modified">,
   cancelOnLeave: boolean,
+  priority?: "prefetch",
 ): PrefetchEntry {
   if (activePrefetch && activePrefetch.sessionId !== session.id) {
     removePrefetch(activePrefetch, true);
   }
   const createdAt = Date.now();
   const controller = new AbortController();
-  const retained = recentSessions.get(session.id);
+  const retained = recentSessions.get(session.id)?.snapshot;
   const entry: PrefetchEntry = {
     sessionId: session.id,
     modified: session.modified,
@@ -71,10 +74,11 @@ function createPrefetch(
     byteLength: 0,
     settled: false,
     cancelOnLeave,
+    priority,
     controller,
     promise: Promise.resolve(null),
   };
-  entry.promise = fetch(chatHistoryUrl(session.id), {
+  entry.promise = fetch(chatHistoryUrl(session.id, { priority }), {
     signal: controller.signal,
     ...(retained?.etag ? { cache: "no-store", headers: { "If-None-Match": retained.etag } } : {}),
   })
@@ -128,7 +132,7 @@ export function prefetchSession(
     return;
   }
   if (existing) removePrefetch(existing, true);
-  void createPrefetch(session, !options.keepOnMouseLeave).promise;
+  void createPrefetch(session, !options.keepOnMouseLeave, "prefetch").promise;
 }
 
 export function cancelSessionPrefetch(sessionId: string): void {
@@ -153,15 +157,17 @@ export function takePrefetchedSession(
   if (recent) {
     recentSessions.delete(session.id);
     recentSessions.set(session.id, recent);
+    if (recent.modified === session.modified && Date.now() - recent.checkedAt < RECENT_REVALIDATION_DELAY_MS) return Promise.resolve(recent.snapshot);
   }
   const entry = prefetchedSessions.get(session.id);
-  if (!entry || (recent && entry.settled) || !matchesVersion(entry, session.modified)) {
-    if (entry) removePrefetch(entry, true);
-    return createPrefetch(session, false).promise;
+  if (entry && !entry.settled && !entry.priority && matchesVersion(entry, session.modified)) return entry.promise;
+  if (entry?.settled && entry.snapshot && matchesVersion(entry, session.modified)) {
+    entry.lastAccessedAt = Date.now();
+    return Promise.resolve(entry.snapshot);
   }
-  entry.lastAccessedAt = Date.now();
-  entry.cancelOnLeave = false;
-  return entry.promise;
+  // The interactive channel must not inherit an unfinished hover read.
+  if (entry) removePrefetch(entry, true);
+  return createPrefetch(session, false).promise;
 }
 
 /**
@@ -191,22 +197,27 @@ export function invalidatePrefetchedSession(sessionId: string): void {
 }
 
 export function peekSessionHistory(session: Pick<SessionInfo, "id" | "modified">): SessionData | null {
-  return recentSessions.get(session.id)?.data ?? peekPrefetchedSession(session);
+  return recentSessions.get(session.id)?.snapshot.data ?? peekPrefetchedSession(session);
 }
 
 function removeRecentSession(sessionId: string): void {
   const entry = recentSessions.get(sessionId);
   if (!entry) return;
   recentSessions.delete(sessionId);
-  recentSessionBytes -= entry.byteLength;
+  recentSessionBytes -= entry.snapshot.byteLength;
 }
 
 export function retainSessionHistory(sessionId: string, snapshot: ChatHistorySnapshot): void {
   const prefetch = prefetchedSessions.get(sessionId);
-  if (prefetch?.snapshot === snapshot) removePrefetch(prefetch);
+  const previous = recentSessions.get(sessionId);
+  const completed = prefetch?.snapshot === snapshot ? prefetch : undefined;
+  if (completed) removePrefetch(completed);
   removeRecentSession(sessionId);
   if (snapshot.byteLength > MAX_RECENT_SESSION_BYTES) return;
-  recentSessions.set(sessionId, snapshot);
+  recentSessions.set(sessionId, {
+    snapshot, checkedAt: completed?.createdAt ?? (previous?.snapshot === snapshot ? previous.checkedAt : Date.now()),
+    modified: completed?.requestedModified ?? (previous?.snapshot === snapshot ? previous.modified : snapshot.data.info?.modified),
+  });
   recentSessionBytes += snapshot.byteLength;
   while (recentSessions.size > MAX_RECENT_SESSION_COUNT || recentSessionBytes > MAX_RECENT_SESSION_BYTES) {
     removeRecentSession(recentSessions.keys().next().value!);

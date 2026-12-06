@@ -8,7 +8,7 @@ import { join, normalize as normalizePath } from "node:path";
 import type { AgentMessage, SessionEntry, SessionHeader, SessionInfo, SessionContext } from "./types";
 import { collectModelChangeNotices } from "./model-change-notices";
 import type { SessionEntry as PiSessionEntry } from "@earendil-works/pi-coding-agent";
-import { SessionCatalogIndex } from "./session-catalog-index";
+import { SessionCatalogIndex, type SessionCatalogEntry } from "./session-catalog-index";
 import { normalizeToolCalls } from "./normalize";
 import { sessionPathKey } from "./session-path";
 import { historyPath } from "./session-history";
@@ -26,7 +26,18 @@ export { getAgentDir };
 
 async function loadAllSessions(): Promise<SessionInfo[]> {
   const index = globalThis.__pioraSessionCatalogIndex ??= new SessionCatalogIndex();
-  const piSessions = await index.list(join(getAgentDir(), "sessions"));
+  return projectCatalog(await index.list(join(getAgentDir(), "sessions")));
+}
+
+export async function readSidebarCatalogSnapshot(): Promise<SessionInfo[] | null> {
+  const cached = globalThis.__piSessionListCache;
+  if (cached && Date.now() - cached.ts < SESSION_LIST_CACHE_TTL_MS) return null;
+  const index = globalThis.__pioraSessionCatalogIndex ??= new SessionCatalogIndex();
+  const stored = await index.readStored(join(getAgentDir(), "sessions"));
+  return stored ? projectCatalog(stored) : null;
+}
+
+async function projectCatalog(piSessions: SessionCatalogEntry[]): Promise<SessionInfo[]> {
   const pathToId = new Map<string, string>();
   for (const s of piSessions) pathToId.set(sessionPathKey(s.path), s.id);
 
@@ -50,7 +61,7 @@ async function loadAllSessions(): Promise<SessionInfo[]> {
       created: s.created instanceof Date ? s.created.toISOString() : String(s.created),
       modified: s.modified instanceof Date ? s.modified.toISOString() : String(s.modified),
       messageCount: s.messageCount,
-      firstMessage: s.firstMessage ? restorePromptMaterialDisplayPreview(s.firstMessage) : "",
+      firstMessage: s.firstMessage ? restorePromptMaterialDisplayPreview(s.firstMessage, 240) : "",
       parentSessionId: s.parentSessionPath ? pathToId.get(sessionPathKey(s.parentSessionPath)) : undefined,
       ...(!projectless ? { projectRoot: project?.projectRoot ?? s.cwd } : {}),
       ...(projectless ? { projectless: true } : {}),
@@ -128,8 +139,13 @@ export async function resolveSessionPath(sessionId: string): Promise<string | nu
   const cached = getPathCache().get(sessionId);
   if (cached) return cached;
 
-  // Fast cache-miss lookup: read session index metadata without spawning git rev-parse per cwd.
+  // A click on the sidebar snapshot can resolve a verified header while the catalog scan runs.
   const index = globalThis.__pioraSessionCatalogIndex ??= new SessionCatalogIndex();
+  const hint = index.storedPath(sessionId);
+  if (hint) {
+    try { if (readSessionHeader(hint)?.id === sessionId) return hint; }
+    catch { /* The file may have moved since the last catalog scan. */ }
+  }
   const piSessions = await index.list(join(getAgentDir(), "sessions"));
   for (const session of piSessions) cacheSessionPath(session.id, session.path);
   const resolved = getPathCache().get(sessionId);

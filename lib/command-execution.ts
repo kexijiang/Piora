@@ -70,7 +70,7 @@ export function commandResultMetadata(result: ToolResultMessage | undefined): {
   const truncation = isRecord(details.truncation) ? details.truncation : {};
   const output = toolResultText(result);
   return {
-    truncated: truncation.truncated === true || /\[Showing (?:lines|last) .+Full output:/i.test(output),
+    truncated: details.outputTruncated === true || truncation.truncated === true || /\[Showing (?:lines|last) .+Full output:/i.test(output),
     ...(typeof details.fullOutputPath === "string" && details.fullOutputPath ? { fullOutputPath: details.fullOutputPath } : {}),
   };
 }
@@ -80,17 +80,17 @@ const SUCCESS_OUTPUT_LINE = /^\s*(?:BUILD SUCCESSFUL(?:\s+in\s+[^\r\n]+)?|(?:All
 export function commandStatus(result: ToolResultMessage | undefined, output = toolResultText(result)): CommandExecutionStatus {
   if (!result || result.isStreaming) return "running";
   const details = isRecord(result.details) ? result.details : {};
-  if (details.timedOut === true || result.isError && /Command timed out after|\btimed out\b/i.test(output)) return "timed_out";
-  if (details.cancelled === true || details.aborted === true || result.isError && /Command aborted|Operation aborted|\bcancelled\b/i.test(output)) return "cancelled";
+  if (details.timedOut === true || result.isError && (details.outputTimedOut === true || /Command timed out after|\btimed out\b/i.test(output))) return "timed_out";
+  if (details.cancelled === true || details.aborted === true || result.isError && (details.outputCancelled === true || /Command aborted|Operation aborted|\bcancelled\b/i.test(output))) return "cancelled";
   const exitCode = commandExitCode(result, output);
   if (exitCode === 0) return "success";
   if (exitCode !== undefined && exitCode !== 0) {
     // A successful subcommand does not make a nonzero compound command succeed.
     // Retain its actual exit code and show the conflicting evidence as a warning.
-    return SUCCESS_OUTPUT_LINE.test(output) ? "warning" : "failed";
+    return details.successOutput === true || SUCCESS_OUTPUT_LINE.test(output) ? "warning" : "failed";
   }
   if (!result.isError) return "success";
-  if (SUCCESS_OUTPUT_LINE.test(output)) return "warning";
+  if (details.successOutput === true || SUCCESS_OUTPUT_LINE.test(output)) return "warning";
   return "failed";
 }
 

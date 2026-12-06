@@ -2582,6 +2582,8 @@ export const enLocale: LocalePlugin = {
     "chat.expandLongMessage": "Show full message · {count} lines",
     "chat.collapseLongMessage": "Collapse message · {count} lines",
     "chat.loadingLongMessage": "Loading full content…",
+    "chat.expandFullContent": "Show full content",
+    "chat.collapseFullContent": "Collapse full content",
     "chat.longMessageUnavailable": "The complete pasted content is temporarily unavailable",
     "chat.scrollToBottom": "Scroll to latest message",
     "chat.resumeAutoScroll": "Scroll to latest and resume automatic follow",

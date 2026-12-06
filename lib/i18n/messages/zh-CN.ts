@@ -2581,6 +2581,8 @@ export const zhCNLocale: LocalePlugin = {
     "chat.expandProcess": "展开处理详情",
     "chat.expandLongMessage": "展开完整消息 · {count} 行",
     "chat.collapseLongMessage": "收起消息 · {count} 行",
+    "chat.expandFullContent": "查看完整内容",
+    "chat.collapseFullContent": "收起完整内容",
     "chat.loadingLongMessage": "正在载入完整内容…",
     "chat.longMessageUnavailable": "完整的粘贴内容暂时无法读取",
     "chat.scrollToBottom": "滚动到最新消息",

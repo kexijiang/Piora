@@ -541,7 +541,7 @@ function promptSubmissionHarness(overrides = {}) {
   const reviewCallback = source.slice(source.indexOf("  const acceptToolReviews = useCallback"), source.indexOf("  useEffect(() => {", source.indexOf("  const acceptToolReviews = useCallback")));
   const callbacks = inlineWorkflowCallback + reviewCallback
     + source.slice(source.indexOf("  const handleAgentEvent = useCallback"), source.indexOf("  handleAgentEventRef.current = handleAgentEvent;"))
-    + source.slice(source.indexOf("  const resumeQueuedInput = useCallback"), source.indexOf("  const timingPromptIds = useMemo"))
+    + source.slice(source.indexOf("  const resumeQueuedInput = useCallback"), source.indexOf("  const [pageTimingIds, setPageTimingIds]"))
     + source.slice(source.indexOf("  const handleSend = useCallback"), source.indexOf("  const executeBash = useCallback"))
     + source.slice(source.indexOf("  const handleAbort = useCallback"), source.indexOf("  const handleDeleteMessage = useCallback"));
   for (const name of new Set(callbacks.match(/\b\w+Ref\b/g))) if (!(name in h.env)) h.env[name] = { current: null };
@@ -689,7 +689,7 @@ function queueResumeHarness() {
     }),
     sendAgentCommand: (...args) => h.env.sendAgentCommand(...args),
     refresh: async () => {}, t: key => key, AgentCommandError: class extends Error {},
-    setRecords() {}, mergeChatCommandViews: (_current, records) => records,
+    setRecords() {}, setStreamIntent() {}, mergeChatCommandViews: (_current, records) => records,
   };
   const callbacks = commandSource.slice(commandSource.indexOf("  const restore = useCallback"), commandSource.indexOf("  const edit = useCallback"));
   const js = ts.transpileModule(callbacks, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
@@ -1162,6 +1162,11 @@ function sessionLoadHarness(overrides = {}) {
     editedBranchRef: { current: null }, activeLeafId: null, data: null, entryIds: [],
     useCallback: callback => callback, AbortController, AbortSignal, URLSearchParams,
     acceptToolPermission: value => { env.permission = value; },
+    acceptToolReviews: value => { env.reviews = value; }, permissionSavingRef: { current: false },
+    chatTimingPromptIds: messages => messages.flatMap(message => message.role === "user" && message.clientPromptId ? [message.clientPromptId] : []),
+    fetchChatStateBundle: async (_id, ids) => { env.bundleStarted = true; env.queriedTimingIds = ids; return await env.bundle ?? null; },
+    fetchChatStateFallback: async () => { env.fallbackStarted = true; return await env.fallback ?? null; },
+    peekSessionHistory: () => env.cachedHistory ?? null,
     sessionLoadAbortRef: { current: null }, sessionIdRef: { current: "session" }, promptRunIdRef: { current: 0 },
     failedPromptErrorsRef: { current: new Map() },
     translateRef: { current: key => key }, invalidatePrefetchedSession() {}, cancelPendingSessionPrefetch() {}, forgetSessionHistory() {}, retainSessionHistory() {},
@@ -1213,6 +1218,43 @@ test("session history seeds the current workflow and reports corruption without 
   assert.equal(env.workflowSnapshot, null);
   assert.equal(env.workflowCorrupt, true);
   assert.deepEqual(env.setMessagesValue, []);
+  assert.equal(env.setErrorValue, null);
+});
+
+test("history paints while the bundled permission, reviews and timings are still pending", async () => {
+  const { env, run } = sessionLoadHarness();
+  const deferred = Promise.withResolvers();
+  env.bundle = deferred.promise;
+  const message = { role: "user", content: "question", clientPromptId: "visible-key" };
+  env.cachedHistory = { context: { messages: [message], entryIds: ["entry"] }, leafId: "entry" };
+  env.history = Promise.resolve(env.cachedHistory);
+  const pending = run("session", true, true, { id: "session", modified: "current" });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(env.setLoadingValue, false, "waiting for auxiliary state does not hold the history spinner");
+  assert.deepEqual(env.setMessagesValue, [message]);
+  assert.deepEqual(env.queriedTimingIds, ["visible-key"]);
+  const bundle = { running: false, sessionId: "session", toolPermission: { mode: "ask", revision: 1 }, toolReviews: [{ id: "review" }] };
+  deferred.resolve(bundle);
+  assert.equal(await pending, bundle);
+  assert.deepEqual(env.permission, bundle.toolPermission);
+  assert.deepEqual(env.reviews, bundle.toolReviews);
+});
+
+test("cold history starts the bundle in parallel and a failed bundle restores permission and runtime via fallback", async () => {
+  const { env, run } = sessionLoadHarness();
+  const history = Promise.withResolvers();
+  env.history = history.promise;
+  env.fallback = { running: false, state: { runtime: "idle", thinkingLevel: "high" },
+    toolPermission: { mode: "ask", revision: 2 }, toolReviews: [] };
+  const loading = run("session", true, true, { id: "session", modified: "current" });
+  assert.equal(env.bundleStarted, true);
+  assert.equal(env.queriedTimingIds, undefined, "a cold bundle selects timings from the shared server tail");
+  assert.equal(env.setMessagesValue, undefined);
+  history.resolve({ context: { messages: [], entryIds: [] }, leafId: null });
+  assert.equal(await loading, env.fallback);
+  assert.equal(env.fallbackStarted, true);
+  assert.deepEqual(env.permission, env.fallback.toolPermission);
+  assert.equal(env.setThinkingLevelValue, "high");
   assert.equal(env.setErrorValue, null);
 });
 

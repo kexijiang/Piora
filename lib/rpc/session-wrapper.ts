@@ -1011,9 +1011,11 @@ export class AgentSessionWrapper {
       extensionWidgets: this.uiBridge.getExtensionWidgets(),
       capabilities: this.getSessionCapabilities(),
       toolPermission: this.permissions.getToolPermission(),
-      ...(view === "full" ? { toolReviews: this.permissions.reviews().list() } : {}),
+      ...(view === "full" ? { toolReviews: this.getRuntimeToolReviews() } : {}),
     };
   }
+
+  getRuntimeToolReviews() { return this.permissions.reviews().list(); }
 
   /** Pure in-memory runtime snapshot for initial SSE connect/reconnect frames. */
   getStreamConnectState() {
