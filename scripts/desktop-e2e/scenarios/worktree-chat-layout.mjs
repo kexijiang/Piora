@@ -60,7 +60,7 @@ export const worktreeChatLayout = {
       await page.setViewportSize(wideWindow);
       // Compile cold development routes before measuring the actual UI flow.
       const statuses = await page.evaluate(async id => Promise.all([
-        "/api/sessions/" + id + "?deferThinking=1&deferMedia=1&view=chat", "/api/sessions/" + id + "/state?view=chat",
+        "/api/sessions/" + id + "?deferThinking=1&deferMedia=1&view=transcript", "/api/sessions/" + id + "/state?view=chat",
       ].map(async url => {
         const response = await fetch(url, { cache: "no-store" });
         await response.text();
