@@ -6,6 +6,7 @@ const MAX_PREFETCH_CACHE_BYTES = 16 * 1024 * 1024;
 interface PrefetchEntry {
   sessionId: string;
   modified: string;
+  requestedModified: string;
   createdAt: number;
   lastAccessedAt: number;
   byteLength: number;
@@ -56,6 +57,7 @@ function createPrefetch(
   const entry: PrefetchEntry = {
     sessionId: session.id,
     modified: session.modified,
+    requestedModified: session.modified,
     createdAt,
     lastAccessedAt: createdAt,
     byteLength: 0,
@@ -71,13 +73,13 @@ function createPrefetch(
         if (!response.ok) return null;
         const raw = await response.text();
         if (controller.signal.aborted) return null;
+        const data = JSON.parse(raw) as { sessionId?: string; info?: { id?: string; modified?: unknown }; context?: { messages?: unknown } };
+        if (!Array.isArray(data.context?.messages) || data.info?.id && data.info.id !== session.id || data.sessionId && data.sessionId !== session.id) return null;
         entry.byteLength = new Blob([raw]).size;
         cachedPrefetchBytes += entry.byteLength;
-        const data = JSON.parse(raw) as { info?: { modified?: unknown } };
         entry.data = data;
-        // Preserve the exact version returned by the server. If a task appended
-        // after the sidebar snapshot, the fresher payload is safe to display but
-        // will no longer match that stale sidebar version on a later switch.
+        // The sidebar can lag behind this response. Remember both stamps so
+        // the first mount and a quick return can reuse the fresher projection.
         if (typeof data.info?.modified === "string") entry.modified = data.info.modified;
         return data;
       })
@@ -113,7 +115,7 @@ export function prefetchSession(
     return;
   }
   const existing = prefetchedSessions.get(session.id);
-  if (existing && existing.modified === session.modified && Date.now() - existing.createdAt < PREFETCH_TTL_MS) {
+  if (existing && matchesVersion(existing, session) && Date.now() - existing.createdAt < PREFETCH_TTL_MS) {
     existing.lastAccessedAt = Date.now();
     if (options.keepOnMouseLeave) existing.cancelOnLeave = false;
     return;
@@ -127,12 +129,22 @@ export function cancelSessionPrefetch(sessionId: string): void {
   if (entry?.cancelOnLeave) removePrefetch(entry, true);
 }
 
+/** Release an abandoned load, but retain completed history for a quick return. */
+export function cancelPendingSessionPrefetch(sessionId: string): void {
+  const entry = prefetchedSessions.get(sessionId);
+  if (entry && !entry.settled) removePrefetch(entry, true);
+}
+
+function matchesVersion(entry: PrefetchEntry, session: Pick<SessionInfo, "modified">): boolean {
+  return entry.modified === session.modified || entry.requestedModified === session.modified;
+}
+
 export function takePrefetchedSession(
   session: Pick<SessionInfo, "id" | "modified">,
 ): Promise<unknown | null> | null {
   prunePrefetchedSessions();
   const entry = prefetchedSessions.get(session.id);
-  if (!entry || entry.modified !== session.modified || Date.now() - entry.createdAt >= PREFETCH_TTL_MS) {
+  if (!entry || !matchesVersion(entry, session) || Date.now() - entry.createdAt >= PREFETCH_TTL_MS) {
     if (entry) removePrefetch(entry, true);
     return createPrefetch(session, false).promise;
   }
@@ -141,19 +153,22 @@ export function takePrefetchedSession(
   return entry.promise;
 }
 
-/** Prepare both history and runtime before replacing the visible chat. */
-export async function prepareSessionSwitch(session: Pick<SessionInfo, "id" | "modified">): Promise<unknown | null> {
+/** Hydrate the selected chat in the background; never gate navigation on this. */
+export async function prepareSessionSwitch(session: Pick<SessionInfo, "id" | "modified">, signal?: AbortSignal): Promise<unknown | null> {
   const cached = Boolean(peekPrefetchedSession(session));
-  const state = fetch(`/api/sessions/${encodeURIComponent(session.id)}/state`, { signal: AbortSignal.timeout(10_000), cache: "no-store" })
+  const state = fetch(`/api/sessions/${encodeURIComponent(session.id)}/state`, { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10_000)]) : AbortSignal.timeout(10_000), cache: "no-store" })
     .then(response => response.ok ? response.json() as Promise<{ running: boolean; state?: unknown }> : null).catch(() => null);
   const [preparedSnapshot, initialAgentState] = await Promise.all([takePrefetchedSession(session), state]);
+  if (signal?.aborted) return null;
   let snapshot = preparedSnapshot;
-  // A background task may have started since a hover snapshot was captured.
-  // Never mount that running conversation using its earlier idle history.
+  // A live wrapper can advance beyond a hover snapshot, even while idle (for
+  // example, a model change). Revalidate in place while cached content stays
+  // visible; none of this blocks the user's selection.
   if (cached && initialAgentState?.running) {
     invalidatePrefetchedSession(session.id);
     snapshot = await takePrefetchedSession(session);
   }
+  if (signal?.aborted) return null;
   if (snapshot && typeof snapshot === "object" && initialAgentState) Object.assign(snapshot, { initialAgentState });
   return snapshot;
 }
@@ -172,7 +187,7 @@ export function peekPrefetchedSession(
     !entry
     || !entry.settled
     || !entry.data
-    || entry.modified !== session.modified
+    || !matchesVersion(entry, session)
     || Date.now() - entry.createdAt >= PREFETCH_TTL_MS
   ) {
     return null;

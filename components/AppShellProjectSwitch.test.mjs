@@ -104,6 +104,15 @@ test("selecting a session in another project survives cwd synchronization", () =
   );
 });
 
+test("a cold click changes selection and URL synchronously without waiting for history or runtime", () => {
+  const h = createSelectionHarness("old", { prepare: () => new Promise(() => {}) });
+  void h.select({ id: "next", cwd: "C:/next" }, false, "target-entry");
+  assert.equal(h.context.selectedSessionIdRef.current, "next");
+  assert.equal(new URL(h.location.href).searchParams.get("session"), "next");
+  assert.equal(new URL(h.location.href).searchParams.get("entry"), "target-entry");
+  assert.equal(h.calls.get("setSessionKey").length, 1);
+});
+
 test("selection URL updates permit native Next synchronization with an empty history state", async () => {
   const session = { id: "owned-session-1", cwd: "F:\\Piora" };
   for (const initialHistoryState of [null, {}]) {
@@ -145,7 +154,7 @@ test("clicking the selected session restores its URL without remounting the chat
   assert.equal(harness.pendingFrames(), 0);
 });
 
-test("clicking another session prepares the projection before the normal selection and remount path", async () => {
+test("clicking another session immediately follows the normal selection and remount path", async () => {
   const session = { id: "owned-session-2", cwd: "F:\\Piora" };
   const harness = createSelectionHarness("owned-session-1", { isMobile: true });
   await harness.select(session);
@@ -179,46 +188,30 @@ test("restoring a session from history never rewrites the URL", async () => {
   }
 });
 
-test("a cold switch retains the current chat until its fresh version and search target are ready", async () => {
-  let release;
-  const h=createSelectionHarness("old",{prepare:()=>new Promise(resolve=>{release=resolve;})});
-  const pending=h.select({id:"next",modified:"sidebar-old",cwd:"C:/next"},false,"target-entry");
-  assert.equal(h.calls.has("setSelectedSession"),false);
-  assert.equal(h.calls.has("setSessionKey"),false);
-  assert.equal(h.values.get("setPendingSessionSwitch").id,"next");
-  release({context:{messages:[]},info:{id:"next",modified:"server-new"}});await pending;
-  assert.equal(h.calls.get("setSelectedSession")[0].modified,"server-new");
+test("a cold selection commits its search target without requesting data in the navigation handler", () => {
+  const h=createSelectionHarness("old",{prepare:()=>assert.fail("hydration belongs to the mounted chat")});
+  assert.equal(h.select({id:"next",modified:"sidebar-old",cwd:"C:/next"},false,"target-entry"),true);
+  assert.equal(h.calls.get("setSelectedSession")[0].id,"next");
+  assert.equal(h.calls.get("setSessionKey").length,1);
   assert.deepEqual(h.calls.get("setFocusedEntryId"),["target-entry"]);
   assert.equal(new URL(h.location.href).searchParams.get("entry"),"target-entry");
-  assert.equal(h.values.get("setPendingSessionSwitch"),null);
 });
 
-test("only the latest selection commits and an older request cannot dismiss its pending state", async () => {
-  const releases=new Map();
-  const h=createSelectionHarness("old",{prepare:session=>new Promise(resolve=>releases.set(session.id,resolve))});
-  const first=h.select({id:"first"}),last=h.select({id:"last"});
-  releases.get("first")({context:{messages:[]}});await first;
-  assert.equal(h.calls.has("setSelectedSession"),false);
-  assert.equal(h.values.get("setPendingSessionSwitch").id,"last");
-  releases.get("last")({context:{messages:[]}});await last;
-  assert.deepEqual(h.calls.get("setSelectedSession").map(session=>session.id),["last"]);
+test("rapid selections immediately follow the last click even before React renders", () => {
+  const h=createSelectionHarness("old",{prepare:()=>assert.fail("navigation must not fetch")});
+  h.select({id:"first"});h.select({id:"last"});h.select({id:"last"});
+  assert.deepEqual(h.calls.get("setSelectedSession").map(session=>session.id),["first","last"]);
+  assert.equal(h.calls.get("setSessionKey").length,2);
+  assert.equal(h.context.selectedSessionIdRef.current,"last");
+  assert.equal(new URL(h.location.href).searchParams.get("session"),"last");
 });
 
-test("failed and superseded session loads leave the current conversation selected", async () => {
-  for(const failure of [null,new Error("offline")]){
-    const h=createSelectionHarness("old",{prepare:async()=>{if(failure)throw failure;return null;}});
-    await h.select({id:"next"});
-    assert.equal(h.calls.has("setSelectedSession"),false);
-    assert.equal(h.context.selectedSessionIdRef.current,"old");
-    assert.equal(h.values.get("setSessionSwitchError"),"chat.sessionSwitchFailed");
-    assert.equal(h.values.get("setPendingSessionSwitch"),null);
-  }
-  let release;
-  const h=createSelectionHarness("old",{prepare:()=>new Promise(resolve=>{release=resolve;})});
-  const pending=h.select({id:"next"});
-  h.context.workspaceNavigationVersionRef.current++;
-  release({context:{messages:[]}});await pending;
-  assert.equal(h.calls.has("setSelectedSession"),false,"a newer project, room or new-chat action wins");
+test("selection invalidates older workspace navigation before it can reset the target", () => {
+  const h=createSelectionHarness("old");
+  const oldVersion=h.context.workspaceNavigationVersionRef.current;
+  h.select({id:"next"});
+  assert.ok(h.context.workspaceNavigationVersionRef.current>oldVersion);
+  assert.equal(h.context.selectedSessionIdRef.current,"next");
 });
 
 test("a search hit in the selected chat updates its anchor without remounting or reloading",async()=>{
@@ -231,11 +224,11 @@ test("a search hit in the selected chat updates its anchor without remounting or
 
 test("returning through history to the current chat cancels an in-flight replacement", async () => {
   let release, restore;
-  const h = createSelectionHarness("current", { href: "https://piora.test/?session=next", prepare: () => new Promise(resolve => { release = resolve; }) });
+  const h = createSelectionHarness("current", { href: "https://piora.test/?session=next" });
   Object.defineProperty(h.location, "search", { get: () => new URL(h.location.href).search });
   Object.assign(h.context, {
     AbortController, URLSearchParams, handleSelectSession: h.select,
-    fetch: async () => ({ ok: true, json: async () => ({ info: { id: "next" } }) }),
+    fetch: () => new Promise(resolve => { release = () => resolve({ ok: true, json: async () => ({ info: { id: "next" } }) }); }),
     readHistoryLocation: () => ({ open: false, leafId: null, entryId: null }),
   });
   h.context.window.addEventListener = (_type, callback) => { restore = callback; };
@@ -243,11 +236,10 @@ test("returning through history to the current chat cancels an in-flight replace
   const cleanup = h.run(`(${historyRestorationCallback.getText(syntax)})`)();
   restore();
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(h.values.get("setPendingSessionSwitch").id, "next");
+  assert.equal(h.context.selectedSessionIdRef.current, "current");
   h.location.href = "https://piora.test/?session=current";
   restore();
-  assert.equal(h.values.get("setPendingSessionSwitch"), null);
-  release({ context: { messages: [] }, info: { id: "next" } });
+  release();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(h.context.selectedSessionIdRef.current, "current");
   assert.equal(h.calls.has("setSessionKey"), false);

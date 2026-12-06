@@ -900,9 +900,6 @@ select:focus-visible,
   min-height: 0;
   overflow: hidden;
 }
-.session-switch-status { position: absolute; z-index: 40; top: 12px; right: 16px; max-width: calc(100% - 32px); padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--bg-panel); color: var(--text-muted); font-size: var(--text-sm); pointer-events: none; }
-.session-switch-status.is-pending { animation: session-switch-pending 150ms steps(1, end) both; }
-@keyframes session-switch-pending { from { opacity: 0; } to { opacity: 1; } }
 
 @container workspace-body (max-width: 760px) {
   .workspace-layout {
@@ -5717,10 +5714,13 @@ span.linenumber {
   animation: session-loading-reveal 140ms ease-out 180ms forwards;
 }
 
-.session-loading-composer {
-  min-height: 92px;
-  flex-shrink: 0;
-}
+.session-loading-history { padding: 12px 0; color: var(--text-muted); font-size: var(--text-sm); }
+.session-loading-skeleton { display: flex; flex-direction: column; gap: 14px; margin-bottom: 24px; }
+.session-loading-question { align-self: flex-end; width: 42%; height: 44px; margin-bottom: 24px; border-radius: var(--radius-control); background: var(--user-bg); }
+.session-loading-line { width: 92%; height: 12px; border-radius: 4px; background: var(--bg-hover); }
+.session-loading-line.is-short { width: 64%; }
+.session-load-error { padding: 12px 0; color: var(--text-muted); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.session-load-error button { margin-top: 12px; padding: 6px 12px; border: 1px solid var(--border); border-radius: var(--radius-control); color: var(--text); }
 
 @media (prefers-reduced-motion: reduce) {
   .session-loading-indicator {

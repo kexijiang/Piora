@@ -455,7 +455,7 @@ test("old prompt settlement responses cannot close a new prompt run", async () =
   assert.equal(h.env.promptSettlementPollByRunRef.current.size, 0);
 });
 
-function sessionMountHarness(response) {
+function sessionMountHarness(response, initiallyRunning = false) {
   const h = promptSettlementHarness();
   const mount = source.slice(source.indexOf("  // Load session on mount"), source.indexOf("  useEffect(() => {\n    const sid = sessionIdRef.current;", source.indexOf("  // Load session on mount")));
   for (const name of new Set(mount.match(/\b\w+Ref\b/g))) {
@@ -464,11 +464,11 @@ function sessionMountHarness(response) {
   for (const name of new Set(mount.match(/\bset[A-Z]\w+(?=\()/g))) {
     if (!(name in h.env)) h.env[name] = () => {};
   }
-  h.env.agentRunningRef.current = false;
+  h.env.agentRunningRef.current = initiallyRunning;
   Object.assign(h.env, {
-    session: { id: "session-a" }, initialSessionData: null, response,
-    useEffect: callback => { h.cleanup = callback(); }, takePrefetchedSession: () => null,
-    invalidatePrefetchedSession() {}, connectEvents: async sid => h.calls.push(["connect", sid]),
+    session: { id: "session-a" }, initialSessionData: null, initiallyRunning, sessionLoadAttempt: 0, response,
+    useEffect: callback => { h.cleanup = callback(); }, prepareSessionSwitch: () => null,
+    invalidatePrefetchedSession() {}, cancelPendingSessionPrefetch() {}, connectEvents: async sid => h.calls.push(["connect", sid]),
     loadSession: async sid => { h.calls.push(["load", sid]); return h.env.response; },
   });
   const js = ts.transpileModule(mount, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
@@ -495,6 +495,23 @@ test("mount recovery does not reconnect an idle server runtime", async () => {
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(h.env.agentRunningRef.current, false);
   assert.deepEqual(h.calls, [["load", "session-a"]]);
+});
+
+test("a runtime response arriving after switching away cannot reconnect the old chat", async () => {
+  let release;
+  const h = sessionMountHarness(new Promise(resolve => { release = resolve; }));
+  h.cleanup();
+  release({ running: true, state: { runtime: "running", isStreaming: true } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.env.agentRunningRef.current, false);
+  assert.equal(h.calls.some(call => call[0] === "connect"), false);
+});
+
+test("fresh idle state clears a stale running hint from the sidebar", async () => {
+  const h = sessionMountHarness({ running: true, state: { runtime: "idle" } }, true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.env.agentRunningRef.current, false);
+  assert.equal(h.calls.some(call => call[0] === "connect"), false);
 });
 
 function promptSubmissionHarness(overrides = {}) {
@@ -1141,6 +1158,23 @@ test("session hydration restores model-change metadata and clears it for an olde
   assert.deepEqual(env.setModelChangesValue, []);
 });
 
+test("invalid and cross-session history responses fail in the selected view without publishing messages", async () => {
+  for (const payload of [{ context: {} }, { info: { id: "wrong" }, context: { messages: [] } }, { sessionId: "wrong", context: { messages: [] } }]) {
+    const { env, run } = sessionLoadHarness();
+    await run("session", true, false, Promise.resolve(payload));
+    assert.match(env.setErrorValue, /chat.sessionSwitchFailed/);
+    assert.equal(env.setMessagesValue, undefined);
+    assert.equal(env.setLoadingValue, false);
+  }
+});
+
+test("a missing selected session shows a retryable error instead of an empty chat", async () => {
+  const { env, run } = sessionLoadHarness({ fetch: async () => ({ status: 404 }), mergePendingPrompts: () => ({ messages: [], entryIds: [] }) });
+  await run("session", true);
+  assert.equal(env.setErrorValue, "chat.sessionSwitchFailed");
+  assert.equal(env.setLoadingValue, false);
+});
+
 test("model selection refreshes saved notices after success and keeps the reply visible", async () => {
   const { runModelChange } = await createJiti(import.meta.url).import("../lib/model-change-coordinator.ts");
   const callback = source.slice(source.indexOf("  const handleModelChange = useCallback"), source.indexOf("  const handleCompact = useCallback"));
@@ -1627,9 +1661,11 @@ test("historical context excludes unconfirmed recovery copies without deleting t
   const env = { editedBranchRef: { current: null }, activeLeafId: null, data: null, entryIds: [], useCallback: fn => fn, promptRunIdRef: { current: 1 }, historyRevisionRef: { current: 0 }, sessionIdRef: { current: "session" }, URLSearchParams,
     fetch: async () => ({ ok: true, json: async () => ({ context: { messages: ["ancestor"], entryIds: ["parent"] } }) }),
     readPendingPrompts: async () => pending, mergePendingPrompts: () => ({ messages: ["ancestor", "later failure"], entryIds: ["parent", ""], confirmedIds: [] }),
+    invalidatePrefetchedSession: sid => { env.invalidated = sid; },
     setMessages: value => { env.messages = value; }, setEntryIds: value => { env.ids = value; }, setModelChanges: value => { env.modelChanges = value; }, confirmPendingPrompts: async ids => { assert.deepEqual(ids, []); } };
   const load = new Function("env", `with(env) { ${js}; return loadContext; }`)(env);
   assert.equal(await load("session", "parent"), true); assert.deepEqual(env.messages, ["ancestor"]); assert.deepEqual(env.ids, ["parent"]);
+  assert.equal(env.invalidated, "session", "changing the history branch invalidates the previous switch snapshot");
   assert.deepEqual(env.modelChanges, [], "a historical branch clears unrelated switch notices");
   assert.equal(await load("session", null), true); assert.deepEqual(env.messages, ["ancestor", "later failure"]); assert.equal(pending.length, 1);
 });

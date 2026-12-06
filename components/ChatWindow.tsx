@@ -54,6 +54,7 @@ interface Props {
   historyVisible?: boolean;
   onHistoryControlsChange?: (controls: HistoryChatControls | null) => void;
   session: SessionInfo | null;
+  initialRunning?: boolean;
   focusEntryId?: string | null;
   newSessionCwd: string | null;
   newSessionInitialModel?: { provider: string; modelId: string } | null;
@@ -164,7 +165,7 @@ function getUserInputText(message: AgentMessage): string | null {
   return text.length > 0 ? text : null;
 }
 
-export function ChatWindow({ visible = true, historyVisible = false, onHistoryControlsChange, session, focusEntryId, newSessionCwd, newSessionInitialModel, initialPrompt, claimInitialPrompt, onAgentEnd, onSessionCreated, onSessionForked, modelsRefreshKey, chatInputRef, onBranchDataChange, onSystemPromptChange, onSessionStatsChange, onSessionStatsPanelOpen, onContextUsageChange, onOpenFile, onCompanionActivityChange, onTaskControlsChange, onSlashCommandsChange, onOpenAutomation, onCapabilitiesChange, onOpenModels, onPromptSubmitted }: Props) {
+export function ChatWindow({ visible = true, historyVisible = false, onHistoryControlsChange, session, initialRunning, focusEntryId, newSessionCwd, newSessionInitialModel, initialPrompt, claimInitialPrompt, onAgentEnd, onSessionCreated, onSessionForked, modelsRefreshKey, chatInputRef, onBranchDataChange, onSystemPromptChange, onSessionStatsChange, onSessionStatsPanelOpen, onContextUsageChange, onOpenFile, onCompanionActivityChange, onTaskControlsChange, onSlashCommandsChange, onOpenAutomation, onCapabilitiesChange, onOpenModels, onPromptSubmitted }: Props) {
   // A new-chat action remounts this window. Directory names cannot identify
   // drafts: two new chats in the same project must never restore each other.
   const [newChatDraftKey] = useState(() => `new:${crypto.randomUUID()}`);
@@ -212,7 +213,7 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
   }, [chatInputRef]);
 
   const {
-    nestedCallsStore, loading, error, messages, entryIds, modelChanges, streamState, replyHistorySettling, activeLeafId, switchHistoryBranch, forkHistoryQuestion,
+    nestedCallsStore, loading, error, retrySessionLoad, messages, entryIds, modelChanges, streamState, replyHistorySettling, activeLeafId, switchHistoryBranch, forkHistoryQuestion,
     toolPermission, permissionSaving, handleToolPermission, toolReviews,
     agentRunning, bashRunning, pendingBash, modelNames, modelList, modelError, modelThinkingLevels, modelThinkingLevelMaps, thinkingLevel,
     retryInfo, contextUsage, systemPromptBinding, systemPromptSelection, systemPromptSaving, forkingEntryId,
@@ -234,7 +235,7 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
     viewVisible: visible,
     workflowEnabled: laboratory.ready ? laboratory.planGoalEnabled : undefined,
     workflowReady: laboratory.ready,
-    session, newSessionCwd, newSessionInitialModel,
+    session, initialRunning, newSessionCwd, newSessionInitialModel,
     newSessionInitialSystemPromptSelection: initialPrompt?.systemPromptSelection ?? null,
     newSessionInitialPermissionMode: initialPrompt?.permissionMode,
     onAgentEnd, onSessionCreated, onSessionForked,
@@ -690,7 +691,7 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
       workflow={laboratory.planGoalEnabled ? { mode: workflow.snapshot?.mode ?? "agent", turnBudget: workflow.snapshot?.turnBudget ?? DEFAULT_WORKFLOW_TURN_BUDGET } : undefined}
       workflowEnabled={laboratory.ready ? laboratory.planGoalEnabled : undefined}
       workflowBusy={workflow.busy}
-      sendDisabled={!laboratory.ready || workflow.busy || laboratory.planGoalEnabled && Boolean((session?.id ?? sessionIdRef.current) && !workflow.snapshot)}
+      sendDisabled={loading || Boolean(error) || !laboratory.ready || workflow.busy || laboratory.planGoalEnabled && Boolean((session?.id ?? sessionIdRef.current) && !workflow.snapshot)}
       onSend={handleComposerSend}
       onQueueInput={chatCommands.submit}
       commandCatalog={commandCatalog}
@@ -738,30 +739,12 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
   const aboveEditorWidgets = extensionWidgets.filter((widget) => widget.placement !== "belowEditor");
   const belowEditorWidgets = extensionWidgets.filter((widget) => widget.placement === "belowEditor");
 
-  if (loading) {
-    return (
-      <div className="relative flex h-full flex-col overflow-hidden" aria-busy="true">
-        <div className="session-loading-indicator flex flex-1 items-center justify-center text-text-muted" role="status">
-          {t("chat.loadingSession")}
-        </div>
-        <div className="session-loading-composer" aria-hidden="true" />
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="flex h-full items-center justify-center text-red-400">
-        {error}
-      </div>
-    );
-  }
-
   return (
     <NestedToolCallsContext.Provider value={nestedCallsStore}>
     <div
       ref={chatSurfaceRef}
       data-chat-surface
+      aria-busy={loading || undefined}
       className="relative flex h-full flex-col overflow-hidden"
       onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}
@@ -858,7 +841,23 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
             <div className="chat-column">
               <ExtensionWidgets widgets={aboveEditorWidgets} />
 
-            <ChatHistory
+            {error ? (
+              <div className="session-load-error" role="alert">
+                <p>{error}</p>
+                <button type="button" onClick={retrySessionLoad}>{t("common.retry")}</button>
+              </div>
+            ) : null}
+            {loading && messages.length === 0 ? (
+              <div className="session-loading-history" role="status" aria-label={t("chat.loadingSession")}>
+                <div className="session-loading-skeleton" aria-hidden="true">
+                  <div className="session-loading-question" />
+                  <div className="session-loading-line" />
+                  <div className="session-loading-line" />
+                  <div className="session-loading-line is-short" />
+                </div>
+                <span className="session-loading-indicator">{t("chat.loadingSession")}</span>
+              </div>
+            ) : <ChatHistory
               visible={visible}
               key={session?.id ?? sessionIdRef.current ?? "new"}
               operations={chatCommands.records} commandActions={commandActions}
@@ -872,7 +871,7 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
               onEditFailed={handleEditFailedMessage} onRetry={handleRetryMessage} retryDisabled={sessionBusy || deletingMessage || preparingRetry}
               onDeleteMessage={handleDeleteMessage} deleteDisabled={sessionBusy || deletingMessage || isCompacting || preparingRetry}
               sessionId={session?.id ?? sessionIdRef.current ?? undefined} onOpenAutomation={onOpenAutomation} onOpenCommandExecution={setCommandExecutionDialog}
-            />
+            />}
 
             {agentRunning && (agentPhase?.kind === "stopping" || ((!streamState.streamingMessage || statusIdleMs >= STATUS_STALL_AFTER_MS) && visionStatus?.phase !== "failed")) && (
               visionStatus && agentPhase?.kind !== "stopping" ? (

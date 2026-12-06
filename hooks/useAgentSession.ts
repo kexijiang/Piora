@@ -10,7 +10,7 @@ import { createAgentEventDecoder } from "@/lib/agent-event-transport";
 import { savePendingPrompt, dismissPendingPrompt, readPendingPrompts, mergePendingPrompts, replaceFailedPromptMessage, confirmPendingPrompts, type PendingPrompt } from "@/lib/prompt-recovery";
 
 import { useState, useCallback, useRef, useEffect, useLayoutEffect, useMemo, useReducer } from "react";
-import { invalidatePrefetchedSession, peekPrefetchedSession, takePrefetchedSession } from "@/lib/session-prefetch";
+import { cancelPendingSessionPrefetch, invalidatePrefetchedSession, peekPrefetchedSession, prepareSessionSwitch } from "@/lib/session-prefetch";
 import type {
   AgentMessage,
   ExtensionStatusItem,
@@ -212,6 +212,8 @@ export interface UseAgentSessionOptions {
   workflowEnabled?: boolean;
   workflowReady?: boolean;
   session: SessionInfo | null;
+  /** Last known sidebar runtime, used only for the first render. */
+  initialRunning?: boolean;
   newSessionCwd: string | null;
   newSessionInitialModel?: { provider: string; modelId: string } | null;
   newSessionInitialSystemPromptSelection?: SystemPromptSelection | null;
@@ -465,11 +467,18 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     session ? peekPrefetchedSession(session) as SessionData | null : null
   ));
   const initialRuntime = initialSessionData?.initialAgentState?.state;
-  const initiallyRunning = Boolean(initialRuntime && (initialRuntime.isStreaming || initialRuntime.isPromptRunning || initialRuntime.runtime === "running" || initialRuntime.runtime === "stopping"));
+  const initiallyRunning = Boolean(opts.initialRunning || initialRuntime && (initialRuntime.isStreaming || initialRuntime.isPromptRunning || initialRuntime.runtime === "running" || initialRuntime.runtime === "stopping"));
 
   const [data, setData] = useState<SessionData | null>(initialSessionData);
   const [loading, setLoading] = useState(!isNew && initialSessionData === null);
   const [error, setError] = useState<string | null>(null);
+  const [sessionLoadAttempt, setSessionLoadAttempt] = useState(0);
+  const retrySessionLoad = useCallback(() => {
+    if (session) invalidatePrefetchedSession(session.id);
+    setError(null);
+    setLoading(true);
+    setSessionLoadAttempt(attempt => attempt + 1);
+  }, [session]);
   const [activeLeafId, setActiveLeafId] = useState<string | null>(initialSessionData?.leafId ?? null);
   const [messages, setMessages] = useState<AgentMessage[]>(initialSessionData?.context.messages ?? []);
   const [deletingMessage, setDeletingMessage] = useState(false);
@@ -711,6 +720,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     prefetchedData: Promise<unknown | null> | null = null,
   ) => {
     sessionLoadAbortRef.current?.abort();
+    if (!prefetchedData) invalidatePrefetchedSession(sid);
     const controller = new AbortController();
     sessionLoadAbortRef.current = controller;
     const statsSequence = ++statsRefreshSequence.current;
@@ -744,7 +754,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
             setData(null);
             setActiveLeafId(null);
             if (!recovered.messages.length) setMessages([]);
-            setError(null);
+            setError(recovered.messages.length ? null : translateRef.current("chat.sessionSwitchFailed"));
           }
           return null;
         }
@@ -752,6 +762,9 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         d = await wait(res.json()) as SessionData;
       }
       if (controller.signal.aborted || sessionIdRef.current !== sid || promptRunIdRef.current !== runId) return null;
+      if (!Array.isArray(d?.context?.messages) || d.info?.id && d.info.id !== sid || d.sessionId && d.sessionId !== sid) {
+        throw new Error(translateRef.current("chat.sessionSwitchFailed"));
+      }
       const editedBranch = editedBranchRef.current;
       if (editedBranch?.sid === sid && d.leafId === editedBranch.previousLeaf) {
         const response = await wait(fetch(`/api/sessions/${encodeURIComponent(sid)}/context?${new URLSearchParams({ leafId: editedBranch.target, deferThinking: "1", deferMedia: "1" })}`, { signal: controller.signal }));
@@ -841,6 +854,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   }, [nestedCallsStore, acceptToolPermission]);
 
   const loadContext = useCallback(async (sid: string, leafId: string | null) => {
+    invalidatePrefetchedSession(sid);
     const runId = promptRunIdRef.current;
     const revision = ++historyRevisionRef.current;
     try {
@@ -2895,12 +2909,18 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
 
   // Load session on mount
   useEffect(() => {
+    const mountController = new AbortController();
     if (session) {
       sessionIdRef.current = session.id;
-      loadSession(session.id, initialSessionData === null, true, takePrefetchedSession(session)).then((agentState) => {
+      loadSession(session.id, initialSessionData === null || sessionLoadAttempt > 0, true, prepareSessionSwitch(session, mountController.signal)).then((agentState) => {
+        if (mountController.signal.aborted) return;
+        if (initiallyRunning && agentState && !agentState.state?.isStreaming && !agentState.state?.isPromptRunning && agentState.state?.runtime !== "running" && agentState.state?.runtime !== "stopping") {
+          agentRunningRef.current = false;
+          setAgentRunning(false);
+          dispatch({ type: "end" });
+        }
         if (agentState?.running) {
           if (agentState.state && agentState.state.runtime !== "idle") restoreStatusClock(agentState.state);
-          invalidatePrefetchedSession(session.id);
           if (agentState.state?.isCompacting) void connectEvents(session.id);
           if (agentState.state?.isStreaming || agentState.state?.isPromptRunning || agentState.state?.runtime === "running" || agentState.state?.runtime === "stopping") {
             agentRunningRef.current = true;
@@ -2950,21 +2970,22 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       }).catch((error) => setError(String(error)));
     }
     return () => {
+      mountController.abort();
       bashRecoveryIdRef.current += 1;
       sessionLoadAbortRef.current?.abort();
       sessionLoadAbortRef.current = null;
-      if (session) invalidatePrefetchedSession(session.id);
+      if (session) cancelPendingSessionPrefetch(session.id);
       closeEvents(true);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [sessionLoadAttempt]);
 
   useEffect(() => {
     const sid = sessionIdRef.current;
-    if (sid && (agentRunning || bashRunning || streamState.isStreaming)) {
+    if (sid && !loading && (agentRunning || bashRunning || streamState.isStreaming || isCompacting)) {
       invalidatePrefetchedSession(sid);
     }
-  }, [agentRunning, bashRunning, streamState.isStreaming]);
+  }, [agentRunning, bashRunning, streamState.isStreaming, isCompacting, loading]);
 
   useEffect(() => {
     onSystemPromptChange?.(systemPrompt);
@@ -3161,7 +3182,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   return {
     // State
     toolPermission, permissionSaving, handleToolPermission, toolReviews,
-    nestedCallsStore, data, loading, error, activeLeafId, messages, entryIds, modelChanges, streamState, replyHistorySettling,
+    nestedCallsStore, data, loading, error, retrySessionLoad, activeLeafId, messages, entryIds, modelChanges, streamState, replyHistorySettling,
     agentRunning, modelNames, modelList, modelError, modelThinkingLevels, modelThinkingLevelMaps, newSessionModel, thinkingLevel,
     retryInfo, contextUsage: effectiveContextUsage, systemPrompt, systemPromptBinding, systemPromptSelection, systemPromptSaving, forkingEntryId,
     isCompacting, compactionStartedAt, compactError, compactResult, currentModel, displayModel, sessionStats,
