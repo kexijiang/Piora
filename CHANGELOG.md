@@ -4,6 +4,8 @@ All notable changes to Piora are documented here. The project follows [Semantic 
 
 ## [Unreleased]
 
+## [0.5.5-beta.44] - 2026-10-28
+
 ### 数据目录保护
 
 - 更换 Pi 数据目录时，禁止选择 Piora 安装目录及其子目录（包括通过目录链接指向的路径），在迁移或停止服务前提示升级、卸载可能清理数据的风险。
@@ -54,7 +56,7 @@ All notable changes to Piora are documented here. The project follows [Semantic 
 
 ### 对话展示
 
-- 主对话展开进程组后直接逐条显示工具调用，移除重复的工具活动内层分组；保留外层进程摘要、命令日志展开和搜索定位。
+- 主对话直接逐条显示工具调用，移除重复的工具活动分组和整轮过程汇总；命令日志展开和搜索定位保持可用。
 
 ### 模型设置
 
