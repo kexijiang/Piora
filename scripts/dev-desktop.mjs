@@ -20,7 +20,7 @@ if (debugPort && (!Number.isInteger(Number(debugPort)) || Number(debugPort) < 10
   throw new Error("PIORA_DESKTOP_DEV_DEBUG_PORT must be an integer between 1024 and 65535");
 }
 const applicationUrl = new URL(`http://${host}:${port}/`);
-const token = randomBytes(32).toString("base64url");
+const token = process.env.PIORA_PERF_DESKTOP_TOKEN || randomBytes(32).toString("base64url");
 const developmentEnvironment = desktopDevelopmentEnvironment(root);
 const devUserData = developmentEnvironment.PIORA_DESKTOP_DEV_USER_DATA;
 const runtimeData = developmentEnvironment.PIORA_DESKTOP_DATA_DIR;
@@ -133,6 +133,7 @@ function launchElectron() {
   expectedElectronExit = false;
   electronProcess = spawn(electronExecutable(), [join(root, "desktop"),
     ...(debugPort ? ["--remote-debugging-address=127.0.0.1", `--remote-debugging-port=${debugPort}`] : []),
+    ...(process.env.PIORA_PERF_ELECTRON_NETLOG ? [`--log-net-log=${process.env.PIORA_PERF_ELECTRON_NETLOG}`] : []),
   ], {
     cwd: root,
     detached: process.platform !== "win32",

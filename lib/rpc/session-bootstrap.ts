@@ -67,6 +67,7 @@ import { resolveProject } from "../worktree";
 import { getLocks, getRegistry, getServicesCache, trackStartingSession } from "./registry";
 import { AgentSessionWrapper, registerRpcSessionStarter } from "./session-wrapper";
 import type { RpcSessionStartOptions } from "./types";
+import { serverPerfCache, serverPerfDuration, serverPerfMode, serverPerfRecord } from "../perf-diagnostic";
 
 /**
  * Get or create an AgentSession for the given session.
@@ -81,6 +82,8 @@ export async function startRpcSession(
   cwd: string,
   options: RpcSessionStartOptions = {},
 ): Promise<{ session: AgentSessionWrapper; realSessionId: string }> {
+  const bootstrapAt = performance.now();
+  const diagnosticMode = serverPerfMode();
   assertSessionNotMutating(sessionId);
   const { initialModel, thinkingLevel, capabilitySelection, systemPromptSelection } = options;
   const processRuntimeProfile = getAgentRuntimeProfile();
@@ -103,6 +106,7 @@ export async function startRpcSession(
     if (existing.runtimeProfile !== runtimeProfile) {
       throw new Error(`Live session ${sessionId} has a mismatched or unknown runtime profile.`);
     }
+    serverPerfDuration("bootstrap-hot", bootstrapAt, { sessionId });
     return { session: existing, realSessionId: sessionId };
   }
 
@@ -115,6 +119,7 @@ export async function startRpcSession(
   let startupWrapper: AgentSessionWrapper | undefined;
   const finishStartingSession = trackStartingSession(cwd);
   const starting = (async () => {
+    serverPerfRecord("bootstrap-cold-start", { sessionId, restore: Boolean(sessionFile) });
     // destroy() removes the live wrapper before its async writers and extension
     // shutdown settle. Fence a replacement so those callbacks cannot touch its
     // newly attached workflow or overwrite the session it is about to restore.
@@ -128,11 +133,13 @@ export async function startRpcSession(
     if (sessionFile && !existsSync(sessionFile)) throw new Error("Session file no longer exists");
     const projectToolRecord = readProjectToolSettings(projectRoot);
 
+    const sessionManagerAt = performance.now();
     const sessionManager = sessionFile
       ? SessionManager.open(sessionFile, undefined)
       : options.preparedSessionFile
         ? SessionManager.open(options.preparedSessionFile, undefined)
         : SessionManager.create(cwd, options.subagentDirectory);
+    serverPerfDuration("session-manager", sessionManagerAt, { sessionId, restore: Boolean(sessionFile), entries: sessionManager.getEntries().length });
 
     if (options.preparedSessionFile && (sessionManager.getSessionId() !== sessionId
       || resolve(sessionManager.getCwd()) !== resolve(cwd)
@@ -199,9 +206,19 @@ export async function startRpcSession(
       getServicesCache().set(sessionServicesKey, services);
     }
     if (!services) {
+      const settingsManagerAt = performance.now();
       const settingsManager = SettingsManager.create(cwd, agentDir);
-      const extensionPlan = await resolveExtensionLoadPlan({ cwd, agentDir, settingsManager, profile: runtimeProfile, installMissing: true });
+      serverPerfDuration("settings-manager", settingsManagerAt, { sessionId });
+      const extensionPlanAt = performance.now();
+      const extensionPlan = await serverPerfCache(`${runtimeProfile}:${agentDir}:${cwd}`, () => resolveExtensionLoadPlan({ cwd, agentDir, settingsManager, profile: runtimeProfile, installMissing: true }));
+      if (diagnosticMode === "omit-heavy") {
+        extensionPlan.enabledPaths = extensionPlan.enabledPaths.filter(path => !/[\\/]piora-(browser|harmony|room|meme)\.ts$/i.test(path));
+      }
+      serverPerfDuration("extension-plan", extensionPlanAt, { sessionId, candidates: extensionPlan.candidates.length, enabledExtensions: extensionPlan.enabledPaths.length });
+      const nativeMcpAt = performance.now();
       const nativeMcp = runtimeProfile === "normal" ? new NativeMcpController(cwd, agentDir) : undefined;
+      serverPerfDuration("mcp-controller", nativeMcpAt, { sessionId });
+      const servicesAt = performance.now();
       services = await createAgentSessionServices({
         cwd,
         agentDir,
@@ -244,6 +261,7 @@ export async function startRpcSession(
               },
             }),
       });
+      serverPerfDuration("session-services", servicesAt, { sessionId, enabledExtensions: extensionPlan.enabledPaths.length, loadedExtensions: services.resourceLoader.getExtensions().extensions.length, loadErrors: services.resourceLoader.getExtensions().errors.length });
       installExtensionLoadPlanReload(services.resourceLoader, extensionPlan, async () => {
         await settingsManager.reload();
         return resolveExtensionLoadPlan({ cwd, agentDir, settingsManager, profile: runtimeProfile, installMissing: true });
@@ -262,6 +280,7 @@ export async function startRpcSession(
       }
       getServicesCache().set(sessionServicesKey, services);
     }
+    const modelSettingsAt = performance.now();
     if (runtimeProfile === "normal") ensureWindowsBashShellPath(services.settingsManager);
     // Fail stalled model requests as retryable timeouts instead of hanging the
     // session on a silently dead provider stream. Installed per services
@@ -272,10 +291,12 @@ export async function startRpcSession(
     installProviderPayloadValidation(services.modelRuntime);
     installAnalyticsModelObserver(services.modelRuntime, "chat");
     installModelStallGuard(services.modelRuntime, process.env, services.settingsManager);
+    const modelScopeAt = performance.now();
     const scope = await resolveVisibleModels(
       services.modelRuntime,
       services.settingsManager.getEnabledModels(),
     );
+    serverPerfDuration("model-scope", modelScopeAt, { sessionId });
     if (scope.providerRestricted && !scope.visible.length) throw new Error("没有可用渠道，请在模型设置中添加或恢复渠道。");
     const defaultProvider = services.settingsManager.getDefaultProvider();
     const defaultModelId = services.settingsManager.getDefaultModel();
@@ -295,6 +316,8 @@ export async function startRpcSession(
           ...(preferredDefault ? { defaultModel: preferredDefault } : {}),
           ...(thinkingLevel ? { thinkingLevel } : {}),
         });
+    serverPerfDuration("model-settings", modelSettingsAt, { sessionId });
+    const creationAt = performance.now();
     const { session: inner } = await createAgentSessionFromServices({
       services,
       sessionManager,
@@ -303,6 +326,7 @@ export async function startRpcSession(
       ...(initial.scopedModels.length > 0 ? { scopedModels: initial.scopedModels } : {}),
       ...(toolsOption !== undefined ? { tools: toolsOption } : {}),
     });
+    serverPerfDuration("session-from-services", creationAt, { sessionId });
     startupInner = inner;
     installAnalyticsFileObserver(inner, cwd, inner.sessionId);
     // The SDK stream function reads this from SettingsManager on every request.
@@ -421,6 +445,7 @@ export async function startRpcSession(
     });
     wrapper.onDestroy(unsubscribeSSH);
     wrapper.beginExtensionBinding({ forceEmptySystemPrompt: inner.getActiveToolNames().length === 0 });
+    serverPerfDuration("bootstrap-cold-return", bootstrapAt, { sessionId, realSessionId });
 
     return { session: wrapper, realSessionId };
   })().catch(async (error) => {

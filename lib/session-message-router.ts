@@ -10,6 +10,7 @@ import {
 import { getRpcSession, type AgentSessionWrapper } from "./rpc-manager";
 import { resolveSessionPath } from "./session-reader";
 import { resolveOrStartRpcSession } from "./session-runtime-resolver";
+import { serverPerfDuration, serverPerfRecord } from "./perf-diagnostic";
 import { SessionControlStore } from "./session-control-store";
 import { executeChatCommandOperation } from "./chat-command-runtime";
 import {
@@ -246,6 +247,7 @@ export class SessionMessageRouter {
     }
     patch = { ...patch, taskTiming: transitionTaskTiming(command, status, Date.now()) ?? null };
     command.status = status;
+    serverPerfRecord("router-status", { sessionId: command.targetSessionId, commandId: command.commandId, status, sinceAcceptedMs: Date.now() - command.acceptedAt });
     Object.assign(command, patch);
     command.revision = (command.revision ?? 0) + 1;
     patch = { ...patch, revision: command.revision };
@@ -705,7 +707,9 @@ export class SessionMessageRouter {
         }
         let session: AgentSessionWrapper;
         try {
+          const readyAt = performance.now();
           session = (await this.resolver(sessionId)).session;
+          serverPerfDuration("router-session-ready", readyAt, { sessionId, commandId: command.commandId, sinceAcceptedMs: Date.now() - command.acceptedAt });
         } catch (error) {
           if (this.isCancelled(command)) continue;
           if (command.queuePaused || this.queueActions.has(command.commandId)) return;
@@ -746,6 +750,7 @@ export class SessionMessageRouter {
           if (this.isCancelled(command)) { terminal.cancel(); continue; }
           admission.started = true;
           this.activeCommands.set(sessionId, command);
+          serverPerfRecord("router-start-prompt", { sessionId, commandId: command.commandId, sinceAcceptedMs: Date.now() - command.acceptedAt });
           const started = await session.startTrackedPrompt({
             commandId: command.commandId,
             ...(command.source === "ui" ? { clientPromptId: command.idempotencyKey } : {}),

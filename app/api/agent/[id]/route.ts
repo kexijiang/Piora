@@ -11,6 +11,7 @@ import { randomUUID } from "node:crypto";
 import { dispatchChatInput, ChatInputDispatchError } from "@/lib/chat-input-dispatch";
 import { parseWorkflowPromptOptions, WorkflowInputError } from "@/lib/workflow-input";
 import { isWorkflowError } from "@/lib/workflow-runtime";
+import { serverPerfDuration, serverPerfRecord } from "@/lib/perf-diagnostic";
 
 function messageIdempotency(id: string, body: Record<string, unknown>): string {
   return typeof body.idempotencyKey === "string" && body.idempotencyKey.trim()
@@ -53,11 +54,13 @@ export async function POST(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const requestAt = performance.now();
   const { id } = await params;
 
   try {
     const runtimeProfile = getAgentRuntimeProfile();
     const body = await req.json() as { type: string; [key: string]: unknown };
+    serverPerfRecord("route-post-start", { sessionId: id, commandType: body.type, requestAt });
     if (body.type === "pending_input_action") {
       if (typeof body.inputId !== "string" || !/^[0-9a-f-]{36}$/i.test(body.inputId) || !["queue", "delete"].includes(String(body.action))) return NextResponse.json({ error: "Invalid pending input action" }, { status: 400 });
       const records = await getSessionMessageRouter().recallQueuedInputs(id, { inputId: body.inputId, action: body.action as "queue" | "delete" });
@@ -74,6 +77,7 @@ export async function POST(
     }
     if (body.type === "submit_input") {
       const result = await dispatchChatInput(id, body);
+      serverPerfDuration("route-prompt-ack", requestAt, { sessionId: id, commandId: result.commandId });
       return NextResponse.json({ success: true, data: result });
     }
     if (body.type === "read_command_client_action" || body.type === "confirm_command_client_action") {
@@ -117,6 +121,7 @@ export async function POST(
           : body.streamingBehavior === "steer"
             ? await router.steerSession(input)
             : await router.dispatchSessionMessage({ ...input, delivery: "next_turn" });
+      serverPerfDuration("route-prompt-ack", requestAt, { sessionId: id, commandId: result.commandId });
       return NextResponse.json({ success: true, data: result, commandId: result.commandId, ...(result.runId ? { runId: result.runId } : {}), ...(result.attachedRunId ? { attachedRunId: result.attachedRunId } : {}) });
     }
 

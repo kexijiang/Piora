@@ -3,6 +3,7 @@ import { getAgentRuntimeProfile } from "@/lib/agent-runtime-profile";
 import { resolveOrStartRpcSession } from "@/lib/session-runtime-resolver";
 import { createChatCommandEventResponse } from "@/lib/chat-command-events";
 import { enqueueStreamFrame, eventStreamQueue } from "@/lib/bounded-event-stream";
+import { serverPerfDuration, serverPerfRecord, trackPerfStream } from "@/lib/perf-diagnostic";
 
 export const dynamic = "force-dynamic";
 
@@ -11,9 +12,11 @@ export async function GET(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const requestAt = performance.now();
   const { id } = await params;
   if (new URL(req.url).searchParams.get("scope") === "commands") return createChatCommandEventResponse(req, id);
   const runtimeProfile = getAgentRuntimeProfile();
+  serverPerfRecord("route-sse-start", { sessionId: id });
 
   const sessionReady = resolveOrStartRpcSession(id, { runtimeProfile })
       .then(({ session }) => session)
@@ -27,12 +30,23 @@ export async function GET(
     async start(controller) {
       let closed = false;
       let unsubscribe = () => {};
+      let untrackPerfStream = () => {};
       const timers: { heartbeat?: ReturnType<typeof setInterval>; metrics?: ReturnType<typeof setInterval> } = {};
       const encoder = new TextEncoder();
+      let recordedFirstText = false;
       const transport = createAgentEventTransport((data) => {
         if (closed) return;
         try {
           if (!enqueueStreamFrame(controller, encoder.encode(`data: ${JSON.stringify(data)}\n\n`))) cleanup();
+          if (data.type === "connected") serverPerfDuration("route-sse-connected", requestAt, { sessionId: id });
+          if (!recordedFirstText) {
+            const message = data.message as { role?: string; content?: Array<{ type?: string; text?: string }> } | undefined;
+            if ((data.type === "message_delta" && data.field === "text" && data.delta)
+              || (message?.role === "assistant" && message.content?.some(block => block.type === "text" && block.text))) {
+              recordedFirstText = true;
+              serverPerfDuration("route-sse-first-text", requestAt, { sessionId: id });
+            }
+          }
         }
         catch { cleanup(); }
       }, { incremental: new URL(req.url).searchParams.get("transport") === "delta" });
@@ -43,6 +57,7 @@ export async function GET(
         if (timers.heartbeat) clearInterval(timers.heartbeat);
         if (timers.metrics) clearInterval(timers.metrics);
         unsubscribe();
+        untrackPerfStream();
         req.signal.removeEventListener("abort", cleanup);
         try { controller.close(); } catch { /* Already cancelled. */ }
       };
@@ -56,6 +71,7 @@ export async function GET(
         cleanup();
         return;
       }
+      untrackPerfStream = trackPerfStream(id, cleanup);
       transport.push({ type: "connected", sessionId: id, runtimeProfile });
       unsubscribe = resolved.onEvent((event) => transport.push(event));
       if (closed) { unsubscribe(); return; }

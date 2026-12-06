@@ -7,6 +7,7 @@ import { ChatCommandActivityTracker } from "../chat-command-activity";
 import type { ChatCommandPhase } from "../chat-command-types";
 import { mergeCommandOutputDetails } from "../command-execution";
 import type { NativeMcpController } from "../native-mcp";
+import { serverPerfDuration, serverPerfRecord } from "../perf-diagnostic";
 import type { AgentSessionLike, ExtensionUiContextLike } from "../pi-types";
 import type { ProjectToolSettingsRecord } from "../project-tool-settings";
 import { beginPromptFileChanges, finishPromptFileChanges } from "../prompt-file-changes";
@@ -544,7 +545,20 @@ export class AgentSessionWrapper {
       this.subagents = new SubagentRuntime(this.sessionId, this.cwd, createSubagentDriver(this, registeredSessionStarter));
       this.onDestroy(bindSubagentRuntime(this.subagents));
     }
+    let recordedFirstText = false;
     this.unsubscribe = this.inner.subscribe((event: AgentEvent) => {
+      if (event.type === "agent_start") {
+        recordedFirstText = false;
+        serverPerfRecord("sdk-agent-start", { sessionId: this.sessionId });
+      }
+      if (!recordedFirstText && event.type === "message_update") {
+        const update = event.assistantMessageEvent as { type?: string; delta?: string } | undefined;
+        if (update?.type === "text_delta" && update.delta) {
+          recordedFirstText = true;
+          serverPerfRecord("sdk-first-text", { sessionId: this.sessionId });
+        }
+      }
+      if (event.type === "agent_end") serverPerfRecord("sdk-agent-end", { sessionId: this.sessionId });
       if (event.type === "tool_execution_end" && typeof event.toolCallId === "string") {
         this.permissions.finishToolCall(event.toolCallId, event.isError === true);
       }
@@ -660,6 +674,7 @@ export class AgentSessionWrapper {
     this.extensionBindingError = null;
     this.extensionBindingPromise = (async () => {
       if (!this._alive) return;
+      const bindingAt = performance.now();
       const uiContext = this.uiBridge.createExtensionUiContext();
       if (typeof this.inner.bindExtensions === "function") {
         const bindExtensions = this.inner.bindExtensions as (bindings: {
@@ -696,6 +711,7 @@ export class AgentSessionWrapper {
       }
       this.extensionsBound = true;
       this.capabilities.reapplySessionCapabilities();
+      serverPerfDuration("extension-bind", bindingAt, { sessionId: this.sessionId });
       console.log(`[pi-web] session_start dispatched to extensions for session ${this.inner.sessionId}`);
     })().catch((err) => {
       this.extensionBindingError = err;
