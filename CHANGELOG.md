@@ -4,6 +4,11 @@ All notable changes to Piora are documented here. The project follows [Semantic 
 
 ## [Unreleased]
 
+### 依赖安全与鸿蒙工具链
+
+- 将随安装包分发的 `@deveco/deveco-cli` 从 `1.3.3` 升至 `1.3.5`，适配新的启动入口，完整暂存 `deveco-cli-common` 与知识库依赖；同步将通用实现及 OpenHarmony 可选实现的 Axios 固定为 `1.20.0`，更新锁文件和许可证清单（#172）。
+- 升级仍会引入 `node-forge 1.4.0`，继续保留针对 `GHSA-86w9-cpqp-85rv` 的精确源码补丁与审计检查；打包校验新增隔离启动及实现包实际解析检查，防止嵌套依赖绕过 Axios 覆盖或 node-forge 补丁。此升级不代表上游已发布 node-forge 修复版。
+
 ## [0.5.5-beta.26] - 2026-10-17
 
 ### 发布准备
