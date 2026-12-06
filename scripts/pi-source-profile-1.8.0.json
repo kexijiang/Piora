@@ -1,0 +1,17 @@
+{
+  "name": "@earendil-works/pi-coding-agent",
+  "version": "1.8.0",
+  "tarball": "https://registry.npmjs.org/@earendil-works/pi-coding-agent/-/pi-coding-agent-1.8.0.tgz",
+  "integrity": "sha512-0ZsEDc+/Gl/ag6TNpPGecIWfC0DGsaVJonAT/8erGfBbSBwd8y/MQHZ+27uKT6SdWRsNjORQgcOz+dBILLep5g==",
+  "packageJsonSha256": "c6cea1d1b7290cd596285ca4037deccb9c9a1e68ed801daa80ba6faea12874e8",
+  "unbundledDist": {
+    "files": 1069,
+    "sha256": "f49f94e303c861a0b6a741f41dcb6de45709ed5d432cb9c2a277987e8caf6145"
+  },
+  "originalBundle": {
+    "files": 91,
+    "sha256": "8efa728ffbe64fb5897c6ed22798f79f99b25f9d2ae9fa1c36df387943c94d2e"
+  },
+  "upstreamLockUndici": "8.12.4",
+  "effectiveUndici": "8.14.0"
+}

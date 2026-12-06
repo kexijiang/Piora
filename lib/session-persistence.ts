@@ -1,4 +1,5 @@
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 
 type LazySessionManager = {
   getSessionFile(): string | undefined;
@@ -23,6 +24,8 @@ export function persistLazySessionManager(manager: LazySessionManager): string |
   const content = [header, ...manager.getEntries()]
     .map((entry) => JSON.stringify(entry))
     .join("\n") + "\n";
+  // Pi 1.8 defers directory creation until its own first write.
+  mkdirSync(dirname(sessionFile), { recursive: true, mode: 0o700 });
   writeFileSync(sessionFile, content, { encoding: "utf8", flag: "wx", flush: true, mode: 0o600 });
 
   // SessionManager.flushed is private in the SDK type but remains runtime
