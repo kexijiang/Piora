@@ -78,8 +78,20 @@ jobs:
       # Each shard remains serial so native/browser fixtures do not compete.
       - name: Run test shard
         id: shard
-        run: node scripts/run-tests.mjs --test-shard=${{ matrix.shard }}/7
+        shell: pwsh
+        run: |
+          if ($env:TEST_SOURCE_REF -and $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
+            $tagCommit = git rev-parse --verify "$env:TEST_SOURCE_REF^{commit}"
+            if ($LASTEXITCODE -ne 0) { throw 'Could not resolve the tagged test source' }
+            $checkout = git rev-parse HEAD
+            if ($LASTEXITCODE -ne 0 -or $checkout -ne $tagCommit) { throw 'Test checkout differs from the requested source' }
+            # Provenance fixtures run against the tagged checkout, not the workflow commit.
+            $env:GITHUB_SHA = $checkout
+          }
+          node scripts/run-tests.mjs --test-shard=${{ matrix.shard }}/7
+          if ($LASTEXITCODE -ne 0) { throw 'Windows test shard failed' }
         env:
+          TEST_SOURCE_REF: ${{ inputs.source_ref }}
           PIORA_SKIP_RESOURCE_TESTS: '1'
           PIORA_TEST_TIMINGS_FILE: ${{ !startsWith(inputs.source_ref || github.ref, 'refs/tags/') && 'test-file-timings.json' || '' }}
           PSModulePath: ""
