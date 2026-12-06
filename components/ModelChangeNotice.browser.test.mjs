@@ -51,7 +51,7 @@ function App(){
         body{height:100vh;overflow:hidden;font-family:var(--ui-font-family)}main{max-width:840px;margin:24px auto;height:calc(100vh - 48px);display:flex;flex-direction:column;background:var(--bg);border:1px solid var(--border);border-radius:14px}
         header{padding:16px 24px;border-bottom:1px solid var(--border);display:flex;gap:24px}header span{color:var(--text-muted)}
         #scroll{overflow:auto;flex:1;min-height:0;padding:24px}.chat-column{max-width:760px;margin:auto}footer{margin:16px;padding:16px;border:1px solid var(--border);border-radius:12px;color:var(--text-muted)}footer label{display:block;margin-top:28px}select{max-width:100%;background:var(--bg);color:var(--text);padding:6px}
-        </style><div id="root"></div><script src="/bundle.js"></script></html>` });
+        </style><button aria-label="边缘按钮" title="显示文件面板" style="position:fixed;top:8px;right:8px;width:28px">+</button><div id="root"></div><script src="/bundle.js"></script></html>` });
     });
     const page = await context.newPage(), errors = [];
     page.on("pageerror", error => errors.push(error.message));
@@ -96,6 +96,18 @@ function App(){
     const hintBounds = await hint.boundingBox();
     assert.ok(hintBounds.x >= 0 && hintBounds.x + hintBounds.width <= 360);
     await page.screenshot({ path: path.join(output, "dark-narrow.png"), animations: "disabled" });
+
+    await page.setViewportSize({ width: 1000, height: 760 });
+    await page.getByRole("button", { name: "边缘按钮", exact: true }).focus();
+    await page.waitForFunction(() => document.querySelector(".app-tooltip.is-visible")?.textContent === "显示文件面板");
+    const edgeSize = await hint.evaluate(el => ({ width: el.offsetWidth, height: el.offsetHeight }));
+    await page.setViewportSize({ width: 360, height: 760 });
+    await page.waitForFunction(() => {
+      const tooltip = document.querySelector(".app-tooltip.is-visible");
+      return tooltip && tooltip.offsetLeft >= 8 && tooltip.offsetLeft + tooltip.offsetWidth <= innerWidth - 7;
+    });
+    assert.deepEqual(await hint.evaluate(el => ({ width: el.offsetWidth, height: el.offsetHeight })), edgeSize,
+      "resizing beside the right edge keeps the short tooltip on one line");
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();

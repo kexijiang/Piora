@@ -35,6 +35,7 @@ test("does not rewrite server-rendered title attributes before AppShell hydrates
 
 test("positions tooltips in the viewport instead of inside clipped controls", () => {
   assert.match(tooltip, /element\.getBoundingClientRect\(\)/);
-  assert.match(tooltip, /window\.innerWidth - bounds\.width - VIEWPORT_GAP/);
+  assert.match(tooltip, /offsetWidth: width, offsetHeight: height/);
+  assert.match(tooltip, /window\.innerWidth - width - VIEWPORT_GAP/);
   assert.match(tooltip, /placement: TooltipPlacement/);
 });

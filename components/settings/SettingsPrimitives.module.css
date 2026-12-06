@@ -226,12 +226,6 @@
   font-weight: 500;
 }
 
-.select:focus-visible {
-  outline: 0;
-  border-color: color-mix(in srgb, var(--accent) 52%, var(--border));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 10%, transparent);
-}
-
 .button {
   min-height: 36px;
   display: inline-flex;
@@ -488,12 +482,6 @@
   line-height: 1.55;
 }
 
-.modalTextarea:focus-visible {
-  outline: 0;
-  border-color: color-mix(in srgb, var(--accent) 52%, var(--border));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 10%, transparent);
-}
-
 @media (max-width: 600px) {
   .row {
     flex-wrap: wrap;
@@ -539,12 +527,6 @@
   color: var(--text);
   font: inherit;
   font-size: var(--text-xs);
-}
-
-.input:focus-visible {
-  outline: 0;
-  border-color: color-mix(in srgb, var(--accent) 52%, var(--border));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 .modalActions {

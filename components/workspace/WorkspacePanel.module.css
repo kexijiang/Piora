@@ -108,7 +108,6 @@
 .commitBranch b { overflow: hidden; color: var(--text); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .commitPopover textarea { width: 100%; min-height: 86px; resize: vertical; box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--border) 86%, transparent); border-radius: var(--radius-control); outline: none; background: var(--bg); color: var(--text); padding: 8px 9px; font: inherit; font-size: var(--text-xs); line-height: 1.45; }
 .commitPopover textarea::placeholder { color: var(--text-dim); }
-.commitPopover textarea:focus-visible { border-color: color-mix(in srgb, var(--accent) 44%, var(--border)); box-shadow: var(--shadow-popover); }
 .commitIdentity { display: grid; gap: 5px; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-control); }
 .commitIdentity strong { font-size: var(--text-xs); }
 .commitIdentity input { min-height: 28px; padding: 4px 6px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--bg); color: var(--text); }
@@ -134,8 +133,9 @@
 .primaryAction:hover:not(:disabled) { opacity: .86; }
 .reviewFilters { min-width: 0; min-height: 42px; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid color-mix(in srgb, var(--border) 68%, transparent); background: color-mix(in srgb, var(--surface-muted) 56%, var(--bg)); }
 .reviewSearch { min-width: 124px; max-width: 220px; height: 29px; flex: 1 1 170px; display: flex; align-items: center; gap: 6px; padding: 0 5px 0 8px; box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--border) 78%, transparent); border-radius: var(--radius-control); background: var(--bg); color: var(--text-dim); }
-.reviewSearch:focus-within { border-color: color-mix(in srgb, var(--accent) 36%, var(--border)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 7%, transparent); }
+.reviewSearch:focus-within { outline: 1px solid var(--input-focus-color, var(--accent)); outline-offset: -1px; }
 .reviewSearch input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: var(--text-xs); }
+.reviewSearch input:focus:enabled { outline: 0; }
 .reviewSearch input::placeholder { color: var(--text-dim); }
 .reviewSearch > button { width: 20px; min-height: 20px; padding: 0; border-radius: 5px; }
 .scopeTabs { min-width: 0; display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; }
@@ -214,7 +214,6 @@
 .commitFooter { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .commitPanel textarea { min-height: 68px; resize: vertical; box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--border) 86%, transparent); border-radius: var(--radius-control); outline: none; background: color-mix(in srgb, var(--bg) 94%, transparent); color: var(--text); padding: 8px 9px; font: inherit; font-size: var(--text-xs); line-height: 1.45; }
 .commitPanel textarea::placeholder { color: var(--text-dim); }
-.commitPanel textarea:focus-visible { border-color: color-mix(in srgb, var(--accent) 44%, var(--border)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 9%, transparent); }
 .amendToggle { min-width: 0; display: flex; align-items: center; gap: 5px; color: var(--text-dim); font-size: var(--text-xs); white-space: nowrap; }
 .amendToggle input[type="checkbox"] { width: 12px; height: 12px; }
 .reviewEmpty { height: 100%; min-height: 96px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; padding: 24px; color: var(--text-dim); font-size: var(--text-xs); text-align: center; }
@@ -239,7 +238,6 @@
 .commandToolbar { display: flex; align-items: center; gap: 6px; padding: 7px 8px; border-bottom: 1px solid var(--border); background: var(--bg-panel); }
 .commandInputWrap { position: relative; min-width: 0; flex: 1; }
 .commandInputWrap > input { width: 100%; min-width: 0; height: 30px; box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--border) 72%, transparent); border-radius: var(--radius-control); outline: none; background: color-mix(in srgb, var(--bg) 82%, transparent); color: var(--text); padding: 4px 8px; font: inherit; font-size: var(--text-xs); }
-.commandInputWrap > input:focus-visible { border-color: color-mix(in srgb, var(--text-muted) 24%, var(--border)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-muted) 5%, transparent); }
 .commandSuggestions { position: absolute; z-index: 40; top: calc(100% + 5px); right: 0; left: 0; max-height: min(260px, 46vh); overflow: auto; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-raised, var(--bg-panel)); box-shadow: var(--shadow-popover); }
 .commandSuggestionsHeader { display: flex; justify-content: space-between; gap: 8px; padding: 4px 7px 6px; color: var(--text-dim); font-size: var(--text-xs); }
 .commandSuggestions > button { width: 100%; min-height: var(--control-height-compact); display: flex; align-items: center; gap: 7px; padding: 5px 7px; border: 0; border-radius: 5px; background: transparent; color: var(--text-muted); cursor: pointer; text-align: left; }
@@ -295,8 +293,9 @@
 .browserNavigation > button:hover:not(:disabled), .browserToolbar > button:hover:not(:disabled) { background: #f1f3f5; color: #25272b; }
 .browserNavigation > button:disabled, .browserToolbar > button:disabled { opacity: .4; }
 .browserToolbar form { min-width: 0; height: 30px; flex: 1; display: flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--radius-control); background: #f5f6f8; color: #8a8e96; }
-.browserToolbar form:focus-within { border-color: #d8dbe0; background: #fff; box-shadow: 0 0 0 2px rgba(53, 103, 247, .08); }
+.browserToolbar form:focus-within { outline: 1px solid var(--input-focus-color, #3567f7); outline-offset: -1px; }
 .browserToolbar input { min-width: 0; width: 100%; border: 0; outline: 0; background: transparent; color: #202124; font: inherit; font-size: var(--text-xs); text-align: center; }
+.browserToolbar input:focus:enabled { outline: 0; }
 [data-browser-chrome="menu"] .browserTabs { background: var(--bg); border-color: var(--border-soft); }
 [data-browser-chrome="menu"] .browserTabs > button { color: var(--text-muted); font-size: var(--text-sm); }
 [data-browser-chrome="menu"] .browserTabs > button[aria-selected="true"] { background: var(--bg-hover); color: var(--text); box-shadow: none; }
@@ -315,7 +314,7 @@
 [data-browser-chrome="menu"] .browserNavigation > button { width: 25px; height: 25px; }
 [data-browser-chrome="menu"] .browserNavigation > button:last-child { margin-left: 2px; }
 [data-browser-chrome="menu"] .browserToolbar form { position: relative; height: 33px; max-width: 620px; margin: 0 auto; border-radius: 18px; border: 1px solid var(--border-soft); background: var(--bg); }
-[data-browser-chrome="menu"] .browserToolbar form:focus-within { border-color: var(--border); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 10%, transparent); }
+[data-browser-chrome="menu"] .browserToolbar form:focus-within { outline-color: var(--input-focus-color, var(--accent)); }
 [data-browser-chrome="menu"] .browserToolbar input { font-size: var(--text-sm); color: var(--text); }
 [data-browser-chrome="menu"] .browserToolbar form[data-domain] input { color: transparent; }
 .browserToolbar[data-home="true"] { justify-content: flex-end; min-height: 0; padding-block: 3px; }
@@ -482,8 +481,7 @@
 .terminalComposer { position: relative; z-index: 10; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; padding: 9px 10px 7px; border-top: 1px solid rgb(255 255 255 / 8%); background: color-mix(in srgb, #10141b 96%, transparent); box-shadow: 0 -12px 30px rgb(0 0 0 / 14%); }
 .terminalComposer .commandInputWrap { display: flex; align-items: center; }
 .terminalInputPrompt { position: absolute; z-index: 2; left: 10px; color: #8bd5ca; font: 700 var(--text-sm)/1 var(--font-mono); pointer-events: none; }
-.terminalComposer .commandInputWrap > input { height: 34px; padding: 5px 9px 5px 27px; border-color: rgb(255 255 255 / 9%); border-radius: var(--radius-control); background: rgb(255 255 255 / 4%); color: #edf2f7; font-family: var(--font-mono); }
-.terminalComposer .commandInputWrap > input:focus-visible { border-color: rgb(139 213 202 / 36%); box-shadow: 0 0 0 3px rgb(139 213 202 / 7%); }
+.terminalComposer .commandInputWrap > input { --input-focus-color: #8bd5ca; height: 34px; padding: 5px 9px 5px 27px; border-color: rgb(255 255 255 / 9%); border-radius: var(--radius-control); background: rgb(255 255 255 / 4%); color: #edf2f7; font-family: var(--font-mono); }
 .terminalComposer .commandInputWrap > input::placeholder { color: #616c79; }
 .terminalRunButton,.terminalStopButton { min-width: 70px; height: 34px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--radius-control); cursor: pointer; font: 650 var(--text-xs)/1 var(--ui-font-family); }
 .terminalRunButton { background: #e8edf2; color: #171a20; }
@@ -555,12 +553,6 @@
 .commitPopover textarea,
 .reviewSearch,
 .changePageButton { border: 0; background: var(--surface-muted); }
-
-.commitPopover textarea:focus-visible,
-.reviewSearch:focus-within {
-  border-color: transparent;
-  box-shadow: var(--shadow-popover);
-}
 
 /* A wallpaper wash is owned by #file-panel. Do not stack opaque module
    surfaces above it or the file/review area looks disconnected from the app. */

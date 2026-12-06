@@ -35,7 +35,6 @@
 .promptField input, .promptField textarea, .ruleField textarea, .row input, .row select { width: 100%; border: 1px solid var(--border); border-radius: var(--radius-control); outline: none; background: var(--bg); color: var(--text); font: inherit; font-size: var(--text-sm); }
 .promptField input { height: 39px; padding: 0 11px; }
 .promptField textarea { min-height: 130px; resize: vertical; padding: 11px 12px; line-height: 1.5; }
-.promptField input:focus, .promptField textarea:focus, .ruleField textarea:focus, .row input:focus, .row select:focus { border-color: color-mix(in srgb, var(--accent) 60%, var(--border)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 11%, transparent); }
 .group { margin-top: 25px; }
 .group h3 { margin: 0 0 8px 3px; color: var(--text-muted); font-size: var(--text-xs); font-weight: 550; }
 .row, .runSummary { min-height: 45px; display: grid; grid-template-columns: minmax(100px, .72fr) minmax(0, 1.28fr); align-items: center; gap: 12px; padding: 7px 12px; border: 1px solid var(--border); background: var(--bg); font-size: var(--text-sm); }

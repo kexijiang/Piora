@@ -6,8 +6,8 @@ import styles from "../ModelsExperience.module.css";
 import { SettingsRow } from "../settings/SettingsPrimitives";
 import controls from "../settings/SettingsPrimitives.module.css";
 
-export function ModelChannelOverview({ name, status, actions, defaultLabel, placeholder, defaultId, models, disabled, onSelectModel }: {
-  name: string;
+export function ModelChannelOverview({ heading, status, actions, defaultLabel, placeholder, defaultId, models, disabled, onSelectModel }: {
+  heading: ReactNode;
   status?: string;
   actions?: ReactNode;
   defaultLabel: string;
@@ -24,7 +24,7 @@ export function ModelChannelOverview({ name, status, actions, defaultLabel, plac
   return (
     <>
       <header className={styles.channelHeading}>
-        <h3>{name}</h3>
+        {heading}
         {status && <span className={styles.channelStatus}><AliIcon name="check-circle" size={16} strokeWidth={1.7} />{status}</span>}
         {actions && <div className={styles.channelActions}>{actions}</div>}
       </header>

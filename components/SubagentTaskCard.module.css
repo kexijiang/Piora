@@ -485,7 +485,6 @@
   font-size: var(--text-xs);
   cursor: pointer;
 }
-.switcherSelect:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .body {
   flex: 1;

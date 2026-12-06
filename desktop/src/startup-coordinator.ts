@@ -27,7 +27,7 @@ export function createStartupWindow(
   const firstLaunchOfVersion = previousVersion !== app.getVersion();
   const updated = Boolean(previousVersion) && firstLaunchOfVersion;
   const mediaDirectory = app.isPackaged ? join(process.resourcesPath, "startup") : resolve(__dirname, "../../.branding/resources/startup");
-  const playIntro = firstLaunchOfVersion && !portableSmoke;
+  const playIntro = !portableSmoke;
   // Live development already waits for its server. Packaged startup always
   // uses the local media policy, even when a development URL is in the environment.
   const media = !app.isPackaged && process.env.PI_DESKTOP_DEV_SERVER_URL

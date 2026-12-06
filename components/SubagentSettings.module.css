@@ -487,9 +487,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.modelSelect:focus-visible,
 .retry:focus-visible,
-.field input:focus-visible,
 .checkbox:focus-visible,
 .primaryBtn:focus-visible,
 .secondaryBtn:focus-visible,
@@ -601,12 +599,6 @@
   font-family: var(--font-code-family, var(--font-mono));
   font-size: var(--text-xs);
 }
-.textInput:focus-visible,
-.textareaInput:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
 .segmented {
   display: inline-flex;
   flex-wrap: wrap;

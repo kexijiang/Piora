@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101216">
+  <title>时间的尽头 · 末光观测所</title>
+  <style>
+    :root{color-scheme:dark;--ivory:#f5eedf;--muted:#d2cabe;--gold:#f3cd91;--hair:#d7cdb945;--mono:"Cascadia Mono","SFMono-Regular",Consolas,monospace;--sans:"Segoe UI","Microsoft YaHei",sans-serif;--serif:"Songti SC","STSong","Noto Serif CJK SC","SimSun",serif}
+    *{box-sizing:border-box}
+    html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101216;color:var(--ivory);font:14px/1.5 var(--sans)}
+    #stage,.veil,.frame{position:fixed;inset:0}
+    #stage{width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:0}
+    #stage:focus-visible{outline:1px solid var(--gold);outline-offset:-5px}
+    #stage.dragging{cursor:grabbing}
+    .veil{pointer-events:none;background:linear-gradient(90deg,rgba(8,11,15,.56),rgba(8,11,15,.20) 30%,transparent 52%),linear-gradient(0deg,rgba(8,11,15,.86),rgba(8,11,15,.16) 18%,transparent 37%),linear-gradient(180deg,rgba(8,11,15,.55),transparent 18%)}
+    .frame{pointer-events:none;display:flex;flex-direction:column;padding:clamp(22px,4.3vh,56px) clamp(26px,4.5vw,92px) clamp(20px,4.1vh,48px)}
+    button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-action:manipulation}
+    button:focus-visible{outline:1px solid var(--gold);outline-offset:5px}
+    button:disabled{opacity:.45;cursor:default}
+    header,footer,.hero button,.hero .chapter-copy{pointer-events:auto}
+    header{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+    .brand{display:inline-flex;align-items:center;gap:12px;color:#f2e7d4;font:500 13px/1.1 var(--sans);letter-spacing:.21em;white-space:nowrap}
+    .sigil{width:25px;height:31px;background:var(--gold);clip-path:polygon(7% 3%,93% 3%,93% 7%,61% 7%,51% 43%,82% 86%,89% 95%,94% 95%,94% 99%,6% 99%,6% 95%,13% 95%,47% 49%,13% 7%,7% 7%,7% 3%,19% 7%,49% 43%,56% 7%,19% 7%,7% 3%,13% 95%,82% 95%,50% 54%,18% 95%)}
+    .tools,.tool,.controls,.legend{display:flex;align-items:center}
+    .tools{gap:clamp(12px,2vw,33px)}
+    .tool{min-height:40px;gap:8px;padding:0 2px;color:#e3ddd2;font-size:12px;letter-spacing:.09em}
+    .tool:hover,.legend button:hover{color:var(--gold)}
+    .meter{height:13px;display:flex;align-items:center;gap:2px}
+    .meter i{width:2px;height:4px;background:currentColor}
+    .meter i:nth-child(2){height:8px}.meter i:nth-child(3){height:12px}.meter i:nth-child(4){height:6px}
+    #sound[aria-pressed=true] .meter i{animation:bars .74s ease-in-out infinite alternate}
+    #sound[aria-pressed=true] i:nth-child(2n){animation-delay:-.43s}
+    @keyframes bars{to{transform:scaleY(.32)}}
+    .screen-icon{width:15px;height:13px;background:linear-gradient(currentColor,currentColor) 0 0/5px 1px,linear-gradient(currentColor,currentColor) 0 0/1px 5px,linear-gradient(currentColor,currentColor) 100% 0/5px 1px,linear-gradient(currentColor,currentColor) 100% 0/1px 5px,linear-gradient(currentColor,currentColor) 0 100%/5px 1px,linear-gradient(currentColor,currentColor) 0 100%/1px 5px,linear-gradient(currentColor,currentColor) 100% 100%/5px 1px,linear-gradient(currentColor,currentColor) 100% 100%/1px 5px;background-repeat:no-repeat}
+    .hero{position:absolute;top:50%;left:clamp(26px,6.2vw,118px);transform:translateY(-48%);width:max-content;max-width:42vw}
+    .en{display:flex;align-items:center;gap:14px;color:var(--gold);font:11px/1.4 var(--mono);letter-spacing:.26em}
+    .en::before{content:"";width:30px;height:1px;background:var(--gold)}
+    h1{margin:clamp(19px,3.1vh,36px) 0 0;font:400 clamp(64px,min(7.1vw,12vh),144px)/1.12 var(--serif);letter-spacing:.055em;text-shadow:0 2px 30px #090b0e4a}
+    h1 span{display:block}h1 span+span{margin-top:.035em}
+    .chapter-copy{margin:clamp(18px,3vh,34px) 0;color:#e3dacc;letter-spacing:.10em;font:400 clamp(13px,1.06vw,18px)/1.8 var(--serif)}
+    .reverse{display:inline-flex;align-items:center;gap:11px;min-height:43px;padding:0 17px;border:1px solid #dfc49580;border-radius:2px;color:#f8e6c6;background:#16191c82;letter-spacing:.11em;font-size:12px;touch-action:none;user-select:none}
+    .reverse::before{content:"";width:12px;height:11px;background:currentColor;clip-path:polygon(50% 0,50% 42%,100% 0,100% 100%,50% 58%,50% 100%,0 50%)}
+    .reverse{position:relative;min-width:126px;justify-content:center}
+    .reverse::after{content:"";position:absolute;inset:auto 0 -1px;height:2px;background:var(--gold);transform:scaleX(var(--charge,0));transform-origin:left}
+    .reverse:hover,.reverse[aria-pressed=true]{border-color:var(--gold);background:#644f38aa}
+    footer{margin-top:auto;display:flex;align-items:end;justify-content:space-between;gap:clamp(20px,4vw,80px)}
+    .sequence{width:clamp(320px,39vw,650px)}
+    .sequence-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;color:#e3dacc;font-size:11px;letter-spacing:.14em}
+    #timecode{color:#d6bd94;font:11px/1.3 var(--mono);font-variant-numeric:tabular-nums;letter-spacing:.12em}
+    .chapters{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+    .chapter{padding:11px 0 4px;position:relative;text-align:left;color:#d2c8bb;border-top:1px solid var(--hair);display:flex;align-items:baseline;gap:9px;letter-spacing:.14em}
+    .chapter b{font:400 10px/1 var(--mono);color:#b6a999;letter-spacing:.08em}
+    .chapter span{font:400 15px/1.5 var(--serif)}
+    .chapter[aria-current=true],.chapter:hover,.chapter[aria-current=true] b{color:var(--gold)}
+    .chapter[aria-current=true]{border-top-color:var(--gold)}
+    .legend{gap:15px;color:#d2cbbd;font-size:11px;line-height:2;letter-spacing:.08em;white-space:nowrap}
+    .legend button{font:inherit;letter-spacing:inherit;color:inherit;min-height:36px;padding:0 0 0 14px;border-left:1px solid var(--hair)}
+    .touch-hint{display:none}
+    #notice{position:fixed;bottom:24%;left:50%;transform:translateX(-50%);max-width:min(90vw,520px);padding:12px 20px;background:#15181deb;border:1px solid var(--hair);text-align:center;z-index:5}
+    #notice[hidden],#retry[hidden]{display:none}#retry{text-decoration:underline;margin-left:10px;color:var(--gold)}
+    @media(max-width:760px),(max-aspect-ratio:17/20){
+      .frame{padding:max(16px,env(safe-area-inset-top)) 21px max(20px,env(safe-area-inset-bottom))}
+      .brand{font-size:11px;gap:8px}.sigil{width:20px;height:24px}.tools{gap:12px}.tool{font-size:11px;gap:5px}
+      .hero{top:13%;left:23px;transform:none;max-width:calc(100vw - 46px)}
+      .en{font-size:9px;gap:8px;letter-spacing:.18em}.en::before{width:18px}
+      h1{font-size:clamp(30px,7.3vw,55px);margin:10px 0 0;line-height:1.15;letter-spacing:.05em}h1 span{display:inline}h1 span+span{margin:0}
+      .chapter-copy{margin:9px 0 12px;font-size:12px;letter-spacing:.04em}.reverse{min-height:33px;min-width:107px;padding:0 10px;font-size:10px;gap:7px}
+      footer{flex-direction:column;align-items:stretch;gap:7px}.sequence{width:100%}.legend{justify-content:flex-end;gap:10px;font-size:10px}
+      .veil{background:linear-gradient(0deg,#080b10e8,transparent 25%),linear-gradient(180deg,#080b10ad,transparent 31%)}
+      .sequence-head{font-size:10px;margin-bottom:6px}.chapter{padding:8px 0 2px}.chapter span{font-size:14px}
+    }
+    @media(pointer:coarse){.mouse-hint{display:none}.touch-hint{display:inline}}
+    @media(min-width:761px) and (max-height:535px){.frame{padding-top:12px;padding-bottom:12px}.hero{transform:translateY(-48%)}h1{font-size:48px}.chapter-copy{margin:8px 0}.en{font-size:9px}.reverse{min-height:32px}}
+    @media(max-height:640px) and (max-width:760px){.hero{top:17%}.chapter-copy{margin:4px 0 6px}.legend{display:none}}
+    @media(prefers-reduced-motion:reduce){.meter i{animation:none!important}}
+  </style>
+</head>
+<body>
+  <canvas id="stage" tabindex="0" aria-label="末光沙漏的三维场景，可用方向键环绕、加减键缩放"></canvas>
+  <div class="veil" aria-hidden="true"></div>
+  <main class="frame">
+    <header>
+      <div class="brand"><i class="sigil" aria-hidden="true"></i>末光观测所</div>
+      <div class="tools">
+        <button class="tool" id="motion" type="button" aria-label="暂停动画"><span id="motion-icon" aria-hidden="true">Ⅱ</span><span id="motion-label">暂停</span></button>
+        <button class="tool" id="sound" type="button" aria-pressed="false" aria-label="开启环境声"><span class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="sound-label">声音关</span></button>
+        <button class="tool" id="screen" type="button" aria-label="进入全屏"><i class="screen-icon" aria-hidden="true"></i><span id="screen-label">全屏</span></button>
+      </div>
+    </header>
+    <section class="hero" aria-labelledby="title">
+      <div class="en" lang="en">THE END OF TIME</div>
+      <h1 id="title"><span>时间的</span><span>尽头</span></h1>
+      <p class="chapter-copy" id="verse" aria-live="polite">最后一线日光，正穿过瓶颈。</p>
+      <button class="reverse" id="reverse" type="button" title="按住鼠标、手指或空格键" aria-pressed="false">按住倒转时间</button>
+    </section>
+    <footer>
+      <nav class="sequence" aria-label="选择场景章节">
+        <div class="sequence-head"><output id="sand-share" aria-live="off">上腔余砂 63%</output><output id="timecode" aria-label="场景时间" aria-live="off">T + 00:00.0</output></div>
+        <div class="chapters">
+          <button class="chapter" data-chapter="0" aria-current="true"><b>01</b><span>余晖</span></button>
+          <button class="chapter" data-chapter="1"><b>02</b><span>逆流</span></button>
+          <button class="chapter" data-chapter="2"><b>03</b><span>寂静</span></button>
+        </div>
+      </nav>
+      <div class="legend"><span class="mouse-hint">拖动环绕 · 滚轮缩放</span><span class="touch-hint">单指环绕 · 双指缩放</span><button id="reset" type="button" title="Home">视角复位</button></div>
+    </footer>
+  </main>
+  <div id="notice" role="status" hidden><span id="notice-text"></span><button type="button" id="retry" hidden>重试</button></div>
+  <!--EXHIBIT_RUNTIME-->
+</body>
+</html>

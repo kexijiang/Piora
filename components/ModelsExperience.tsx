@@ -18,6 +18,7 @@ import { orderByProvider } from "@/lib/provider-order";
 import type { ModelSettingsFocusTarget } from "@/lib/model-image-error";
 import { ProviderOrderList } from "./ProviderOrderList";
 import { ModelChannelOverview } from "./models-config/ModelChannelOverview";
+import { ModelChannelName } from "./models-config/ModelChannelName";
 import { SettingsDisclosure } from "./settings/SettingsPrimitives";
 
 const copy = {
@@ -73,6 +74,7 @@ export function ModelsExperience({
   const [config, setConfig] = useState<ModelsJson>({ providers: {} });
   const [scope, setScope] = useState<ModelScopeResponse | null>(null);
   const [providerOrder, setProviderOrder] = useState<string[]>([]);
+  const [providerNames, setProviderNames] = useState<Record<string, string>>({});
   const [oauth, setOauth] = useState<OAuthProvider[]>([]);
   const [apiKeys, setApiKeys] = useState<ApiKeyProvider[]>([]);
   const [imageCapabilities, setImageCapabilities] = useState<Record<string, boolean>>({});
@@ -83,26 +85,31 @@ export function ModelsExperience({
   const [dirty, setDirty] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const requestRef = useRef(0);
+  const providerNamesRevision = useRef(0);
+  const providerNameSaveQueue = useRef(Promise.resolve(true));
   const query = "?scope=global";
   useFocusTrap(rootRef, !embedded && !modalOpen, { onEscape: busy ? undefined : () => { void closeSettings(); } });
 
   const reload = useCallback(async () => {
     const request = ++requestRef.current;
+    const namesRevision = providerNamesRevision.current;
     setLoading(true); setError(null);
     try {
       const capUrl = cwd ? `/api/model-capabilities?cwd=${encodeURIComponent(cwd)}` : "/api/model-capabilities";
-      const [nextConfig, nextScope, nextOAuth, nextApi, nextOrder, nextCapabilities] = await Promise.all([
+      const [nextConfig, nextScope, nextOAuth, nextApi, nextOrder, nextCapabilities, nextNames] = await Promise.all([
         jsonRequest<ModelsJson>("/api/models-config", { cache: "no-store" }),
         jsonRequest<ModelScopeResponse>(`/api/models/scope${query}`, { cache: "no-store" }),
         jsonRequest<{ providers: OAuthProvider[] }>("/api/auth/providers", { cache: "no-store" }),
         jsonRequest<{ providers: ApiKeyProvider[] }>("/api/auth/all-providers", { cache: "no-store" }),
         jsonRequest<{ providers: string[] }>("/api/models/provider-order", { cache: "no-store" }),
         jsonRequest<{ imageInput?: Record<string, boolean> }>(capUrl, { cache: "no-store" }).catch(() => ({ imageInput: {} as Record<string, boolean> })),
+        jsonRequest<{ names: Record<string, string> }>("/api/models/provider-names", { cache: "no-store" }).catch(() => null),
       ]);
       if (request !== requestRef.current) return;
       setConfig(nextConfig); setScope(nextScope); setOauth(nextOAuth.providers ?? []); setApiKeys(nextApi.providers ?? []);
       setProviderOrder(nextOrder.providers ?? []);
       setImageCapabilities(nextCapabilities.imageInput ?? {});
+      if (nextNames?.names && namesRevision === providerNamesRevision.current) setProviderNames(nextNames.names);
     } catch (cause) { if (request === requestRef.current) setError(cause instanceof Error ? cause.message : String(cause)); }
     finally { if (request === requestRef.current) setLoading(false); }
   }, [cwd, query]);
@@ -138,31 +145,49 @@ export function ModelsExperience({
     setScope(result); onModelsChanged?.(); return result;
   };
 
-  const saveProvider = async (name: string, provider: ProviderEntry, newModels: ModelEntry[], originalName?: string) => {
+  const renameProvider = (id: string, name: string) => {
+    const pending = providerNameSaveQueue.current.then(async () => {
+      setError(null);
+      try {
+        const saved = await jsonRequest<{ name: string }>("/api/models/provider-names", {
+          method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: id, name }),
+        });
+        providerNamesRevision.current += 1;
+        setProviderNames((current) => ({ ...current, [id]: saved.name }));
+        onModelsChanged?.();
+        return true;
+      } catch (cause) {
+        setError(t("models.renameProviderFailed", { error: cause instanceof Error ? cause.message : String(cause) }));
+        return false;
+      }
+    });
+    providerNameSaveQueue.current = pending;
+    return pending;
+  };
+
+  const saveProvider = async (id: string, provider: ProviderEntry, newModels: ModelEntry[], existing: boolean) => {
     setBusy(true); setError(null); setWarning(null);
     try {
       const current = await jsonRequest<ModelsJson>("/api/models-config", { cache: "no-store" });
       const providers = { ...(current.providers ?? {}) };
-      if ((!originalName || name !== originalName) && Object.hasOwn(providers, name)) throw new Error(c.invalidName);
-      if (originalName && !Object.hasOwn(providers, originalName)) throw new Error(c.readError);
-      if (originalName && JSON.stringify(providers[originalName]) !== JSON.stringify(config.providers?.[originalName])) throw new Error(locale === "zh-CN" ? "渠道配置已被其他操作修改，请返回并刷新后重试。" : "The provider changed elsewhere. Go back and refresh before retrying.");
-      if (originalName && name !== originalName) delete providers[originalName];
+      if (!existing && Object.hasOwn(providers, id)) throw new Error(c.invalidName);
+      if (existing && !Object.hasOwn(providers, id)) throw new Error(c.readError);
+      if (existing && JSON.stringify(providers[id]) !== JSON.stringify(config.providers?.[id])) throw new Error(locale === "zh-CN" ? "渠道配置已被其他操作修改，请返回并刷新后重试。" : "The provider changed elsewhere. Go back and refresh before retrying.");
       const normalizedProvider = provider.apiKey === "" ? { ...provider, apiKey: undefined } : provider;
-      const next = { ...current, providers: { ...providers, [name]: normalizedProvider } };
+      const next = { ...current, providers: { ...providers, [id]: normalizedProvider } };
       validateCustomModelLimits(stripModelLimitUiMeta(next), current);
       await jsonRequest("/api/models-config", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(stripModelLimitUiMeta(next)) });
       setDirty(false);
       onModelsChanged?.();
       let syncFailed = false;
-      const modelsToEnable = originalName && originalName !== name ? (provider.models ?? []) : newModels;
       let refreshedScope: ModelScopeResponse | null = null;
-      if (modelsToEnable.length > 0) {
+      if (newModels.length > 0) {
         try { refreshedScope = await jsonRequest<ModelScopeResponse>(`/api/models/scope${query}`, { cache: "no-store" }); }
         catch { /* The restore calls below provide a second chance. */ }
       }
-      for (const model of modelsToEnable) {
-        if (refreshedScope?.models.some(item => item.provider === name && item.id === model.id && item.enabled)) continue;
-        try { await scopeAction("restore", name, model.id); } catch { syncFailed = true; }
+      for (const model of newModels) {
+        if (refreshedScope?.models.some(item => item.provider === id && item.id === model.id && item.enabled)) continue;
+        try { await scopeAction("restore", id, model.id); } catch { syncFailed = true; }
       }
       if (syncFailed) setWarning(c.syncedWarning);
       onModelsChanged?.();
@@ -214,7 +239,8 @@ export function ModelsExperience({
   };
 
   const catalogIds = [...new Set([...apiKeys.map(p => p.id), ...oauth.map(p => p.id), ...Object.keys(config.providers ?? {}).filter(id => removedProviders.has(id))])];
-  const displayName = (id: string) => apiKeys.find(p => p.id === id)?.displayName ?? oauth.find(p => p.id === id)?.name ?? id;
+  const displayName = (id: string) => Object.hasOwn(providerNames, id) ? providerNames[id]
+    : apiKeys.find(p => p.id === id)?.displayName ?? oauth.find(p => p.id === id)?.name ?? id;
   const openCatalog = async () => { if (await leaveView()) { closeChannelList(); setView({ kind: "picker" }); } };
   const custom = config.providers?.[selectedProvider];
   const switchScope = (action: string, id?: string) => void mutate(async () => { await scopeAction(action, selectedProvider, id); });
@@ -289,12 +315,14 @@ export function ModelsExperience({
           {view.kind === "vision" && <div className={styles.extras}><h3 className={styles.subviewTitle}>{c.vision}</h3><VisionAgentDetail cwd={cwd} /><ModelFallbackSetting inline /></div>}
           {((["home", "manage"].includes(view.kind) && custom) || view.kind === "wizard") && <ProviderPanel key={custom ? `${selectedProvider}:${JSON.stringify(custom)}` : "new"} c={c} embedded={embedded}
             existingNames={Object.keys(config.providers ?? {})} initialName={custom ? selectedProvider : undefined} initial={custom} scope={scope} imageCapabilities={imageCapabilities} busy={busy} onDirty={setDirty} onModal={setModalOpen} saveError={error}
+            displayName={displayName(selectedProvider)} onRename={name => renameProvider(selectedProvider, name)}
             focusModelId={focusTarget?.provider === selectedProvider ? focusTarget.modelId : undefined}
             focusField={focusTarget?.provider === selectedProvider ? focusTarget.focus : undefined}
             onFocusHandled={onClearFocusTarget}
             onScope={switchScope} onRemove={id => void remove(selectedProvider, id)}
-            saveProvider={async (name, provider, additions, original) => { const saved = await saveProvider(name, provider, additions, original); if (saved) setView({ kind: "manage", id: name }); return saved; }} />}
+            saveProvider={async (id, provider, additions, existing) => { const saved = await saveProvider(id, provider, additions, existing); if (saved) setView({ kind: "manage", id }); return saved; }} />}
           {["home", "manage"].includes(view.kind) && selectedProvider && !custom && <BuiltinPanel key={selectedProvider} c={c} id={selectedProvider} name={displayName(selectedProvider)} api={apiKeys.find(p => p.id === selectedProvider)} oauth={oauth.find(p => p.id === selectedProvider)} scope={scope} imageCapabilities={imageCapabilities} busy={busy} onRefresh={authRefresh} onScope={switchScope}
+            onRename={name => renameProvider(selectedProvider, name)}
             focusModelId={focusTarget?.provider === selectedProvider ? focusTarget.modelId : undefined}
             onFocusHandled={onClearFocusTarget}
             onToggleImageInput={(modelId, next) => toggleImageCapability(selectedProvider, modelId, next)}
@@ -309,7 +337,7 @@ export function ModelsExperience({
 }
 
 type Text = { [K in keyof typeof copy.zh]: string } & Record<"providers" | "customGroup" | "other" | "models" | "newName" | "smart" | "advanced" | "reset" | "disableProvider" | "enableProvider" | "refresh" | "modelEmpty" | "importTitle" | "importModels" | "chooseModel" | "reasoning" | "unsaved" | "headers" | "compat" | "invalidJson" | "discardTitle" | "discardMessage" | "discardConfirm" | "importHint" | "selectShown" | "pendingLimits" | "importCount", string>;
-type SaveProvider = (name: string, provider: ProviderEntry, additions: ModelEntry[], original?: string) => Promise<boolean>;
+type SaveProvider = (id: string, provider: ProviderEntry, additions: ModelEntry[], existing: boolean) => Promise<boolean>;
 type GlyphName = "plus" | "edit" | "trash" | "test" | "refresh" | "star" | "close" | "eye";
 const modelIcons: Record<GlyphName, AliIconName> = { plus: "plus", edit: "edit", trash: "delete", test: "flask", refresh: "reload", star: "star", close: "close", eye: "eye" };
 function Glyph({ name }: { name: GlyphName }) {
@@ -321,8 +349,9 @@ function IconButton({ label, tooltip = label, icon, onClick, disabled }: { label
 function Toggle({ checked, label, disabled, onChange }: { checked: boolean; label: string; disabled?: boolean; onChange: () => void }) {
   return <button type="button" role="switch" aria-checked={checked} aria-label={label} title={label} className={styles.toggle} disabled={disabled} onClick={onChange}><span /></button>;
 }
-function ProviderPanel({ c, embedded, existingNames, initialName, initial, scope, imageCapabilities, busy, saveProvider, onDirty, onScope, onRemove, onModal, saveError, focusModelId, focusField, onFocusHandled }: {
+function ProviderPanel({ c, embedded, existingNames, initialName, initial, displayName, onRename, scope, imageCapabilities, busy, saveProvider, onDirty, onScope, onRemove, onModal, saveError, focusModelId, focusField, onFocusHandled }: {
   c: Text; embedded: boolean; existingNames: string[]; initialName?: string; initial?: ProviderEntry; scope: ModelScopeResponse | null; imageCapabilities: Record<string, boolean>; busy: boolean; saveProvider: SaveProvider;
+  displayName: string; onRename: (name: string) => Promise<boolean>;
   onDirty: (dirty: boolean) => void; onScope: (action: string, id?: string) => void; onRemove: (id?: string) => void;
   onModal: (open: boolean) => void; saveError: string | null;
   focusModelId?: string; focusField?: "imageInput"; onFocusHandled?: () => void;
@@ -377,7 +406,7 @@ function ProviderPanel({ c, embedded, existingNames, initialName, initial, scope
   };
   const save = async (next = provider, additions: ModelEntry[] = []) => {
     if (!valid()) return false;
-    const result = await saveProvider(name.trim(), { ...next, baseUrl: next.baseUrl?.trim() }, additions, initialName);
+    const result = await saveProvider(initialName ?? name.trim(), { ...next, baseUrl: next.baseUrl?.trim() }, additions, Boolean(initialName));
     if (result) { setChanged(false); onDirty(false); }
     return result;
   };
@@ -416,9 +445,13 @@ function ProviderPanel({ c, embedded, existingNames, initialName, initial, scope
     if (current.active && !cancelled) void reorder(current.id, current.target);
   };
   const showOverview = embedded && Boolean(initialName);
+  const heading = initialName ? <ModelChannelName name={displayName} disabled={locked || changed} saveOnBlur onRename={onRename} /> : null;
   const providerActions = initialName && <><Toggle checked={enabled} label={enabled ? c.disableProvider : c.enableProvider} disabled={locked || changed || scope?.projectOverride || !managed.length} onChange={() => onScope(enabled ? "hide-provider" : "restore-provider")} /><IconButton label={c.deleteProvider} icon="trash" onClick={() => onRemove()} disabled={locked || changed} /></>;
   const connection = <>
-    <div className={styles.providerHeader}><ModelProviderIcon provider={name} size={20} /><input className={styles.providerName} aria-label={c.name} value={name} disabled={locked} onChange={e => { setName(e.target.value); setChanged(true); onDirty(true); }} />{!showOverview && providerActions}</div>
+    {!showOverview && <div className={styles.providerHeader}><ModelProviderIcon provider={name} size={20} />
+      {heading ?? <input className={styles.providerName} aria-label={c.name} value={name} disabled={locked} onChange={e => { setName(e.target.value); setChanged(true); onDirty(true); }} />}
+      {providerActions}
+    </div>}
     <label className={styles.field}><span>{c.address}</span><input value={provider.baseUrl ?? ""} placeholder="https://api.example.com/v1" disabled={locked} onChange={e => update({ baseUrl: e.target.value })} /></label>
     <label className={styles.field}><span>{c.protocol}</span><select value={provider.api ?? "openai-completions"} disabled={locked} onChange={e => update({ api: e.target.value })}>{API_OPTIONS.map(api => <option value={api} key={api}>{({ "openai-completions": "Chat Completions (/chat/completions)", "openai-responses": "Responses (/responses)", "anthropic-messages": "Anthropic Messages (/v1/messages)", "google-generative-ai": "Google Generative AI" })[api]}</option>)}</select></label>
     <div className={styles.field}><label htmlFor="provider-secret">{c.key}</label><div className={styles.secret}><input id="provider-secret" type={showKey ? "text" : "password"} value={provider.apiKey ?? ""} autoComplete="off" placeholder="API Key" disabled={locked} onChange={e => update({ apiKey: e.target.value })} /><IconButton label={showKey ? c.hide : c.show} icon="eye" onClick={() => setShowKey(!showKey)} /></div></div>
@@ -426,7 +459,7 @@ function ProviderPanel({ c, embedded, existingNames, initialName, initial, scope
   </>;
   return <>
     {showOverview ? <ModelChannelOverview
-      name={initialName ?? name}
+      heading={heading}
       status={initial?.baseUrl ? c.configured : undefined}
       actions={providerActions}
       defaultLabel={c.defaultModel}
@@ -476,13 +509,14 @@ function ProviderPanel({ c, embedded, existingNames, initialName, initial, scope
       const exists = !!editing.id;
       if (await save({ ...provider, models: exists ? models.map(m => m.id === editing.id ? model : m) : [...models, model] }, exists ? [] : [model])) { setEditing(null); setEditingFocusImage(false); }
     }} />}
-    {importing && <ImportDialog c={c} providerName={name} onProviderNameChange={value => { setName(value); setChanged(true); onDirty(true); }} incoming={importing} existingIds={models.map(m => m.id)} busy={busy} saveError={saveError} onClose={() => setImporting(null)} onSave={async additions => { if (await save({ ...provider, models: [...models, ...additions] }, additions)) setImporting(null); }} />}
+    {importing && <ImportDialog c={c} providerName={name} onProviderNameChange={initialName ? undefined : value => { setName(value); setChanged(true); onDirty(true); }} incoming={importing} existingIds={models.map(m => m.id)} busy={busy} saveError={saveError} onClose={() => setImporting(null)} onSave={async additions => { if (await save({ ...provider, models: [...models, ...additions] }, additions)) setImporting(null); }} />}
   </>;
 }
 
-function BuiltinPanel({ c, id, name, api, oauth, scope, imageCapabilities, busy, onRefresh, onScope, onToggleImageInput, onRemove, focusModelId, onFocusHandled }: {
+function BuiltinPanel({ c, id, name, api, oauth, scope, imageCapabilities, busy, onRefresh, onScope, onToggleImageInput, onRemove, onRename, focusModelId, onFocusHandled }: {
   c: Text; id: string; name: string; api?: ApiKeyProvider; oauth?: OAuthProvider; scope: ModelScopeResponse | null; imageCapabilities: Record<string, boolean>; busy: boolean;
   onRefresh: () => void; onScope: (action: string, id?: string) => void; onToggleImageInput: (modelId: string, enabled: boolean) => Promise<void>; onRemove: () => Promise<void>;
+  onRename: (name: string) => Promise<boolean>;
   focusModelId?: string; onFocusHandled?: () => void;
 }) {
   const [mode, setMode] = useState(oauth?.loggedIn || !api ? "oauth" : "api");
@@ -501,7 +535,7 @@ function BuiltinPanel({ c, id, name, api, oauth, scope, imageCapabilities, busy,
     }
     onFocusHandled?.();
   }, [focusModelId, models.length, onFocusHandled]);
-  return <><div className={styles.providerHeader}><ModelProviderIcon provider={id} size={20} /><h3>{name}</h3>{api && oauth && <select aria-label={c.settings} value={mode} onChange={e => setMode(e.target.value)}><option value="api">API Key</option><option value="oauth">OAuth</option></select>}<Toggle checked={enabled} label={enabled ? c.disableProvider : c.enableProvider} disabled={busy || !models.length || scope?.projectOverride} onChange={() => onScope(enabled ? "hide-provider" : "restore-provider")} /><IconButton label={t("models.removeProvider")} icon="trash" disabled={busy} onClick={() => void onRemove()} /></div>
+  return <><div className={styles.providerHeader}><ModelProviderIcon provider={id} size={20} /><ModelChannelName name={name} disabled={busy} onRename={onRename} />{api && oauth && <select aria-label={c.settings} value={mode} onChange={e => setMode(e.target.value)}><option value="api">API Key</option><option value="oauth">OAuth</option></select>}<Toggle checked={enabled} label={enabled ? c.disableProvider : c.enableProvider} disabled={busy || !models.length || scope?.projectOverride} onChange={() => onScope(enabled ? "hide-provider" : "restore-provider")} /><IconButton label={t("models.removeProvider")} icon="trash" disabled={busy} onClick={() => void onRemove()} /></div>
     <div className={styles.auth}>{mode === "api" && api ? <ApiKeyDetail provider={api} onRefresh={onRefresh} /> : oauth ? <OAuthDetail provider={oauth} onRefresh={onRefresh} /> : null}</div>
     <div className={styles.listHeading}>{c.models}</div><div className={styles.modelList} ref={listRef}>{models.length ? models.map(model => {
       const isDefault = scope?.effectiveDefault?.provider === id && scope.effectiveDefault.modelId === model.id;
@@ -619,7 +653,7 @@ function ModelDialog({ c, model, provider, providerName, existingIds, busy, onCl
   </Modal>;
 }
 function ImportDialog({ c, providerName, onProviderNameChange, incoming, existingIds, busy, onClose, onSave, saveError }: {
-  c: Text; providerName: string; onProviderNameChange: (name: string) => void; incoming: DiscoveredModel[]; existingIds: string[]; busy: boolean; saveError: string | null; onClose: () => void; onSave: (models: ModelEntry[]) => Promise<void>;
+  c: Text; providerName: string; onProviderNameChange?: (name: string) => void; incoming: DiscoveredModel[]; existingIds: string[]; busy: boolean; saveError: string | null; onClose: () => void; onSave: (models: ModelEntry[]) => Promise<void>;
 }) {
   const [models, setModels] = useState<ModelEntry[]>(() => incoming.filter(m => !existingIds.includes(m.id))
     .map(m => applyEndpointLimits({ id: m.id, name: m.name }, m).model));
@@ -658,7 +692,7 @@ function ImportDialog({ c, providerName, onProviderNameChange, incoming, existin
     await onSave(chosen);
   };
   return <Modal title={c.importTitle} c={c} busy={busy} onClose={onClose} className={styles.importDialog}>
-    <label className={styles.field}><span>{c.name}</span><input value={providerName} disabled={busy} placeholder={c.nameHint} onChange={e => { onProviderNameChange(e.target.value); setError(null); }} /></label>
+    {onProviderNameChange && <label className={styles.field}><span>{c.name}</span><input value={providerName} disabled={busy} placeholder={c.nameHint} onChange={e => { onProviderNameChange(e.target.value); setError(null); }} /></label>}
     <p className={styles.importHint}>{c.importHint}</p>
     <div className={styles.importToolbar}>
       <input className={styles.importSearch} type="search" aria-label={c.search} placeholder={c.search} value={search} disabled={busy} onChange={e => setSearch(e.target.value)} />

@@ -13,6 +13,8 @@ declare global {
       messages?: import("@/desktop/src/harmony-window-types").PioraMessageBridge;
       files?: { getPathForFile: (file: File) => string };
       restartForDataImport?: () => Promise<boolean>;
+      finishStartupIntro?: () => void;
+      notifyStartupRenderReady?: () => void;
       quickAccess?: import("@/desktop/src/quick-access-types").QuickAccessBridge;
       launcher?: {
         list: (refresh?: boolean) => Promise<{ supported: boolean; warning: string; items: Array<{ id: string; name: string; kind: "app" | "setting"; keywords: string; description: string }> }>;

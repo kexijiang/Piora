@@ -62,7 +62,6 @@
 .field > span { color: var(--text); font-weight: 560; }
 .field input, .field textarea, .field select { width: 100%; min-width: 0; padding: 9px 10px; border: 1px solid var(--border); border-radius: var(--radius-control); outline: 0; color: var(--text); background: var(--bg-panel); font: inherit; font-size: var(--text-sm); }
 .field textarea { resize: vertical; line-height: 1.5; }
-.field input:focus, .field textarea:focus, .field select:focus { border-color: color-mix(in srgb, var(--text-muted) 70%, var(--border)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent); }
 .field input:disabled { color: var(--text-dim); background: var(--bg-hover); }
 .field small { color: var(--text-dim); line-height: 1.45; }
 .aiFieldHeading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -191,10 +190,3 @@
 .pathField button,
 .actions button,
 .cardActions button { background: var(--surface-muted); }
-
-.field input:focus,
-.field textarea:focus,
-.field select:focus {
-  border-color: transparent;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 13%, transparent);
-}

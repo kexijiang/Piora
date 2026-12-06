@@ -45,8 +45,8 @@
 }
 
 .field:focus-within {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-subtle);
+  outline: 1px solid var(--input-focus-color, var(--accent));
+  outline-offset: -1px;
 }
 
 .field input {
@@ -60,7 +60,7 @@
   font: inherit;
 }
 
-.field input:focus-visible { outline: 0; }
+.field input:focus:enabled { outline: 0; }
 
 .iconButton {
   display: grid;

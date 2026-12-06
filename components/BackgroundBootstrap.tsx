@@ -7,6 +7,7 @@ import { getBackgroundMotionKind, getBackgroundPreset } from "@/lib/backgrounds"
 import { BackgroundMotion } from "./BackgroundMotion";
 import { CharacterBackgroundMotion } from "./CharacterBackgroundMotion";
 import { FlagshipBackgroundMotion } from "./FlagshipBackgroundMotion";
+import { StartupRenderReadyReporter } from "./StartupRenderReadyReporter";
 import { ThreeCustomScriptHost } from "./ThreeCustomScriptHost";
 
 /** Mount once near the application root so saved backgrounds apply at startup. */
@@ -48,6 +49,10 @@ export function BackgroundBootstrap() {
       <ThreeCustomScriptHost
         presetId={preference.source === "builtin" ? preference.presetId : null}
         motionEnabled={motionEnabled && preference.source !== "none"}
+      />
+      <StartupRenderReadyReporter
+        preference={preference}
+        motionEnabled={motionEnabled}
       />
     </>
   );

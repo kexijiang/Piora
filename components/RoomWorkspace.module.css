@@ -15,7 +15,7 @@
 .legacyForm { display: grid; gap: 12px; margin-top: 12px; }
 .legacyForm label { display: grid; gap: 6px; }
 .legacyForm input, .legacyForm textarea, .legacyForm select { width: 100%; padding: 8px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
-.workspace button:focus-visible, .workspace a:focus-visible, .workspace textarea:focus-visible, .workspace summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.workspace button:focus-visible, .workspace a:focus-visible, .workspace summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .header { display: flex; align-items: center; gap: 16px; flex: 0 0 auto; min-height: 82px; padding: 14px 24px; border-bottom: 1px solid var(--border); }
 .headerIdentity { flex: 1; min-width: 0; }
 .header h1 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xl); font-weight: 650; letter-spacing: -.4px; }
@@ -125,7 +125,7 @@
 .emptyMembers > button { display: flex; align-items: center; gap: 7px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 20px; background: var(--bg); color: var(--text-muted); }
 .composerWrap { flex: 0 0 auto; width: min(var(--room-column-width), calc(100% - 48px)); margin: 0 auto; padding: 0 0 20px; position: relative; z-index: 4; }
 .composer { position: relative; border: 1px solid color-mix(in srgb, var(--border) 80%, var(--text-dim)); border-radius: 9px; background: var(--bg); padding: 12px; box-shadow: 0 2px 4px color-mix(in srgb, var(--text) 2%, transparent); }
-.composer:focus-within { border-color: color-mix(in srgb, var(--accent) 65%, var(--border)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 7%, transparent); }
+.composer:has(textarea:focus) { outline: 1px solid var(--input-focus-color, var(--accent)); outline-offset: -1px; }
 .composer textarea { display: block; width: 100%; min-height: 45px; max-height: 200px; field-sizing: content; padding: 2px 2px 10px; border: 0; outline: none !important; background: transparent; color: var(--text); line-height: 1.65; resize: none; }
 .composer textarea::placeholder { color: var(--text-dim); }
 .composerFooter { display: flex; align-items: center; gap: 5px; min-height: 32px; }

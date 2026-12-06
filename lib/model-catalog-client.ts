@@ -2,6 +2,7 @@ export interface ModelCatalogEntry {
   id: string;
   name: string;
   provider: string;
+  providerName?: string;
   contextWindow?: number;
   isDefault?: boolean;
   supportsImages?: boolean;

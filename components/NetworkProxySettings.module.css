@@ -26,11 +26,6 @@
   font: 500 var(--text-sm)/1.4 var(--font-mono);
 }
 
-.fields input:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
-}
-
 .fields small, .footer p { color: var(--text-muted); font-size: var(--text-xs); }
 .fields small { grid-column: 2; }
 .footer {

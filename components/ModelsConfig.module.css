@@ -17,7 +17,7 @@
 .dialog button { transition: background .15s, border-color .15s, color .15s; }
 .dialog button:disabled { cursor: default!important; opacity: .5; }
 .dialog input:not([type="checkbox"]), .dialog select { min-height: 36px; background: #fff; }
-.dialog input:focus-visible,.dialog select:focus-visible,.dialog button:focus-visible { outline: 2px solid #aa9be7; outline-offset: 2px; }
+.dialog button:focus-visible { outline: 2px solid #aa9be7; outline-offset: 2px; }
 .header { min-height: 68px; padding: 18px 24px!important; background: #fafbfe; }
 .heading { display: flex; align-items: center; gap: 11px; font-size: calc(var(--ui-font-size, 14px) * 20 / 14); font-weight: 650; letter-spacing: -.4px; }
 .heading svg { color: var(--accent); }

@@ -14,7 +14,6 @@
 .editor label { display: grid; gap: 6px; color: var(--text-muted); font-size: var(--text-xs); }
 .inputRow { display: flex; gap: 7px; }
 .inputRow input { min-width: 0; min-height: 35px; flex: 1; padding: 6px 9px; border: 1px solid var(--border); border-radius: var(--radius-control); outline: none; background: var(--bg); color: var(--text); font: inherit; }
-.inputRow input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 13%, transparent); }
 .inputRow button,.actions button { min-height: var(--control-height); padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--bg); color: var(--text-muted); cursor: pointer; font: inherit; }
 .inputRow button { width: 36px; display: grid; place-items: center; padding: 0; }
 .editor > p { margin: 0; color: var(--text-dim); font-size: var(--text-xs); line-height: 1.5; }

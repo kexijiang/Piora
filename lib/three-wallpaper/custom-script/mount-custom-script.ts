@@ -242,7 +242,7 @@ export async function mountCustomThreeScript(options: MountCustomThreeScriptOpti
       } else {
         resetBridge();
         host.insertBefore(iframe, before);
-        bridgeTimer = setTimeout(() => fail("error", "Custom script sandbox did not start"), 10_000);
+        bridgeTimer = setTimeout(() => fail("error", "Custom script sandbox did not start"), 18_000);
       }
     }
     trySendInit();

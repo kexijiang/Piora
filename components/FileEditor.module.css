@@ -264,8 +264,13 @@
   background: color-mix(in srgb, var(--accent) 27%, transparent);
 }
 
-.textarea:focus {
+textarea.textarea:focus:enabled {
+  outline: 0;
   box-shadow: inset 2px 0 0 color-mix(in srgb, var(--accent) 72%, transparent);
+}
+
+@media (forced-colors: active) {
+  textarea.textarea:focus:enabled { outline: 1px solid Highlight; outline-offset: -1px; }
 }
 
 .statusBar {

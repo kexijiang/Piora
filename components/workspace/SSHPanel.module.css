@@ -48,7 +48,7 @@
 .root button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; cursor: pointer; border: 0; color: inherit; background: transparent; border-radius: var(--radius-control); }
 .root button:disabled { cursor: default; opacity: .45; }
 .root button:not(:disabled):hover { background: var(--bg-hover); }
-.root :is(button, input, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.root :is(button, summary, [tabindex]):where(:not(input, select, textarea)):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .root svg { flex-shrink: 0; }
 .root input, .root textarea { min-width: 0; width: 100%; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 8px 11px; }
 .root input { height: 38px; }

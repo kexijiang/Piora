@@ -142,8 +142,11 @@
 }
 
 .search:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  outline: 1px solid var(--input-focus-color, var(--accent));
+  outline-offset: -1px;
 }
+
+.search input:focus:enabled { outline: 0; }
 
 .search input::placeholder {
   color: var(--text-muted);

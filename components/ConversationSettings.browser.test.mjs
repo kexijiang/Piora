@@ -83,7 +83,7 @@ test('one chat settings page preserves controls, legacy entries and searchable t
     const assertContentInset = async () => {
       const pane = await page.locator('.settings-content').boundingBox();
       const content = await page.locator('.settings-embedded-section').boundingBox();
-      const inset = Math.min(86, Math.max(26, page.viewportSize().width * .0535));
+      const inset = Math.min(86, Math.max(26, page.viewportSize().width * .0535), pane.width * .065);
       assert.ok(Math.abs(content.x - pane.x - inset) <= 2, 'settings align with the reviewed left inset');
       const rightInset = pane.x + pane.width - content.x - content.width;
       assert.ok(Math.abs(rightInset - inset) <= 2,
@@ -143,6 +143,7 @@ test('one chat settings page preserves controls, legacy entries and searchable t
     await page.setViewportSize({ width: 820, height: 950 });
     await waitForSidebarWidth(300);
     assert.ok((await page.locator('.settings-content').boundingBox()).width >= 520);
+    await assertContentInset();
     await page.setViewportSize({ width: 700, height: 950 });
     assert.equal(await separator.isVisible(), false);
     const directoryButton = navigation.getByRole('button', { name: '设置目录' });

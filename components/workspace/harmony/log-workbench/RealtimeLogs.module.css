@@ -36,7 +36,7 @@
 .logViewer button:hover:not(:disabled),
 .logMore summary:hover { background: var(--bg-hover); color: var(--text); }
 .logViewer button:disabled { opacity: .45; cursor: default; }
-.logViewer :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.logViewer :focus-visible:where(:not(input, select, textarea)) { outline: 2px solid var(--accent); outline-offset: -2px; }
 .logViewer input::placeholder { color: var(--log-muted); opacity: 1; }
 .logViewer input[type="checkbox"] { min-height: 0; accent-color: var(--accent); }
 .logViewer button[aria-pressed="true"] { background: var(--bg-selected); color: var(--text); border-color: var(--accent); }
@@ -80,7 +80,7 @@
 .logSearch { display: flex; align-items: center; gap: 6px; min-width: 0; padding-left: 8px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--bg); color: var(--log-muted); }
 .logSearch:focus-within { border-color: var(--accent); }
 .logSearch input { width: 100%; padding-left: 0; border: 0; background: transparent; }
-.logSearch input:focus-visible { outline: 0; }
+.logSearch input:focus:enabled { outline: 0; }
 .logSearchAnchor { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; flex: 2 1 180px; }
 .logSearchAnchor > .logSearch { flex: 1 1 auto; min-width: 0; }
 .logSearchAnchor > input { flex: 1 1 auto; min-width: 0; width: 0; }

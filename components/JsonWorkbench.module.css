@@ -45,7 +45,6 @@
   font-size: var(--text-xs);
 }
 
-.workbench select:focus,
 .editorHost:focus-within { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 9%, transparent); }
 
 .libraryBridge {
@@ -104,7 +103,6 @@
   background: var(--bg);
   font-size: var(--text-xs);
 }
-.tabRenameInput:focus { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent); }
 .addTab { width: 28px; min-height: 28px !important; flex: 0 0 28px; padding: 0 !important; border: 0 !important; font-size: var(--text-base) !important; }
 
 .actionBar {

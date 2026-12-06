@@ -19,7 +19,6 @@
   --text-xs: calc(var(--ui-font-size, 14px) * .9);
   --text-sm: var(--ui-font-size, 14px);
   --text-base: calc(var(--ui-font-size, 14px) * 1.1);
-  --settings-inline: clamp(26px, 5.35vw, 86px);
   --settings-content-max: 1440px;
   --settings-top: 46px;
   --settings-title-size: calc(var(--ui-font-size, 14px) * 1.8);
@@ -150,8 +149,8 @@
 }
 
 .navSearch:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent);
+  outline: 1px solid var(--input-focus-color, var(--accent));
+  outline-offset: -1px;
 }
 
 .navSearch input {
@@ -168,6 +167,8 @@
 .navSearch input::placeholder {
   color: var(--text-dim);
 }
+
+.navSearch input:focus:enabled { outline: 0; }
 
 .contentSearch {
   margin-top: 20px;
@@ -266,17 +267,21 @@
 }
 
 .content {
+  container: settings-content / inline-size;
   min-height: 0;
   min-width: 0;
   display: grid;
   grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   overflow: hidden;
   overflow-wrap: anywhere;
   background: var(--bg);
 }
 
 .contentBody {
+  --settings-inline: min(clamp(26px, 5.35vw, 86px), 6.5cqi);
   min-height: 0;
+  min-width: 0;
   overflow-y: auto;
   padding: var(--settings-top) var(--settings-inline) 40px;
   scrollbar-width: thin;
@@ -534,12 +539,6 @@
   font: 500 var(--text-xs)/1.4 var(--font-mono);
 }
 
-.agentDataInputRow input:focus-visible {
-  border-color: color-mix(in srgb, var(--accent) 48%, var(--border));
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
-}
-
 .agentDataMeta {
   overflow-wrap: anywhere;
   color: var(--text-dim);
@@ -738,17 +737,11 @@
   padding: 6px 9px;
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
-  outline: none;
   background: var(--bg);
   color: var(--text);
   font: inherit;
   font-size: var(--text-sm);
   font-weight: 450;
-}
-
-.optimizerModelField select:focus-visible {
-  border-color: color-mix(in srgb, var(--accent) 46%, var(--border));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 9%, transparent);
 }
 
 .optimizerModelField small {
@@ -776,17 +769,11 @@
   box-sizing: border-box;
   border: 1px solid color-mix(in srgb, var(--border) 86%, transparent);
   border-radius: var(--radius-control);
-  outline: none;
   background: var(--bg);
   color: var(--text);
   padding: 6px 32px 6px 10px;
   font: inherit;
   font-weight: 500;
-}
-
-.modelSelectField select:focus-visible {
-  border-color: color-mix(in srgb, var(--accent) 46%, var(--border));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 9%, transparent);
 }
 
 .modelSelectField select:disabled {
@@ -808,7 +795,6 @@
   box-sizing: border-box;
   border: 1px solid color-mix(in srgb, var(--border) 86%, transparent);
   border-radius: var(--radius-control);
-  outline: none;
   background: var(--bg);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border) 78%, transparent);
   color: var(--text);
@@ -816,13 +802,6 @@
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   line-height: 1.55;
-}
-
-.promptEditor:focus-visible {
-  border-color: color-mix(in srgb, var(--accent) 46%, var(--border));
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--accent) 56%, var(--border)),
-    0 0 0 3px color-mix(in srgb, var(--accent) 9%, transparent);
 }
 
 .promptEditorFooter,
@@ -923,9 +902,10 @@
 
 @media (max-width: 760px) {
   .dialog {
-    --settings-inline: 20px;
     --settings-top: 25px;
   }
+
+  .contentBody { --settings-inline: clamp(16px, 4cqi, 24px); }
 
   .workspace {
     grid-template-columns: 1fr;
@@ -1017,13 +997,6 @@
 .optimizerModelField select,
 .modelSelectField select,
 .secondaryButton { background: var(--surface-muted); }
-
-.optimizerModelField select:focus-visible,
-.modelSelectField select:focus-visible,
-.promptEditor:focus-visible {
-  border-color: transparent;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 13%, transparent);
-}
 
 .sendModeTabs { display: inline-flex; flex-shrink: 0; gap: 3px; padding: 3px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg-hover); }
 .sendModeTabs button { min-width: 60px; padding: 6px 12px; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); font-size: var(--text-xs); cursor: pointer; transition: background 120ms ease, color 120ms ease; }

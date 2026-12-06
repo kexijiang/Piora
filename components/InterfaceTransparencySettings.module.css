@@ -23,7 +23,7 @@
 .number { display: flex; align-items: center; gap: 8px; font-weight: 400; }
 .number input { width: 76px; min-height: 34px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--bg); color: var(--text); font: inherit; font-variant-numeric: tabular-nums; }
 .range { width: 100%; min-width: 0; height: 24px; margin: 0; accent-color: var(--settings-accent, var(--accent)); cursor: pointer; }
-.range:focus-visible, .number input:focus-visible, .footer button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+.range:focus-visible, .footer button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
 .footer { margin-top: 12px; }
 .footer button { flex-shrink: 0; padding: 5px 0; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: var(--text-xs); cursor: pointer; }
 .section .reduced { display: none; padding: 10px 12px; border-radius: var(--radius-control); background: var(--bg-panel); color: var(--text-muted); }

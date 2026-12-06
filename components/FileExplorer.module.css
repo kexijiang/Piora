@@ -20,11 +20,10 @@
   transition: border-color 120ms ease, background 120ms ease, box-shadow 120ms ease;
 }
 
-/* Focus per PIORA_UI_STYLE_SPEC §6.2: keep 1px border, swap to accent + subtle ring */
 .filterShell:focus-within {
-  border-color: var(--accent);
+  outline: 1px solid var(--input-focus-color, var(--accent));
+  outline-offset: -1px;
   background: var(--bg-panel);
-  box-shadow: 0 0 0 3px var(--accent-subtle);
 }
 
 .filterInput {
@@ -37,9 +36,8 @@
   font-size: var(--text-sm);
 }
 
-/* Outrank the global input:focus-visible outline; the shell provides the focus ring */
-.filterInput:focus-visible {
-  outline: none;
+.filterShell .filterInput:focus {
+  outline: 0;
 }
 
 .filterInput::placeholder { color: var(--text-dim); }

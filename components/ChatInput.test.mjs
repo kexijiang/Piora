@@ -156,14 +156,16 @@ test("uses one composer chip for model and reasoning without a speed setting", (
   assert.doesNotMatch(modelRoot, /name="arrowright"/);
 });
 
-test("filters model options by name, id, and provider", () => {
+test("filters model options by name, id, provider and channel name", () => {
   const options = [
-    { provider: "ollama", modelId: "qwen3:latest", name: "Qwen 3" },
+    { provider: "ollama", providerName: "本地渠道", modelId: "qwen3:latest", name: "Qwen 3" },
     { provider: "anthropic", modelId: "claude-sonnet-4-6", name: "Claude Sonnet 4.6" },
     { provider: "openai", modelId: "gpt-5.4", name: "GPT-5.4" },
   ];
 
   assert.deepEqual(filterModelOptions(options, "QWEN"), [options[0]]);
+  assert.deepEqual(filterModelOptions(options, "本地渠道"), [options[0]]);
+  assert.deepEqual(filterModelOptions(options, "ollama"), [options[0]]);
   assert.deepEqual(filterModelOptions(options, "claude-sonnet"), [options[1]]);
   assert.deepEqual(filterModelOptions(options, "OpenAI"), [options[2]]);
   assert.equal(filterModelOptions(options, "anthropic/claude").length, 0);

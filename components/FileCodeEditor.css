@@ -28,7 +28,6 @@
 .piora-file-code-editor .piora-search--floating .piora-search-row { flex-wrap: nowrap; gap: 3px; }
 .piora-file-code-editor .piora-search--floating .piora-search-icon { flex: 0 0 22px; text-align: center; font-size: calc(var(--ui-font-size) * 1.5); line-height: 1; color: var(--text-muted); }
 .piora-file-code-editor .piora-search--floating input[name="search"] { flex: 1 1 auto; min-width: 50px; height: 30px; padding-inline: 7px; border: 0; background: transparent; box-shadow: none; }
-.piora-file-code-editor .piora-search--floating input[name="search"]:focus { outline: 0; }
 .piora-file-code-editor .piora-search--floating .piora-search-count { flex: 0 0 auto; min-width: 46px; text-align: center; white-space: nowrap; }
 .piora-file-code-editor .piora-search--floating .piora-search-options { gap: 0; padding: 0 3px; border-right: 0; border-left: 1px solid var(--border); }
 .piora-file-code-editor .piora-search--floating button { width: 28px; min-width: 28px; height: 28px; padding: 3px; }

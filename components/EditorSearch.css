@@ -4,7 +4,7 @@ html.dark .piora-json-code-editor { --json-key: #ffb580; --json-string: #91d9a4;
 .piora-search { box-sizing: border-box; display: grid; gap: 8px; padding: 12px 14px 9px; font: 12px/1.45 var(--font-ui, system-ui); color: var(--text); background: var(--bg-panel); border-bottom: 1px solid var(--border); }
 .piora-search .piora-search-row { display: flex; gap: 6px; align-items: center; min-width: 0; flex-wrap: wrap; }
 .piora-search input { box-sizing: border-box; flex: 1 1 130px; min-width: 80px; width: 0; height: 32px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg); color: var(--text); font: 12px/1.4 var(--font-mono, monospace); box-shadow: none; outline: none; }
-.piora-search input:focus { border-color: #df7541; box-shadow: 0 0 0 2px rgb(223 117 65 / 13%); }
+.piora-search input { --input-focus-color: #df7541; }
 .piora-search input[aria-invalid="true"] { border-color: #c85252; }
 .piora-search input::placeholder { color: var(--text-dim); }
 .piora-search button { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; height: 30px; min-width: 28px; padding: 4px 7px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--text-muted); font: 12px/1.4 var(--font-ui, system-ui); cursor: pointer; box-shadow: none; }

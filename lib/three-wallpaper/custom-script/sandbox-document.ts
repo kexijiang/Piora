@@ -11,8 +11,20 @@
  * - The iframe bridge enforces init + heartbeat watchdogs and can immediately
  *   `worker.terminate()` on timeout, error, switch, or unmount.
  */
-export function buildCustomThreeSandboxSrcdoc(sessionToken: string): string {
+export const CUSTOM_THREE_INIT_TIMEOUT_MS = 12_000;
+
+export function buildCustomThreeSandboxSrcdoc(
+  sessionToken: string,
+  options?: { readonly initTimeoutMs?: number },
+): string {
   const safeToken = JSON.stringify(sessionToken).replace(/</g, "\\u003c");
+  const initTimeoutMs = Math.max(
+    1_000,
+    Math.min(30_000, Math.round(options?.initTimeoutMs ?? CUSTOM_THREE_INIT_TIMEOUT_MS)),
+  );
+  const initTimeoutSecondsLabel = Number.isInteger(initTimeoutMs / 1000)
+    ? `${initTimeoutMs / 1000}s`
+    : `${(initTimeoutMs / 1000).toFixed(1)}s`;
 
   // A classic Blob worker can dynamically load ESM within this opaque origin.
   const workerSource = /* js */ `
@@ -289,7 +301,7 @@ html, body, canvas {
 (function () {
   var TOKEN = ${safeToken};
   var WORKER_SOURCE = ${workerSourceJson};
-  var INIT_TIMEOUT_MS = 4500;
+  var INIT_TIMEOUT_MS = ${initTimeoutMs};
   var HEARTBEAT_INTERVAL_MS = 2500;
   var HEARTBEAT_TIMEOUT_MS = 3000;
 
@@ -412,7 +424,7 @@ html, body, canvas {
 
       initTimer = setTimeout(function () {
         if (!isReady) {
-          fail("error", "Custom script initialization timed out (>4.5s) and was terminated");
+          fail("error", "Custom script initialization timed out (>${initTimeoutSecondsLabel}) and was terminated");
         }
       }, INIT_TIMEOUT_MS);
 

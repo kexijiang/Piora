@@ -39,8 +39,7 @@
 
 .slotButton:focus-visible,
 .iconButton:focus-visible,
-.stopButton:focus-visible,
-.renameForm input:focus-visible {
+.stopButton:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }

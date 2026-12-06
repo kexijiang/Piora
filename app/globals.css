@@ -876,12 +876,25 @@ button:disabled {
 
 button:focus-visible,
 input:focus-visible,
-textarea:focus-visible,
-select:focus-visible,
 [role="button"]:focus-visible,
-[tabindex]:focus-visible {
+[tabindex]:where(:not(input, textarea, select)):focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
+}
+
+/* Keep field focus on the control edge, including inside clipped panes. */
+input:where(:not(
+  [type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"],
+  [type="button"], [type="submit"], [type="reset"], [type="image"], [type="hidden"]
+)):focus:enabled,
+textarea:focus:enabled,
+select:focus:enabled {
+  outline: 1px solid var(--input-focus-color, var(--accent));
+  outline-offset: -1px;
+}
+
+:where(input, textarea, select)[aria-invalid="true"] {
+  --input-focus-color: var(--status-failed);
 }
 
 .app-shell {
@@ -2384,8 +2397,8 @@ select:focus-visible,
 }
 
 .model-settings-search:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 36%, var(--border));
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 9%, transparent);
+  outline: 1px solid var(--input-focus-color, var(--accent));
+  outline-offset: -1px;
 }
 
 .model-settings-search input {
@@ -2399,6 +2412,8 @@ select:focus-visible,
   font-family: inherit;
   font-size: var(--text-sm);
 }
+
+.model-settings-search input:focus:enabled { outline: 0; }
 
 .model-settings-empty {
   padding: 12px 9px;
@@ -3273,11 +3288,6 @@ select:focus-visible,
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent), var(--shadow-popover);
 }
 
-.chat-composer-surface:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 28%, var(--border)) !important;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 6%, transparent) !important;
-}
-
 .streaming-action-control {
   position: relative;
   flex: 0 0 auto;
@@ -3547,9 +3557,9 @@ select:focus-visible,
   transition: border-color 0.18s var(--motion-ease-out), box-shadow 0.18s var(--motion-ease-out), background 0.18s var(--motion-ease-out);
 }
 
-.composer-surface:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 32%, var(--composer-border)) !important;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 8%, transparent), var(--shadow-composer) !important;
+.chat-composer-surface:has(> .chat-composer-textarea:focus) {
+  outline: 1px solid var(--input-focus-color, var(--accent));
+  outline-offset: -1px;
 }
 
 .composer-meta-bar {
@@ -3805,6 +3815,8 @@ select:focus-visible,
 .app-tooltip {
   position: fixed;
   z-index: 1600;
+  box-sizing: border-box;
+  width: max-content;
   max-width: min(360px, calc(100vw - 16px));
   padding: 4px 7px;
   border: 1px solid var(--border-soft);
@@ -3922,11 +3934,6 @@ select:focus-visible,
   background: var(--surface-raised);
   color: var(--text-dim);
   font-size: var(--text-xs);
-}
-
-.font-size-custom-field:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 52%, var(--border));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 9%, transparent);
 }
 
 .font-size-custom-field input {
@@ -4277,7 +4284,6 @@ select:focus-visible,
 .ui-button[data-variant="danger"] { background: color-mix(in srgb, var(--status-failed) 80%, black); color: #fff; border-color: transparent; }
 .ui-button[data-variant="danger"]:hover:not(:disabled) { background: color-mix(in srgb, var(--status-failed) 65%, black); }
 .ui-input { min-width: 0; max-width: 100%; }
-.ui-input:focus { border-color: var(--accent); }
 .ui-error { color: var(--status-failed); font-size: var(--text-sm); line-height: 1.5; }
 .ui-settings-card { margin-block: 16px; padding: var(--dialog-padding); border: 1px solid var(--border-soft); border-radius: var(--radius-surface); background: var(--bg-panel); }
 .ui-settings-card-heading { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
@@ -4289,7 +4295,8 @@ select:focus-visible,
 :where(select option) { color: var(--text); background: var(--bg); }
 :where([role="dialog"]) { overscroll-behavior: contain; }
 @media (forced-colors: active) {
-  button:focus-visible, input:focus-visible, select:focus-visible { outline-color: Highlight; }
+  :root { --input-focus-color: Highlight; }
+  button:focus-visible, input:focus:enabled, select:focus:enabled, textarea:focus:enabled { outline-color: Highlight; }
   ::-webkit-scrollbar-thumb { background: ButtonText; }
 }
 
@@ -5157,11 +5164,6 @@ pre, code {
 .file-viewer-icon-button:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
-}
-
-.directory-picker-path:focus-visible {
-  border-color: var(--accent) !important;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 @media (max-width: 640px) {
@@ -6121,11 +6123,6 @@ html.dark .material-icon-dark { display: inline; }
     margin-inline-start: auto;
     color: var(--text-dim);
     font-size: .85em;
-  }
-
-  select:not([multiple]):focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 2px;
   }
 
   select:not([multiple]):disabled {

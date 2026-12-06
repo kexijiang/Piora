@@ -320,23 +320,23 @@ export function AppTooltip() {
       return;
     }
 
-    const bounds = tooltip.getBoundingClientRect();
+    const { offsetWidth: width, offsetHeight: height } = tooltip;
     // A portal may receive its final position in the same layout pass as focus.
     const anchor = getTooltipAnchor(content.element);
     const anchorCenter = anchor.left + anchor.width / 2;
-    const maxLeft = Math.max(VIEWPORT_GAP, window.innerWidth - bounds.width - VIEWPORT_GAP);
-    const left = Math.min(Math.max(anchorCenter - bounds.width / 2, VIEWPORT_GAP), maxLeft);
+    const maxLeft = Math.max(VIEWPORT_GAP, window.innerWidth - width - VIEWPORT_GAP);
+    const left = Math.min(Math.max(anchorCenter - width / 2, VIEWPORT_GAP), maxLeft);
     const roomAbove = anchor.top - VIEWPORT_GAP;
     const roomBelow = window.innerHeight - anchor.bottom - VIEWPORT_GAP;
-    const placement: TooltipPlacement = roomAbove >= bounds.height + ANCHOR_GAP || roomAbove >= roomBelow
+    const placement: TooltipPlacement = roomAbove >= height + ANCHOR_GAP || roomAbove >= roomBelow
       ? "top"
       : "bottom";
     const preferredTop = placement === "top"
-      ? anchor.top - bounds.height - ANCHOR_GAP
+      ? anchor.top - height - ANCHOR_GAP
       : anchor.bottom + ANCHOR_GAP;
-    const maxTop = Math.max(VIEWPORT_GAP, window.innerHeight - bounds.height - VIEWPORT_GAP);
+    const maxTop = Math.max(VIEWPORT_GAP, window.innerHeight - height - VIEWPORT_GAP);
     const top = Math.min(Math.max(preferredTop, VIEWPORT_GAP), maxTop);
-    const arrowX = Math.min(Math.max(anchorCenter - left, 8), Math.max(8, bounds.width - 8));
+    const arrowX = Math.min(Math.max(anchorCenter - left, 8), Math.max(8, width - 8));
 
     setPosition({ left, top, arrowX, placement });
   }, [content]);

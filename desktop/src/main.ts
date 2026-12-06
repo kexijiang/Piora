@@ -49,7 +49,7 @@ import { autoUpdater } from "electron-updater";
 import { DEFAULT_UPDATE_SCHEDULE, ScheduledDesktopUpdater, parseUpdateSchedule, type UpdateSchedule } from "./update-schedule.js";
 import { readUpdateSchedule, writeUpdateSchedule } from "./desktop-state.js";
 import { writeLastLaunchedVersion } from "./desktop-state.js";
-import { createStartupWindow } from "./startup-coordinator.js";
+import { createParallelStartupWindow } from "./startup-overlay.js";
 import { navigateToApplicationUrl } from "./startup-navigation.js";
 import {
   companionFacingDirection,
@@ -3110,7 +3110,7 @@ async function startApplication(): Promise<void> {
   // starts in parallel. The same BrowserWindow is then navigated to the app,
   // avoiding the process and rendering cost of creating a second window.
   recordStartupStage("creating-startup-window");
-  const startup = createStartupWindow(logger, createMainWindowShell, PORTABLE_SMOKE_TEST);
+  const startup = createParallelStartupWindow(logger, createMainWindowShell, PORTABLE_SMOKE_TEST);
   mainWindow = startup.window;
   installTray();
   void startup.ready.then((readyAt) => {
@@ -3251,14 +3251,24 @@ async function startApplication(): Promise<void> {
   registerFileShellHandlers();
   installDisplayReconciliation();
 
-  recordStartupStage("waiting-for-startup-handoff");
-  await startup.finished;
-  if (quitRequested || mainWindow.isDestroyed() || !serverUrl) return;
-  recordStartupStage("loading-main-window");
-  await loadApplicationWindow(mainWindow, serverUrl, logger);
-  // An aborted first document can suppress ready-to-show even after a later
-  // successful navigation. Do not leave the recovered application hidden.
-  startup.ensureVisible();
+  if (startup.usesOverlay) {
+    recordStartupStage("loading-main-window");
+    await loadApplicationWindow(mainWindow, serverUrl, logger);
+    startup.markAppLoaded();
+    startup.ensureVisible();
+    recordStartupStage("waiting-for-startup-handoff");
+    await startup.finished;
+    if (quitRequested || mainWindow.isDestroyed() || !serverUrl) return;
+  } else {
+    recordStartupStage("waiting-for-startup-handoff");
+    await startup.finished;
+    if (quitRequested || mainWindow.isDestroyed() || !serverUrl) return;
+    recordStartupStage("loading-main-window");
+    await loadApplicationWindow(mainWindow, serverUrl, logger);
+    // An aborted first document can suppress ready-to-show even after a later
+    // successful navigation. Do not leave the recovered application hidden.
+    startup.ensureVisible();
+  }
   if (desktopDevelopmentRuntime) startTrayTaskPolling();
   // Clipboard capture and shortcuts are already active; create the renderer
   // only when opened instead of retaining a hidden Chromium page at startup.

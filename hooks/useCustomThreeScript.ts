@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useSyncExternalStore } from "react";
+import type { CustomThreeFolderEntry } from "@/lib/three-wallpaper/custom-script/folder-library";
 import type { CustomThreeScriptRuntimeStatus } from "@/lib/three-wallpaper/custom-script/mount-custom-script";
 import {
   CUSTOM_THREE_SCRIPT_MAX_BYTES,
@@ -13,7 +14,9 @@ import {
 } from "@/lib/three-wallpaper/custom-script/sample-template";
 import {
   deleteCustomThreeScript,
-  readCustomThreeScript,
+  readCustomThreeScriptState,
+  saveCustomThreeFolder,
+  saveCustomThreeFolderScript,
   saveCustomThreeScript,
   setCustomThreeScriptEnabled,
   type StoredCustomThreeScript,
@@ -23,6 +26,11 @@ interface CustomThreeScriptState {
   readonly hydrated: boolean;
   readonly busy: boolean;
   readonly record: StoredCustomThreeScript | null;
+  readonly folderDirectory: string | null;
+  readonly folderEntries: readonly CustomThreeFolderEntry[];
+  readonly folderSkippedCount: number;
+  readonly folderLoading: boolean;
+  readonly folderError: string | null;
   readonly runtimeStatus: CustomThreeScriptRuntimeStatus;
   readonly runtimeMessage: string | null;
   readonly storageError: CustomThreeScriptErrorCode | null;
@@ -32,6 +40,11 @@ const SERVER_STATE: CustomThreeScriptState = {
   hydrated: false,
   busy: false,
   record: null,
+  folderDirectory: null,
+  folderEntries: [],
+  folderSkippedCount: 0,
+  folderLoading: false,
+  folderError: null,
   runtimeStatus: "idle",
   runtimeMessage: null,
   storageError: null,
@@ -40,6 +53,7 @@ const SERVER_STATE: CustomThreeScriptState = {
 let state = SERVER_STATE;
 let hydration: Promise<void> | undefined;
 let revision = 0;
+let folderScanSeq = 0;
 let channel: BroadcastChannel | null | undefined;
 let needsRefresh = false;
 const listeners = new Set<() => void>();
@@ -57,14 +71,20 @@ export function reportCustomThreeScriptRuntimeStatus(
   setState({ ...state, runtimeStatus: status, runtimeMessage: message });
 }
 
-function setRecord(record: StoredCustomThreeScript | null) {
+function setRecord(record: StoredCustomThreeScript | null, nextFolderDirectory?: string | null) {
   const previous = state.record;
   const keepRuntime = record?.enabled === true && previous?.enabled === true &&
     record.updatedAt === previous.updatedAt && record.source === previous.source;
+  const folderDirectory = nextFolderDirectory === undefined ? state.folderDirectory : nextFolderDirectory;
   setState({
+    ...state,
     hydrated: true,
     busy: false,
     record,
+    folderDirectory,
+    ...(folderDirectory === null
+      ? { folderEntries: [], folderSkippedCount: 0, folderLoading: false, folderError: null }
+      : {}),
     runtimeStatus: keepRuntime ? state.runtimeStatus : record?.enabled ? "loading" : "idle",
     runtimeMessage: keepRuntime ? state.runtimeMessage : null,
     storageError: null,
@@ -76,10 +96,71 @@ function setStorageError(error: unknown) {
   setState({ ...state, hydrated: true, busy: false, storageError });
 }
 
+async function scanFolder(directory: string | null): Promise<void> {
+  const seq = ++folderScanSeq;
+  if (!directory) {
+    setState({
+      ...state,
+      folderDirectory: null,
+      folderEntries: [],
+      folderSkippedCount: 0,
+      folderLoading: false,
+      folderError: null,
+    });
+    return;
+  }
+  setState({ ...state, folderDirectory: directory, folderLoading: true, folderError: null });
+  try {
+    const response = await fetch(
+      `/api/backgrounds/custom-scripts?directory=${encodeURIComponent(directory)}`,
+      { credentials: "same-origin", cache: "no-store" },
+    );
+    const data = await response.json() as {
+      directory?: string;
+      entries?: CustomThreeFolderEntry[];
+      skippedCount?: number;
+      error?: string;
+    };
+    if (seq !== folderScanSeq) return;
+    if (!response.ok) {
+      setState({
+        ...state,
+        folderLoading: false,
+        folderEntries: [],
+        folderSkippedCount: 0,
+        folderError: data.error || `HTTP ${response.status}`,
+      });
+      return;
+    }
+    setState({
+      ...state,
+      folderDirectory: data.directory || directory,
+      folderEntries: Array.isArray(data.entries) ? data.entries : [],
+      folderSkippedCount: typeof data.skippedCount === "number" ? data.skippedCount : 0,
+      folderLoading: false,
+      folderError: null,
+    });
+  } catch (error) {
+    if (seq !== folderScanSeq) return;
+    setState({
+      ...state,
+      folderLoading: false,
+      folderEntries: [],
+      folderSkippedCount: 0,
+      folderError: error instanceof Error ? error.message : "Failed to scan script folder",
+    });
+  }
+}
+
 function refresh() {
   const current = ++revision;
-  return readCustomThreeScript().then(record => {
-    if (revision === current) setRecord(record);
+  return readCustomThreeScriptState().then(({ record, folderDirectory }) => {
+    if (revision !== current) return;
+    const folderChanged = folderDirectory !== state.folderDirectory;
+    setRecord(record, folderDirectory);
+    if (folderDirectory && (folderChanged || state.folderEntries.length === 0)) {
+      void scanFolder(folderDirectory);
+    }
   }, error => {
     if (revision === current) setStorageError(error);
   });
@@ -143,6 +224,84 @@ export function useCustomThreeScript() {
 
   const removeScript = useCallback(() => change(deleteCustomThreeScript), []);
 
+  const setFolderDirectory = useCallback(async (directory: string | null) => {
+    if (!state.hydrated || state.busy) return;
+    revision++;
+    setState({ ...state, busy: true, folderError: null, storageError: null });
+    try {
+      const saved = await saveCustomThreeFolder(directory);
+      setState({
+        ...state,
+        busy: false,
+        folderDirectory: saved,
+        ...(saved === null ? { folderEntries: [], folderSkippedCount: 0, folderLoading: false, folderError: null } : {}),
+      });
+      channel?.postMessage(null);
+      if (saved) await scanFolder(saved);
+    } catch (error) {
+      setStorageError(error);
+    }
+  }, []);
+
+  const refreshFolder = useCallback(async () => {
+    if (!state.folderDirectory) return;
+    await scanFolder(state.folderDirectory);
+  }, []);
+
+  const selectFolderTheme = useCallback(async (fileName: string) => {
+    const directory = state.folderDirectory;
+    if (!directory || !state.hydrated || state.busy) return;
+    revision++;
+    setState({ ...state, busy: true, folderError: null, storageError: null });
+    try {
+      const response = await fetch("/api/backgrounds/custom-scripts", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ directory, fileName }),
+      });
+      const data = await response.json() as {
+        directory?: string;
+        fileName?: string;
+        title?: string;
+        source?: string;
+        error?: string;
+      };
+      if (!response.ok || typeof data.source !== "string" || typeof data.fileName !== "string") {
+        setState({
+          ...state,
+          busy: false,
+          folderError: data.error || `HTTP ${response.status}`,
+        });
+        return;
+      }
+      const next = await saveCustomThreeFolderScript({
+        name: data.fileName,
+        source: data.source,
+        directory: data.directory || directory,
+        title: data.title,
+        enabled: true,
+      });
+      setRecord(next, data.directory || directory);
+      channel?.postMessage(null);
+    } catch (error) {
+      if (error instanceof CustomThreeScriptError) {
+        setStorageError(error);
+      } else {
+        setState({
+          ...state,
+          busy: false,
+          folderError: error instanceof Error ? error.message : "Failed to load selected theme",
+        });
+      }
+    } finally {
+      if (needsRefresh) {
+        needsRefresh = false;
+        void refresh();
+      }
+    }
+  }, []);
+
   const downloadSampleTemplate = useCallback(() => {
     const blob = new Blob([SAMPLE_CUSTOM_THREE_SCRIPT_SOURCE], { type: "text/javascript;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -160,12 +319,17 @@ export function useCustomThreeScript() {
     enabled: record?.enabled === true,
     hasScript: record !== null,
     name: record?.name ?? null,
+    title: record?.title ?? null,
+    sourceDirectory: record?.sourceDirectory ?? null,
     bytes: record?.bytes ?? 0,
     source: record?.source ?? null,
     updatedAt: record?.updatedAt ?? 0,
     importFile,
     setEnabled,
     removeScript,
+    setFolderDirectory,
+    refreshFolder,
+    selectFolderTheme,
     downloadSampleTemplate,
   };
 }

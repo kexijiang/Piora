@@ -120,7 +120,7 @@ interface Props {
   model?: { provider: string; modelId: string } | null;
   isAutoModelSelection?: boolean;
   modelNames?: Record<string, string>;
-  modelList?: { id: string; name: string; provider: string; contextWindow?: number; isDefault?: boolean; supportsImages?: boolean }[];
+  modelList?: { id: string; name: string; provider: string; providerName?: string; contextWindow?: number; isDefault?: boolean; supportsImages?: boolean }[];
   modelError?: string | null;
   onModelChange?: (provider: string, modelId: string) => Promise<boolean>;
   onOpenModels?: (target?: ModelSettingsFocusTarget) => void;
@@ -1490,6 +1490,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
     if (modelList && modelList.length > 0) {
       return modelList.map((m) => ({
         provider: m.provider,
+        providerName: m.providerName,
         modelId: m.id,
         name: m.name,
         isDefault: m.isDefault,

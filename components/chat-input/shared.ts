@@ -21,6 +21,7 @@ export interface AttachedImage {
 
 export interface ModelOption {
   provider: string;
+  providerName?: string;
   modelId: string;
   name: string;
   isDefault?: boolean;
@@ -129,6 +130,7 @@ export function filterModelOptions(options: ModelOption[], query: string): Model
 
   return options.filter((option) => (
     option.provider.toLocaleLowerCase().includes(normalizedQuery)
+    || option.providerName?.toLocaleLowerCase().includes(normalizedQuery)
     || `${option.name} ${option.modelId}`.toLocaleLowerCase().includes(normalizedQuery)
   ));
 }

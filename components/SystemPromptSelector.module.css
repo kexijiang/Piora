@@ -180,8 +180,8 @@
 .prefix { flex-shrink: 0; }
 .search { display: flex; align-items: center; gap: 8px; margin: 10px 12px 4px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--bg); color: var(--text-muted); }
 .search input { width: 100%; min-width: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: var(--text-sm); }
-.search:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
-.search input:focus { outline: none; }
+.search:focus-within { outline: 1px solid var(--input-focus-color, var(--accent)); outline-offset: -1px; }
+.search input:focus:enabled { outline: 0; }
 .preview { min-height: 0; padding: 10px 14px; border-top: 1px solid var(--border); color: var(--text-muted); font-size: var(--text-xs); }
 .preview summary { cursor: pointer; }
 .preview > strong { display: block; margin-top: 10px; color: var(--text); font-weight: 500; }

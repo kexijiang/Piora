@@ -50,7 +50,6 @@
 .dialog form { display: grid; gap: 16px; }
 .dialog label { display: grid; gap: 6px; }
 .dialog input, .root input { min-width: 0; width: 100%; padding: 10px; font: inherit; color: var(--text); background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius-control, 6px); }
-.dialog input:focus, .root input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .dialogActions, .pickers { display: flex; gap: 8px; flex-wrap: wrap; }
 .dialogActions { justify-content: flex-end; padding-top: 5px; }
 .hint { margin: 0; color: var(--text-muted); font-size: var(--text-xs, 12px); }

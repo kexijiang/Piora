@@ -25,7 +25,7 @@
 .resetPeriod { padding: 4px 8px; font-size: var(--text-xs); }
 .periodPicker button:hover:not(:disabled), .resetPeriod:hover:not(:disabled) { color: var(--text); background: var(--bg-hover); }
 .periodPicker button:disabled, .resetPeriod:disabled { opacity: .35; cursor: default; }
-.dashboard button:focus-visible, .dashboard input:focus-visible, .periodBarSlot:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.dashboard button:focus-visible, .periodBarSlot:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .periodHeading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; margin: 22px 0 14px; }
 .periodHeading h3 { margin: 0; color: var(--text); font-size: var(--text-sm); font-weight: 600; }
 .periodHeading > span { color: var(--text-dim); font-size: var(--text-xs); }

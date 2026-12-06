@@ -74,11 +74,6 @@
   font: 500 var(--text-sm)/1.4 var(--font-mono);
 }
 
-.fields input:focus {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
-}
-
 .toggle {
   grid-column: 1 / -1;
   display: flex;

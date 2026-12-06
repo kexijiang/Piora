@@ -39,6 +39,8 @@
 
 .searchBox:focus-within {
   color: var(--text-muted);
+  outline: 1px solid var(--input-focus-color, var(--accent));
+  outline-offset: -1px;
 }
 
 .searchBox input {
@@ -53,7 +55,7 @@
 }
 
 .searchBox input::placeholder { color: var(--text-dim); }
-.searchBox input:focus-visible { outline: none; }
+.searchBox input:focus:enabled { outline: 0; }
 
 .searchBox kbd {
   min-width: 30px;
@@ -87,11 +89,6 @@
   color: var(--text-muted);
   font: inherit;
   font-size: var(--text-xs);
-}
-
-.filters select:focus-visible {
-  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .results {

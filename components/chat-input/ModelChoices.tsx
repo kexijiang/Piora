@@ -82,6 +82,7 @@ export function ModelChoices({ groups, model, showFilter, filter, onFilterChange
       {groups.length === 0 ? (
         <div className="model-settings-empty">{isFiltering ? t("chat.noMatchingModels") : t("chat.noModels")}</div>
       ) : groups.map(({ provider, options }, index) => {
+        const providerName = options[0]?.providerName ?? provider;
         const expanded = isFiltering || (providerExpansion.get(provider) ?? false);
         const isCurrent = provider === model?.provider;
         const nameId = `${id}-provider-${index}`;
@@ -89,7 +90,7 @@ export function ModelChoices({ groups, model, showFilter, filter, onFilterChange
         return (
           <div key={provider}>
             {isFiltering ? (
-              <div id={nameId} className="model-settings-provider" aria-current={isCurrent || undefined}>{provider}</div>
+              <div id={nameId} className="model-settings-provider" aria-current={isCurrent || undefined}>{providerName}</div>
             ) : (
               <button
                 id={nameId}
@@ -99,7 +100,7 @@ export function ModelChoices({ groups, model, showFilter, filter, onFilterChange
                 aria-current={isCurrent || undefined}
                 aria-expanded={expanded}
                 aria-controls={optionsId}
-                title={provider}
+                title={providerName}
                 onClick={() => setExpanded(provider, !expanded)}
                 onKeyDown={event => {
                   if (event.altKey || event.ctrlKey || event.metaKey || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
@@ -109,7 +110,7 @@ export function ModelChoices({ groups, model, showFilter, filter, onFilterChange
                 }}
               >
                 <AliIcon name={expanded ? "chevron-down" : "chevron-right"} size={13} />
-                <span>{provider}</span>
+                <span>{providerName}</span>
               </button>
             )}
             <div id={optionsId} className="model-settings-provider-models" role="group" aria-labelledby={nameId} hidden={!expanded}>

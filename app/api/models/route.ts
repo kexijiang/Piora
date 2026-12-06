@@ -5,6 +5,7 @@ import { resolveVisibleModels, selectInitialModelScope } from "@/lib/model-scope
 import { modelSupportsImages } from "@/lib/model-capabilities";
 import { resolveDefaultModelPreference } from "@/lib/model-policy";
 import { readDefaultModel } from "@/lib/default-model-store";
+import { readProviderNames } from "@/lib/models/provider-names";
 import {
   createCoreModelServices,
   createTrustedModelServices,
@@ -62,13 +63,20 @@ async function loadModels(cwd: string): Promise<ModelsData> {
   );
   const { visible, thinkingLevelPins, warnings } = scope;
   const orderedVisible = visible;
-  modelList = orderedVisible.map((m) => ({
-    id: m.id,
-    name: m.name,
-    provider: m.provider,
-    contextWindow: m.contextWindow,
-    supportsImages: modelSupportsImages(m),
-  }));
+  let providerNames = new Map<string, string>();
+  try { providerNames = readProviderNames(); }
+  catch { /* Display preferences must not make the model catalogue unavailable. */ }
+  modelList = orderedVisible.map((m) => {
+    const providerName = providerNames.get(m.provider);
+    return {
+      id: m.id,
+      name: m.name,
+      provider: m.provider,
+      ...(providerName ? { providerName } : {}),
+      contextWindow: m.contextWindow,
+      supportsImages: modelSupportsImages(m),
+    };
+  });
   for (const m of orderedVisible) {
     const key = `${m.provider}:${m.id}`;
     nameMap.set(key, m.name);
