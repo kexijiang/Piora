@@ -115,6 +115,14 @@ The publication workflow binds the requested run to the tag commit, rechecks rel
 
 Stable CI runs the Windows source gate and Windows installer build in parallel, verifies the runtime, installed application, updater files and checksums, and publishes only after the source gate, complete tests and Windows verification succeed. All CI and release jobs use Windows runners; only the Windows x64 NSIS installer and its update metadata are published. Do not bypass a failed gate by manually uploading unverified binaries.
 
+If a stable tag's application is ready but the desktop test connection fails, correct the connection code on `main`. Pass the existing tag when dispatching the stable workflow.
+
+```powershell
+gh workflow run release.yml --repo kexijiang/Piora --ref main -f tag=vX.Y.Z
+```
+
+The retry checks out the tag for the source gates, test suite, build, and release notes. After the installer is built, the installed-app checks use the desktop test connection code from the dispatch commit on `main`. All verification jobs must succeed before publication. Changes needed in the tagged application still require a new version.
+
 ## Verify and report
 
 - Confirm both the build run and, for beta, the later publication run belong to the intended repository, tag and exact commit.

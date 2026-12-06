@@ -4,26 +4,66 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing stable tag to verify and publish again from main
+        required: true
+        type: string
+
+concurrency:
+  group: release-windows-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
 
 jobs:
+  release-ref:
+    name: Resolve stable release tag
+    if: ${{ github.event_name == 'workflow_dispatch' || !contains(github.ref_name, '-') }}
+    runs-on: windows-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      ref: ${{ steps.resolve.outputs.ref }}
+    steps:
+      - name: Validate the requested tag
+        id: resolve
+        shell: pwsh
+        env:
+          REQUESTED_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          if ($env:REQUESTED_TAG -cnotmatch '\Av(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)\z') {
+            throw 'Expected an existing stable tag in vX.Y.Z format'
+          }
+          if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -and $env:GITHUB_REF -ne 'refs/heads/main') {
+            throw 'Run stable release retries from main'
+          }
+          "tag=$env:REQUESTED_TAG" >> $env:GITHUB_OUTPUT
+          "ref=refs/tags/$env:REQUESTED_TAG" >> $env:GITHUB_OUTPUT
+
   tests:
-    if: ${{ !contains(github.ref_name, '-') }}
+    needs: release-ref
     uses: ./.github/workflows/test-suite.yml
+    with:
+      source_ref: ${{ needs.release-ref.outputs.ref }}
     permissions:
       contents: read
 
   source-gate:
     name: Source gate (Windows)
-    if: ${{ !contains(github.ref_name, '-') }}
+    needs: release-ref
     runs-on: windows-latest
     timeout-minutes: 60
     permissions:
       contents: read
+    env:
+      RELEASE_TAG: ${{ needs.release-ref.outputs.tag }}
 
     steps:
       - name: Check out tagged source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
+          ref: ${{ needs.release-ref.outputs.ref }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -39,16 +79,16 @@ jobs:
         run: |
           git fetch --no-tags --force origin +refs/heads/main:refs/remotes/origin/main
           if ($LASTEXITCODE -ne 0) { throw 'Failed to refresh origin/main' }
-          node scripts/verify-release-metadata.mjs "$env:GITHUB_REF_NAME" --require-origin-main
+          node scripts/verify-release-metadata.mjs $env:RELEASE_TAG --require-origin-main
           if ($LASTEXITCODE -ne 0) { throw 'Release metadata validation failed' }
 
       - name: Prepare version release notes
-        run: node scripts/create-release-notes.mjs "$env:GITHUB_REF_NAME" release-notes.md
+        run: node scripts/create-release-notes.mjs "$env:RELEASE_TAG" release-notes.md
 
       - name: Upload version release notes
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: piora-release-notes-${{ github.ref_name }}
+          name: piora-release-notes-${{ needs.release-ref.outputs.tag }}
           path: release-notes.md
           if-no-files-found: error
           retention-days: 14
@@ -62,7 +102,7 @@ jobs:
       - name: Upload release assembly tooling
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: brand-release-tooling-${{ github.ref_name }}
+          name: brand-release-tooling-${{ needs.release-ref.outputs.tag }}
           path: scripts/assemble-brand-release.mjs
           if-no-files-found: error
           retention-days: 14
@@ -90,7 +130,7 @@ jobs:
 
   windows-build:
     name: Build and verify windows (${{ matrix.brand }})
-    if: ${{ !contains(github.ref_name, '-') }}
+    needs: release-ref
     runs-on: windows-latest
     timeout-minutes: 75
     strategy:
@@ -101,6 +141,7 @@ jobs:
             prefix: Piora
             channel: latest
     env:
+      RELEASE_TAG: ${{ needs.release-ref.outputs.tag }}
       PIORA_BRAND: ${{ matrix.brand }}
       BRAND_PREFIX: ${{ matrix.prefix }}
       BRAND_CHANNEL: ${{ matrix.channel }}
@@ -113,6 +154,7 @@ jobs:
       - name: Check out tagged source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
+          ref: ${{ needs.release-ref.outputs.ref }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -127,7 +169,9 @@ jobs:
         shell: pwsh
         run: |
           git fetch --no-tags --force origin +refs/heads/main:refs/remotes/origin/main
-          node scripts/verify-release-metadata.mjs $env:GITHUB_REF_NAME --require-origin-main
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to refresh origin/main' }
+          node scripts/verify-release-metadata.mjs $env:RELEASE_TAG --require-origin-main
+          if ($LASTEXITCODE -ne 0) { throw 'Release metadata validation failed' }
 
       - name: Install dependencies
         uses: ./.github/actions/install-ci-dependencies
@@ -137,15 +181,29 @@ jobs:
 
       - name: Verify Windows update metadata
         shell: pwsh
-        run: node scripts/verify-windows-update-artifacts.mjs desktop/release "$env:GITHUB_REF_NAME"
+        run: node scripts/verify-windows-update-artifacts.mjs desktop/release "$env:RELEASE_TAG"
+
+      - name: Use the current desktop test connection code for a release retry
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: |
+          git merge-base --is-ancestor $env:GITHUB_SHA origin/main
+          if ($LASTEXITCODE -ne 0) { throw 'The desktop test runner source must be on main' }
+          git restore --source=$env:GITHUB_SHA --worktree -- scripts/desktop-e2e/harness.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to load the desktop test runner' }
+          Write-Output "Using desktop test connection code from $env:GITHUB_SHA"
 
       - name: Install and fully verify stable installer and artifacts
-        run: node scripts/verify-preview-artifacts.mjs
+        shell: pwsh
+        run: |
+          $env:GITHUB_REF_NAME = $env:RELEASE_TAG
+          node scripts/verify-preview-artifacts.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Stable installation verification failed' }
 
       - name: Generate checksums
         shell: pwsh
         run: |
-          $version = $env:GITHUB_REF_NAME -replace '^v', ''
+          $version = $env:RELEASE_TAG -replace '^v', ''
           $releaseRoot = (Resolve-Path -LiteralPath desktop/release).Path
           $expectedNames = @(
             "$env:BRAND_PREFIX-$version-win-x64-setup.exe",
@@ -171,7 +229,7 @@ jobs:
       - name: Upload verified release payload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ matrix.brand }}-windows-${{ github.ref_name }}
+          name: ${{ matrix.brand }}-windows-${{ needs.release-ref.outputs.tag }}
           path: |
             desktop/release/*-setup.exe
             desktop/release/*-setup.exe.blockmap
@@ -207,11 +265,13 @@ jobs:
 
   publish-release:
     name: Publish stable release
-    needs: [tests, source-gate, windows-build]
+    needs: [release-ref, tests, source-gate, windows-build]
     runs-on: windows-latest
     timeout-minutes: 10
     permissions:
       contents: write
+    env:
+      RELEASE_TAG: ${{ needs.release-ref.outputs.tag }}
 
     steps:
       - name: Set up Node.js
@@ -222,15 +282,15 @@ jobs:
       - name: Download verified release payload
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: '*-${{ github.ref_name }}'
+          pattern: '*-${{ needs.release-ref.outputs.tag }}'
           path: downloaded-brands
           merge-multiple: false
 
       - name: Verify and assemble Piora artifacts
         shell: pwsh
         run: |
-          $notes = "downloaded-brands/piora-release-notes-$env:GITHUB_REF_NAME/release-notes.md"
-          node "downloaded-brands/brand-release-tooling-$env:GITHUB_REF_NAME/assemble-brand-release.mjs" downloaded-brands release-payload $env:GITHUB_REF_NAME $notes
+          $notes = "downloaded-brands/piora-release-notes-$env:RELEASE_TAG/release-notes.md"
+          node "downloaded-brands/brand-release-tooling-$env:RELEASE_TAG/assemble-brand-release.mjs" downloaded-brands release-payload $env:RELEASE_TAG $notes
           if ($LASTEXITCODE -ne 0) { throw 'Brand release assembly failed' }
 
       - name: Publish stable release
@@ -239,7 +299,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $root = (Resolve-Path -LiteralPath release-payload).Path
-          $version = $env:GITHUB_REF_NAME -replace '^v', ''
+          $version = $env:RELEASE_TAG -replace '^v', ''
           $assets = @(
             (Resolve-Path -LiteralPath (Join-Path $root "Piora-$version-win-x64-setup.exe")).Path,
             (Resolve-Path -LiteralPath (Join-Path $root "Piora-$version-win-x64-setup.exe.blockmap")).Path,
@@ -249,9 +309,9 @@ jobs:
           # Stable desktop release notes were generated from the tagged CHANGELOG
           # in source-gate and arrive here through the artifact-only boundary.
           $releaseNotesPath = (Resolve-Path -LiteralPath (Join-Path $root 'release-notes.md')).Path
-          & gh release create $env:GITHUB_REF_NAME @assets `
+          & gh release create $env:RELEASE_TAG @assets `
             --repo $env:GITHUB_REPOSITORY `
-            --title "Piora $env:GITHUB_REF_NAME" `
+            --title "Piora $env:RELEASE_TAG" `
             --notes-file $releaseNotesPath `
             --verify-tag `
             --latest

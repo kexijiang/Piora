@@ -96,12 +96,21 @@ async function launchDesktop({ root, directory, signal, registerCleanup, report,
   };
   let browser, page, ready;
   const pageErrors = [];
+  const isApplicationUrl = url => typeof url === 'string' && (url === origin || url.startsWith(origin + '/'));
   const connectOnce = async () => {
+    // Electron opens the debug socket before the BrowserWindow has navigated.
+    // Connecting during the startup overlay can leave Playwright attached to
+    // that transient target after the application becomes interactive.
     await waitUntil(async () => {
       checkAlive();
-      try { return (await fetch(`${debugging}/json/version`, { signal: AbortSignal.any([signal, AbortSignal.timeout(1_000)]) })).ok; }
+      try {
+        const response = await fetch(`${debugging}/json/list`, { signal: AbortSignal.any([signal, AbortSignal.timeout(1_000)]) });
+        if (!response.ok) return false;
+        const targets = await response.json();
+        return Array.isArray(targets) && targets.some(target => target.type === 'page' && isApplicationUrl(target.url));
+      }
       catch (error) { if (signal.aborted) throw error; return false; }
-    }, { signal, timeoutMs: 600_000, label: 'Electron CDP endpoint' });
+    }, { signal, timeoutMs: 600_000, label: 'Electron CDP application target' });
     browser = await chromium.connectOverCDP(debugging, { timeout: 10_000 });
     const acquiredBrowser = browser;
     registerCleanup(() => acquiredBrowser.close());
@@ -109,7 +118,7 @@ async function launchDesktop({ root, directory, signal, registerCleanup, report,
     page = await waitUntil(() => {
       checkAlive();
       if (!browser.isConnected()) throw new Error('Electron disconnected before its application window opened');
-      return browser.contexts().flatMap(context => context.pages()).find(candidate => candidate.url().startsWith(origin + '/'));
+      return browser.contexts().flatMap(context => context.pages()).find(candidate => isApplicationUrl(candidate.url()));
     }, { signal, timeoutMs: 600_000, label: 'Piora application window' });
     await page.bringToFront();
     page.setDefaultTimeout(stepTimeoutMs);
