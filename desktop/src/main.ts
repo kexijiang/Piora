@@ -81,6 +81,7 @@ import { StandaloneServer, type ServerExit } from "./server-supervisor.js";
 import { fitBoundsToVisibleDisplays } from "./window-bounds.js";
 import { protectTransparentCompanion } from "./transparent-companion.js";
 import { guardCompanionWindow } from "./companion-window-guard.js";
+import { checkedCompanionBounds, checkedCompanionPoint } from "./companion-geometry.js";
 import {
   DesktopUpdateController,
   type DesktopUpdateState,
@@ -1726,30 +1727,43 @@ async function waitForDesktopDevelopmentServer(url: URL, token: string): Promise
   logger?.info("Development page scripts and styles are ready", readiness);
 }
 
+let companionWindowErrorAt = -Infinity;
+function reportCompanionWindowError(error: unknown): void {
+  const now = Date.now();
+  if (now - companionWindowErrorAt < 5_000) return;
+  companionWindowErrorAt = now;
+  logger?.warn("Companion window update skipped", error);
+}
+
 function emitCompanionMotionState(direction: CompanionMotionDirection | null): void {
-  if (!companionWindow || companionWindow.isDestroyed()) return;
-  companionWindow.webContents.send(COMPANION_MOTION_STATE_CHANNEL, {
-    moving: direction !== null,
-    direction,
-  });
+  try {
+    if (!companionWindow || companionWindow.isDestroyed()) return;
+    companionWindow.webContents.send(COMPANION_MOTION_STATE_CHANNEL, {
+      moving: direction !== null,
+      direction,
+    });
+  } catch (error) { reportCompanionWindowError(error); }
 }
 
 function positionCompanionBubble(petBounds?: Electron.Rectangle): void {
-  if (!companionWindow || companionWindow.isDestroyed() || !companionBubbleWindow || companionBubbleWindow.isDestroyed()) return;
-  const pet = petBounds ?? companionWindow.getBounds();
-  const display = screen.getDisplayNearestPoint({ x: pet.x + Math.round(pet.width / 2), y: pet.y });
-  const area = display.workArea;
-  const x = Math.min(
-    Math.max(Math.round(pet.x + pet.width / 2 - COMPANION_BUBBLE_WIDTH / 2), area.x),
-    area.x + Math.max(0, area.width - COMPANION_BUBBLE_WIDTH),
-  );
-  const y = Math.max(area.y, pet.y - COMPANION_BUBBLE_HEIGHT + 16);
-  // Keep the speech surface on the exact same planned coordinates as the pet.
-  // Reading getBounds() immediately after setPosition() can return the previous
-  // native-window position on Windows and makes the bubble visibly trail.
-  // setPosition reuses native dimensions, which round upwards on fractional
-  // Windows DPI. Repeated moves then grow the bottom-aligned bubble down/right.
-  companionBubbleWindow.setBounds({ x, y, width: COMPANION_BUBBLE_WIDTH, height: COMPANION_BUBBLE_HEIGHT }, false);
+  try {
+    if (!companionWindow || companionWindow.isDestroyed() || !companionBubbleWindow || companionBubbleWindow.isDestroyed()) return;
+    const pet = checkedCompanionBounds(petBounds ?? companionWindow.getBounds());
+    const display = screen.getDisplayNearestPoint(checkedCompanionPoint({ x: pet.x + pet.width / 2, y: pet.y }));
+    const area = checkedCompanionBounds(display.workArea);
+    const x = Math.min(
+      Math.max(Math.round(pet.x + pet.width / 2 - COMPANION_BUBBLE_WIDTH / 2), area.x),
+      area.x + Math.max(0, area.width - COMPANION_BUBBLE_WIDTH),
+    );
+    const y = Math.max(area.y, pet.y - COMPANION_BUBBLE_HEIGHT + 16);
+    // Keep the speech surface on the exact same planned coordinates as the pet.
+    // Reading getBounds() immediately after setPosition() can return the previous
+    // native-window position on Windows and makes the bubble visibly trail.
+    // setPosition reuses native dimensions, which round upwards on fractional
+    // Windows DPI. Repeated moves then grow the bottom-aligned bubble down/right.
+    const fitted = checkedCompanionBounds({ x, y, width: COMPANION_BUBBLE_WIDTH, height: COMPANION_BUBBLE_HEIGHT });
+    companionBubbleWindow.setBounds(fitted, false);
+  } catch (error) { reportCompanionWindowError(error); }
 }
 
 function stopCompanionWindowMotion(): boolean {
@@ -1769,73 +1783,96 @@ function startCompanionWindowMotion(input: {
   curvature?: number;
   clockwise?: boolean;
 }): { ok: boolean; direction?: CompanionMotionDirection; durationMs?: number } {
-  if (!companionWindow || companionWindow.isDestroyed()) return { ok: false };
-  const bounds = companionWindow.getBounds();
-  const display = screen.getDisplayNearestPoint({
-    x: bounds.x + Math.round(bounds.width / 2),
-    y: bounds.y + Math.round(bounds.height / 2),
-  });
-  const plan = planCompanionMotion(
-    bounds,
-    display.workArea,
-    input,
-  );
-  if (!plan) return { ok: false };
+  try {
+    if (!companionWindow || companionWindow.isDestroyed()) return { ok: false };
+    const bounds = checkedCompanionBounds(companionWindow.getBounds());
+    const display = screen.getDisplayNearestPoint(checkedCompanionPoint({
+      x: bounds.x + bounds.width / 2,
+      y: bounds.y + bounds.height / 2,
+    }));
+    if (!Number.isFinite(input.distance) || !Number.isFinite(input.durationMs)) return { ok: false };
+    const plan = planCompanionMotion(
+      bounds,
+      checkedCompanionBounds(display.workArea),
+      input,
+    );
+    if (!plan) return { ok: false };
 
-  stopCompanionWindowMotion();
-  const revision = ++companionMotionRevision;
-  const startedAt = Date.now();
-  let facingDirection = plan.direction;
-  emitCompanionMotionState(facingDirection);
-  companionMotionTimer = setInterval(() => {
-    if (revision !== companionMotionRevision || !companionWindow || companionWindow.isDestroyed()) {
-      if (companionMotionTimer) clearInterval(companionMotionTimer);
-      companionMotionTimer = undefined;
-      return;
-    }
-    const elapsed = Date.now() - startedAt;
-    const point = companionMotionPoint(plan, elapsed);
-    const placed = companionWindowGuard?.place(point);
-    const nextFacingDirection = companionFacingDirection(plan, elapsed, facingDirection);
-    if (nextFacingDirection !== facingDirection) {
-      facingDirection = nextFacingDirection;
-      emitCompanionMotionState(facingDirection);
-    }
-    positionCompanionBubble(placed ?? { ...bounds, x: point.x, y: point.y });
-    if (elapsed < plan.durationMs) return;
-    const finalPoint = companionMotionPoint(plan, plan.durationMs);
-    const finalBounds = companionWindowGuard?.place(finalPoint);
-    positionCompanionBubble(finalBounds ?? { ...bounds, x: finalPoint.x, y: finalPoint.y });
     stopCompanionWindowMotion();
-  }, 16);
-  companionMotionTimer.unref?.();
-  return { ok: true, direction: plan.direction, durationMs: plan.durationMs };
+    const revision = ++companionMotionRevision;
+    const startedAt = Date.now();
+    let facingDirection = plan.direction;
+    emitCompanionMotionState(facingDirection);
+    companionMotionTimer = setInterval(() => {
+      try {
+        if (revision !== companionMotionRevision || !companionWindow || companionWindow.isDestroyed()) {
+          if (companionMotionTimer) clearInterval(companionMotionTimer);
+          companionMotionTimer = undefined;
+          return;
+        }
+        const elapsed = Date.now() - startedAt;
+        const point = companionMotionPoint(plan, elapsed);
+        const placed = companionWindowGuard?.place(point);
+        if (!placed) { stopCompanionWindowMotion(); return; }
+        const nextFacingDirection = companionFacingDirection(plan, elapsed, facingDirection);
+        if (nextFacingDirection !== facingDirection) {
+          facingDirection = nextFacingDirection;
+          emitCompanionMotionState(facingDirection);
+        }
+        positionCompanionBubble(placed);
+        if (elapsed < plan.durationMs) return;
+        const finalPoint = companionMotionPoint(plan, plan.durationMs);
+        const finalBounds = companionWindowGuard?.place(finalPoint);
+        if (finalBounds) positionCompanionBubble(finalBounds);
+        stopCompanionWindowMotion();
+      } catch (error) {
+        stopCompanionWindowMotion();
+        reportCompanionWindowError(error);
+      }
+    }, 16);
+    companionMotionTimer.unref?.();
+    return { ok: true, direction: plan.direction, durationMs: plan.durationMs };
+  } catch (error) {
+    stopCompanionWindowMotion();
+    reportCompanionWindowError(error);
+    return { ok: false };
+  }
 }
 
 function startCompanionWindowDrag(): boolean {
-  if (!companionWindow || companionWindow.isDestroyed()) return false;
-  stopCompanionWindowMotion();
-  companionWindowGuard?.setDragging(true);
-  companionDragState = {
-    pointerStart: screen.getCursorScreenPoint(),
-    startingBounds: companionWindow.getBounds(),
-  };
-  return true;
+  try {
+    if (!companionWindow || companionWindow.isDestroyed()) return false;
+    stopCompanionWindowMotion();
+    companionWindowGuard?.setDragging(true);
+    companionDragState = {
+      pointerStart: checkedCompanionPoint(screen.getCursorScreenPoint()),
+      startingBounds: checkedCompanionBounds(companionWindow.getBounds()),
+    };
+    return true;
+  } catch (error) {
+    finishCompanionWindowDrag();
+    reportCompanionWindowError(error);
+    return false;
+  }
 }
 
 function updateCompanionWindowDrag(): boolean {
-  if (!companionDragState || !companionWindow || companionWindow.isDestroyed()) return false;
-  const pointer = screen.getCursorScreenPoint();
-  const display = screen.getDisplayNearestPoint(pointer);
-  const target = dragCompanionBounds(
-    companionDragState.startingBounds,
-    companionDragState.pointerStart,
-    pointer,
-    display.workArea,
-  );
-  companionWindowGuard?.setDragging(true);
-  positionCompanionBubble(companionWindowGuard?.place(target) ?? target);
-  return true;
+  try {
+    if (!companionDragState || !companionWindow || companionWindow.isDestroyed()) return false;
+    const pointer = checkedCompanionPoint(screen.getCursorScreenPoint());
+    const display = screen.getDisplayNearestPoint(pointer);
+    const target = dragCompanionBounds(
+      companionDragState.startingBounds,
+      companionDragState.pointerStart,
+      pointer,
+      checkedCompanionBounds(display.workArea),
+    );
+    companionWindowGuard?.setDragging(true);
+    const placed = companionWindowGuard?.place(target);
+    if (!placed) return false;
+    positionCompanionBubble(placed);
+    return true;
+  } catch (error) { reportCompanionWindowError(error); return false; }
 }
 
 function finishCompanionWindowDrag(): boolean {
@@ -1925,7 +1962,8 @@ function createCompanionWindow(url: URL, log: Logger): BrowserWindow {
 
   installRendererDiagnostics(window, "Companion", log);
   protectTransparentCompanion(window);
-  companionWindowGuard = guardCompanionWindow(window, screen, { width: COMPANION_COMPACT_WIDTH, height: COMPANION_COMPACT_HEIGHT });
+  companionWindowGuard = guardCompanionWindow(window, screen,
+    { width: COMPANION_COMPACT_WIDTH, height: COMPANION_COMPACT_HEIGHT }, Date.now, reportCompanionWindowError);
   window.webContents.setZoomFactor(1);
   void window.webContents.setVisualZoomLevelLimits(1, 1);
 

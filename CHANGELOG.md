@@ -4,6 +4,8 @@ All notable changes to Piora are documented here. The project follows [Semantic 
 
 ## [Unreleased]
 
+- 修复桌宠移动、拖动和气泡定位遇到非法屏幕坐标或原生窗口异常时可能导致主进程崩溃的问题：定位前校验有限数值、整数范围与有效尺寸，异常帧保持原位，停止失败的自主移动并记录限频诊断；恢复有效屏幕数据后可继续移动（#359）。
+
 ## [0.5.10-beta.6] - 2026-11-08
 
 - 修复投屏控制栏和帧率显示未跟随界面字号缩放的问题。

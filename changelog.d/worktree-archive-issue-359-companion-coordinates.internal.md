@@ -1,0 +1,1 @@
+- 归档 issue-359-companion-coordinates 工作树的源码和测试，保留当时的功能实现供后续复核。
