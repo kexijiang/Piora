@@ -2,9 +2,9 @@
 
 > Deterministically generated from the committed npm lockfile. Do not edit by hand; run `npm run licenses:generate`.
 
-Lockfile SHA-256: `f475492c27f3d67886b0dac80f85d93724aad91604f405c4a11ed06b116ddd22`
+Lockfile SHA-256: `da9e233c48e38d700b4d5603b31ecee8a7a5ad8ef0394420f623201f65c9f9a2`
 
-Unique locked packages: **1269**. Runtime packages: **769**. Build/development-only packages: **500**.
+Unique locked packages: **1272**. Runtime packages: **772**. Build/development-only packages: **500**.
 
 This source inventory records lockfile package-declared license labels plus exact version-scoped reviewed declarations before reviewed postinstall replacements. The packaged application additionally contains a build-derived SBOM, the final package-copy inventory, every published LICENSE/LICENCE/COPYING/NOTICE file, and version-scoped reviewed upstream fallbacks when a compiled npm package omits its required license text. A runtime package marked `UNDECLARED` fails generation.
 
@@ -14,6 +14,7 @@ Every locked package declares a license.
 
 | Package | Version | Declared license | Optional |
 | --- | --- | --- | --- |
+| `7z-bin` | `26.4.0` | MIT | No |
 | `@antfu/install-pkg` | `1.1.0` | MIT | No |
 | `@anthropic-ai/sdk` | `0.129.0` | MIT | No |
 | `@aws-sdk/client-bedrock-runtime` | `3.1127.0` | Apache-2.0 | No |
@@ -627,6 +628,7 @@ Every locked package declares a license.
 | `path-scurry` | `1.11.1` | BlueOak-1.0.0 | No |
 | `path-to-regexp` | `8.4.2` | MIT | No |
 | `pathe` | `2.0.3` | MIT | No |
+| `pend` | `1.2.0` | MIT | No |
 | `picocolors` | `1.1.1` | ISC | No |
 | `pkce-challenge` | `5.0.1` | MIT | No |
 | `pkg-types` | `1.3.1` | MIT | No |
@@ -779,6 +781,7 @@ Every locked package declares a license.
 | `yaml` | `2.9.0` | ISC | No |
 | `yargs` | `17.7.3` | MIT | No |
 | `yargs-parser` | `21.1.1` | ISC | No |
+| `yauzl` | `3.4.0` | MIT | No |
 | `zip-stream` | `6.0.1` | MIT | No |
 | `zod` | `4.6.7` | MIT | No |
 | `zod-to-json-schema` | `3.25.2` | ISC | No |
@@ -1304,5 +1307,9 @@ SenseVoiceSmall INT8 by Alibaba/FunAudioLLM, converted by Fangjun Kuang, with sh
 7-Zip Extra 26.04, unmodified x64 7za.exe by Igor Pavlov, uses LGPL-2.1-or-later with BSD-2-Clause and BSD-3-Clause components. Its complete corresponding source archive, upstream License.txt, full LGPL COPYING, and version/hash manifest are shipped in resources/portable-extractor and verified by packaging gates. The Extra executable has no RAR decoder and is not subject to the full distribution's unRAR restriction. See [source and license provenance](third_party/7zip/SOURCE.md).
 
 ## Harmony device tools and capture source
+
+## Harmony log workbench
+
+The offline log workbench is adapted from Alentaoker/dsh-harmoneydev-tools at 8b178a755d33cee9899160a7be283af2b23eb85d under Apache-2.0; live log components use that project's MIT code. Exact provenance, modifications and complete licenses are retained in [source notices](third_party/harmony-log-workbench/SOURCE.md). ZIP uses yauzl (MIT); RAR uses the unmodified 7-Zip 26.04 runtime from 7z-bin, preserving its LGPL/BSD/unRAR notices. No Harmony SDK, dictionary or vendor video binary is included in this adaptation.
 
 Bundled HDC uses Apache-2.0, libusb uses LGPL-2.1-or-later, and the capture component uses HongJing's MIT license. See [bundled artifact provenance](third_party/harmony-tools/windows-x64/SOURCE.md). The editable ordinary-permission Piora capture component and retained original copyright notice are in [capture source provenance](third_party/harmony-mirror/SOURCE.md) and [MIT license](third_party/harmony-mirror/LICENSE-HONGJING-MIT.txt). Source preparation does not include signing materials or establish that a release artifact has been replaced.

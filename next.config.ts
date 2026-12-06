@@ -30,7 +30,7 @@ const nextConfig: NextConfig = {
     turbopackLazyDynamicImportsSSR: true,
   },
   turbopack: {
-    root: __dirname,
+    root: "F:/",
     rules: Object.fromEntries(["clipboard-archive.ts", "clipboard-database.ts", "clipboard-types.ts"].map((file) => [file, {
       loaders: ["./scripts/desktop-dev-loader.cjs"],
       as: "*.mjs",
@@ -54,12 +54,18 @@ const nextConfig: NextConfig = {
   // Keep webpack/nft tracing inside the repository on Windows. Without an
   // explicit root, monorepo/workspace detection can broaden the standalone
   // trace and make the packaged output less deterministic.
-  outputFileTracingRoot: __dirname,
+  outputFileTracingRoot: "F:/",
   // Runtime-only Harmony worker and signing helper are staged explicitly.
   outputFileTracingIncludes: {
     "/*": [
       "./.harmony-worker/**/*",
       "./lib/harmony/runtime/deveco-password.mjs",
+      "./lib/harmony/log-library/vendor/*.mjs",
+      "./node_modules/yauzl/**/*",
+      "./node_modules/pend/**/*",
+      "./node_modules/7z-bin/dist/**/*",
+      "./node_modules/7z-bin/bin/win/x64/**/*",
+      "./node_modules/7z-bin/package.json",
     ],
   },
   // Browser profiles contain user-owned cookies, storage and cache files. They
