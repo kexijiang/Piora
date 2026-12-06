@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const [sidebar, sidebarNavigation, settings, settingsCss, rightPanel, workspaceCss, shell, desktopMain, preload, commands, settingsPages] = await Promise.all([
+const [sidebar, sidebarNavigation, settings, settingsCss, rightPanel, workspaceCss, shell, desktopMain, preload, commands, settingsPages, globalCss] = await Promise.all([
   readFile(new URL("./SessionSidebar.tsx", import.meta.url), "utf8"),
   readFile(new URL("./sidebar/SidebarNavigation.tsx", import.meta.url), "utf8"),
   readFile(new URL("./SettingsDialog.tsx", import.meta.url), "utf8"),
@@ -14,6 +14,7 @@ const [sidebar, sidebarNavigation, settings, settingsCss, rightPanel, workspaceC
   readFile(new URL("../desktop/src/preload.ts", import.meta.url), "utf8"),
   readFile(new URL("../lib/commands.ts", import.meta.url), "utf8"),
   readFile(new URL("../lib/settings-search.ts", import.meta.url), "utf8"),
+  readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
 ]);
 
 test("Activity replaces project navigation in the sidebar without a second workspace feed", () => {
@@ -65,9 +66,10 @@ test("file lookup stays in Files and the standalone Search tab is removed", () =
   assert.doesNotMatch(commands, /command\("panel\.search"/);
 });
 
-test("the command input uses a compact low-contrast focus treatment", () => {
+test("the compact command input uses the shared inset field focus treatment", () => {
   assert.match(workspaceCss, /\.commandInputWrap > input \{[^}]*height: 30px;/);
-  assert.match(workspaceCss, /\.commandInputWrap > input:focus-visible \{[^}]*var\(--text-muted\) 24%[^}]*var\(--text-muted\) 5%/);
+  assert.match(globalCss, /input:where\(:not\([\s\S]*?\)\):focus:enabled,\s*textarea:focus:enabled,\s*select:focus:enabled \{[^}]*outline: 1px solid var\(--input-focus-color, var\(--accent\)\);[^}]*outline-offset: -1px;/);
+  assert.match(workspaceCss, /\.terminalComposer \.commandInputWrap > input \{[^}]*--input-focus-color: #8bd5ca;/);
   assert.doesNotMatch(workspaceCss, /\.searchControls > input,\.commandInputWrap > input/);
 });
 
@@ -76,5 +78,5 @@ test("workspace actions share compact subtle button styling", () => {
   assert.match(workspaceCss, /\.iconAction:focus-visible \{[^}]*outline: 0/);
   assert.match(workspaceCss, /\.primaryAction \{/);
   assert.match(workspaceCss, /\.reviewToolbar button[^}]*min-height: var\(--control-height-compact\);/);
-  assert.match(workspaceCss, /color-mix\(in srgb, var\(--accent\) 36%/);
+  assert.match(workspaceCss, /\.reviewToolbarActions > button\[aria-pressed="true"\] \{[^}]*var\(--accent\) 24%, var\(--border\)[^}]*var\(--accent\) 9%, transparent/);
 });
