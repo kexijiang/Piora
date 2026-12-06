@@ -5,7 +5,7 @@ import {
   createCodemodeExtension, createMcpExtension, createToolSearchExtension,
   type ExtensionAPI, type ExtensionContext, type ExtensionToolContext, type InlineExtension, type ToolExposure,
 } from "@earendil-works/pi-coding-agent";
-import { StreamableHttpTransport, type McpTransport } from "@earendil-works/pi-mcp";
+import { STATELESS_PROTOCOL_VERSION, StreamableHttpTransport, type McpTransport } from "@earendil-works/pi-mcp";
 import { ManagedMcpStdioTransport } from "./native-mcp/stdio-lifecycle";
 import {
   loadNativeMcpConfig, nativeMcpApprovalIdentity, readNativeMcpPreferences,
@@ -403,13 +403,20 @@ export class NativeMcpController {
     }));
     transport.onError = listener => onError(error => listener(this.safeError(error)));
     transport.onMessage(message => {
-      if ("id" in message && "error" in message && methods.get(message.id!) === "tools/list") { state.state = "failed"; this.announce(); }
-      if ("id" in message && "result" in message && methods.get(message.id!) === "tools/list") { state.state = "connected"; this.announce(); }
-      if ("result" in message && message.result && typeof message.result === "object" && "protocolVersion" in message.result) {
-        const result = message.result as { capabilities?: { resources?: unknown; tools?: unknown } };
-        state.state = result.capabilities?.tools ? "connecting" : "connected";
-        state.resources = !!result.capabilities?.resources;
-        this.announce();
+      const method = "id" in message ? methods.get(message.id!) : undefined;
+      if ("error" in message && method === "tools/list") { state.state = "failed"; this.announce(); }
+      if ("result" in message && method === "tools/list") { state.state = "connected"; this.announce(); }
+      if ("result" in message && message.result && typeof message.result === "object") {
+        const result = message.result as { protocolVersion?: unknown; supportedVersions?: unknown; capabilities?: { resources?: unknown; tools?: unknown } };
+        const initialized = method === "initialize" && typeof result.protocolVersion === "string";
+        const discovered = method === "server/discover" && Array.isArray(result.supportedVersions)
+          && result.supportedVersions.every(version => typeof version === "string")
+          && result.supportedVersions.includes(STATELESS_PROTOCOL_VERSION);
+        if ((initialized || discovered) && result.capabilities && typeof result.capabilities === "object" && !Array.isArray(result.capabilities)) {
+          state.state = result.capabilities.tools ? "connecting" : "connected";
+          state.resources = !!result.capabilities.resources;
+          this.announce();
+        }
       }
       if ("id" in message && ("result" in message || "error" in message)) methods.delete(message.id!);
     });
@@ -421,7 +428,7 @@ export class NativeMcpController {
     transport.onError(() => { state.state = "failed"; this.announce(); });
     const start = transport.start.bind(transport), send = transport.send.bind(transport), close = transport.close.bind(transport);
     transport.start = async () => { this.assertServerAuthorized(entry.name); state.state = "connecting"; this.announce(); try { await start(); } catch (error) { state.state = "failed"; this.announce(); throw this.safeError(error); } };
-    transport.send = async message => { if (!("method" in message && message.method === "notifications/cancelled")) this.assertServerAuthorized(entry.name); if ("id" in message && "method" in message) methods.set(message.id, message.method); try { await send(message); } catch (error) {
+    transport.send = async (message, ...options) => { if (!("method" in message && message.method === "notifications/cancelled")) this.assertServerAuthorized(entry.name); if ("id" in message && "method" in message) methods.set(message.id, message.method); try { await send(message, ...options); } catch (error) {
       state.state = /Auth|Unauthorized|AuthorizationRequired/.test(error instanceof Error ? error.name : "") ? "needs-auth" : "failed";
       this.announce(); throw this.safeError(error);
     } };

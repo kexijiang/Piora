@@ -1,3 +1,4 @@
+import { dirname } from "node:path";
 import { NextResponse } from "next/server";
 import { SessionManager, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { readDefaultToolPermission, writeToolPermission } from "@/lib/tool-permission-store";
@@ -36,7 +37,7 @@ export async function POST(
     if (!filePath) return NextResponse.json({ error: "Session not found" }, { status: 404 });
     await resolveSessionAgentRuntimeProfile(id, runtimeProfile);
     return await runSessionFileOperation(id, async () => {
-    const source = SessionManager.open(filePath);
+    const source = SessionManager.open(filePath, dirname(filePath));
     const leafId = source.getLeafId();
     if (!leafId) return NextResponse.json({ error: "Session is empty" }, { status: 409 });
     const duplicatedPath = source.createBranchedSession(leafId);

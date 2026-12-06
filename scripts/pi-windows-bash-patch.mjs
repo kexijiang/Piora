@@ -3,13 +3,13 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 export const bashFile = 'core/tools/bash.js';
-export const originalBashSha = '2f371da85487d37e198e432f0fef000fffd7815ebf50044a54e1febb157a8109';
+export const originalBashSha = '5ab52ebac7060b2cd239de12830f1dd882a55771846f2e397b424458762645e1';
 const hash = text => createHash('sha256').update(text).digest('hex');
 const marker = '// Piora #243: Windows ancestry';
 const additions = await readFile(new URL('./patches/pi-windows-bash.js', import.meta.url), 'utf8');
 const replacements = [
-  ['            const commandFromStdin = shellConfig.commandTransport === "stdin";',
-   '            const pioraCancellation = await pioraPrepareBashCancellation(shellName, shellConfig, command, killProcessTree);\n            if (pioraCancellation) command = pioraCancellation.command;\n            const commandFromStdin = shellConfig.commandTransport === "stdin";'],
+  ['            const commandFromStdin = transport === "stdin";',
+   '            const pioraCancellation = await pioraPrepareBashCancellation(shellName, shellConfig, command, killProcessTree);\n            if (pioraCancellation) command = pioraCancellation.command;\n            const commandFromStdin = transport === "stdin";'],
   ['            const onAbort = () => {\n                if (child.pid)\n                    killProcessTree(child.pid);\n            };',
    '            let pioraCancelling;\n            const onAbort = () => {\n                if (child.pid) pioraCancelling ??= pioraCancellation\n                    ? pioraCancellation.kill(child.pid)\n                    : Promise.resolve(killProcessTree(child.pid));\n            };'],
   ['                        timedOut = true;\n                        exitedBeforeDeadlineAfterMs = shellExitedAfterMs;\n                        // Also when the shell already exited: on Unix the group kill still reaches background\n                        // processes holding the pipes. Windows cannot find them once the shell pid is gone.\n                        if (child.pid)\n                            killProcessTree(child.pid);',
