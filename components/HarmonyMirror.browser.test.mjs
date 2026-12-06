@@ -11,14 +11,14 @@ const require = createRequire(import.meta.url);
 const { webpack } = require("next/dist/compiled/webpack/webpack.js");
 const repo = path.resolve(import.meta.dirname, "..");
 
-test("mirror is read-only, resizes through the desktop bridge, and shows common messages", { timeout: 120000 }, async () => {
+test("mirror starts passive, resizes through the desktop bridge, and shows common messages", { timeout: 120000 }, async () => {
   const root=await mkdtemp(path.join(tmpdir(),"piora-mirror-ui-"));let browser, recording = null, completion = null;
   try {
     await writeFile(path.join(root,"loader.cjs"),`const ts=require(${JSON.stringify(require.resolve("typescript"))});module.exports=s=>ts.transpileModule(s,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText`);
     await writeFile(path.join(root,"css.cjs"),'module.exports=s=>"export default "+JSON.stringify(Object.fromEntries([...s.matchAll(/\\.([a-zA-Z][\\w-]*)/g)].map(m=>[m[1],m[1]])))');
-    await writeFile(path.join(root,"stub.tsx"),`import {useEffect} from "react";export const useI18n=()=>({locale:"zh-CN"});export const AliIcon=({name})=><span>{name==="save"?"▣":name==="close"?"×":"●"}</span>;export const useHarmonyLiveFrame=o=>{window.frameOptions={active:o.active,serial:o.serial,allowFrameFallback:o.allowFrameFallback};useEffect(()=>{const c=o.canvasRef.current;c.width=360;c.height=720;const g=c.getContext("2d");g.fillStyle="#eef3fa";g.fillRect(0,0,360,720);g.fillStyle="#243047";g.font="24px sans-serif";g.fillText("设置 · 示例画面",24,80);g.font="16px sans-serif";["无线网络","蓝牙","显示与亮度","声音和振动","通知","应用管理"].forEach((t,i)=>{g.fillStyle="#fff";g.fillRect(18,120+i*80,324,64);g.fillStyle="#333";g.fillText(t,34,160+i*80);});},[o.canvasRef]);return {status:"live",mode:"video",frame:{serial:o.serial,width:360,height:720},refresh:()=>{window.reconnected=true;}};};`);
+    await writeFile(path.join(root,"stub.tsx"),`import {useEffect,useRef} from "react";export const useI18n=()=>({locale:"zh-CN"});export const AliIcon=({name})=><span>{name==="save"?"▣":name==="close"?"×":"●"}</span>;export const useHarmonyMirror=o=>{const surfaceRef=useRef(null);window.frameOptions={active:o.active,serial:o.serial,worker:true};useEffect(()=>{const c=document.createElement("canvas");surfaceRef.current.appendChild(c);c.width=360;c.height=720;const g=c.getContext("2d");g.fillStyle="#eef3fa";g.fillRect(0,0,360,720);g.fillStyle="#243047";g.font="24px sans-serif";g.fillText("设置 · 示例画面",24,80);g.font="16px sans-serif";["无线网络","蓝牙","显示与亮度","声音和振动","通知","应用管理"].forEach((t,i)=>{g.fillStyle="#fff";g.fillRect(18,120+i*80,324,64);g.fillStyle="#333";g.fillText(t,34,160+i*80);});return()=>c.remove();},[surfaceRef]);return {surfaceRef,state:"live",frame:{serial:o.serial,generation:1,width:360,height:720},refresh:()=>{window.reconnected=true;}};};`);
     await writeFile(path.join(root,"entry.tsx"),`import React,{useState} from "react";import {createRoot} from "react-dom/client";import {MirrorWindow} from "@/components/workspace/harmony/MirrorWindow";import {PioraMessageHost,showPioraMessage} from "@/components/PioraMessage";import {useTheme} from "@/hooks/useTheme";window.showMessage=showPioraMessage;function Fixture(){const[embedded,setEmbedded]=useState(false);window.setEmbedded=setEmbedded;const {setTheme,themes}=useTheme();window.setMirrorTheme=setTheme;window.mirrorThemes=themes;return <><MirrorWindow embedded={embedded} serial={embedded?"phone":undefined}/><PioraMessageHost/></>;}createRoot(document.getElementById("root")).render(<Fixture/>);`);
-    const aliases=Object.fromEntries(["@/hooks/useI18n","@/hooks/useHarmonyLiveFrame"].map(k=>[k,path.join(root,"stub.tsx")]));
+    const aliases=Object.fromEntries(["@/hooks/useI18n","@/hooks/useHarmonyMirror"].map(k=>[k,path.join(root,"stub.tsx")]));
     const compiler=webpack({mode:"development",target:"web",devtool:false,entry:path.join(root,"entry.tsx"),output:{path:root,filename:"bundle.js"},resolve:{extensions:[".tsx",".ts",".js"],modules:[path.join(repo,"node_modules")],alias:{...aliases,"@":repo}},module:{rules:[{test:/\.tsx?$/,exclude:/node_modules/,use:path.join(root,"loader.cjs")},{test:/\.css$/,use:path.join(root,"css.cjs")}]}});
     await new Promise((resolve,reject)=>compiler.run((error,stats)=>compiler.close(()=>error||stats.hasErrors()?reject(error||Error(stats.toString({all:false,errors:true}))):resolve())));
     browser=await chromium.launch({channel:process.platform==="win32"?"msedge":"chromium",headless:true});
@@ -101,13 +101,13 @@ test("mirror is read-only, resizes through the desktop bridge, and shows common 
     assert.equal(await page.evaluate(()=>window.geometry.presentation),"floating","outgoing surface remains live until the destination paints");
     await page.evaluate(()=>window.setEmbedded(true));
     await page.waitForFunction(()=>window.frameOptions.active===true);
-    assert.equal(await page.evaluate(()=>window.frameOptions.allowFrameFallback),false,"sidebar uses video without screenshot fallback");
+    assert.equal(await page.evaluate(()=>window.frameOptions.worker),true,"sidebar uses the dedicated video worker");
     await page.getByRole("button",{name:"切换到悬浮投屏"}).click();
     await page.waitForFunction(()=>window.frameOptions.active===true);
     assert.equal(await page.evaluate(()=>window.geometry.presentation),"sidebar","docking does not blank the source before the floating frame");
     await page.evaluate(()=>window.setEmbedded(false));
     await page.waitForFunction(()=>window.frameOptions.active===true);
-    assert.equal(await page.evaluate(()=>window.frameOptions.allowFrameFallback),false,"floating view uses the same video policy");
+    assert.equal(await page.evaluate(()=>window.frameOptions.worker),true,"floating view uses the same dedicated video worker");
     const screen=await page.locator("canvas").boundingBox();assert.ok(screen.y<=38&&screen.y+screen.height>=757);
     recording={serial:"phone",ownerId:"desktop-media",recordingId:"recording-limit",startedAt:new Date().toISOString(),phase:"recording"};
     await page.getByRole("button",{name:"停止录屏",exact:true}).waitFor();

@@ -11,13 +11,15 @@ test("workbench preserves fenced tool actions without a hidden viewer", () => {
   assert.doesNotMatch(source, /useHarmonyLiveFrame|<canvas|frameZoom/);
   assert.match(source, /onMaximizedChange\(!maximized\)/);
 });
-test("only the independent mirror consumes frames and has no input handlers or bottom controls", () => {
-  assert.match(mirror, /useHarmonyLiveFrame/);
+test("only the independent mirror consumes frames and input is an explicit opt-in", () => {
+  assert.match(mirror, /useHarmonyMirror/);
   assert.doesNotMatch(mirror, /!state.minimized/);
-  assert.match(mirror, /<canvas/);
-  assert.doesNotMatch(mirror, /onPointer|onMouse|<footer|action: "(?:tap|swipe|input_text|press_key)"/);
-  assert.doesNotMatch(mirror, /setScale|画面缩放/);
-  assert.match(mirror, /allowFrameFallback: false/);
+  assert.match(mirror, /ref=\{live.surfaceRef\}/);
+  assert.match(mirror, /\[controlEnabled, setControlEnabled\] = useState\(false\)/);
+  assert.match(mirror, /enabled: controlEnabled && live.state === "live" && presenting/);
+  assert.match(mirror, /setControlEnabled\(false\)/);
+  assert.match(mirror, /useMirrorInput/);
+  assert.match(mirror, /画面缩放/);
   assert.doesNotMatch(mirror, /initialize_mirror|onEnableVideo/);
 });
 test("media results use shared dialogs and stable recording identities independently of input leases", () => {
