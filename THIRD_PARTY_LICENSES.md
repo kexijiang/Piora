@@ -2,9 +2,9 @@
 
 > Deterministically generated from the committed npm lockfile. Do not edit by hand; run `npm run licenses:generate`.
 
-Lockfile SHA-256: `8b4bb44a1e674b59589b8e2f753bcd450fce66b5f541c92dea4a1788a72ae102`
+Lockfile SHA-256: `64a492d5c5faf8cf6d7602d6278518784f4a36794c2821d170f5a91937149353`
 
-Unique locked packages: **1261**. Runtime packages: **757**. Build/development-only packages: **504**.
+Unique locked packages: **1273**. Runtime packages: **769**. Build/development-only packages: **504**.
 
 This source inventory records lockfile package-declared license labels plus exact version-scoped reviewed declarations before reviewed postinstall replacements. The packaged application additionally contains a build-derived SBOM, the final package-copy inventory, every published LICENSE/LICENCE/COPYING/NOTICE file, and version-scoped reviewed upstream fallbacks when a compiled npm package omits its required license text. A runtime package marked `UNDECLARED` fails generation.
 
@@ -163,15 +163,27 @@ Every locked package declares a license.
 | `@microsoft/winappcli` | `0.8.0` | MIT | Yes |
 | `@mixmark-io/domino` | `2.2.0` | BSD-2-Clause | No |
 | `@modelcontextprotocol/sdk` | `1.32.2` | MIT | No |
-| `@next/env` | `16.4.6` | MIT | No |
-| `@next/swc-darwin-arm64` | `16.4.6` | MIT | Yes |
-| `@next/swc-darwin-x64` | `16.4.6` | MIT | Yes |
-| `@next/swc-linux-arm64-gnu` | `16.4.6` | MIT | Yes |
-| `@next/swc-linux-arm64-musl` | `16.4.6` | MIT | Yes |
-| `@next/swc-linux-x64-gnu` | `16.4.6` | MIT | Yes |
-| `@next/swc-linux-x64-musl` | `16.4.6` | MIT | Yes |
-| `@next/swc-win32-arm64-msvc` | `16.4.6` | MIT | Yes |
-| `@next/swc-win32-x64-msvc` | `16.4.6` | MIT | Yes |
+| `@next/env` | `16.5.0` | MIT | No |
+| `@next/safe-image-optimization` | `0.0.5` | MIT | No |
+| `@next/safe-image-optimization-darwin-arm64` | `0.0.5` | MIT | Yes |
+| `@next/safe-image-optimization-darwin-x64` | `0.0.5` | MIT | Yes |
+| `@next/safe-image-optimization-freebsd-wasm` | `0.0.5` | MIT | Yes |
+| `@next/safe-image-optimization-linux-arm64-gnu` | `0.0.5` | MIT | Yes |
+| `@next/safe-image-optimization-linux-arm64-musl` | `0.0.5` | MIT | Yes |
+| `@next/safe-image-optimization-linux-riscv64-gnu` | `0.0.5` | MIT | Yes |
+| `@next/safe-image-optimization-linux-x64-gnu` | `0.0.5` | MIT | Yes |
+| `@next/safe-image-optimization-linux-x64-musl` | `0.0.5` | MIT | Yes |
+| `@next/safe-image-optimization-webcontainers-wasm` | `0.0.5` | MIT | Yes |
+| `@next/safe-image-optimization-win32-arm64-msvc` | `0.0.5` | MIT | Yes |
+| `@next/safe-image-optimization-win32-x64-msvc` | `0.0.5` | MIT | Yes |
+| `@next/swc-darwin-arm64` | `16.5.0` | MIT | Yes |
+| `@next/swc-darwin-x64` | `16.5.0` | MIT | Yes |
+| `@next/swc-linux-arm64-gnu` | `16.5.0` | MIT | Yes |
+| `@next/swc-linux-arm64-musl` | `16.5.0` | MIT | Yes |
+| `@next/swc-linux-x64-gnu` | `16.5.0` | MIT | Yes |
+| `@next/swc-linux-x64-musl` | `16.5.0` | MIT | Yes |
+| `@next/swc-win32-arm64-msvc` | `16.5.0` | MIT | Yes |
+| `@next/swc-win32-x64-msvc` | `16.5.0` | MIT | Yes |
 | `@oozcitak/dom` | `1.15.10` | MIT | No |
 | `@oozcitak/infra` | `1.0.8` | MIT | No |
 | `@oozcitak/url` | `1.0.4` | MIT | No |
@@ -194,7 +206,7 @@ Every locked package declares a license.
 | `@smithy/types` | `4.19.0` | Apache-2.0 | No |
 | `@sqlite.org/sqlite-wasm` | `3.54.1-build1` | Apache-2.0 | No |
 | `@stablelib/base64` | `1.0.1` | MIT | No |
-| `@swc/helpers` | `0.5.23` | Apache-2.0 | No |
+| `@swc/helpers` | `0.5.24` | Apache-2.0 | No |
 | `@types/d3` | `7.4.3` | MIT | No |
 | `@types/d3-array` | `3.2.2` | MIT | No |
 | `@types/d3-axis` | `3.0.6` | MIT | No |
@@ -593,7 +605,7 @@ Every locked package declares a license.
 | `nan` | `2.28.0` | MIT | Yes |
 | `nanoid` | `3.3.20` | MIT | No |
 | `negotiator` | `1.1.0` | MIT | No |
-| `next` | `16.4.6` | MIT | No |
+| `next` | `16.5.0` | MIT | No |
 | `node-addon-api` | `7.1.1` | MIT | No |
 | `node-domexception` | `1.0.0` | MIT | No |
 | `node-fetch` | `3.3.2` | MIT | No |
@@ -710,7 +722,7 @@ Every locked package declares a license.
 | `style-to-object` | `1.0.14` | MIT | No |
 | `styled-jsx` | `5.1.6` | MIT | No |
 | `stylis` | `4.4.0` | MIT | No |
-| `tar` | `8.0.5` | BlueOak-1.0.0 | No |
+| `tar` | `8.1.2` | BlueOak-1.0.0 | No |
 | `tar-stream` | `3.2.1` | MIT | No |
 | `teen_process` | `2.3.3` | Apache-2.0 | No |
 | `teex` | `1.0.1` | MIT | No |
@@ -840,7 +852,7 @@ Archive SHA-256: `02fe458be20493fbdf43f61ea20610b811ee6c738ab1676c61b9cfcd1a33c8
 | `@malept/flatpak-bundler` | `0.4.0` | MIT | No |
 | `@napi-rs/wasm-runtime` | `0.2.12` | MIT | Yes |
 | `@napi-rs/wasm-runtime` | `1.2.2` | MIT | Yes |
-| `@next/eslint-plugin-next` | `16.4.6` | MIT | No |
+| `@next/eslint-plugin-next` | `16.5.0` | MIT | No |
 | `@noble/hashes` | `1.4.0` | MIT | No |
 | `@noble/hashes` | `1.8.0` | MIT | No |
 | `@nodelib/fs.scandir` | `2.1.5` | MIT | No |
@@ -1019,7 +1031,7 @@ Archive SHA-256: `02fe458be20493fbdf43f61ea20610b811ee6c738ab1676c61b9cfcd1a33c8
 | `es6-error` | `4.1.1` | MIT | Yes |
 | `escape-string-regexp` | `4.0.0` | MIT | No |
 | `eslint` | `10.16.0` | MIT | No |
-| `eslint-config-next` | `16.4.6` | MIT | No |
+| `eslint-config-next` | `16.5.0` | MIT | No |
 | `eslint-import-resolver-node` | `0.3.9` | MIT | No |
 | `eslint-import-resolver-typescript` | `3.10.1` | ISC | No |
 | `eslint-module-utils` | `2.12.1` | MIT | No |
