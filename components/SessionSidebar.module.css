@@ -386,9 +386,14 @@
   background: transparent;
 }
 
+.chatSectionExpanded {
+  min-height: 68px;
+  flex: 1 1 auto;
+}
+
 .chatSessionList {
   min-height: 0;
-  max-height: min(240px, 34vh);
+  flex: 1 1 auto;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 4px 1px 8px;

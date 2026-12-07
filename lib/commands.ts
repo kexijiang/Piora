@@ -1,4 +1,5 @@
 import { filterFileEntries } from "./file-fuzzy.ts";
+import { createChatCommandCatalog } from "./chat-command-input.ts";
 import type { ChatCommandCatalog, ChatCommandDescriptor } from "./chat-command-types";
 
 export type CommandGroup = "navigate" | "session" | "model" | "panel" | "settings" | "git";
@@ -110,19 +111,80 @@ export const GUI_COMMANDS: Command[] = [
   command("git.refresh", "git", "commands.refreshGit", { needs: "git" }),
 ];
 
+export function resolveSlashCommandCatalog(commands: PiSlashCommand[], catalog?: ChatCommandCatalog): ChatCommandCatalog {
+  if (!catalog?.commands.length) {
+    const fallback = createChatCommandCatalog(commands);
+    return catalog?.diagnostics.length
+      ? { ...fallback, diagnostics: [...fallback.diagnostics, ...catalog.diagnostics] }
+      : fallback;
+  }
+
+  const knownNames = new Set(catalog.commands.map(command => command.name));
+  const missing = commands.filter(command => !knownNames.has(command.name));
+  if (!missing.length) return catalog;
+
+  const fallback = createChatCommandCatalog(missing);
+  return {
+    ...catalog,
+    commands: [...catalog.commands, ...fallback.commands.filter(command => command.source !== "builtin")],
+    diagnostics: [...catalog.diagnostics, ...fallback.diagnostics],
+  };
+}
+
 export function buildSlashCommandRegistry(commands: PiSlashCommand[], busy: boolean, catalog?: ChatCommandCatalog): SlashCommandPaletteItem[] {
-  if (catalog) return catalog.commands.map(command => ({ ...command, description: command.source === "builtin" ? BUILTIN_SLASH_COMMANDS.find(item => item.name === command.name)?.description ?? "chatCommands.unsupported" : command.description } as SlashCommandPaletteItem));
-  return [...BUILTIN_SLASH_COMMANDS.map(command => ({ ...command, ...(busy ? { busyBehavior: "wait" as const } : {}) })), ...commands];
+  const resolved = resolveSlashCommandCatalog(commands, catalog);
+  if (catalog?.commands.length) {
+    return resolved.commands.map(command => ({
+      ...command,
+      description: command.source === "builtin"
+        ? BUILTIN_SLASH_COMMANDS.find(item => item.name === command.name)?.description ?? "chatCommands.unsupported"
+        : command.description,
+    } as SlashCommandPaletteItem));
+  }
+  return [
+    ...BUILTIN_SLASH_COMMANDS.map(command => ({ ...command, ...(busy ? { busyBehavior: "wait" as const } : {}) })),
+    ...resolved.commands.filter(command => command.source !== "builtin") as SlashCommandPaletteItem[],
+  ];
 }
 
 export function getSlashCommandDescription(command: SlashCommandPaletteItem, t: (key: string) => string): string {
   return command.source === "builtin" ? t(command.description) : command.description ?? "";
 }
 
+function isSubsequence(needle: string, haystack: string): boolean {
+  let matched = 0;
+  for (let index = 0; index < haystack.length && matched < needle.length; index++) {
+    if (haystack.charCodeAt(index) === needle.charCodeAt(matched)) matched++;
+  }
+  return matched === needle.length;
+}
+
+function scoreSlashCommand(item: SlashCommandPaletteItem, query: string, t: (key: string) => string): number {
+  const fullName = item.name.toLowerCase();
+  const bareName = item.source === "skill" && fullName.startsWith("skill:") ? fullName.slice(6) : fullName;
+  if (bareName === query || fullName === query) return 100;
+  if (bareName.startsWith(query)) return 90;
+  if (fullName.startsWith(query)) return 85;
+  if (bareName.includes(query)) return 70;
+  if (fullName.includes(query)) return 65;
+  if (isSubsequence(query, bareName)) return 50;
+  if (isSubsequence(query, fullName)) return 45;
+  const description = getSlashCommandDescription(item, t).toLowerCase();
+  if (description.includes(query)) return 30;
+  return isSubsequence(query, `${fullName} ${description}`) ? 10 : 0;
+}
+
 export function filterSlashCommandRegistry(commands: SlashCommandPaletteItem[], query: string, t: (key: string) => string): SlashCommandPaletteItem[] {
-  const indexed = commands.map((item, index) => ({ path: `${item.name} ${getSlashCommandDescription(item, t)}`, isDir: false, index }));
-  const matches = filterFileEntries(indexed, query, commands.length);
-  return matches.map((match) => commands[(match as typeof indexed[number]).index]);
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) return commands;
+  const scored: Array<{ command: SlashCommandPaletteItem; score: number; index: number }> = [];
+  for (let index = 0; index < commands.length; index++) {
+    const command = commands[index];
+    const score = scoreSlashCommand(command, normalized, t);
+    if (score > 0) scored.push({ command, score, index });
+  }
+  scored.sort((left, right) => right.score - left.score || left.index - right.index);
+  return scored.map(entry => entry.command);
 }
 
 export function filterGuiCommands(commands: Command[], query: string, title: (command: Command) => string): Command[] {

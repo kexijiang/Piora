@@ -35,7 +35,7 @@ interface Props {
   onReorderSessions: (sourceId: string, targetId: string, position: "before" | "after") => void;
 }
 
-const PROJECT_DRAG_MOVE_THRESHOLD = 7;
+const PROJECT_DRAG_MOVE_THRESHOLD = 12;
 
 interface ProjectDragState {
   sourceRoot: string;
@@ -63,10 +63,15 @@ export function SidebarProjectArea(props: Props) {
     const handlePointerMove = (event: PointerEvent) => {
       const candidate = candidateRef.current;
       if (!candidate || event.pointerId !== candidate.pointerId) return;
-      const activeDrag = dragRef.current;
-      if (!activeDrag) return;
       if (!candidate.moved && Math.hypot(event.clientX - candidate.x, event.clientY - candidate.y) < PROJECT_DRAG_MOVE_THRESHOLD) return;
-      candidate.moved = true;
+      let activeDrag = dragRef.current;
+      if (!candidate.moved || !activeDrag) {
+        candidate.moved = true;
+        activeDrag = { sourceRoot: candidate.root, targetRoot: null, position: "after" };
+        dragRef.current = activeDrag;
+        setDragState(activeDrag);
+        window.getSelection()?.removeAllRanges();
+      }
 
       event.preventDefault();
       const scroll = projectScrollRef.current;
@@ -125,10 +130,6 @@ export function SidebarProjectArea(props: Props) {
     if ((event.target as Element).closest("[data-project-drag-ignore]")) return;
     suppressClickRef.current = null;
     candidateRef.current = { pointerId: event.pointerId, root, x: event.clientX, y: event.clientY, moved: false };
-    const next: ProjectDragState = { sourceRoot: root, targetRoot: null, position: "after" };
-    dragRef.current = next;
-    setDragState(next);
-    window.getSelection()?.removeAllRanges();
   }, []);
 
   const suppressProjectClick = useCallback((root: string, event: ReactMouseEvent<HTMLElement>) => {

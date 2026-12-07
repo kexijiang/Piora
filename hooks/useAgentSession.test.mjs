@@ -12,7 +12,8 @@ const { buildLocalFilePrompt } = await createJiti(import.meta.url).import("../li
 const { normalizeToolCalls } = await createJiti(import.meta.url).import("../lib/normalize.ts");
 const { replaceFailedPromptMessage } = await createJiti(import.meta.url).import("../lib/prompt-recovery.ts");
 const { chatHistoryUrl, isSessionChatHistory, readChatHistorySnapshot } = await createJiti(import.meta.url).import("../lib/chat-history-client.ts");
-const { persistentChatInputOptions } = await createJiti(import.meta.url).import("../lib/chat-command-input.ts");
+const { createChatCommandCatalog, persistentChatInputOptions } = await createJiti(import.meta.url).import("../lib/chat-command-input.ts");
+const { resolveSlashCommandCatalog } = await createJiti(import.meta.url).import("../lib/commands.ts");
 const { PromptErrorNotices } = await createJiti(import.meta.url).import("../lib/prompt-error-notices.ts");
 const { getAssistantErrorMessage } = await createJiti(import.meta.url).import("../lib/message-display.ts");
 const { interruptionFromCommandState } = await createJiti(import.meta.url).import("../lib/prompt-interruption.ts");
@@ -20,7 +21,6 @@ const { classifyWorkflowLoadException, parseWorkflowLoadResponseError } = await 
 const { clearWorkflowSnapshotCache, mergeWorkflowSnapshot } = await createJiti(import.meta.url).import("../lib/workflow/client-cache.ts");
 const {
   EventStreamConnectionError: RealEventStreamConnectionError,
-  logEventStreamHandshakeFailure,
   observeEventStreamNonBlocking,
   shouldRetryEventStreamHandshake,
 } = await createJiti(import.meta.url).import("./session/event-stream-connection.ts");
@@ -80,26 +80,47 @@ test("command catalog requests cannot overwrite a switched session or a newer ca
     setSlashCommands(value) { env.commands = value; }, setCommandCatalog(value) { env.catalog = value; },
     setSlashCommandsError(value) { env.error = value; }, setSlashCommandsLoading(value) { env.loading = value; },
     sendAgentCommand: () => new Promise((resolve, reject) => pending.push({ resolve, reject })),
+    resolveSlashCommandCatalog,
   };
   const js = ts.transpileModule(callbacks, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
   const load = new Function("env", `with(env) { ${js}; return loadSlashCommands; }`)(env);
   const old = load();
   env.sessionIdRef.current = "new";
   const fresh = load();
-  pending[1].resolve({ commands: [{ name: "new-command" }], catalog: { revision: "new" } });
+  const emptyCatalog = createChatCommandCatalog([]);
+  const addedSkill = { name: "skill:xiaoyi-env", source: "skill" };
+  pending[1].resolve({ commands: [addedSkill], catalog: { ...emptyCatalog, revision: "new" } });
   await fresh;
-  pending[0].resolve({ commands: [{ name: "old-command" }], catalog: { revision: "old" } });
+  pending[0].resolve({ commands: [{ name: "old-command", source: "extension" }], catalog: { ...emptyCatalog, revision: "old" } });
   await old;
   assert.equal(env.catalog.revision, "new");
-  assert.deepEqual(env.commands, [{ name: "new-command" }]);
+  assert.deepEqual(env.commands, [addedSkill]);
+  assert.equal(env.catalog.commands.find(command => command.name === addedSkill.name)?.source, "skill");
   const staleFailure = load();
   const newest = load();
-  pending[3].resolve({ commands: [], catalog: { revision: "newest" } });
+  pending[3].resolve({ commands: [addedSkill], catalog: { ...emptyCatalog, revision: "newest" } });
   await newest;
   pending[2].reject(new Error("old request failed"));
   await staleFailure;
   assert.equal(env.catalog.revision, "newest");
   assert.equal(env.error, null);
+  assert.equal(env.loading, false);
+
+  // Subsequent reload failure preserves previously loaded commands and surfaces the error.
+  const previousCatalog = env.catalog;
+  const failing = load();
+  pending[4].reject(new Error("rpc unavailable"));
+  await failing;
+  assert.deepEqual(env.commands, [addedSkill]);
+  assert.equal(env.catalog, previousCatalog);
+  assert.equal(env.error, "rpc unavailable");
+  assert.equal(env.loading, false);
+
+  // New-session creation failure surfaces error and clears loading instead of throwing silently.
+  env.sessionIdRef.current = null;
+  env.ensureNewSession = async () => { throw new Error("cwd unavailable"); };
+  await load();
+  assert.equal(env.error, "cwd unavailable");
   assert.equal(env.loading, false);
 });
 

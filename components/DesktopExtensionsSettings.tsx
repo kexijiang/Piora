@@ -40,7 +40,7 @@ function ExtensionCard({ entry, update }: {
   }
 
   const options = capabilities.includes("sync-tasks") ? ["autoStart", "syncTasks"] as const : ["autoStart"] as const;
-  return <article data-desktop-extension={manifest.id}>
+  return <article className={styles.extensionCard} data-desktop-extension={manifest.id}>
     <SettingsRow title={<span className={styles.identity} role="heading" aria-level={3}><AliIcon name={pet ? "cat-face" : "smile-face"} size={18} strokeWidth={1.7} />{manifest.name}</span>}
       description={<>{manifest.version} · {t(pet ? "desktopExtensions.petDescription" : "desktopExtensions.memeDescription")}</>}>
       <span className={styles.state} role="status">{t(state ? `desktopExtensions.state.${state.phase}` : "desktopExtensions.unavailable")}</span>
@@ -126,7 +126,9 @@ export function DesktopExtensionsSettings() {
       {available !== false && !entries && !error && <p role="status">{t("desktopExtensions.loading")}</p>}
       {error && <p className={controls.statusError} role="alert">{error}</p>}
       {!!entries?.length && <SettingsSection title={t("desktopExtensions.catalog")}>
-        {entries.map(entry => <ExtensionCard key={entry.manifest.id} entry={entry} update={update} />)}
+        <div className={styles.extensionList}>
+          {entries.map(entry => <ExtensionCard key={entry.manifest.id} entry={entry} update={update} />)}
+        </div>
       </SettingsSection>}
     </SettingsPage>
   </section>;

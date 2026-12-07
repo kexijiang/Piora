@@ -13,7 +13,7 @@
 
 .dialog {
   --settings-accent: var(--accent);
-  --settings-accent-ink: var(--text);
+  --settings-accent-ink: #fff;
   --settings-rail: color-mix(in srgb, var(--bg-panel) 92%, var(--bg));
   --settings-rule: color-mix(in srgb, var(--border) 84%, transparent);
   --text-xs: calc(var(--ui-font-size, 14px) * .9);
@@ -30,6 +30,17 @@
   overflow: hidden;
   scrollbar-color: var(--scrollbar-thumb) transparent;
   background: var(--bg);
+}
+
+:global(html.dark) .dialog,
+:global(html[data-theme="midnight"]) .dialog,
+:global(html[data-theme="forest"]) .dialog,
+:global(html[data-theme="cyber"]) .dialog,
+:global(html[data-theme="ember"]) .dialog,
+:global(html[data-theme="anime-magic"]) .dialog,
+:global(html[data-theme="anime-neon"]) .dialog,
+:global(html[data-theme="anime-star"]) .dialog {
+  --settings-accent-ink: #111113;
 }
 
 :global(html[data-theme="light"]) .dialog {
@@ -149,8 +160,8 @@
 }
 
 .navSearch:focus-within {
-  outline: 1px solid var(--input-focus-color, var(--accent));
-  outline-offset: -1px;
+  border-color: color-mix(in srgb, var(--input-focus-color, var(--settings-accent, var(--accent))) 60%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--input-focus-color, var(--settings-accent, var(--accent))) 14%, transparent);
 }
 
 .navSearch input {

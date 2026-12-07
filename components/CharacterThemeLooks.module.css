@@ -7,11 +7,12 @@
 .groups { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .groups button { padding: 5px 10px; font: inherit; font-size: var(--text-xs); border-radius: 18px; border: 1px solid var(--border); background: var(--bg-panel); color: var(--text-muted); cursor: pointer; }
 .groups button[aria-pressed="true"] { background: var(--btn-primary-bg); color: var(--btn-primary-fg); border-color: transparent; }
-.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding: 3px; }
-.card { display: flex; flex-direction: column; min-width: 0; padding: 5px; gap: 7px; text-align: left; background: var(--bg-panel); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-control); cursor: pointer; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; padding: 3px; }
+.card { display: flex; flex-direction: column; min-width: 0; padding: 5px; gap: 6px; text-align: left; background: var(--bg-panel); color: var(--text); border: 0; border-radius: var(--radius-control); cursor: pointer; transition: background 120ms ease-out; }
+.card:hover:not(:disabled) { background: var(--bg-hover); }
 .card[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: -1px; background: var(--bg-selected); }
 .card:disabled, .restore:disabled { cursor: not-allowed; opacity: .6; }
-.artwork { position: relative; display: block; width: 100%; aspect-ratio: 16 / 10; border-radius: 6px; overflow: hidden; }
+.artwork { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; }
 .artwork img { width: 100%; height: 100%; object-fit: cover; }
 .check { position: absolute; right: 7px; top: 7px; background: var(--btn-primary-bg); color: var(--btn-primary-fg); border-radius: 50%; width: 20px; height: 20px; display: grid; place-items: center; font-size: var(--text-xs); }
 .caption { display: flex; align-items: baseline; justify-content: space-between; gap: 5px; padding: 0 3px; font-size: var(--text-xs); }
@@ -21,5 +22,4 @@
 .colors i { width: 20px; height: 4px; border-radius: 3px; border: 1px solid color-mix(in srgb, var(--text) 8%, transparent); }
 .credits { display: inline-block; margin-top: 9px; font-size: var(--text-xs); color: var(--text-muted); text-underline-offset: 3px; }
 .section button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-@container character-themes (max-width: 740px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } }
 @container character-themes (max-width: 310px) { .grid { grid-template-columns: minmax(0, 1fr); } }

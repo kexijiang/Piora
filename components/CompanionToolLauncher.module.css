@@ -1,6 +1,6 @@
 .launcher { display: grid; gap: 10px; }
 .search { display: flex; align-items: center; gap: 12px; padding: 9px 14px; border: 1px solid var(--border); border-radius: var(--radius-surface); background: var(--bg-panel); color: var(--text-muted); }
-.search:focus-within { outline: 1px solid var(--input-focus-color, var(--pocket-accent)); outline-offset: -1px; }
+.search:focus-within { border-color: color-mix(in srgb, var(--input-focus-color, var(--pocket-accent)) 60%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--input-focus-color, var(--pocket-accent)) 14%, transparent); }
 .launcher .search input { width: 0; flex: 1; padding: 8px 0; border: 0; background: transparent; box-shadow: none !important; font-size: var(--text-base); }
 .search input:focus:enabled { outline: 0; }
 .search kbd { font-size: calc(var(--ui-font-size) * 12 / 14); opacity: .55; }

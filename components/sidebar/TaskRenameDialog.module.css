@@ -45,8 +45,8 @@
 }
 
 .field:focus-within {
-  outline: 1px solid var(--input-focus-color, var(--accent));
-  outline-offset: -1px;
+  border-color: color-mix(in srgb, var(--input-focus-color, var(--accent)) 60%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--input-focus-color, var(--accent)) 14%, transparent);
 }
 
 .field input {

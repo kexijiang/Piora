@@ -51,7 +51,7 @@
 .error { color: #f08c96; background: #f08c960a; padding: 8px 14px; overflow-wrap: anywhere; }
 .composer { position: relative; flex-shrink: 0; padding: 8px 12px 10px; border-top: 1px solid #ffffff09; }
 .commandInput { display: flex; gap: 8px; align-items: center; padding: 5px 7px 5px 11px; border: 1px solid #ffffff19; border-radius: var(--radius-control); background: #171e26; transition: border-color 120ms; }
-.commandInput:focus-within { outline: 1px solid var(--input-focus-color, #80d4c4); outline-offset: -1px; }
+.commandInput:focus-within { border-color: color-mix(in srgb, var(--input-focus-color, #80d4c4) 68%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--input-focus-color, #80d4c4) 16%, transparent); }
 .promptMark { color: #80d4c4; font: var(--text-base) var(--font-mono); }
 .commandInput input { flex: 1; min-width: 0; border: 0; outline: none; background: none; color: #e2eaf4; font: var(--text-sm)/1.7 var(--font-mono); }
 .commandInput input::placeholder { color: #7d8b9b; font: var(--text-xs) var(--font-sans, sans-serif); }

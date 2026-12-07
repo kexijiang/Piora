@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { DefaultResourceLoader, getAgentDir, SessionManager, SettingsManager, type SlashCommandInfo } from "@earendil-works/pi-coding-agent";
 import { resolveSessionAgentRuntimeProfile } from "../agent-profile-store";
 import type { AgentRuntimeProfile } from "../agent-runtime-profile";
@@ -7,6 +8,7 @@ import { NativeMcpController } from "../native-mcp";
 import { isLegacyNotesSession } from "../notes-session";
 import { resolveSessionPath } from "../session-reader";
 import { SessionRuntimeResolverError } from "../session-runtime-resolver";
+import { formatSkillDiagnostics } from "./commands/session-commands";
 
 /**
  * Load slash command metadata for an idle/unstarted session without creating an
@@ -27,36 +29,57 @@ export async function readColdSessionCommands(
     return { commands: [] as SlashCommandInfo[], catalog: createChatCommandCatalog([]) };
   }
 
-  const cwd = manager.getCwd() || process.cwd();
+  const rawCwd = manager.getCwd();
+  const cwd = rawCwd && existsSync(rawCwd) ? rawCwd : process.cwd();
   const agentDir = getAgentDir();
   const settingsManager = SettingsManager.create(cwd, agentDir);
-  const plan = await resolveExtensionLoadPlan({ cwd, agentDir, settingsManager, profile: runtimeProfile });
-  const nativeMcp = new NativeMcpController(cwd, agentDir);
-  const loader = new DefaultResourceLoader({
-    cwd,
-    agentDir,
-    settingsManager,
-    additionalExtensionPaths: plan.enabledPaths,
-    noExtensions: true,
-    extensionFactories: nativeMcp.factories,
-    extensionsOverride: (result) => applyExtensionLoadPlan(result, plan),
-  });
-  await loader.reload();
+  const resourceDiagnostics: string[] = [];
+
+  let loader: DefaultResourceLoader;
+  let plan: Awaited<ReturnType<typeof resolveExtensionLoadPlan>> | null = null;
+  try {
+    const extensionPlan = await resolveExtensionLoadPlan({ cwd, agentDir, settingsManager, profile: runtimeProfile });
+    const nativeMcp = new NativeMcpController(cwd, agentDir);
+    loader = new DefaultResourceLoader({
+      cwd,
+      agentDir,
+      settingsManager,
+      additionalExtensionPaths: extensionPlan.enabledPaths,
+      noExtensions: true,
+      extensionFactories: nativeMcp.factories,
+      extensionsOverride: (result) => applyExtensionLoadPlan(result, extensionPlan),
+    });
+    await loader.reload();
+    plan = extensionPlan;
+  } catch (error) {
+    // Isolate extension/MCP discovery failures so skills and prompt templates
+    // remain available in the slash-command palette.
+    resourceDiagnostics.push(`extension:error: ${error instanceof Error ? error.message : String(error)}`);
+    loader = new DefaultResourceLoader({
+      cwd,
+      agentDir,
+      settingsManager,
+      noExtensions: true,
+    });
+    await loader.reload();
+  }
 
   const commands: SlashCommandInfo[] = [];
-  const seenExtensions = new Set<string>();
-  const loaded = applyExtensionLoadPlan(loader.getExtensions(), plan);
-  for (const extension of loaded.extensions) {
-    for (const registered of extension.commands.values()) {
-      const name = (registered as { invocationName?: string; name?: string }).invocationName ?? registered.name;
-      if (!name || seenExtensions.has(name)) continue;
-      seenExtensions.add(name);
-      commands.push({
-        name,
-        description: registered.description,
-        source: "extension",
-        sourceInfo: extension.sourceInfo,
-      });
+  if (plan) {
+    const seenExtensions = new Set<string>();
+    const loaded = applyExtensionLoadPlan(loader.getExtensions(), plan);
+    for (const extension of loaded.extensions) {
+      for (const registered of extension.commands.values()) {
+        const name = (registered as { invocationName?: string; name?: string }).invocationName ?? registered.name;
+        if (!name || seenExtensions.has(name)) continue;
+        seenExtensions.add(name);
+        commands.push({
+          name,
+          description: registered.description,
+          source: "extension",
+          sourceInfo: extension.sourceInfo,
+        });
+      }
     }
   }
   const templates = loader.getPrompts().prompts;
@@ -68,7 +91,8 @@ export async function readColdSessionCommands(
       sourceInfo: template.sourceInfo,
     });
   }
-  for (const skill of loader.getSkills().skills) {
+  const loadedSkills = loader.getSkills();
+  for (const skill of loadedSkills.skills) {
     commands.push({
       name: `skill:${skill.name}`,
       description: skill.description,
@@ -76,7 +100,8 @@ export async function readColdSessionCommands(
       sourceInfo: skill.sourceInfo,
     });
   }
-  const catalog = createChatCommandCatalog(commands.map(item => {
+  resourceDiagnostics.push(...formatSkillDiagnostics(loadedSkills.diagnostics));
+  const baseCatalog = createChatCommandCatalog(commands.map(item => {
     const template = item.source === "prompt" ? templates.find(candidate => candidate.name === item.name) : undefined;
     return {
       ...item,
@@ -84,5 +109,8 @@ export async function readColdSessionCommands(
       ...(template?.content !== undefined ? { usesTemplateArguments: templateUsesArguments(template.content) } : {}),
     };
   }));
+  const catalog = resourceDiagnostics.length > 0
+    ? { ...baseCatalog, diagnostics: [...baseCatalog.diagnostics, ...resourceDiagnostics] }
+    : baseCatalog;
   return { commands, catalog };
 }

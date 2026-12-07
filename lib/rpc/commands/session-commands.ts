@@ -110,15 +110,33 @@ export function handleGetSessionStatsCommand(host: RpcCommandHost) {
   };
 }
 
-export function handleGetCommandsCommand(host: RpcCommandHost) {
+export function formatSkillDiagnostics(
+  diagnostics: ReadonlyArray<{ type?: string; message?: string; path?: string }> | undefined,
+): string[] {
+  if (!diagnostics?.length) return [];
+  const messages: string[] = [];
+  for (const item of diagnostics) {
+    if (!item || (item.type !== "error" && item.type !== "warning" && item.type !== "collision")) continue;
+    const summary = [item.path, item.message].filter((part): part is string => typeof part === "string" && part.trim().length > 0).join(": ");
+    if (summary) messages.push(`skill:${item.type}: ${summary}`);
+  }
+  return messages;
+}
+
+export function handleGetCommandsCommand(host: RpcCommandHost, extraDiagnostics: string[] = []) {
   const commands: SlashCommandInfo[] = [];
-  for (const registered of host.inner.extensionRunner.getRegisteredCommands()) {
-    commands.push({
-      name: registered.invocationName,
-      description: registered.description,
-      source: "extension",
-      sourceInfo: registered.sourceInfo,
-    });
+  const resourceDiagnostics = [...extraDiagnostics];
+  try {
+    for (const registered of host.inner.extensionRunner.getRegisteredCommands()) {
+      commands.push({
+        name: registered.invocationName,
+        description: registered.description,
+        source: "extension",
+        sourceInfo: registered.sourceInfo,
+      });
+    }
+  } catch (error) {
+    resourceDiagnostics.push(`extension:error: ${error instanceof Error ? error.message : String(error)}`);
   }
   for (const template of host.inner.promptTemplates) {
     commands.push({
@@ -128,7 +146,8 @@ export function handleGetCommandsCommand(host: RpcCommandHost) {
       sourceInfo: template.sourceInfo,
     });
   }
-  for (const skill of host.inner.resourceLoader.getSkills().skills) {
+  const loadedSkills = host.inner.resourceLoader.getSkills();
+  for (const skill of loadedSkills.skills) {
     commands.push({
       name: `skill:${skill.name}`,
       description: skill.description,
@@ -136,7 +155,8 @@ export function handleGetCommandsCommand(host: RpcCommandHost) {
       sourceInfo: skill.sourceInfo,
     });
   }
-  const catalog = createChatCommandCatalog(commands.map(item => {
+  resourceDiagnostics.push(...formatSkillDiagnostics(loadedSkills.diagnostics));
+  const baseCatalog = createChatCommandCatalog(commands.map(item => {
     const template = item.source === "prompt" ? host.inner.promptTemplates.find(candidate => candidate.name === item.name) : undefined;
     return {
       ...item,
@@ -144,6 +164,9 @@ export function handleGetCommandsCommand(host: RpcCommandHost) {
       ...(template?.content !== undefined ? { usesTemplateArguments: templateUsesArguments(template.content) } : {}),
     };
   }));
+  const catalog = resourceDiagnostics.length > 0
+    ? { ...baseCatalog, diagnostics: [...baseCatalog.diagnostics, ...resourceDiagnostics] }
+    : baseCatalog;
   return { commands, catalog };
 }
 

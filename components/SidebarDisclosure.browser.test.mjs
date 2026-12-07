@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url);
 const { webpack } = require("next/dist/compiled/webpack/webpack.js");
 const repo = path.resolve(import.meta.dirname, "..");
 
-test("sidebar projects page sessions in fives, drag immediately and preserve disclosure state", { timeout: 180000 }, async () => {
+test("sidebar preserves disclosure, separates project clicks and drags, and scrolls expanded chat lists", { timeout: 180000 }, async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "piora-sidebar-disclosure-"));
   let browser;
   try {
@@ -21,6 +21,7 @@ import {useState} from 'react';import{createRoot}from'react-dom/client';
 import{I18nProvider}from'@/hooks/useI18n';
 import{SidebarProjectArea}from'@/components/sidebar/SidebarProjectArea';
 import{SidebarChatArea}from'@/components/sidebar/SidebarChatArea';
+import{SidebarShell}from'@/components/sidebar/SidebarShell';
 import{RoomSidebarSection}from'@/components/RoomSidebarSection';
 import{useSidebarState}from'@/components/sidebar/useSidebarState';
 import{buildSessionProjectGroups}from'@/lib/session-project-groups';
@@ -31,13 +32,14 @@ const sessions=[make('pinned',1),make('fork',9,'C:/fixture','older'),make('newes
 const groups=buildSessionProjectGroups(sessions,null,[{cwd:'C:/empty'}]);
 window.events={newChat:0,newProject:0,newSession:0,reorder:0,restored:0};window.roomRequests=0;window.roomName='Group';
 window.fetch=async url=>{if(url==='/api/rooms'){window.roomRequests++;return new Response(JSON.stringify({rooms:[{id:'room',name:window.roomName,updatedAt:1,members:[],summary:{lastMessage:{seq:1,author:'Member',content:'Hello'}}}]}))}return new Response(JSON.stringify({sessions:[],runningSessionIds:[],tasks:[],models:[],modelList:[]}))};
-function App(){const state=useSidebarState();const[selected,setSelected]=useState(null);window.setOrder=state.setSessionOrder;window.selectFixtureSession=setSelected;const common={selectedSessionId:selected,runningSessionIds:new Set(['older']),unreadSessionIds:new Set(['fifth']),moveTargets:[],sessionFlags:{pinned:{pinned:true},archived:{archived:true}},sessionOrder:state.sessionOrder,onReorderSessions:(...args)=>{window.events.reorder++;(window.events.sessionReorders??=[]).push(args)}};
-return <I18nProvider><main className='session-sidebar-content' style={{width:320,height:'100vh',overflow:'auto'}}>
+function App(){const state=useSidebarState();const[selected,setSelected]=useState(null);const[chatCount,setChatCount]=useState(1);window.setChatCount=setChatCount;window.setOrder=state.setSessionOrder;window.selectFixtureSession=setSelected;const common={selectedSessionId:selected,runningSessionIds:new Set(['older']),unreadSessionIds:new Set(['fifth']),moveTargets:[],sessionFlags:{pinned:{pinned:true},archived:{archived:true}},sessionOrder:state.sessionOrder,onReorderSessions:(...args)=>{window.events.reorder++;(window.events.sessionReorders??=[]).push(args)}};
+return <I18nProvider><main style={{width:320,height:'100vh'}}><SidebarShell>
 <div className='conversation-toolbar-actions' id='git-toolbar'><GitToolsPopover cwd='C:/fixture' status={{isGitRepository:true,branch:'main',files:[]}} onOpenChanges={noop} onOpenCommit={noop} onSelectWorktree={noop}/></div>
-<div id='rooms'><RoomSidebarSection sessions={[]} selectedSessionId={null} selectedRoomId={null} initialRoomId='room' onSelectRoom={(_r,restore)=>{if(restore)window.events.restored++}}/></div>
-<div id='projects'><SidebarProjectArea {...common} loading={false} error={null} projectGroups={groups} selectedProject='C:/fixture' collapsedProjectKeys={state.collapsedProjectKeys} setCollapsedProjectKeys={state.setCollapsedProjectKeys} handleDefaultCwd={()=>{window.events.newProject++;return Promise.resolve()}} handleCustomPathClick={()=>window.events.newProject++} setSelectedCwd={noop} homeDir='' handleSelectSessionFromList={session=>setSelected(session.id)} handleNewSessionInProject={()=>window.events.newSession++} loadSessions={asyncNoop} handleSessionDeletedWithUndo={noop} patchSessionFlag={asyncNoop} duplicateSession={asyncNoop} markSessionUnread={noop} moveSession={asyncNoop} pinnedProjectRoots={empty} projectAliases={{}} mutedProjectRoots={empty} toggleProjectMuted={noop} togglePinnedProject={noop} renameProject={noop} removeProject={noop} onReorderProjects={(...args)=>{(window.events.projectReorders??=[]).push(args)}}/></div>
-<div id='chats'><SidebarChatArea {...common} sessions={[{...make('Personal chat',1),projectless:true}]} onNewChat={()=>window.events.newChat++} onSelectSession={session=>setSelected(session.id)} onRenamed={noop} onSessionDeleted={noop} onFlagChange={noop} onDuplicate={noop} onMarkUnread={noop} onMoveSession={asyncNoop}/></div>
-</main></I18nProvider>};createRoot(document.getElementById('root')).render(<App/>);`);
+<div id='rooms' style={{display:'contents'}}><RoomSidebarSection sessions={[]} selectedSessionId={null} selectedRoomId={null} initialRoomId='room' onSelectRoom={(_r,restore)=>{if(restore)window.events.restored++}}/></div>
+<div id='projects' style={{display:'contents'}}><SidebarProjectArea {...common} loading={false} error={null} projectGroups={groups} selectedProject='C:/fixture' collapsedProjectKeys={state.collapsedProjectKeys} setCollapsedProjectKeys={state.setCollapsedProjectKeys} handleDefaultCwd={()=>{window.events.newProject++;return Promise.resolve()}} handleCustomPathClick={()=>window.events.newProject++} setSelectedCwd={noop} homeDir='' handleSelectSessionFromList={session=>setSelected(session.id)} handleNewSessionInProject={()=>window.events.newSession++} loadSessions={asyncNoop} handleSessionDeletedWithUndo={noop} patchSessionFlag={asyncNoop} duplicateSession={asyncNoop} markSessionUnread={noop} moveSession={asyncNoop} pinnedProjectRoots={empty} projectAliases={{}} mutedProjectRoots={empty} toggleProjectMuted={noop} togglePinnedProject={noop} renameProject={noop} removeProject={noop} onReorderProjects={(...args)=>{(window.events.projectReorders??=[]).push(args)}}/></div>
+<div id='chats' style={{display:'contents'}}><SidebarChatArea {...common} sessions={Array.from({length:chatCount},(_,i)=>({...make(i?'Personal chat '+i:'Personal chat',1),projectless:true}))} onNewChat={()=>window.events.newChat++} onSelectSession={session=>setSelected(session.id)} onRenamed={noop} onSessionDeleted={noop} onFlagChange={noop} onDuplicate={noop} onMarkUnread={noop} onMoveSession={asyncNoop}/></div>
+<footer id='account-fixture' style={{flex:'0 0 40px'}}/>
+</SidebarShell></main></I18nProvider>};createRoot(document.getElementById('root')).render(<App/>);`);
     const compiler = webpack({ mode: "development", target: "web", devtool: false, entry: path.join(directory, "entry.tsx"), output: { path: directory, filename: "bundle.js" }, resolve: { extensions: [".tsx", ".ts", ".js"], modules: [path.join(repo, "node_modules")], alias: { "@": repo } }, module: { rules: [{ test: /\.tsx?$/, exclude: /node_modules/, use: path.join(directory, "loader.cjs") }, { test: /\.css$/, use: path.join(directory, "css.cjs") }] } });
     await new Promise((resolve, reject) => compiler.run((error, stats) => compiler.close(() => error || stats.hasErrors() ? reject(error || new Error(stats.toString({ all: false, errors: true }))) : resolve())));
     const css = (await readFile(path.join(repo, "app/globals.css"), "utf8")).replace(/^@import.*$/gm, "");
@@ -117,8 +119,18 @@ return <I18nProvider><main className='session-sidebar-content' style={{width:320
       await page.mouse.move(sourceBox.x + 30, sourceBox.y + sourceBox.height / 2);
       await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 1000)));
       await page.mouse.down();
-      assert.equal(await projectTitle.evaluate(el => getComputedStyle(el).cursor), "grabbing", "pointer down starts project dragging without advancing the clock");
+      assert.equal(await projectTitle.evaluate(el => getComputedStyle(el).cursor), "grab", "pointer down alone does not enter dragging state");
+      await page.mouse.move(sourceBox.x + 36, sourceBox.y + sourceBox.height / 2 + 4);
+      assert.equal(await projectTitle.evaluate(el => getComputedStyle(el).cursor), "grab", "sub-threshold pointer jitter does not trigger project dragging");
+      await page.mouse.up();
+      assert.equal(await project.locator('[data-project-drag-handle] button[aria-expanded]').first().getAttribute("aria-expanded"), "true", "sub-threshold click still toggles the project");
+      await project.locator('[data-project-drag-handle] button[aria-expanded]').first().click();
+      assert.equal(await project.locator('[data-project-drag-handle] button[aria-expanded]').first().getAttribute("aria-expanded"), "false");
+
+      await page.mouse.move(sourceBox.x + 30, sourceBox.y + sourceBox.height / 2);
+      await page.mouse.down();
       await page.mouse.move(destinationBox.x + 40, destinationBox.y + destinationBox.height - 3);
+      assert.equal(await projectTitle.evaluate(el => getComputedStyle(el).cursor), "grabbing", "moving beyond the threshold enters project dragging");
       await page.mouse.up();
       assert.deepEqual(await page.evaluate(() => window.events.projectReorders), [["C:/fixture", "C:/small", "after"]]);
       await page.clock.runFor(501); await page.clock.resume();
@@ -229,6 +241,7 @@ return <I18nProvider><main className='session-sidebar-content' style={{width:320
       assert.equal(await roomToggle.getAttribute("aria-expanded"), "false");
 
       await toggleProject.click();
+      await project.getByRole("treeitem", { name: "fork", exact: true }).waitFor();
       const folderStates = () => page.locator('[data-project-drag-handle] button[aria-expanded]').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-expanded')));
       const beforeCollapse = await folderStates();
       const originalProject = await project.elementHandle();
@@ -260,6 +273,34 @@ return <I18nProvider><main className='session-sidebar-content' style={{width:320
       await projectsToggle.focus(); await page.keyboard.press('Enter');
       assert.deepEqual(await folderStates(), beforeCollapse, 'individual folder states also survive reload');
       await page.waitForFunction(() => window.events.restored === 1);
+      if (locale === "en") {
+        await projectsToggle.click();
+        await page.evaluate(() => window.setChatCount(40));
+        await chatToggle.click();
+        const chatList = chats.locator('[data-session-drag-scroll]');
+        const chatBounds = await chatList.boundingBox();
+        const account = page.locator('#account-fixture');
+        const accountBounds = await account.boundingBox();
+        assert.ok(chatBounds.height > 240 && Math.abs(chatBounds.y + chatBounds.height - accountBounds.y) <= 1,
+          "the chat-only list fills the space above the account area");
+
+        await projectsToggle.click();
+        await more(5).click();
+        await page.setViewportSize({ width: 900, height: 560 });
+        const projectScroll = page.locator('.sidebar-project-scroll');
+        const scrolls = locator => locator.evaluate(element => element.clientHeight > 0 && element.scrollHeight > element.clientHeight);
+        assert.equal(await scrolls(projectScroll), true, "projects scroll in the short sidebar");
+        assert.equal(await scrolls(chatList), true, "chats also scroll in the short sidebar");
+        assert.ok(await account.evaluate(element => element.getBoundingClientRect().bottom <= window.innerHeight),
+          "both expanded sections stay within the short sidebar");
+        await projectScroll.hover();
+        await page.mouse.wheel(0, 150);
+        await page.waitForFunction(() => document.querySelector('.sidebar-project-scroll').scrollTop > 0);
+        assert.equal(await chatList.evaluate(element => element.scrollTop), 0, "project scrolling leaves chats in place");
+        await chatList.hover();
+        await page.mouse.wheel(0, 150);
+        await page.waitForFunction(() => document.querySelector('#chats [data-session-drag-scroll]').scrollTop > 0);
+      }
       assert.deepEqual(errors, []);
       await mkdir(path.join(repo, ".verification/sidebar-disclosure"), { recursive: true });
       await page.screenshot({ path: path.join(repo, `.verification/sidebar-disclosure/${locale}.png`) });

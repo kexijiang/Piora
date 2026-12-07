@@ -3,7 +3,7 @@ import { ToolPermissionControl } from "./ToolPermissionControl";
 import type { PermissionMode, ToolPermissionState } from "@/lib/tool-permission-policy";
 import type { ComposerActivity } from "@/lib/character-director-state";
 
-import React, { useRef, useState, useCallback, useEffect, useImperativeHandle, forwardRef, KeyboardEvent } from "react";
+import React, { useRef, useState, useCallback, useEffect, useImperativeHandle, useMemo, forwardRef, KeyboardEvent } from "react";
 import { useReplyDraft } from "@/hooks/useReplyDraft";
 import { useReplySuggestions } from "@/hooks/useReplySuggestions";
 import { useInputPrediction } from "@/hooks/useInputPrediction";
@@ -11,7 +11,7 @@ import { ReplySuggestionBar } from "./ReplySuggestionBar";
 import type { ReplySource } from "@/lib/reply-suggestions";
 import type { AttachedFile, BuiltinSlashCommandResult, CompactResultInfo, SlashCommandInfo } from "@/hooks/useAgentSession";
 import type { ChatCommandCatalog, ChatInputOptions } from "@/lib/chat-command-types";
-import { createChatCommandCatalog, parseChatInput } from "@/lib/chat-command-input";
+import { parseChatInput } from "@/lib/chat-command-input";
 import commandStyles from "./ChatCommandComposer.module.css";
 import { storeBrowserFiles } from "@/lib/file-attachments";
 import { clearDraft, getDraft, setDraft, hydrateDraft, deferDraftPersistence, DRAFT_STORAGE_ERROR_EVENT } from "@/lib/draft-store";
@@ -48,6 +48,7 @@ import {
   buildSlashCommandRegistry,
   filterSlashCommandRegistry,
   getSlashCommandDescription,
+  resolveSlashCommandCatalog,
   type SlashCommandPaletteItem,
   type SlashCommandSource,
 } from "@/lib/commands";
@@ -203,7 +204,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
   slashCommands, slashCommandsLoading, onLoadSlashCommands,
   onBuiltinCommand,
   onPromptWithStreamingBehavior,
-  onQueueInput, commandCatalog, slashCommandsError,
+  onQueueInput, commandCatalog: loadedCommandCatalog, slashCommandsError,
   draftKey,
   cwd,
   contextUsage,
@@ -270,7 +271,8 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
       return next;
     });
   }, [authoritativeWorkflowMode, authoritativeWorkflowBudget]);
-  const parsedCommandInput = parseChatInput(value, commandCatalog ?? createChatCommandCatalog(slashCommands ?? []), commandInputOptions);
+  const commandCatalog = useMemo(() => resolveSlashCommandCatalog(slashCommands ?? [], loadedCommandCatalog), [slashCommands, loadedCommandCatalog]);
+  const parsedCommandInput = parseChatInput(value, commandCatalog, commandInputOptions);
   const isCommandInput = parsedCommandInput.kind !== "message";
   const suggestions = useReplySuggestions(!predictionActive || isStreaming || isCompacting ? null : replySource, locale, model);
   const [hydratedDraftKey, setHydratedDraftKey] = useState<string | undefined>(undefined);
@@ -818,7 +820,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
     const msg = value.trim();
     const sentWorkflow = workflowEnabled ? overrideOptions?.workflow ?? commandInputOptions.workflow ?? workflow : { mode: "agent" as const };
     const sentCommandOptions = { ...commandInputOptions, ...overrideOptions, ...(sentWorkflow ? { workflow: { ...sentWorkflow } } : {}) };
-    const parsed = parseChatInput(value, commandCatalog ?? createChatCommandCatalog(slashCommands ?? []), sentCommandOptions);
+    const parsed = parseChatInput(value, commandCatalog, sentCommandOptions);
     const commandSubmission = parsed.kind !== "message";
     if (!commandSubmission && msg.startsWith("/")) sentCommandOptions.inputMode = "text";
     // Delivery from a recovered draft must never turn an ordinary send into steering.
@@ -923,7 +925,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
     } catch (error) {
       setAttachmentError(error instanceof Error ? error.message : String(error));
     } finally { sendingRef.current = false; }
-  }, [attachedImages, attachedFiles, sendDisabled, permissionSaving, isStreaming, isProcessingImages, isAutoModelSelection, onBuiltinCommand, onSend, onQueueInput, clearInput, contextUsage, t, replyDraftRef, resetReplyDraft, commandInputOptions, runningSendMode, commandCatalog, slashCommands, workflow, workflowEnabled]);
+  }, [attachedImages, attachedFiles, sendDisabled, permissionSaving, isStreaming, isProcessingImages, isAutoModelSelection, onBuiltinCommand, onSend, onQueueInput, clearInput, contextUsage, t, replyDraftRef, resetReplyDraft, commandInputOptions, runningSendMode, commandCatalog, workflow, workflowEnabled]);
 
   useEffect(() => {
     submitRef.current = () => { void handleSend(); };
@@ -945,7 +947,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
   const filteredSlashCommands = (() => {
     if (slashQuery === null) return [];
     const workflowItems = composerWorkflow.buildWorkflowSlashItems(slashQuery);
-    const registryItems = filterSlashCommandRegistry(buildSlashCommandRegistry(slashCommands ?? [], isStreaming, commandCatalog)
+    const registryItems = filterSlashCommandRegistry(buildSlashCommandRegistry([], isStreaming, commandCatalog)
       .filter(command => command.supported !== false || slashQuery.trim().length > 0), slashQuery, t);
     return [...workflowItems, ...registryItems];
   })();
@@ -1454,6 +1456,10 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
   }, [processFileSelection, t]);
 
   useEffect(() => {
+    slashCommandsRequestedRef.current = false;
+  }, [draftKey, cwd]);
+
+  useEffect(() => {
     if (slashQuery === null) {
       setSlashMenuOpen(false);
       setSlashActiveIndex(0);
@@ -1468,7 +1474,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
         slashCommandsRequestedRef.current = false;
       });
     }
-  }, [slashQuery, onLoadSlashCommands]);
+  }, [slashQuery, onLoadSlashCommands, draftKey, cwd]);
 
   useEffect(() => {
     if (slashActiveIndex >= filteredSlashCommands.length) {
@@ -1663,6 +1669,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
               countLabel={slashCommandCountLabel}
               loading={slashCommandsLoading}
               error={slashCommandsError}
+              diagnostics={commandCatalog?.diagnostics}
               onRetryLoad={() => void onLoadSlashCommands?.()}
               isStreaming={isStreaming}
               filteredCount={filteredSlashCommands.length}

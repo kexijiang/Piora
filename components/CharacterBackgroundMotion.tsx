@@ -40,8 +40,10 @@ export function CharacterBackgroundMotion({
               );
             }
           })
-          .catch(() => {
-            // The static prepainted wallpaper remains visible if the puppet rig cannot load.
+          .catch((error) => {
+            if (!controller.signal.aborted) {
+              console.warn(`[piora] Failed to load character puppet wallpaper (${id}):`, error);
+            }
           });
         return;
       }
@@ -56,8 +58,10 @@ export function CharacterBackgroundMotion({
             });
           }
         })
-        .catch(() => {
-          // The static prepainted wallpaper remains visible if WebGL/Three.js fails to initialize.
+        .catch((error) => {
+          if (!controller.signal.aborted) {
+            console.warn(`[piora] Failed to mount dynamic character wallpaper (${id}):`, error);
+          }
         });
     }
 

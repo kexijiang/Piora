@@ -133,7 +133,7 @@
 .primaryAction:hover:not(:disabled) { opacity: .86; }
 .reviewFilters { min-width: 0; min-height: 42px; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid color-mix(in srgb, var(--border) 68%, transparent); background: color-mix(in srgb, var(--surface-muted) 56%, var(--bg)); }
 .reviewSearch { min-width: 124px; max-width: 220px; height: 29px; flex: 1 1 170px; display: flex; align-items: center; gap: 6px; padding: 0 5px 0 8px; box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--border) 78%, transparent); border-radius: var(--radius-control); background: var(--bg); color: var(--text-dim); }
-.reviewSearch:focus-within { outline: 1px solid var(--input-focus-color, var(--accent)); outline-offset: -1px; }
+.reviewSearch:focus-within { border-color: color-mix(in srgb, var(--input-focus-color, var(--accent)) 60%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--input-focus-color, var(--accent)) 14%, transparent); }
 .reviewSearch input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: var(--text-xs); }
 .reviewSearch input:focus:enabled { outline: 0; }
 .reviewSearch input::placeholder { color: var(--text-dim); }
@@ -293,7 +293,7 @@
 .browserNavigation > button:hover:not(:disabled), .browserToolbar > button:hover:not(:disabled) { background: #f1f3f5; color: #25272b; }
 .browserNavigation > button:disabled, .browserToolbar > button:disabled { opacity: .4; }
 .browserToolbar form { min-width: 0; height: 30px; flex: 1; display: flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--radius-control); background: #f5f6f8; color: #8a8e96; }
-.browserToolbar form:focus-within { outline: 1px solid var(--input-focus-color, #3567f7); outline-offset: -1px; }
+.browserToolbar form:focus-within { border-color: color-mix(in srgb, var(--input-focus-color, #3567f7) 60%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--input-focus-color, #3567f7) 14%, transparent); }
 .browserToolbar input { min-width: 0; width: 100%; border: 0; outline: 0; background: transparent; color: #202124; font: inherit; font-size: var(--text-xs); text-align: center; }
 .browserToolbar input:focus:enabled { outline: 0; }
 [data-browser-chrome="menu"] .browserTabs { background: var(--bg); border-color: var(--border-soft); }
@@ -314,7 +314,7 @@
 [data-browser-chrome="menu"] .browserNavigation > button { width: 25px; height: 25px; }
 [data-browser-chrome="menu"] .browserNavigation > button:last-child { margin-left: 2px; }
 [data-browser-chrome="menu"] .browserToolbar form { position: relative; height: 33px; max-width: 620px; margin: 0 auto; border-radius: 18px; border: 1px solid var(--border-soft); background: var(--bg); }
-[data-browser-chrome="menu"] .browserToolbar form:focus-within { outline-color: var(--input-focus-color, var(--accent)); }
+[data-browser-chrome="menu"] .browserToolbar form:focus-within { border-color: color-mix(in srgb, var(--input-focus-color, var(--accent)) 60%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--input-focus-color, var(--accent)) 14%, transparent); }
 [data-browser-chrome="menu"] .browserToolbar input { font-size: var(--text-sm); color: var(--text); }
 [data-browser-chrome="menu"] .browserToolbar form[data-domain] input { color: transparent; }
 .browserToolbar[data-home="true"] { justify-content: flex-end; min-height: 0; padding-block: 3px; }

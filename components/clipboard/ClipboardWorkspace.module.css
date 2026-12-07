@@ -26,7 +26,7 @@
 .count,.typeLabel{font-size:calc(var(--ui-font-size) * 12 / 14);color:var(--text-muted);background:var(--bg-panel);border-radius:8px;padding:2px 9px;white-space:nowrap}
 .searchRow{display:flex;align-items:center;gap:8px;padding:8px 22px 7px}
 .search{display:flex;align-items:center;gap:12px;flex:1;min-width:0;background:var(--bg-panel);border:1px solid transparent;border-radius:10px;padding:2px 13px;color:var(--text-dim);height:44px}
-.search:focus-within{outline:1px solid var(--input-focus-color,var(--accent));outline-offset:-1px}
+.search:focus-within{border-color:color-mix(in srgb,var(--input-focus-color,var(--accent)) 60%,transparent);box-shadow:0 0 0 2px color-mix(in srgb,var(--input-focus-color,var(--accent)) 14%,transparent)}
 .search input{flex:1;width:0;border:0;background:transparent;padding:8px 0;outline:none;font-size:calc(var(--ui-font-size) * 14 / 14);color:var(--text)}
 .search input:focus:enabled{outline:0}.search input::placeholder{color:var(--text-dim)}
 .workspace kbd{font:calc(var(--ui-font-size) * 11 / 14)/1.5 var(--ui-font-family,system-ui);color:var(--text-dim);border:1px solid var(--border);border-radius:4px;padding:1px 4px;background:var(--bg)}

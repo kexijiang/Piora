@@ -1125,7 +1125,11 @@ export class AgentSessionWrapper {
     this.capabilities.flushPendingProjectCapabilitySettings();
     const abortGeneration = this.abortGeneration;
     enforceCommandProfile(type, this.runtimeProfile, DEVICE_CONTROL_DENIED_RPC_COMMANDS);
-    if (this.shouldWaitForExtensions(type)) await this.waitForExtensionsBound();
+    if (type === "get_commands") {
+      await this.waitForExtensionsBound().catch(() => undefined);
+    } else if (this.shouldWaitForExtensions(type)) {
+      await this.waitForExtensionsBound();
+    }
     recheckCommandSession(type, this.sessionId, this._alive);
 
     const host = AgentSessionWrapper.buildCommandHost(this);
@@ -1169,7 +1173,12 @@ export class AgentSessionWrapper {
         return handleQueueCommand(host, type, command, abortGeneration);
       case "get_tools": return this.capabilities.getToolsSummary();
       case "get_capabilities": return this.getSessionCapabilities();
-      case "get_commands": return handleGetCommandsCommand(host);
+      case "get_commands": {
+        const extraDiagnostics = this.extensionBindingError
+          ? [`extension:error: ${this.extensionBindingError instanceof Error ? this.extensionBindingError.message : String(this.extensionBindingError)}`]
+          : [];
+        return handleGetCommandsCommand(host, extraDiagnostics);
+      }
       case "set_tools": return this.capabilities.setTools(command.toolNames);
       case "set_capabilities": return this.capabilities.setCapabilities(command);
       case "set_team_tools": return this.capabilities.setTeamTools(command.toolNames, command.limitToProject === true);

@@ -111,6 +111,7 @@ export interface SlashCommandMenuProps {
   countLabel: string;
   loading?: boolean;
   error?: string | null;
+  diagnostics?: string[];
   onRetryLoad?: () => void;
   isStreaming: boolean;
   filteredCount: number;
@@ -126,6 +127,7 @@ export function SlashCommandMenu({
   countLabel,
   loading,
   error,
+  diagnostics,
   onRetryLoad,
   isStreaming,
   filteredCount,
@@ -136,6 +138,7 @@ export function SlashCommandMenu({
   onSelect,
 }: SlashCommandMenuProps) {
   const { t } = useI18n();
+  const resourceDiagnostics = (diagnostics ?? []).filter((item) => /^(skill|extension):/.test(item));
   return (
     <div id={listId} className="slash-command-menu" role="listbox" aria-label={t("chat.slashCommands", { label: countLabel })}>
       <div className="slash-command-menu-header">
@@ -149,6 +152,11 @@ export function SlashCommandMenu({
           <div className="slash-command-menu-empty" role="alert">
             {t("chatCommands.catalogFailed")} · {error}{" "}
             <button type="button" onClick={onRetryLoad}>{t("chatCommands.retry")}</button>
+          </div>
+        )}
+        {resourceDiagnostics.length > 0 && (
+          <div className="slash-command-menu-empty" role="status">
+            {t("chatCommands.resourceDiagnostics", { count: resourceDiagnostics.length })} · {resourceDiagnostics[0]}
           </div>
         )}
         {!loading && filteredCount === 0 ? (

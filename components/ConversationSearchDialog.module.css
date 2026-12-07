@@ -39,8 +39,8 @@
 
 .searchBox:focus-within {
   color: var(--text-muted);
-  outline: 1px solid var(--input-focus-color, var(--accent));
-  outline-offset: -1px;
+  border-bottom-color: color-mix(in srgb, var(--input-focus-color, var(--accent)) 55%, var(--border));
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--input-focus-color, var(--accent)) 55%, transparent);
 }
 
 .searchBox input {

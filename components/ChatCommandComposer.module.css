@@ -4,7 +4,7 @@
 .options summary { display: flex; align-items: center; gap: 5px; padding: 3px 5px; border-radius: 5px; cursor: pointer; list-style: none; color: var(--text-muted); }
 .options summary::-webkit-details-marker { display: none; }
 .options summary:hover, .options[open] summary { background: var(--bg-hover); color: var(--text); }
-.optionsPanel { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 130; display: grid; gap: 10px; width: min(300px, calc(100vw - 48px)); padding: 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg-panel); box-shadow: var(--shadow-popover); }
+.optionsPanel { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 130; display: grid; gap: 10px; width: min(300px, calc(100vw - 48px)); padding: 12px; border: 0; border-radius: 9px; background: var(--bg-panel); box-shadow: var(--shadow-popover); }
 .hint { margin: 0; color: var(--text-dim); line-height: 1.6; font-size: var(--text-xs, 12px); }
 .context button { border: 0; padding: 4px 0; background: transparent; color: var(--text-muted); font: inherit; text-align: left; cursor: pointer; }
 .context button:hover { color: var(--text); }

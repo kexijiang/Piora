@@ -53,7 +53,7 @@ export function SidebarChatArea({
   const tree = useMemo(() => buildSessionTree(sessions), [sessions]);
 
   return (
-    <section className={styles.chatSection} aria-label={t("sidebar.chats")}>
+    <section className={`${styles.chatSection}${collapsed ? "" : ` ${styles.chatSectionExpanded}`}`} aria-label={t("sidebar.chats")}>
       <div className={`${styles.sectionLabel} ${styles.projectsHeader}`}>
         <button type="button" className={styles.projectsHeaderToggle} onClick={toggle} aria-expanded={!collapsed}>
           <span>{t("sidebar.chats")}</span>

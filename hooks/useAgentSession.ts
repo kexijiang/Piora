@@ -47,6 +47,7 @@ import {
   type ManagedEventSource,
 } from "./session/event-stream-connection";
 import { createChatCommandCatalog, persistentChatInputOptions } from "@/lib/chat-command-input";
+import { resolveSlashCommandCatalog } from "@/lib/commands";
 import type { ChatCommandCatalog, ChatCommandView, ChatInputOptions } from "@/lib/chat-command-types";
 import type { WorkflowAction, WorkflowPromptOptions, WorkflowSnapshot, WorkflowStateStatus } from "@/lib/workflow-types";
 import { classifyWorkflowLoadException, parseWorkflowLoadResponseError } from "@/lib/workflow-client-error";
@@ -1068,33 +1069,32 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
 
   const loadSlashCommands = useCallback(async () => {
     const sequence = ++commandCatalogLoadRef.current;
-    const sid = sessionIdRef.current ?? await ensureNewSession();
-    if (!sid) {
-      setSlashCommands([]);
-      return [] as SlashCommandInfo[];
-    }
     setSlashCommandsLoading(true);
     setSlashCommandsError(null);
     commandCatalogErrorRef.current = null;
+    let sid: string | null = null;
     try {
+      sid = sessionIdRef.current ?? await ensureNewSession();
+      if (!sid) {
+        return [] as SlashCommandInfo[];
+      }
       const data = await sendAgentCommand<SlashCommandsResponse>(sid, { type: "get_commands" });
       if (sequence !== commandCatalogLoadRef.current || sessionIdRef.current !== sid) return [] as SlashCommandInfo[];
       const commands = data?.commands ?? [];
-      const catalog = data?.catalog ?? createChatCommandCatalog(commands);
+      const catalog = resolveSlashCommandCatalog(commands, data?.catalog);
       commandCatalogRef.current = catalog;
       setCommandCatalog(catalog);
       setSlashCommands(commands);
       return commands;
     } catch (e) {
-      if (sequence !== commandCatalogLoadRef.current || sessionIdRef.current !== sid) return [] as SlashCommandInfo[];
+      if (sequence !== commandCatalogLoadRef.current || (sid && sessionIdRef.current !== sid)) return [] as SlashCommandInfo[];
       console.error("Failed to load slash commands:", e);
       const message = e instanceof Error ? e.message : String(e);
       setSlashCommandsError(message);
       commandCatalogErrorRef.current = message;
-      setSlashCommands([]);
       return [] as SlashCommandInfo[];
     } finally {
-      if (sequence === commandCatalogLoadRef.current && sessionIdRef.current === sid) setSlashCommandsLoading(false);
+      if (sequence === commandCatalogLoadRef.current && (!sid || sessionIdRef.current === sid)) setSlashCommandsLoading(false);
     }
   }, [ensureNewSession]);
 

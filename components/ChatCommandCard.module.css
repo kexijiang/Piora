@@ -1,4 +1,4 @@
-.card { margin: 10px 0 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-panel); color: var(--text); overflow: hidden; font-size: var(--text-sm, 13px); }
+.card { margin: 10px 0 16px; border: 0; border-radius: 10px; background: var(--bg-panel); color: var(--text); overflow: hidden; font-size: var(--text-sm, 13px); }
 .header, .footer, .actions, .resources, .queueRow { display: flex; align-items: center; gap: 10px; }
 .header { min-width: 0; padding: 0 12px; }
 .card button, .queue button { border: 0; background: transparent; color: var(--text-muted); font: inherit; cursor: pointer; }

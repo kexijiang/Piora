@@ -72,14 +72,17 @@ test("restores manual project order after reload despite newer activity elsewher
   assert.deepEqual(reconcileProjectOrder(restored, ["b", "a", "c", "new"]), ["c", "a", "b", "new"]);
 });
 
-test("starts project dragging on pointer down and commits only moved pointer releases", () => {
+test("activates project dragging only after movement exceeds the drag threshold and preserves clicks", () => {
   const beginDrag = area.slice(area.indexOf("const beginProjectDrag"), area.indexOf("const suppressProjectClick"));
+  const pointerMove = area.slice(area.indexOf("const handlePointerMove"), area.indexOf("const finishPointer"));
+  assert.match(area, /const PROJECT_DRAG_MOVE_THRESHOLD = 12;/);
   assert.match(beginDrag, /event\.button !== 0/);
   assert.match(beginDrag, /moved: false/);
-  assert.match(beginDrag, /dragRef\.current = next;\s*setDragState\(next\)/);
+  assert.doesNotMatch(beginDrag, /setDragState\(/);
+  assert.match(pointerMove, /Math\.hypot\(event\.clientX - candidate\.x, event\.clientY - candidate\.y\) < PROJECT_DRAG_MOVE_THRESHOLD/);
+  assert.match(pointerMove, /dragRef\.current = activeDrag;\s*setDragState\(activeDrag\)/);
   assert.match(area, /isDragging=\{dragState\?\.sourceRoot === group\.projectRoot\}/);
   assert.match(styles, /\.projectGroupDragging \.projectMain\s*\{\s*cursor: grabbing/);
-  assert.doesNotMatch(beginDrag, /setTimeout|HOLD_MS/);
   assert.match(area, /if \(activeDrag && candidate\.moved\)/);
   assert.match(area, /if \(event\.type === "pointerup" && activeDrag\.targetRoot\)/);
   assert.match(area, /window\.addEventListener\("pointermove"/);

@@ -173,13 +173,13 @@
 .segmented {
   display: inline-flex;
   align-items: center;
-  gap: 1px;
-  padding: 1px;
+  gap: 2px;
+  padding: 2px;
   max-width: 100%;
   flex-wrap: wrap;
-  border: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
+  border: 0;
   border-radius: var(--settings-control-radius, var(--radius-control));
-  background: var(--bg);
+  background: var(--bg-panel);
 }
 
 .segmentedButton {
@@ -232,9 +232,9 @@
   align-items: center;
   gap: 6px;
   padding: 4px 14px;
-  border: 1px solid var(--settings-control-border, var(--border));
+  border: 1px solid transparent;
   border-radius: var(--settings-control-radius, var(--radius-control));
-  background: var(--bg);
+  background: var(--bg-panel);
   color: var(--text);
   font: inherit;
   font-size: var(--text-xs);
@@ -246,6 +246,7 @@
 
 .button:hover:not(:disabled) {
   background: var(--bg-hover);
+  border-color: color-mix(in srgb, var(--border) 72%, transparent);
 }
 
 .button:disabled {

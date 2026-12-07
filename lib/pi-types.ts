@@ -97,8 +97,14 @@ interface SkillLike {
   sourceInfo: SlashCommandInfo["sourceInfo"];
 }
 
+interface ResourceDiagnosticLike {
+  type?: string;
+  message?: string;
+  path?: string;
+}
+
 interface ResourceLoaderLike {
-  getSkills(): { skills: SkillLike[] };
+  getSkills(): { skills: SkillLike[]; diagnostics?: ResourceDiagnosticLike[] };
   getExtensions(): {
     extensions: Array<{ resolvedPath: string }>;
     errors: Array<{ path: string; error: string }>;
