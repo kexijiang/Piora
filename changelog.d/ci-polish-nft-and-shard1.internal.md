@@ -1,1 +1,0 @@
-- 移除 `next.config.ts` 中会拖慢 Next.js NFT 路由追踪的冗余通配排除规则与无效 `.next/cache` 缓存项，并校准 Shard 1 额外步骤权重以均衡 14 分片结束时间。

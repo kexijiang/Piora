@@ -1,2 +1,0 @@
-- 加速 GitHub Actions CI 测试与静态检查：将 Windows 测试矩阵扩展至 14 分片，按并行/浏览器/串行分批执行并复用共享无头浏览器实例，优化慢速浏览器测试并行度，为 ESLint 与 TypeScript 6/7 增加跨运行增量缓存，并将轻量级门禁与发布元数据作业迁移至 `ubuntu-latest`。
-- 加速 Windows 桌面打包与产物校验：收窄 Next.js standalone 文件追踪与 staging 范围，移除 `electron-builder` 2 万级散文件复制并并行执行许可证归档与 `runtime.asar` 构建，缓存 Electron/electron-builder/PowerShell 打包工具，并行化打包产物与安装器校验阶段，并在正式发布工作流接入主分支测试结果复用。

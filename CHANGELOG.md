@@ -4,6 +4,17 @@ All notable changes to Piora are documented here. The project follows [Semantic 
 
 ## [Unreleased]
 
+## [0.7.1-beta.2] - 2026-12-08
+
+### 工程
+
+- 更新 Undici 至 8.14.1、TypeBox 至 1.4.8，并同步 Pi 运行时、打包验证和许可证清单。
+- 将共享无头浏览器测试批次并发度固定为 1，消除 4 vCPU CI 运行器上的布局、滚动定时与 WebGL 软件渲染争抢，同时保留跨文件共享浏览器实例的启动提速。
+- 修复 CI 测试并行化在远端共享浏览器下载路径校验、Electron 按需解压竞态及打包源码契约测试中的问题，并为 CI 与预览构建增加 `.next/cache` 增量缓存。
+- 加速 GitHub Actions CI 测试与静态检查：将 Windows 测试矩阵扩展至 14 分片，按并行/浏览器/串行分批执行并复用共享无头浏览器实例，优化慢速浏览器测试并行度，为 ESLint 与 TypeScript 6/7 增加跨运行增量缓存，并将轻量级门禁与发布元数据作业迁移至 `ubuntu-latest`。
+- 加速 Windows 桌面打包与产物校验：收窄 Next.js standalone 文件追踪与 staging 范围，移除 `electron-builder` 2 万级散文件复制并并行执行许可证归档与 `runtime.asar` 构建，缓存 Electron/electron-builder/PowerShell 打包工具，并行化打包产物与安装器校验阶段，并在正式发布工作流接入主分支测试结果复用。
+- 移除 `next.config.ts` 中会拖慢 Next.js NFT 路由追踪的冗余通配排除规则与无效 `.next/cache` 缓存项，并校准 Shard 1 额外步骤权重以均衡 14 分片结束时间。
+
 ## [0.7.1-beta.1] - 2026-12-08
 
 ### 新增
