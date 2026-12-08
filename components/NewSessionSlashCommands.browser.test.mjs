@@ -111,7 +111,7 @@ createRoot(document.getElementById("root")!).render(<App />);`,
     const css = (await readFile(path.join(repo, "node_modules/tailwindcss/preflight.css"), "utf8"))
       + (await readFile(path.join(repo, "app/globals.css"), "utf8")).replace(/^@import.*$/gm, "");
 
-    const projectCwd = "F:/Workspace/demo";
+    const projectCwd = "/workspace/demo";
     const projectlessPayload = buildCommandsPayload();
     const projectPayload = buildCommandsPayload([
       {
@@ -151,7 +151,7 @@ createRoot(document.getElementById("root")!).render(<App />);`,
         return route.fulfill({ status: 500, json: { error: "should not create session while browsing commands" } });
       }
       if (url.pathname === "/api/chat-workspace") {
-        return route.fulfill({ json: { cwd: "F:/Users/demo/.pi/agent/piora/chat-workspace" } });
+        return route.fulfill({ json: { cwd: "/workspace/chat-workspace" } });
       }
       if (url.pathname === "/api/sessions") {
         return route.fulfill({
