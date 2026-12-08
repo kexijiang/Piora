@@ -65,7 +65,7 @@ import { readDefaultToolPermission, writeToolPermission } from "../tool-permissi
 import { DEVICE_CONTROL_AGENT_TOOLS, resolveAgentToolsForRuntimeProfile } from "../tool-presets";
 import { ensureWindowsBashShellPath } from "../windows-bash";
 import { resolveProject } from "../worktree";
-import { evictIdleRpcSessions, getLocks, getRegistry, getServicesCache, trackStartingSession } from "./registry";
+import { evictIdleRpcSessions, getLocks, getRegistry, getServicesCache, sessionServicesCacheKey, trackStartingSession } from "./registry";
 import { AgentSessionWrapper, registerRpcSessionStarter } from "./session-wrapper";
 import type { RpcSessionStartOptions } from "./types";
 
@@ -127,9 +127,7 @@ export async function startRpcSession(
 
   const allowedSkillNames = options.allowedSkillNames?.map((name) => name.trim().toLowerCase()).filter(Boolean);
   const allowedSkillSet = allowedSkillNames ? new Set(allowedSkillNames) : undefined;
-  const sessionServicesKey = JSON.stringify([
-    runtimeProfile, sessionId, allowedSkillSet ? [...allowedSkillSet].sort() : null, options.readOnlyTeam === true,
-  ]);
+  const sessionServicesKey = sessionServicesCacheKey(runtimeProfile, sessionId, allowedSkillSet, options.readOnlyTeam);
   let startupInner: AgentSessionLike | undefined;
   let startupWrapper: AgentSessionWrapper | undefined;
   const finishStartingSession = trackStartingSession(cwd);

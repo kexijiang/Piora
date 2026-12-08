@@ -1,6 +1,7 @@
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import type { AgentSessionServices } from "@earendil-works/pi-coding-agent";
+import type { AgentRuntimeProfile } from "../agent-runtime-profile";
 import { invalidateExtensionLoadPlanCache } from "../extension-config";
 import type { NativeMcpController } from "../native-mcp";
 import { registerIdleMcpSessionEvictor } from "../native-mcp/stdio-lifecycle";
@@ -29,6 +30,15 @@ declare global {
 // useful for repeated calls that race while the same session is being started;
 // start locks prevent duplicate construction.
 // ==========================================================================
+
+export function sessionServicesCacheKey(
+  profile: AgentRuntimeProfile,
+  sessionId: string,
+  allowedSkills?: ReadonlySet<string>,
+  readOnlyTeam = false,
+): string {
+  return JSON.stringify([profile, sessionId, allowedSkills ? [...allowedSkills].sort() : null, readOnlyTeam]);
+}
 
 export function getServicesCache(): Map<string, AgentSessionServices> {
   if (!globalThis.__piServicesCache) globalThis.__piServicesCache = new Map();

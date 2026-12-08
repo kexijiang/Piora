@@ -110,7 +110,7 @@
 .message:hover .reactionAddButton, .message:focus-within .reactionAddButton, .reactionAddButton[aria-expanded="true"] { opacity: 1; }
 .reactionAddButton:hover { border-color: var(--accent); color: var(--accent); }
 .reactionPicker { position: absolute; z-index: 15; bottom: calc(100% + 4px); left: 0; display: flex; gap: 3px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg); box-shadow: 0 4px 16px color-mix(in srgb, var(--text) 12%, transparent); }
-.reactionPicker button { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: transparent; font-size: 14px; }
+.reactionPicker button { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: transparent; font-size: var(--text-base, 14px); }
 .reactionPicker button:hover { background: var(--bg-hover); }
 .searchBar { flex: 0 0 auto; padding: 10px 24px; border-bottom: 1px solid var(--border); background: var(--bg-panel); }
 .searchControls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
