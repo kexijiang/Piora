@@ -838,7 +838,7 @@ async function stopChild(child) {
 export async function verifyPackagedBundledDependencies(runtimeWebRoot) {
   const patchedBundledDependencies = [
     { name: "brace-expansion", version: "5.1.2" },
-    { name: "undici", version: "8.14.0" },
+    { name: "undici", version: "8.14.1" },
   ];
   for (const expected of patchedBundledDependencies) {
     const codingAgentRoot = join(runtimeWebRoot, "node_modules", "@earendil-works", "pi-coding-agent");
