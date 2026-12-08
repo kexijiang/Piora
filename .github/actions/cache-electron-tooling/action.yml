@@ -5,6 +5,10 @@ inputs:
     description: Also cache electron-builder tool downloads and staged Windows packaging helpers
     required: false
     default: 'false'
+  include-next-build-cache:
+    description: Also cache .next/cache for faster incremental Next.js webpack builds
+    required: false
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -40,3 +44,11 @@ runs:
           desktop/build/.powershell-cache.json
           desktop/build/portable-extractor
         key: staged-win-tools-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('third_party/powershell/manifest.json', 'third_party/7zip/manifest.json', 'scripts/powershell-bootstrap.cjs') }}
+    - name: Cache Next.js production build cache
+      if: inputs.include-next-build-cache == 'true'
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        path: .next/cache
+        key: next-build-cache-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-${{ github.sha }}
+        restore-keys: |
+          next-build-cache-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-

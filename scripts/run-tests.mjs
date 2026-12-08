@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -81,17 +82,29 @@ const parallelConcurrency = Math.min(4, Math.max(2, cpuCount));
 const browserConcurrency = Math.min(2, Math.max(1, Math.floor(cpuCount / 2)));
 
 const batches = explicitConcurrency
-  ? [{ name: "all", files, concurrency: null, useSharedBrowser: files.some(isBrowserTestFile) }]
+  ? [{ name: "all", files, concurrency: null, useSharedBrowser: false }]
   : (() => {
     const { parallel, browser, serial } = classifyTestFiles(files);
     return [
       ...(parallel.length ? [{ name: "parallel", files: parallel, concurrency: parallelConcurrency, useSharedBrowser: false }] : []),
       ...(browser.length ? [{ name: "browser", files: browser, concurrency: browserConcurrency, useSharedBrowser: true }] : []),
-      ...(serial.length ? [{ name: "serial", files: serial, concurrency: 1, useSharedBrowser: serial.some(isBrowserTestFile) }] : []),
+      ...(serial.length ? [{ name: "serial", files: serial, concurrency: 1, useSharedBrowser: false }] : []),
     ];
   })();
 
-const sharedBrowser = await startSharedBrowserServer(files);
+// Ensure Electron's lazy binary installer completes once before parallel test
+// workers spawn, preventing concurrent extractions into node_modules/electron/dist.
+if (batches.some((batch) => (batch.concurrency ?? 1) > 1)) {
+  try {
+    createRequire(import.meta.url)("electron");
+  } catch {
+    // Allow non-Electron environments or minimal fixtures to proceed normally.
+  }
+}
+
+const sharedBrowser = batches.some((batch) => batch.useSharedBrowser)
+  ? await startSharedBrowserServer(files)
+  : null;
 const timingTempDir = timingFile && batches.length > 1 ? mkdtempSync(join(tmpdir(), "piora-timings-")) : null;
 const mergedTimings = {};
 let exitCode = 0;

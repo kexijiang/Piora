@@ -164,6 +164,7 @@ jobs:
         uses: ./.github/actions/cache-electron-tooling
         with:
           include-packaging-tools: 'true'
+          include-next-build-cache: 'true'
 
       - name: Prepare verified Electron download
         run: node scripts/prepare-electron-download.mjs

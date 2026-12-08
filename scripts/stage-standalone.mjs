@@ -76,21 +76,21 @@ const assets = [
     // First-party extensions execute from source at runtime and resolve their
     // relative imports through this tree. Stage the complete Piora library so
     // adding a transitive helper cannot silently break only packaged builds.
-    // Omit test files so runtime archives stay lean and fast to pack.
-    ["Piora runtime support modules", "lib", { excludeTests: true }],
+    // Omit test files during copy so runtime archives stay lean and fast to pack.
+    ["Piora runtime support modules", "lib"],
     ["Browser agent upload helpers", "desktop/src/browser-agent-logic.ts"],
     ["Browser agent frame helpers", "desktop/src/browser/frame-logic.ts"],
     ["Browser login observation", "desktop/src/browser-login.ts"],
     ["Browser login recovery", "desktop/src/browser-login-recovery.ts"],
     ["Piora analytics shared store", "desktop/src/analytics-store.mts"],
     ["Isolated Harmony driver worker", ".harmony-worker"],
-  ].map(([name, relativePath, extra]) => ({
+  ].map(([name, relativePath]) => ({
     name,
     source: join(projectRoot, relativePath),
     destination: join(standaloneDirectory, relativePath),
     required: true,
     rejectSymlinks: true,
-    ...extra,
+    ...(relativePath === "lib" ? { excludeTests: true } : {}),
   })),
   {
     name: "Harmony video native libraries",

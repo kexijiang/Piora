@@ -52,6 +52,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
+      - name: Extract verified Electron runtime
+        run: node -e "console.log('Electron ready:', require('electron'))"
+
       - name: Build Harmony worker
         run: npm run build:harmony-worker
 

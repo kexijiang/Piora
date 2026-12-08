@@ -20,6 +20,10 @@ const SERIAL_TEST_PATTERNS = [
   /(?:^|\/)desktop-startup-electron\.test\.mjs$/,
   /(?:^|\/)browser-login-/,
   /(?:^|\/)browser-cookie-persistence\.test\.mjs$/,
+  // Playwright download.path() requires a local browser rather than chromium.connect().
+  /(?:^|\/)harmony-log-download-browser\.test\.mjs$/,
+  /(?:^|\/)harmony-log-viewer-browser\.test\.mjs$/,
+  /(?:^|\/)session-history-browser\.test\.mjs$/,
   /(?:^|\/)pi-source-profile\.test\.mjs$/,
   /(?:^|\/)dsh-pet\.test\.mjs$/,
   /(?:^|\/)worktree\.test\.mjs$/,
