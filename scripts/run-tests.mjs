@@ -79,7 +79,9 @@ function runBatch(batchFiles, concurrency, env, batchTimingFile, extraNodeArgs) 
 
 const cpuCount = typeof availableParallelism === "function" ? availableParallelism() : 4;
 const parallelConcurrency = Math.min(4, Math.max(2, cpuCount));
-const browserConcurrency = Math.min(2, Math.max(1, Math.floor(cpuCount / 2)));
+// Keep browser files at concurrency=1 against the warm shared Chromium server so
+// layout, scroll-timer, and SwiftShader WebGL tests never contend on 4-vCPU runners.
+const browserConcurrency = 1;
 
 const batches = explicitConcurrency
   ? [{ name: "all", files, concurrency: null, useSharedBrowser: false }]
