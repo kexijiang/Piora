@@ -78,7 +78,7 @@ const NATIVE_MCP_SUBAGENT_TOOLS = new Set([
 ]);
 
 function needsNativeMcpForSession(runtimeProfile: string, options: RpcSessionStartOptions): boolean {
-  if (runtimeProfile !== "normal") return false;
+  if (runtimeProfile !== "normal" || options.readOnlyTeam) return false;
   if (!options.subagentParent || !options.toolNames) return true;
   return options.toolNames.some((name) => name.startsWith("mcp__") || NATIVE_MCP_SUBAGENT_TOOLS.has(name));
 }
@@ -125,7 +125,11 @@ export async function startRpcSession(
   const inflight = locks.get(lockKey);
   if (inflight) return inflight;
 
-  const sessionServicesKey = `${runtimeProfile}:${sessionId}`;
+  const allowedSkillNames = options.allowedSkillNames?.map((name) => name.trim().toLowerCase()).filter(Boolean);
+  const allowedSkillSet = allowedSkillNames ? new Set(allowedSkillNames) : undefined;
+  const sessionServicesKey = JSON.stringify([
+    runtimeProfile, sessionId, allowedSkillSet ? [...allowedSkillSet].sort() : null, options.readOnlyTeam === true,
+  ]);
   let startupInner: AgentSessionLike | undefined;
   let startupWrapper: AgentSessionWrapper | undefined;
   const finishStartingSession = trackStartingSession(cwd);
@@ -205,6 +209,21 @@ export async function startRpcSession(
       const extensionPlan = await resolveExtensionLoadPlan({ cwd, agentDir, settingsManager, profile: runtimeProfile, installMissing: true });
       const nativeMcp = needsNativeMcpForSession(runtimeProfile, options) ? new NativeMcpController(cwd, agentDir) : undefined;
       const budgetTracker = runtimeProfile === "normal" && !notesOnly ? createSessionPromptBudgetTracker() : undefined;
+      const composeSkillsOverride = allowedSkillSet || budgetTracker
+        ? <S extends { name: string }, D>(base: { skills: S[]; diagnostics: D[] }): { skills: S[]; diagnostics: D[] } => {
+          const filtered = allowedSkillSet
+            ? {
+              skills: base.skills.filter((skill) => allowedSkillSet.has(skill.name.trim().toLowerCase())),
+              diagnostics: base.diagnostics,
+            }
+            : base;
+          if (!budgetTracker) return filtered;
+          return budgetTracker.skillsOverride(filtered as unknown as Parameters<typeof budgetTracker.skillsOverride>[0]) as unknown as {
+            skills: S[];
+            diagnostics: D[];
+          };
+        }
+        : undefined;
       services = await createAgentSessionServices({
         cwd,
         agentDir,
@@ -232,7 +251,9 @@ export async function startRpcSession(
                 extensionsOverride: (result) => applyExtensionLoadPlan(result, extensionPlan),
                 ...(budgetTracker ? {
                   agentsFilesOverride: budgetTracker.agentsFilesOverride,
-                  skillsOverride: budgetTracker.skillsOverride,
+                } : {}),
+                ...(composeSkillsOverride ? {
+                  skillsOverride: composeSkillsOverride,
                 } : {}),
                 systemPromptOverride: (base) => resolveSessionSystemPrompt(
                   sessionManager.getEntries(),
@@ -412,6 +433,7 @@ export async function startRpcSession(
       projectRoot,
       projectManaged: Boolean(projectToolRecord),
       nativeMcp,
+      readOnlyTeam: options.readOnlyTeam,
       subagentParent: options.subagentParent,
       sideChatMeta,
       ...(notesOnly ? { toolNameCeiling: [] } : toolNames !== undefined ? { toolNameCeiling: toolNames } : {}),

@@ -109,6 +109,8 @@ export interface CollaborationRoomV3 {
     adaptiveReplan: boolean;
     planApproval: TeamPlanApprovalMode;
     budget: TeamBudgetLimits;
+    /** Optional explicit model for single-call group message routing. Null/undefined auto-selects a fast/default model. */
+    routerModel?: { provider: string; modelId: string } | null;
   };
   workspace: {
     mode: "managed" | "custom";

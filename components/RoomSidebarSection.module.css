@@ -113,3 +113,9 @@
   .dialogActions > button { padding: 8px 10px; }
 }
 .agentCopy textarea { width: 100%; min-width: 0; resize: vertical; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); padding: 7px 9px; font: inherit; font-size: var(--text-sm); }
+.blueprints { margin-bottom: 16px; }
+.blueprintsLabel { display: block; margin-bottom: 8px; color: var(--text-muted); font-size: var(--text-xs); font-weight: 550; }
+.blueprintChips { display: flex; flex-wrap: wrap; gap: 6px; }
+.blueprintChip { padding: 5px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-panel); color: var(--text-muted); font-size: var(--text-xs); line-height: 1.4; }
+.blueprintChip:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); color: var(--text); }
+.blueprintChip[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--bg)); color: var(--accent); font-weight: 550; }

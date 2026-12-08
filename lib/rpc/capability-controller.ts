@@ -24,6 +24,7 @@ import { readSideChatSettings } from "../side-chat/settings";
 import { isSideChatTool, type SideChatMetaEntry } from "../side-chat/types";
 import { readSubagentSettings } from "../subagent-settings";
 import { isSubagentTool } from "../subagent-types";
+import { isReadOnlyTeamTool } from "../team-agent-tools";
 import { isWorkflowTool } from "../workflow-tools";
 import type { AgentEvent } from "./types";
 
@@ -46,6 +47,7 @@ export interface CapabilityControllerOptions {
   toolNameCeiling?: readonly string[];
   projectManaged?: boolean;
   nativeMcp?: NativeMcpController;
+  readOnlyTeam?: boolean;
 }
 
 export class SessionCapabilityController {
@@ -57,6 +59,7 @@ export class SessionCapabilityController {
   private pendingProjectAllowedToolNames: Set<string> | null = null;
   private projectAllowedToolNames: Set<string> | undefined;
   private projectManaged: boolean;
+  private readonly readOnlyTeam: boolean;
   readonly nativeMcp?: NativeMcpController;
 
   constructor(
@@ -65,6 +68,7 @@ export class SessionCapabilityController {
   ) {
     const inner = host.getInner();
     this.nativeMcp = options.nativeMcp;
+    this.readOnlyTeam = options.readOnlyTeam === true;
     this.nativeMcp?.captureActiveTools([...inner.getActiveToolNames(), ...(inner.settingsManager?.getDefaultTools?.() ?? [])]);
     this.capabilityCatalog = [...buildSessionCapabilityCatalog(inner.getAllTools().map(tool => ({
       ...tool,
@@ -102,6 +106,7 @@ export class SessionCapabilityController {
 
   isToolAllowedByCapability(name: string): boolean {
     if (!this.host.isAlive() || this.host.notesOnly) return false;
+    if (this.readOnlyTeam && !isReadOnlyTeamTool(name)) return false;
     const permissionParent = this.host.getPermissionParent();
     if (permissionParent && !permissionParent.isToolAllowedByCapability(name)) return false;
     const sideChatMeta = this.host.getSideChatMeta?.();
@@ -143,7 +148,9 @@ export class SessionCapabilityController {
       this.host.getInner().getAllTools().map(tool => tool.name),
       this.toolNameCeiling,
     ).filter(name => !(sideChatMeta?.storage === "temporary" && name === "piora_automation"));
-    const requestedToolNames = [...baseToolNames, ...this.automaticWorkflowToolNames()];
+    const requestedToolNames = this.readOnlyTeam
+      ? baseToolNames.filter(isReadOnlyTeamTool)
+      : [...baseToolNames, ...this.automaticWorkflowToolNames()];
     const toolNames = this.nativeMcp?.declarationNames(requestedToolNames, policy.preset === "custom") ?? requestedToolNames;
     return { policy, toolNames };
   }
@@ -329,7 +336,7 @@ export class SessionCapabilityController {
     // coding/chat preset does not select it. Keep project restrictions on
     // all actual workspace tools; do not expand the project's saved policy.
     const projectAllows = (name: string) => name === "piora_room" || !this.projectAllowedToolNames || this.projectAllowedToolNames.has(name);
-    const exact = [...new Set([...requested, "piora_room"])];
+    const exact = [...new Set([...requested, "piora_room"])].filter(name => !this.readOnlyTeam || isReadOnlyTeamTool(name));
     const selected = limitToProject ? exact.filter(projectAllows) : exact;
     if (selected.some((name) => !available.has(name))) throw new Error("Team tool allowlist contains an unavailable tool.");
     if (selected.some((name) => !projectAllows(name))) {

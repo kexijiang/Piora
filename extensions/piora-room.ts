@@ -22,6 +22,9 @@ import { deriveRoomReplyRoutingMetadata, dispatchExplicitRoomMentions } from "..
 import { assertSharedRoomReplyAllowed } from "../lib/room-prompt-auth.ts";
 import { getActivePromptRun } from "../lib/prompt-run-registry.ts";
 import { getActiveTeamPromptContext } from "../lib/team-prompt-context.ts";
+import { buildDynamicRoomChatContext } from "../lib/rooms/chat-context.ts";
+import { addRoomMemoryFact, getRoomMemory } from "../lib/rooms/memory.ts";
+import { toggleRoomReaction } from "../lib/rooms/reactions.ts";
 import { buildDynamicTeamContext } from "../lib/team/context-builder.ts";
 import { TEAM_HANDOFF_LIMITS } from "../lib/team/handoff.ts";
 import { teamAssignmentText } from "../lib/team-assignment-view.ts";
@@ -104,7 +107,10 @@ export default function pioraRoom(api: ExtensionAPI) {
         Type.Literal("send_shared"),
         Type.Literal("start_run"),
         Type.Literal("read_private"),
-      Type.Literal("private_note"),
+        Type.Literal("private_note"),
+        Type.Literal("read_memory"),
+        Type.Literal("pin_memory"),
+        Type.Literal("react"),
         Type.Literal("list_tasks"),
         Type.Literal("create_task"),
         Type.Literal("claim_task"),
@@ -144,6 +150,8 @@ export default function pioraRoom(api: ExtensionAPI) {
       artifactName: Type.Optional(Type.String({ maxLength: 240 })),
       sourcePath: Type.Optional(Type.String({ description: "Optional artifact source file. It must be inside the current Session workspace." })),
       replyTo: Type.Optional(Type.String()),
+      emoji: Type.Optional(Type.String({ maxLength: 16, description: "Emoji reaction for action react (e.g. 👀, 👍, ✅)." })),
+      memoryKind: Type.Optional(Type.Union([Type.Literal("decision"), Type.Literal("fact"), Type.Literal("open_question")])),
       summary: Type.Optional(Type.String({ maxLength: 64_000 })),
       assumptions: Type.Optional(Type.Array(Type.String({ maxLength: 4_000 }), { maxItems: 64 })),
       requestApproval: Type.Optional(Type.Boolean()),
@@ -245,6 +253,39 @@ export default function pioraRoom(api: ExtensionAPI) {
         const text = notes.map((note) => `${new Date(note.createdAt).toISOString()}: ${note.content}`).join("\n") || "No private notes.";
         return textResult(text, { roomId: room.id, noteCount: notes.length });
       }
+      if (params.action === "read_memory") {
+        const memory = getRoomMemory(room.id);
+        const lines = [
+          memory.rollingSummary ? `Rolling summary (through #${memory.summarizedThroughSeq}):\n${memory.rollingSummary}` : "Rolling summary: (none)",
+          "",
+          memory.facts.length
+            ? `Pinned blackboard (${memory.facts.length}):\n${memory.facts.map((item) => `- [${item.kind}] ${item.content}`).join("\n")}`
+            : "Pinned blackboard: (empty)",
+        ];
+        return textResult(lines.join("\n"), { roomId: room.id, memory });
+      }
+      if (params.action === "pin_memory") {
+        assertSharedRoomReplyAllowed(sessionId, room.id);
+        if (!params.content?.trim()) throw new Error("content is required to pin a memory item.");
+        const { fact, memory } = addRoomMemoryFact(room.id, {
+          kind: params.memoryKind ?? "fact",
+          content: params.content,
+          authorName: member.profile.name,
+          sourceMessageId: getActivePromptRun(sessionId)?.roomContext?.messageId,
+        });
+        return textResult(`Pinned [${fact.kind}] to room shared memory.`, { roomId: room.id, fact, memory });
+      }
+      if (params.action === "react") {
+        if (!params.replyTo || !params.emoji?.trim()) throw new Error("replyTo (target messageId) and emoji are required for react.");
+        assertSharedRoomReplyAllowed(sessionId, room.id);
+        const result = toggleRoomReaction(room.id, {
+          messageId: params.replyTo,
+          emoji: params.emoji,
+          mode: "add",
+          actor: { actorKind: "session", actorId: sessionId, actorName: member.profile.name },
+        });
+        return textResult(`Added reaction ${params.emoji} to message ${params.replyTo}.`, { roomId: room.id, messageId: params.replyTo, reactions: result.reactions });
+      }
       if (params.action === "list_tasks") {
         const tasks = listRoomTasks(room.id);
         const text = tasks.map((task) => `${task.id} [${task.status}] ${task.title}${task.assignedTo ? ` → ${task.assignedTo}` : ""}`).join("\n") || "No room tasks.";
@@ -309,16 +350,19 @@ export default function pioraRoom(api: ExtensionAPI) {
         return textResult(`Saved private note ${note.id}.`, { roomId: room.id, noteId: note.id });
       }
       assertSharedRoomReplyAllowed(sessionId, room.id);
+      const prompt = getActivePromptRun(sessionId);
+      const suppressHandoffs = prompt?.roomContext?.suppressAutomaticHandoffs === true;
       const message = appendRoomMessage(room.id, {
         authorKind: "session",
         authorId: sessionId,
         authorName: member.name,
         content: params.content,
         replyTo: params.replyTo,
-        promptRunId: getActivePromptRun(sessionId)?.runId,
+        promptRunId: prompt?.runId,
         ...deriveRoomReplyRoutingMetadata(room.id, params.replyTo),
+        ...(suppressHandoffs ? { maxAutoRounds: 0 } : {}),
       });
-      const dispatch = getActiveTeamPromptContext(sessionId)
+      const dispatch = suppressHandoffs || getActiveTeamPromptContext(sessionId)
         ? { dispatched: [], skipped: [] }
         : await dispatchExplicitRoomMentions(room.id, message);
       return textResult(`Sent shared room message #${message.seq}.`, { roomId: room.id, messageId: message.id, seq: message.seq, dispatch });
@@ -336,10 +380,18 @@ export default function pioraRoom(api: ExtensionAPI) {
     });
     const sessionId = ctx.sessionManager.getSessionId();
     const team = buildDynamicTeamContext(sessionId);
-    if (!team) return;
+    if (team) {
+      return {
+        systemPrompt: `${event.systemPrompt}\n\n${team.systemPrompt}`,
+        message: team.message,
+      };
+    }
+    const promptRun = getActivePromptRun(sessionId);
+    const roomChat = buildDynamicRoomChatContext(sessionId, promptRun?.roomContext);
+    if (!roomChat) return;
     return {
-      systemPrompt: `${event.systemPrompt}\n\n${team.systemPrompt}`,
-      message: team.message,
+      systemPrompt: `${event.systemPrompt}\n\n${roomChat.systemPrompt}`,
+      ...(roomChat.message ? { message: roomChat.message } : {}),
     };
   });
 }

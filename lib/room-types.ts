@@ -111,13 +111,61 @@ export interface RoomArtifact {
   createdAt: number;
 }
 
+export type RoomMemoryFactKind = "decision" | "fact" | "open_question";
+
+export interface RoomMemoryFact {
+  id: string;
+  kind: RoomMemoryFactKind;
+  content: string;
+  authorName?: string;
+  sourceMessageId?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface RoomSharedMemory {
+  schemaVersion: 1;
+  rollingSummary: string;
+  summarizedThroughSeq: number;
+  facts: RoomMemoryFact[];
+  updatedAt: number;
+}
+
+export const ROOM_REACTION_EMOJIS = ["👍", "👀", "✅", "❤️", "🔥", "🤔", "🎉", "👎"] as const;
+
+export interface RoomReactionActor {
+  actorKind: "user" | "session" | "system";
+  actorId: string;
+  actorName: string;
+  at: number;
+}
+
+export type RoomMessageReactions = Record<string, RoomReactionActor[]>;
+export type RoomReactionsMap = Record<string, RoomMessageReactions>;
+
+export interface RoomSearchHit {
+  messageId: string;
+  seq: number;
+  authorName: string;
+  authorKind: RoomMessageAuthorKind;
+  memberId?: string;
+  threadRootId?: string;
+  createdAt: number;
+  snippet: string;
+  hasImages: boolean;
+  attachmentCount: number;
+}
+
 export type RoomEvent =
   | { type: "message"; roomId: string; message: RoomMessage }
   | { type: "presence"; roomId: string; presence: RoomPresence }
   | { type: "task"; roomId: string; task: RoomTask }
   | { type: "room"; roomId: string; room: CollaborationRoom }
   | { type: "artifact"; roomId: string; artifact: RoomArtifact }
-  | { type: "audit"; roomId: string; audit: RoomAuditEntry };
+  | { type: "audit"; roomId: string; audit: RoomAuditEntry }
+  | { type: "memory"; roomId: string; memory: RoomSharedMemory }
+  | { type: "reaction"; roomId: string; messageId: string; reactions: RoomMessageReactions; reactionRevision: number }
+  | { type: "submission"; roomId: string; submission: RoomSubmission };
 
 export interface RoomAuditEntry {
   id: string;
@@ -152,10 +200,19 @@ export interface RoomMessage {
   kind?: "message" | "handoff" | "question" | "delivery" | "plan_approval" | "budget_limit";
   targetMemberIds?: string[];
   attachments?: RoomAttachment[];
+  images?: RoomMessageImage[];
   /** Bounded automatic-routing metadata used to prevent reply storms. */
   forwardDepth?: number;
   autoRound?: number;
   maxAutoRounds?: number;
+}
+
+export interface RoomMessageImage {
+  id: string;
+  mimeType: string;
+  byteLength: number;
+  sha256: string;
+  storedName: string;
 }
 
 export interface RoomAttachment {
@@ -170,6 +227,17 @@ export interface RoomMention {
   end: number;
 }
 
+export type RoomRouteMode = "direct" | "parallel" | "relay" | "clarify" | "silent" | "team_task";
+
+export interface RoomRouteDecision {
+  mode: RoomRouteMode;
+  memberIds: string[];
+  reason: string;
+  promptHint?: string;
+  command?: "debate" | "council" | "summary";
+  routerModel?: string;
+}
+
 export interface RoomSubmission {
   clientPromptId: string;
   messageId: string;
@@ -181,6 +249,7 @@ export interface RoomSubmission {
   teamRunId?: string;
   supplementedRun?: true;
   memberSelection?: RoomMemberSelection;
+  routeDecision?: RoomRouteDecision;
   error?: string;
   createdAt: number;
   updatedAt: number;
@@ -213,7 +282,7 @@ export interface RoomPresence {
   sessionId: string;
   messageId: string;
   status: "processing" | "completed" | "error";
-  phase?: "selection";
+  phase?: "selection" | "routing";
   detail?: string;
   updatedAt: number;
 }
@@ -224,6 +293,38 @@ export interface PrivateRoomNote {
   sessionId: string;
   content: string;
   createdAt: number;
+}
+
+export interface RoomMemberUsageSummary {
+  memberId: string;
+  memberName: string;
+  sessionId: string;
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+  totalTokens: number;
+  cacheHitRate: number;
+  costUsd: number;
+  hasKnownCost: boolean;
+  turns: number;
+}
+
+export interface RoomUsageSummary {
+  roomId: string;
+  generatedAt: number;
+  totals: {
+    input: number;
+    output: number;
+    cacheRead: number;
+    cacheWrite: number;
+    totalTokens: number;
+    cacheHitRate: number;
+    costUsd: number;
+    hasKnownCost: boolean;
+    turns: number;
+  };
+  members: RoomMemberUsageSummary[];
 }
 
 export interface RoomSnapshot {

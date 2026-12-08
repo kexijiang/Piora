@@ -16,13 +16,23 @@ export const ROOM_TEAM_TEMPLATE = [
   { name: "小审", role: "reviewer", description: "检查结果与遗漏" },
 ] as const;
 
+export interface ManagedRoomAgentDraft {
+  name: string;
+  role?: TeamAgentRole;
+  roleDescription?: string;
+  systemPrompt?: string;
+  personality?: string[];
+  constraints?: string[];
+  capabilities?: string[];
+}
+
 export interface ManagedRoomInput {
   clientCreationId: string;
   name?: string;
   description?: string;
   cwd: string;
   template: "project" | "custom";
-  agents?: Array<{ name: string; role?: TeamAgentRole; roleDescription?: string }>;
+  agents?: ManagedRoomAgentDraft[];
 }
 
 /** The creation receipt survives reloads and partially provisioned teams. */
@@ -47,13 +57,26 @@ export async function createManagedRoom(input: ManagedRoomInput, dependencies = 
   }
   // Keep one internal administration identity without making users assign jobs.
   const coordinatorIndex = Math.max(0, agents.findIndex((agent) => agent.role === "coordinator"));
-  const normalized = agents.map((agent, index) => input.template === "project"
-    ? createTeamAgentProfile(agent.role ?? "worker", {
-      name: agent.name,
-      ...("roleDescription" in agent && agent.roleDescription?.trim() ? { roleDescription: agent.roleDescription } : {}),
-    })
-    : createRoomChatProfile({ name: agent.name, role: index === coordinatorIndex ? "coordinator" : agent.role ?? "participant",
-      roleDescription: "roleDescription" in agent ? agent.roleDescription : "" }));
+  const normalized = agents.map((agent, index) => {
+    const extras = {
+      ...("systemPrompt" in agent && typeof agent.systemPrompt === "string" && agent.systemPrompt.trim() ? { systemPrompt: agent.systemPrompt } : {}),
+      ...("personality" in agent && Array.isArray(agent.personality) && agent.personality.length ? { personality: agent.personality } : {}),
+      ...("constraints" in agent && Array.isArray(agent.constraints) && agent.constraints.length ? { constraints: agent.constraints } : {}),
+      ...("capabilities" in agent && Array.isArray(agent.capabilities) && agent.capabilities.length ? { capabilities: agent.capabilities } : {}),
+    };
+    return input.template === "project"
+      ? createTeamAgentProfile(agent.role ?? "worker", {
+        name: agent.name,
+        ...("roleDescription" in agent && agent.roleDescription?.trim() ? { roleDescription: agent.roleDescription } : {}),
+        ...extras,
+      })
+      : createRoomChatProfile({
+        name: agent.name,
+        role: index === coordinatorIndex ? "coordinator" : agent.role ?? "participant",
+        roleDescription: "roleDescription" in agent ? agent.roleDescription : "",
+        ...extras,
+      });
+  });
   // The old project form kept its default roster in the draft but omitted
   // agents from the request. Keep that receipt usable for the same roster.
   const usesDefaultRoster = input.template === "project" && agents.length === ROOM_TEAM_TEMPLATE.length

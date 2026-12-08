@@ -8,7 +8,10 @@ import styles from "../RoomWorkspace.module.css";
 function receiptLabel(receipt?: RoomSubmission | null) {
   if (receipt?.status === "queued") return "roomUx.queued";
   if (receipt?.status === "accepted") return "roomUx.accepted";
-  if (receipt?.status === "delivered") return receipt.supplementedRun ? "roomUx.supplemented" : "roomUx.delivered";
+  if (receipt?.status === "delivered") {
+    if (receipt.routeDecision?.mode === "silent") return "roomUx.routedSilent";
+    return receipt.supplementedRun ? "roomUx.supplemented" : "roomUx.delivered";
+  }
   return null;
 }
 

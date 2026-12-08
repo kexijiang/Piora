@@ -15,6 +15,7 @@ export interface ChatDraft {
     intent: "auto" | "new_task" | "answer";
     mentions: import("./room-types").RoomMention[];
     reply?: import("./room-types").RoomMessage;
+    replyMode?: "inline" | "thread";
   };
   commandInput?: import("./chat-command-types").ChatInputOptions;
   value: string;

@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { PromptRunIdentity } from "./prompt-run-registry";
 import { getActiveTeamPromptContext } from "./team-prompt-context";
-import { runtimeToolArgument, runtimeVerificationLabel } from "./runtime-evidence";
+import { getActivePromptRun } from "./prompt-run-registry";
+import { verifiedRuntimeCheck } from "./runtime-evidence";
 import { getTeamRunStore } from "./team-run-store";
 
 export async function captureTeamRuntimeToolResult(
@@ -9,14 +10,14 @@ export async function captureTeamRuntimeToolResult(
   toolCallId: string,
   toolName: string,
   args: unknown,
+  result: unknown,
   isError: boolean,
 ): Promise<void> {
-  if (isError || toolName !== "bash") return;
+  if (toolName !== "bash" && toolName !== "powershell") return;
+  if (getActivePromptRun(identity.sessionId)?.runId !== identity.runId) return;
   const context = getActiveTeamPromptContext(identity.sessionId);
   if (!context || context.purpose !== "task") return;
-  const command = runtimeToolArgument(args, ["command"]);
-  if (!command) return;
-  const label = runtimeVerificationLabel(command);
+  const label = verifiedRuntimeCheck(args, result, isError);
   if (!label) return;
   const store = getTeamRunStore();
   const state = store.getTeamRun(context.roomId, context.teamRunId);

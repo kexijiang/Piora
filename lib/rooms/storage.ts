@@ -78,6 +78,10 @@ export function roomPaths(roomId: string) {
     shared: join(root, "shared"),
     messages: join(root, "shared", "messages.jsonl"),
     messageBlobs: join(root, "shared", "message-blobs"),
+    messageImages: join(root, "shared", "message-images"),
+    memberCursors: join(root, "shared", "member-cursors.json"),
+    memory: join(root, "shared", "memory.json"),
+    reactions: join(root, "shared", "reactions.json"),
     artifacts: join(root, "shared", "artifacts"),
     privateRoot: join(root, "private"),
     tasks: join(root, "shared", "tasks"),
@@ -311,6 +315,12 @@ function parseRoom(value: unknown): CollaborationRoom | null {
   room.coordination.adaptiveReplan = room.coordination.adaptiveReplan !== false;
   if (!["never", "auto", "always"].includes(room.coordination.planApproval)) room.coordination.planApproval = "never";
   if (!isTeamBudgetLimits(room.coordination.budget)) room.coordination.budget = defaultTeamBudget();
+  const rawRouter = room.coordination.routerModel as { provider?: unknown; modelId?: unknown } | null | undefined;
+  room.coordination.routerModel = rawRouter && typeof rawRouter === "object"
+    && typeof rawRouter.provider === "string" && rawRouter.provider.trim()
+    && typeof rawRouter.modelId === "string" && rawRouter.modelId.trim()
+    ? { provider: rawRouter.provider.trim().slice(0, 120), modelId: rawRouter.modelId.trim().slice(0, 240) }
+    : null;
   return attachRoomAliases(room);
 }
 

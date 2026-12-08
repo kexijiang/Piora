@@ -3,10 +3,11 @@ import { resolveSessionAgentRuntimeProfile } from "./agent-profile-store";
 import { getRpcSession, startRpcSession, type AgentSessionWrapper, type RpcSessionStartOptions } from "./rpc-manager";
 import { listRooms } from "./room-store";
 import { readSessionHeader, resolveSessionPath } from "./session-reader";
-import type { TeamAgentProfile } from "./team-types";
 import { isProjectlessChatCwd } from "./projectless-chat-path";
 import { getProjectlessChatWorkspace } from "./projectless-chat-server";
-import { configureTeamAgentTools } from "./team-agent-tools";
+import { configureTeamAgentTools, managedTeamStartOptions } from "./team-agent-tools";
+
+export { managedTeamStartOptions } from "./team-agent-tools";
 
 export type SessionRuntimeResolverErrorCode =
   | "SESSION_NOT_FOUND"
@@ -34,24 +35,6 @@ function assertSessionId(sessionId: string): void {
   if (!sessionId || sessionId.length > 512 || /[\u0000-\u001f]/.test(sessionId)) {
     throw new SessionRuntimeResolverError("INVALID_SESSION_ID", "A valid session id is required.");
   }
-}
-
-export function managedTeamStartOptions(
-  profile: TeamAgentProfile,
-  base: Omit<RpcSessionStartOptions, "runtimeProfile"> = {},
-): Omit<RpcSessionStartOptions, "runtimeProfile"> {
-  return {
-    ...base,
-    initializeEmptyManagedModel: true,
-    ...(profile.toolPolicy.mode === "allowlist"
-      ? { toolNames: [...new Set([...profile.toolPolicy.toolNames, "piora_room"])] }
-      : {}),
-    ...(profile.modelPolicy.mode === "pinned" ? {
-      allowModelFallback: false,
-      initialModel: { provider: profile.modelPolicy.provider, modelId: profile.modelPolicy.modelId },
-      thinkingLevel: profile.modelPolicy.thinkingLevel,
-    } : {}),
-  };
 }
 
 /**

@@ -9,9 +9,10 @@ import { LazyMarkdownBody as MarkdownBody } from "./LazyMarkdownBody";
 import { RoomAvatar } from "./RoomUi";
 import styles from "./RoomWorkspace.module.css";
 
-export const RoomActivityMessage = memo(function RoomActivityMessage({ activity, member, cwd, hasFinalReply, onBrowser, onMention }: {
+export const RoomActivityMessage = memo(function RoomActivityMessage({ activity, member, cwd, hasFinalReply, onBrowser, onMention, onStop, stopping }: {
   activity: RoomActivity; member?: RoomMember; cwd?: string; hasFinalReply: boolean;
   onBrowser: (sessionId: string) => void; onMention: (name: string) => void;
+  onStop?: (sessionId: string) => void; stopping?: boolean;
 }) {
   const { t } = useI18n();
   const name = member?.profile.name ?? t("roomUx.participant");
@@ -20,7 +21,26 @@ export const RoomActivityMessage = memo(function RoomActivityMessage({ activity,
     <RoomAvatar member={member} name={name} small />
     <div className={styles.activityBody}>
       <details className={styles.processDisclosure}>
-        <summary><span className={styles.activityDot} data-working={isStreaming} /><strong>{name}</strong>{activity.model ? <small>{activity.model}</small> : null}<span>{isStreaming ? activity.phase : t("roomUx.processEnded")}</span><AliIcon name="chevron-right" size={15} /></summary>
+        <summary>
+          <span className={styles.activityDot} data-working={isStreaming} />
+          <strong>{name}</strong>
+          {activity.model ? <small>{activity.model}</small> : null}
+          <span>{isStreaming ? activity.phase : t("roomUx.processEnded")}</span>
+          {isStreaming && onStop ? (
+            <button
+              type="button"
+              className={styles.inlineStopButton}
+              disabled={stopping}
+              aria-label={`${t("roomUx.stopMember")} ${name}`}
+              title={t("roomUx.stopMember")}
+              onClick={(event) => { event.preventDefault(); event.stopPropagation(); onStop(activity.sessionId); }}
+            >
+              <AliIcon name="stop" size={12} />
+              <span>{t("roomUx.stop")}</span>
+            </button>
+          ) : null}
+          <AliIcon name="chevron-right" size={15} />
+        </summary>
         <div className={styles.processContent}>
           {activity.thinking ? <details className={styles.toolDisclosure}><summary>{t("roomUx.thinking")}</summary><MarkdownBody cwd={cwd} className="markdown-thinking">{activity.thinking}</MarkdownBody></details> : null}
           {activity.tools.map((tool) => <details key={tool.id} className={`${styles.toolDisclosure} liveTool`}>

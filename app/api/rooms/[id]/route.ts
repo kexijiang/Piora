@@ -1,4 +1,6 @@
 import { listRoomUiRequests } from "@/lib/room-activity-stream";
+import { getRoomMemory } from "@/lib/rooms/memory";
+import { getRoomReactionSnapshot } from "@/lib/rooms/reactions";
 import { ensureRoomSessionIsolation } from "@/lib/room-session-isolation";
 import { localRoomUserAuthor } from "@/lib/room-local-user";
 import { NextResponse } from "next/server";
@@ -38,6 +40,8 @@ import { projectRoomTaskRun } from "@/lib/task-run";
 import { listAllSessions } from "@/lib/session-reader";
 import type { SessionInfo } from "@/lib/types";
 import { resolveProject } from "@/lib/worktree";
+import { requireRoomMemberBySession } from "@/lib/team-agent-api";
+import { teamApiError } from "@/lib/team-api";
 
 function isolatedRoom(room: ReturnType<typeof getRoom>) {
   return ensureRoomSessionIsolation(room.id);
@@ -82,13 +86,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   try {
     const { id } = await params;
     const query = new URL(request.url).searchParams;
-    const afterSeq = Number(query.get("afterSeq") ?? 0);
+    const cursor = Number(query.get("afterSeq"));
+    const afterSeq = Number.isSafeInteger(cursor) && cursor > 0 ? cursor : 0;
     const privateSessionId = query.get("privateSessionId");
+    const { member } = requireRoomMemberBySession(id, query.get("sessionId"));
     const room = ensureRoomSessionIsolation(id);
     if (privateSessionId) {
-      const requesterSessionId = query.get("sessionId");
-      const requester = room.members.find((member) => member.sessionId === requesterSessionId);
-      if (!requester || (requester.sessionId !== privateSessionId && requester.role !== "coordinator" && room.coordination.coordinatorSessionId !== requester.sessionId)) {
+      const requester = room.members.find((candidate) => candidate.memberId === member.memberId);
+      if (!requester || (member.sessionId !== privateSessionId && requester.sessionId !== privateSessionId && requester.memberId !== room.coordination.coordinatorMemberId)) {
         return NextResponse.json({ error: "Private room memory is available only to that Agent or the coordinator." }, { status: 403 });
       }
     }
@@ -96,16 +101,18 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const artifacts = listRoomArtifacts(id);
     return NextResponse.json({
       room,
-      messages: listRoomMessages(id, { afterSeq: Number.isFinite(afterSeq) ? afterSeq : 0 }),
+      messages: listRoomMessages(id, { afterSeq, oldestFirst: afterSeq > 0 }),
       tasks,
       taskRuns: tasks.map((task) => projectRoomTaskRun(task, artifacts)),
       artifacts,
       audit: listRoomAudit(id),
+      memory: getRoomMemory(id),
+      ...getRoomReactionSnapshot(id),
       uiRequests: listRoomUiRequests(id),
       ...(privateSessionId ? { privateNotes: listPrivateNotes(id, privateSessionId) } : {}),
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    return errorResponse(error);
+    return teamApiError(error);
   }
 }
 
@@ -135,6 +142,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       adaptiveReplan?: boolean;
       planApproval?: "never" | "auto" | "always";
       budget?: { maxWallClockMs: number; maxDispatches: number };
+      routerModel?: { provider: string; modelId: string } | null;
       taskId?: string;
       title?: string;
       description?: string;
@@ -231,6 +239,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         adaptiveReplan: body.adaptiveReplan,
         planApproval: body.planApproval,
         budget: body.budget,
+        routerModel: body.routerModel,
         requestedBy: body.sessionId,
       }) });
     }

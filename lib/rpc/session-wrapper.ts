@@ -40,6 +40,7 @@ import type { Runtime, TaskRuntimeSnapshot } from "../task-status";
 import { TeamError } from "../team-errors";
 import { validateTeamExecutionContext } from "../team-prompt-context";
 import { captureTeamRuntimeToolResult } from "../team-runtime-evidence";
+import { isReadOnlyTeamTool, resolveTeamAgentToolNames } from "../team-agent-tools";
 import type { TeamExecutionContext } from "../team-types";
 import type { ToolReviewModel } from "../tool-review-types";
 import type { ExtensionUiRequest, ExtensionUiResponse } from "../types";
@@ -136,7 +137,7 @@ export class AgentSessionWrapper {
   private activePromptRun: PromptRunIdentity | undefined;
   private readonly promptInputEnrichment = new PromptInputEnrichment();
   private activeCommandId: string | undefined;
-  private runtimeToolCalls = new Map<string, { toolName: string; args: unknown; outputDetails?: Record<string, unknown> }>();
+  private runtimeToolCalls = new Map<string, { toolName: string; args: unknown; runId?: string; outputDetails?: Record<string, unknown> }>();
   private stoppedInputRecovery: Promise<void> = Promise.resolve();
   private readonly _projectRoot: string;
   private readonly sideChatMeta?: SideChatMetaEntry;
@@ -151,6 +152,7 @@ export class AgentSessionWrapper {
       toolNameCeiling?: readonly string[];
       projectRoot?: string;
       projectManaged?: boolean;
+      readOnlyTeam?: boolean;
       nativeMcp?: NativeMcpController;
       /** Host-only dependency injection for deterministic integration tests. Never a model/API option. */
       reviewInvoker?: ToolReviewModel;
@@ -208,6 +210,7 @@ export class AgentSessionWrapper {
       policy: capabilityOptions.policy,
       toolNameCeiling: capabilityOptions.toolNameCeiling,
       projectManaged: capabilityOptions.projectManaged,
+      readOnlyTeam: capabilityOptions.readOnlyTeam,
       nativeMcp: capabilityOptions.nativeMcp,
     });
 
@@ -220,6 +223,7 @@ export class AgentSessionWrapper {
       getAbortGeneration: () => this.abortGeneration,
       getActivePromptRunId: () => this.activePromptRun?.runId,
       isToolAllowedByCapability: (name) => this.isToolAllowedByCapability(name),
+      allowsWorkspaceTool: capabilityOptions.readOnlyTeam ? isReadOnlyTeamTool : undefined,
       emit: (event) => this.emit(event),
       abortSession: (reason, detail) => {
         void this.send({
@@ -522,7 +526,7 @@ export class AgentSessionWrapper {
       }
     }
     if (member.profile.toolPolicy.mode === "allowlist") {
-      const expected = [...new Set([...member.profile.toolPolicy.toolNames, "piora_room"])].sort();
+      const expected = resolveTeamAgentToolNames([], member.profile).filter(name => this.isToolAllowedByCapability(name)).sort();
       const actual = [...this.inner.getActiveToolNames()].sort();
       if (expected.length !== actual.length || expected.some((name, index) => name !== actual[index])) {
         throw new TeamError("TEAM_INVALID_CONTEXT", "Managed Team Agent tools drifted from its Profile allowlist.");
@@ -681,7 +685,7 @@ export class AgentSessionWrapper {
         const toolCallId = typeof event.toolCallId === "string" ? event.toolCallId : "";
         const toolName = typeof event.toolName === "string" ? event.toolName : "";
         if (toolCallId && toolName) {
-          this.runtimeToolCalls.set(toolCallId, { toolName, args: event.args });
+          this.runtimeToolCalls.set(toolCallId, { toolName, args: event.args, runId: this.activePromptRun?.runId });
         }
       }
       if (event.type === "tool_execution_update") {
@@ -704,12 +708,13 @@ export class AgentSessionWrapper {
           result.details = mergeCommandOutputDetails(toolName, started.outputDetails, result.details);
         }
         if (toolCallId) this.runtimeToolCalls.delete(toolCallId);
-        if (this.activePromptRun && toolCallId && toolName) {
+        if (this.activePromptRun && started?.runId === this.activePromptRun.runId && toolCallId && toolName) {
           void captureTeamRuntimeToolResult(
             this.activePromptRun,
             toolCallId,
             toolName,
-            started?.args ?? event.args,
+            started.args,
+            event.result,
             event.isError === true,
           ).catch((error) => console.error("[pi-web] failed to capture Team runtime evidence:", error instanceof Error ? error.message : String(error)));
         }
@@ -1189,8 +1194,7 @@ export class AgentSessionWrapper {
         return { success: true };
       case "abort_compaction": return handleAbortCompactionCommand(host);
       case "extension_ui_response":
-        this.uiBridge.resolveExtensionUiResponse(command as ExtensionUiResponse);
-        return null;
+        return { status: this.uiBridge.resolveExtensionUiResponse(command as ExtensionUiResponse) };
       case "get_tool_permission": return this.permissions.getToolPermission();
       case "set_tool_permission": return this.permissions.setToolPermission(command.mode, command.rememberDefault);
       case "extension_ui_input":

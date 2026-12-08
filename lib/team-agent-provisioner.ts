@@ -7,25 +7,10 @@ import { createTeamAgentProfile, validateTeamAgentProfile } from "./team-agent-t
 import { addWorktree, canCreateDedicatedWorktree, removeWorktree } from "./worktree";
 import { TeamError } from "./team-errors";
 import type { CollaborationRoomV3, TeamAgentBinding, TeamAgentProfile } from "./team-types";
-import { configureTeamAgentTools } from "./team-agent-tools";
+import { configureTeamAgentTools, managedTeamStartOptions } from "./team-agent-tools";
 
 function slug(value: string): string {
   return value.toLocaleLowerCase().replace(/[^a-z0-9]+/gu, "-").replace(/^-+|-+$/gu, "").slice(0, 32) || "agent";
-}
-
-function sessionOptions(profile: TeamAgentProfile) {
-  const toolNames = profile.toolPolicy.mode === "allowlist"
-    ? [...new Set([...profile.toolPolicy.toolNames, "piora_room"])]
-    : undefined;
-  return {
-    initializeEmptyManagedModel: true,
-    ...(toolNames ? { toolNames } : {}),
-    ...(profile.modelPolicy.mode === "pinned" ? {
-      allowModelFallback: false,
-      initialModel: { provider: profile.modelPolicy.provider, modelId: profile.modelPolicy.modelId },
-      thinkingLevel: profile.modelPolicy.thinkingLevel,
-    } : {}),
-  };
 }
 
 function roomBaseCwd(room: CollaborationRoomV3): string {
@@ -75,7 +60,7 @@ export async function provisionTeamAgentSession(
     } else if (profile.workspacePolicy.mode === "read_only") {
       cwd = room.workspace.path;
     }
-    const started = await startRpcSession(`team-provision-${memberId}`, "", cwd, sessionOptions(profile));
+    const started = await startRpcSession(`team-provision-${memberId}`, "", cwd, managedTeamStartOptions(profile));
     sessionId = started.realSessionId;
     await started.session.waitUntilReady();
     await configureTeamAgentTools(started.session, profile);
@@ -126,7 +111,7 @@ export async function reconfigureTeamAgentSession(
   live?.destroy();
   const sessionFile = await resolveSessionPath(member.binding.sessionId);
   if (!sessionFile) throw new TeamError("TEAM_MEMBER_NOT_FOUND", "Managed Agent Session file is missing.");
-  const started = await startRpcSession(member.binding.sessionId, sessionFile, member.binding.cwd ?? roomBaseCwd(room), sessionOptions(member.profile));
+  const started = await startRpcSession(member.binding.sessionId, sessionFile, member.binding.cwd ?? roomBaseCwd(room), managedTeamStartOptions(member.profile));
   await started.session.waitUntilReady();
   if (member.profile.modelPolicy.mode === "pinned") {
     await started.session.send({ type: "set_model", provider: member.profile.modelPolicy.provider, modelId: member.profile.modelPolicy.modelId });

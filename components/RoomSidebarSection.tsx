@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import type { CollaborationRoom } from "@/lib/room-types";
 import type { TeamAgentRole } from "@/lib/team-types";
 import type { SessionInfo } from "@/lib/types";
+import { getRoomBlueprint, getRoomBlueprintMembers, ROOM_BLUEPRINTS, type RoomBlueprintId } from "@/lib/rooms/blueprints";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { useI18n } from "@/hooks/useI18n";
 import { AliIcon } from "./AliIcon";
@@ -15,7 +16,7 @@ import sidebarStyles from "./SessionSidebar.module.css";
 import { useSectionDisclosure } from "./sidebar/useSectionDisclosure";
 
 type RoomWithSummary = CollaborationRoom & { summary?: { lastMessage?: { content: string; author: string; seq: number }; phase?: string; pending?: boolean } };
-type AgentDraft = { name: string; role?: TeamAgentRole; roleDescription?: string };
+type AgentDraft = { name: string; role?: TeamAgentRole; roleDescription?: string; systemPrompt?: string; personality?: string[]; constraints?: string[]; capabilities?: string[] };
 type RoomTemplate = "project" | "custom";
 type ManagedRoomForm = { name: string; description: string; cwd: string; template: RoomTemplate; agents: AgentDraft[] };
 type ManagedRoomSubmission = ManagedRoomForm & { clientCreationId: string };
@@ -72,7 +73,7 @@ export function RoomSidebarSection({ sessions, selectedSessionId, selectedRoomId
   sessions: SessionInfo[]; selectedSessionId: string | null; selectedRoomId: string | null; activeProjectRoot?: string | null;
   initialRoomId?: string | null; refreshKey?: number; onSelectRoom: (room: CollaborationRoom, isRestore?: boolean) => void; onInitialRestoreDone?: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { collapsed, toggle } = useSectionDisclosure("rooms");
   const [rooms, setRooms] = useState<RoomWithSummary[]>([]);
   const [open, setOpen] = useState(false);
@@ -80,6 +81,7 @@ export function RoomSidebarSection({ sessions, selectedSessionId, selectedRoomId
   const [description, setDescription] = useState("");
   const [cwd, setCwd] = useState("");
   const [template, setTemplate] = useState<RoomTemplate>("custom");
+  const [blueprintId, setBlueprintId] = useState<RoomBlueprintId>("blank");
   const [agents, setAgents] = useState<AgentDraft[]>(initialAgents);
   const [reuse, setReuse] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -187,7 +189,7 @@ export function RoomSidebarSection({ sessions, selectedSessionId, selectedRoomId
     }
     const draft = editableRoomDraft(readRoomDraft(draftKey) ?? previous, project, selected?.id);
     setCwd(draft.cwd); setName(draft.name); setDescription(draft.description);
-    setTemplate(draft.template); setAgents(draft.agents);
+    setTemplate(draft.template); setBlueprintId("blank"); setAgents(draft.agents);
     setSelectedIds(draft.selectedIds); setReuse(draft.reuse);
     setError(null); setOpen(true);
   };
@@ -196,8 +198,31 @@ export function RoomSidebarSection({ sessions, selectedSessionId, selectedRoomId
     if (value === template) return;
     edit();
     setTemplate(value);
+    setBlueprintId("blank");
     setReuse(false);
     setAgents((value === "project" ? projectAgents : initialAgents).map((agent) => ({ ...agent })));
+  };
+  const applyBlueprint = (id: RoomBlueprintId) => {
+    edit();
+    setBlueprintId(id);
+    setReuse(false);
+    const nextMembers = id === "blank"
+      ? initialAgents.map((agent) => ({ ...agent }))
+      : getRoomBlueprintMembers(id, locale).map((member) => ({
+        name: member.name,
+        roleDescription: member.roleDescription,
+        systemPrompt: member.systemPrompt,
+        personality: member.personality,
+        ...(member.constraints ? { constraints: member.constraints } : {}),
+        ...(member.capabilities ? { capabilities: member.capabilities } : {}),
+      }));
+    setAgents(nextMembers);
+    const blueprint = getRoomBlueprint(id);
+    const lang = locale === "zh-CN" ? "zh-CN" : "en";
+    const presetDescriptions = new Set(ROOM_BLUEPRINTS.flatMap((item) => [item.defaultDescription["zh-CN"], item.defaultDescription.en]));
+    if (!description.trim() || presetDescriptions.has(description.trim())) {
+      setDescription(blueprint.defaultDescription[lang]);
+    }
   };
   const create = async () => {
     if (busy || !canCreateRoom) return;
@@ -269,7 +294,13 @@ export function RoomSidebarSection({ sessions, selectedSessionId, selectedRoomId
       setAgents((previous) => [...previous, { name: `${t("roomUx.worker")}${previous.length + 1}`, role: "worker" }]);
       return;
     }
-    setAgents((previous) => [...previous.map(({ name: memberName, roleDescription }) => ({ name: memberName, roleDescription })), { name: `${t("roomUx.participant")}${previous.length + 1}` }]);
+    setAgents((previous) => [
+      ...previous.map(({ role: _discardRole, ...rest }) => {
+        void _discardRole;
+        return rest;
+      }),
+      { name: `${t("roomUx.participant")}${previous.length + 1}` },
+    ]);
   };
   const togglePin = (id: string) => {
     const next = pins.includes(id) ? pins.filter((item) => item !== id) : [...pins, id];
@@ -327,7 +358,7 @@ export function RoomSidebarSection({ sessions, selectedSessionId, selectedRoomId
               <label className={styles.field}><span>{t("roomUx.description")}</span><textarea value={description} disabled={busy} rows={4} maxLength={2000} placeholder={t("roomUx.descriptionHint")} onChange={(event) => { edit(); setDescription(event.target.value); }} /><small className={styles.counter}>{description.length}/2000</small></label>
               {template === "custom" ? <details className={styles.advancedCreate}><summary>{t("roomUx.advanced")}<AliIcon name="chevron-right" style={{ transform: "rotate(90deg)" }} size={14} /></summary><label className={styles.reuseOption}><input type="checkbox" checked={reuse} disabled={busy || !sessions.length} onChange={(event) => { edit(); setReuse(event.target.checked); }} />{t("roomUx.reuse")}</label>{reuse ? <div className={styles.existingSessions}>{sessions.map((session) => <label key={session.id}><input type="checkbox" checked={selectedIds.includes(session.id)} disabled={busy} onChange={() => { edit(); setSelectedIds((previous) => previous.includes(session.id) ? previous.filter((id) => id !== session.id) : [...previous, session.id]); }} /><span>{session.name || session.firstMessage?.slice(0, 40) || session.id.slice(0, 8)}<small>{session.cwd}</small></span></label>)}</div> : null}</details> : null}
             </div>
-            <section className={styles.createMembers}><div className={styles.memberHeading}><h3>{t("roomUx.initialMembers")}</h3><span>{agents.length}</span></div>{agents.map((agent, index) => <div key={index} className={styles.agentRow}>
+            <section className={styles.createMembers}><div className={styles.memberHeading}><h3>{t("roomUx.initialMembers")}</h3><span>{agents.length}</span></div>{template === "custom" && !reuse ? <div className={styles.blueprints}><span className={styles.blueprintsLabel}>{t("roomUx.blueprintsLabel")}</span><div className={styles.blueprintChips} role="group" aria-label={t("roomUx.blueprintsLabel")}>{ROOM_BLUEPRINTS.map((item) => <button key={item.id} type="button" className={styles.blueprintChip} aria-pressed={blueprintId === item.id} disabled={busy} title={t(item.hintKey)} onClick={() => applyBlueprint(item.id)}>{t(item.labelKey)}</button>)}</div></div> : null}{agents.map((agent, index) => <div key={index} className={styles.agentRow}>
               <RoomAvatar name={agent.name} role={agent.role} />
               <div className={styles.agentCopy}>{template === "custom" ? <><input aria-label={`${t("roomUx.memberName")} ${index + 1}`} value={agent.name} maxLength={120} disabled={busy} onChange={(event) => { edit(); setAgents((previous) => previous.map((item, i) => i === index ? { ...item, name: event.target.value } : item)); }} /><textarea aria-label={`${t("roomUx.customIdentity")} ${index + 1}`} placeholder={t("roomUx.customIdentityHint")} rows={2} value={agent.roleDescription ?? ""} maxLength={4000} disabled={busy} onChange={(event) => { edit(); setAgents((previous) => previous.map((item, i) => i === index ? { ...item, roleDescription: event.target.value } : item)); }} /></> : <><div className={styles.projectAgentHeader}><input aria-label={`${t("roomUx.memberName")} ${index + 1}`} value={agent.name} maxLength={120} disabled={busy} onChange={(event) => { edit(); setAgents((previous) => previous.map((item, i) => i === index ? { ...item, name: event.target.value } : item)); }} /><select aria-label={`${t("roomUx.role")} ${index + 1}`} value={agent.role ?? "worker"} disabled={busy} onChange={(event) => updateProjectAgentRole(index, event.target.value as TeamAgentRole)}>{projectRoleOptions.map((roleOption) => <option key={roleOption} value={roleOption}>{roleLabel(roleOption)}</option>)}</select></div><small>{roleHint(agent.role)}</small></>}</div>
               <button type="button" className={styles.closeButton} disabled={busy || agents.length === 1} aria-label={`${t("roomUx.removeMember")} ${agent.name}`} onClick={() => removeAgentAt(index)}><AliIcon name="close" size={15} /></button>

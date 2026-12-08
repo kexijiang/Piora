@@ -2,6 +2,7 @@
 
 import type { CollaborationRoom, RoomArtifact, RoomMember } from "@/lib/room-types";
 import type { TeamRunState } from "@/lib/team-types";
+import { memberAvatarTone } from "@/lib/rooms/blueprints";
 import { useI18n } from "@/hooks/useI18n";
 import { AliIcon } from "./AliIcon";
 import { roomRunPhaseKey, roomWaitingActionKey } from "./room-team/waiting-copy";
@@ -9,7 +10,20 @@ import styles from "./RoomWorkspace.module.css";
 
 export function RoomAvatar({ member, name, role, user, small }: { member?: RoomMember; name?: string; role?: RoomMember["profile"]["role"]; user?: boolean; small?: boolean }) {
   const label = name ?? member?.profile.name ?? "π";
-  return <span className={`${styles.avatar}${small ? ` ${styles.smallAvatar}` : ""}`} data-role={user ? "user" : role ?? member?.profile.role ?? "participant"} aria-hidden="true">{label.trim().slice(0, 1)}</span>;
+  const resolvedRole = user ? "user" : role ?? member?.profile.role ?? "participant";
+  const tone = !user && resolvedRole === "participant"
+    ? memberAvatarTone(member?.memberId ?? label.trim())
+    : undefined;
+  return (
+    <span
+      className={`${styles.avatar}${small ? ` ${styles.smallAvatar}` : ""}`}
+      data-role={resolvedRole}
+      data-tone={tone}
+      aria-hidden="true"
+    >
+      {label.trim().slice(0, 1)}
+    </span>
+  );
 }
 
 export function RoomTaskSummary({ run, busy, onDetails, onAction, onWaitingAction }: {

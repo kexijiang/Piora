@@ -102,10 +102,13 @@ export class ExtensionUiBridge {
     this.extensionWidgets.clear();
   }
 
-  resolveExtensionUiResponse(response: ExtensionUiResponse): void {
+  resolveExtensionUiResponse(response: ExtensionUiResponse): "answered" | "expired" | "unavailable" {
     const pending = this.pendingUiResponses.get(response.id);
-    if (!pending) return;
+    if (!pending) return "unavailable";
+    const expiresAt = this.pendingUiRequests.get(response.id)?.expiresAt;
+    const expired = typeof expiresAt === "number" && Date.now() >= expiresAt;
     pending.resolve(response);
+    return expired ? "expired" : "answered";
   }
 
   releaseToolApprovals(): void {

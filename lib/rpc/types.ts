@@ -62,6 +62,8 @@ export interface RpcSessionStartOptions {
   /** A pre-created Team session without history still needs Piora's initial model selection. */
   initializeEmptyManagedModel?: boolean;
   toolNames?: string[];
+  allowedSkillNames?: string[];
+  readOnlyTeam?: boolean;
   capabilitySelection?: SessionCapabilitySelection;
   initialModel?: { provider: string; modelId: string };
   thinkingLevel?: ThinkingLevel;

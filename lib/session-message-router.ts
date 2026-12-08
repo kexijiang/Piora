@@ -12,6 +12,7 @@ import { logRunEvent } from "./rpc/run-telemetry";
 import { extractErrorDetails, MODEL_IMAGE_UNSUPPORTED } from "./model-image-error";
 import { resolveSessionPath } from "./session-reader";
 import { resolveOrStartRpcSession } from "./session-runtime-resolver";
+import { getRoomStopGeneration } from "./rooms/active-control";
 import { SessionControlStore } from "./session-control-store";
 import { executeChatCommandOperation } from "./chat-command-runtime";
 import {
@@ -58,6 +59,11 @@ interface RouterOptions {
   maxMessageBytes?: number;
   maxConcurrency?: number;
   commandExecutor?: typeof executeChatCommandOperation;
+}
+
+interface SessionAdmissionGuard {
+  canDispatch: () => boolean;
+  onAccepted: (commandId: string) => void;
 }
 
 export class SessionMessageRouter {
@@ -338,15 +344,15 @@ export class SessionMessageRouter {
     };
   }
 
-  async dispatchSessionMessage(input: SessionMessageInput): Promise<DispatchReceipt> {
+  async dispatchSessionMessage(input: SessionMessageInput, guard?: SessionAdmissionGuard): Promise<DispatchReceipt> {
     validateSessionMessageInput(input, this.maxMessageBytes);
     if (input.delivery === "steer") {
-      return this.steerSession(input);
+      return this.steerSession(input, guard);
     }
     const key = submissionKey(input.targetSessionId, input.idempotencyKey);
     const pending = this.pendingSubmissions.get(key);
     if (pending) return { ...await pending, idempotent: true };
-    const operation = this.admitSubmission(input);
+    const operation = this.admitSubmission(input, guard);
     this.pendingSubmissions.set(key, operation);
     try { return await operation; }
     finally { if (this.pendingSubmissions.get(key) === operation) this.pendingSubmissions.delete(key); }
@@ -369,6 +375,15 @@ export class SessionMessageRouter {
       ...(command.runId ? { runId: command.runId } : {}),
       ...(command.attachedRunId ? { attachedRunId: command.attachedRunId } : {}),
     };
+  }
+
+  async hasOtherPendingSubmission(sessionId: string, prefix: string, idempotencyKey: string): Promise<boolean> {
+    await this.ensureLoaded(sessionId);
+    for (const command of this.knownCommands.values()) {
+      if (command.targetSessionId === sessionId && command.idempotencyKey !== idempotencyKey
+        && command.idempotencyKey.startsWith(prefix) && !TERMINAL_STATUSES.has(command.status)) return true;
+    }
+    return false;
   }
 
   private rememberCommand(command: SessionCommandRecord): void {
@@ -398,11 +413,12 @@ export class SessionMessageRouter {
     );
   }
 
-  private async admitSubmission(input: SessionMessageInput): Promise<DispatchReceipt> {
+  private async admitSubmission(input: SessionMessageInput, guard?: SessionAdmissionGuard): Promise<DispatchReceipt> {
     const key = submissionKey(input.targetSessionId, input.idempotencyKey);
     const existing = await this.submissionCommand(input.targetSessionId, input.idempotencyKey);
     if (existing) {
-      if (this.cancellationIntents.has(key)) await this.cancelRecord(existing);
+      if (!TERMINAL_STATUSES.has(existing.status)) guard?.onAccepted(existing.commandId);
+      if (this.cancellationIntents.has(key) || guard?.canDispatch() === false) await this.cancelRecord(existing);
       if (!TERMINAL_STATUSES.has(existing.status)) void this.drain(existing.targetSessionId);
       return {
         accepted: true,
@@ -435,8 +451,9 @@ export class SessionMessageRouter {
       try { await durability; }
       finally { this.commandDurability.delete(command.commandId); }
       commandPersisted = true;
+      guard?.onAccepted(command.commandId);
       await this.publish({ type: "command_accepted", sessionId: command.targetSessionId, commandId: command.commandId, status: "accepted", timestamp: command.acceptedAt });
-      if (this.isCancelled(command)) {
+      if (this.isCancelled(command) || guard?.canDispatch() === false) {
         await this.cancelRecord(command);
         return { accepted: true, commandId: command.commandId, sessionId: command.targetSessionId, status: "cancelled" };
       }
@@ -460,7 +477,7 @@ export class SessionMessageRouter {
       }
       const position = getSessionInboxRegistry().enqueue(command).position;
       await this.transition(command, "queued", { queuedAt: Date.now() }, "command_queued");
-      if (this.isCancelled(command)) {
+      if (this.isCancelled(command) || guard?.canDispatch() === false) {
         await this.cancelRecord(command);
         return { accepted: true, commandId: command.commandId, sessionId: command.targetSessionId, status: "cancelled" };
       }
@@ -510,7 +527,7 @@ export class SessionMessageRouter {
     return results;
   }
 
-  async steerSession(input: Omit<SessionMessageInput, "delivery">): Promise<DispatchReceipt> {
+  async steerSession(input: Omit<SessionMessageInput, "delivery">, guard?: SessionAdmissionGuard): Promise<DispatchReceipt> {
     const message = { ...input, delivery: "steer" as const };
     validateSessionMessageInput(message, this.maxMessageBytes);
     const existing = await this.store.queryByIdempotencyKey(input.targetSessionId, input.idempotencyKey);
@@ -534,6 +551,10 @@ export class SessionMessageRouter {
     command.attachedRunId = session.getActivePromptRunId();
     await this.store.appendCommand(command);
     await this.transition(command, "dispatching", { attachedRunId: command.attachedRunId }, "command_dispatching");
+    if (guard?.canDispatch() === false) {
+      await this.cancelRecord(command);
+      return { accepted: true, commandId: command.commandId, sessionId: input.targetSessionId, status: "cancelled" };
+    }
     try {
       await this.deliverQueuedCommand(command, session, "steer");
       return {
@@ -803,11 +824,14 @@ export class SessionMessageRouter {
           if (this.isCancelled(command)) { terminal.cancel(); continue; }
           admission.started = true;
           this.activeCommands.set(sessionId, command);
+          const roomContext = command.roomContext && !teamExecution && command.source === "room"
+            ? { ...command.roomContext, stopGeneration: getRoomStopGeneration(command.roomContext.roomId, sessionId) }
+            : command.roomContext;
           const started = await session.startTrackedPrompt({
             commandId: command.commandId,
             ...(command.source === "ui" ? { clientPromptId: command.idempotencyKey } : {}),
             source: command.source,
-            roomContext: command.roomContext,
+            roomContext,
             message: command.content,
             ...(command.workflowAction ? { workflowAction: command.workflowAction } : {}),
             ...(command.workflow ? { workflow: command.workflow } : {}),
@@ -878,7 +902,7 @@ export class SessionMessageRouter {
     });
   }
 
-  async abortSessionRun(input: { targetSessionId: string; idempotencyKey?: string }): Promise<AbortReceipt> {
+  async abortSessionRun(input: { targetSessionId: string; idempotencyKey?: string; expectedRunId?: string }): Promise<AbortReceipt> {
     const session = getRpcSession(input.targetSessionId);
     const command = this.activeCommands.get(input.targetSessionId);
     if (!session?.isAlive()) {
@@ -886,6 +910,14 @@ export class SessionMessageRouter {
       return { accepted: true, sessionId: input.targetSessionId, status: "idle" };
     }
     const runId = session.getActivePromptRunId();
+    if (input.expectedRunId) {
+      if (runId !== input.expectedRunId) return { accepted: true, sessionId: input.targetSessionId, status: "idle" };
+      if (command && (this.admissions.get(command.commandId)?.runId ?? command.runId) === runId) {
+        return this.cancelCommand(command.commandId);
+      }
+      await session.send({ type: "abort", runId });
+      return { accepted: true, sessionId: input.targetSessionId, status: "interrupted", runId };
+    }
     if (!session.isRunning() && !runId) return { accepted: true, sessionId: input.targetSessionId, status: "idle" };
     if (command) {
       command.status = "cancelled";

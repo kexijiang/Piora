@@ -21,6 +21,7 @@ export interface ToolPermissionBridgeHost {
   getAbortGeneration: () => number;
   getActivePromptRunId: () => string | undefined;
   isToolAllowedByCapability: (name: string) => boolean;
+  allowsWorkspaceTool?: (name: string) => boolean;
   emit: (event: AgentEvent) => void;
   abortSession: (reason?: string, detail?: string) => void;
   releaseToolApprovals: () => void;
@@ -108,6 +109,9 @@ export class ToolPermissionBridge {
     const emitToolCall = runner.emitToolCall.bind(runner);
     runner.hasHandlers = event => event === "tool_call" || hasHandlers(event);
     runner.emitToolCall = async event => {
+      if (this.host.allowsWorkspaceTool && !this.host.allowsWorkspaceTool(event.toolName)) {
+        return { block: true, reason: "This Team Agent has a read-only workspace policy." };
+      }
       const owner = this.permissionParent ?? this;
       const generation = this.host.getAbortGeneration();
       const runId = this.host.getActivePromptRunId();

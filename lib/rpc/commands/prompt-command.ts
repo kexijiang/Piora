@@ -12,6 +12,7 @@ import { buildPromptWithMaterials, resolvePromptMaterialReferences } from "../..
 import { beginPromptRun, finishPromptRun } from "../../prompt-run-registry";
 import { readRemovedProviders } from "../../removed-providers";
 import { assertRoomSessionIsolated, getRoom } from "../../room-store";
+import { isRoomGenerationStale } from "../../rooms/active-control";
 import { notifyRunningChange } from "../../rpc-running-status";
 import { compactTaskActivityText } from "../../rpc-task-activity";
 import type { SessionRpcCommand } from "../../session-command-policy";
@@ -27,6 +28,10 @@ import { classifyErrorKind, classifyRunOutcome, extractRunMetrics } from "../run
 import { formatTelemetryModel, logRunEvent, redactTelemetryText, type RunInterruptionInfo } from "../run-telemetry";
 import type { RpcCommandHost } from "./host";
 import { configureTeamAgentTools } from "../../team-agent-tools";
+
+function canDescribeRoomImages(command: SessionRpcCommand): boolean {
+  return command.source === "room" && Boolean(command.roomContext) && !command.teamExecution && !command.streamingBehavior;
+}
 
 function validatePromptOrQueueImages(
   host: RpcCommandHost,
@@ -46,7 +51,8 @@ function validatePromptOrQueueImages(
       : isNewTurn && host.inner.model
         ? host.inner.modelRuntime.getModel(host.inner.model.provider, host.inner.model.id) ?? host.inner.model
         : host.inner.model;
-    if (!(isNewTurn ? modelSupportsImages(targetModel) : targetModel?.input?.includes("image"))) {
+    if (!(isNewTurn ? modelSupportsImages(targetModel) : targetModel?.input?.includes("image"))
+      && !(isNewTurn && canDescribeRoomImages(command))) {
       throw new ModelImageUnsupportedError({
         provider: targetModel?.provider ?? pending?.provider ?? "",
         modelId: targetModel?.id ?? pending?.modelId ?? "",
@@ -233,6 +239,9 @@ export async function handlePromptCommand(
     if (!host.isAlive() || abortGeneration !== host.abortGeneration) {
       throw new Error("Prompt cancelled");
     }
+    if (roomContext?.stopGeneration !== undefined && isRoomGenerationStale(roomContext.roomId, roomContext.stopGeneration, host.sessionId)) {
+      throw new Error("Room prompt cancelled");
+    }
   };
   const promptTask = Promise.resolve().then(async () => {
     // All fallible synchronous admission checks run before changing workflow
@@ -241,6 +250,8 @@ export async function handlePromptCommand(
     if (!streamingBehavior) host.capabilities.reapplySessionCapabilities();
     prepareWorkflow();
     if (fileChangeCapture) await fileChangeCapture.initial.catch(() => {});
+    let images = promptImages;
+    let promptMessage = originalPromptMessage;
     if (!streamingBehavior) {
       const pendingModel = readPendingSessionModel(host.sessionId);
       if (pendingModel) {
@@ -269,13 +280,18 @@ export async function handlePromptCommand(
       }
       // Settings or the pending model can change during async admission.
       if (promptImages?.length && !host.inner.model?.input?.includes("image")) {
-        const liveModel = host.inner.model;
-        throw new ModelImageUnsupportedError({
-          provider: liveModel?.provider ?? "",
-          modelId: liveModel?.id ?? "",
-          modelName: liveModel?.name ?? liveModel?.id ?? "",
-          imageCount: promptImages.length,
-        });
+        if (canDescribeRoomImages(command)) {
+          promptMessage += `\n\n[随消息附带了 ${promptImages.length} 张图片，当前模型不支持图片输入。]`;
+          images = undefined;
+        } else {
+          const liveModel = host.inner.model;
+          throw new ModelImageUnsupportedError({
+            provider: liveModel?.provider ?? "",
+            modelId: liveModel?.id ?? "",
+            modelName: liveModel?.name ?? liveModel?.id ?? "",
+            imageCount: promptImages.length,
+          });
+        }
       }
     }
     const prompt = (admitted: () => void) => {
@@ -284,9 +300,9 @@ export async function handlePromptCommand(
       return host.promptInputEnrichment.run(text => {
         const enriched = typeof command.promptSuffix === "string" && command.promptSuffix ? `${text}\n\n${command.promptSuffix}` : text;
         return resolvedPromptMaterials.length ? buildPromptWithMaterials(enriched, resolvedPromptMaterials) : enriched;
-      }, () => host.inner.prompt(originalPromptMessage, {
+      }, () => host.inner.prompt(promptMessage, {
         ...(command.inputMode === "text" ? { expandPromptTemplates: false } : {}),
-        ...(promptImages?.length ? { images: promptImages } : {}),
+        ...(images?.length ? { images } : {}),
         ...(streamingBehavior ? { streamingBehavior } : {}),
         source: "rpc",
         // SDK abort() only sees an active model run, not asynchronous auth,
@@ -315,7 +331,7 @@ export async function handlePromptCommand(
         .find((member) => member.memberId === teamExecution.memberId)?.profile.modelPolicy.mode === "session"),
       assertActive: assertNotAborted,
       lastAssistant: () => host.lastAssistantResponse,
-      images: Boolean(promptImages?.length),
+      images: Boolean(images?.length),
       onSwitch: (from, to) => {
         host.capabilities.reapplySessionCapabilities();
         invalidateModelsCache();

@@ -7,6 +7,7 @@ import { ROOM_SCHEMA_VERSION } from "../room-types";
 import { createTeamAgentProfile, validateTeamAgentProfile } from "../team-agent-templates";
 import { defaultTeamBudget, isTeamBudgetLimits } from "../team/budget";
 import { TEAM_DEFAULTS, type TeamAgentBinding, type TeamAgentProfile } from "../team-types";
+import { bumpRoomStopGeneration } from "./active-control";
 import { appendRoomMessage } from "./messages";
 import {
   appendRoomAudit,
@@ -343,6 +344,7 @@ export function deleteRoom(roomId: string, requestedBy: string): void {
   }
   emitRoomEvent({ type: "room", roomId, room });
   const paths = roomPaths(roomId);
+  bumpRoomStopGeneration(roomId);
   rmSync(paths.root, { recursive: true, force: false });
   roomListeners().delete(roomId);
   roomEventListeners().delete(roomId);
@@ -577,6 +579,7 @@ export function configureRoomCoordination(roomId: string, input: {
   adaptiveReplan?: boolean;
   planApproval?: CollaborationRoom["coordination"]["planApproval"];
   budget?: CollaborationRoom["coordination"]["budget"];
+  routerModel?: CollaborationRoom["coordination"]["routerModel"];
   requestedBy?: string;
 }): CollaborationRoom {
   const room = getRoom(roomId);
@@ -585,6 +588,23 @@ export function configureRoomCoordination(roomId: string, input: {
   if (input.adaptiveReplan !== undefined && typeof input.adaptiveReplan !== "boolean") throw new Error("adaptiveReplan must be a boolean.");
   if (input.planApproval !== undefined && !["never", "auto", "always"].includes(input.planApproval)) throw new Error("Invalid plan approval policy.");
   if (input.budget !== undefined && !isTeamBudgetLimits(input.budget)) throw new Error("Run budget limits must be non-negative integers.");
+  let nextRouterModel = room.coordination.routerModel ?? null;
+  if (input.routerModel !== undefined) {
+    if (input.routerModel === null) {
+      nextRouterModel = null;
+    } else if (
+      typeof input.routerModel === "object"
+      && typeof input.routerModel.provider === "string" && input.routerModel.provider.trim()
+      && typeof input.routerModel.modelId === "string" && input.routerModel.modelId.trim()
+    ) {
+      nextRouterModel = {
+        provider: input.routerModel.provider.trim().slice(0, 120),
+        modelId: input.routerModel.modelId.trim().slice(0, 240),
+      };
+    } else {
+      throw new Error("Invalid router model configuration.");
+    }
+  }
   const coordinator = input.coordinatorSessionId
     ? room.members.find((member) => member.sessionId === input.coordinatorSessionId)
     : room.members.find((member) => member.memberId === room.coordination.coordinatorMemberId);
@@ -597,6 +617,7 @@ export function configureRoomCoordination(roomId: string, input: {
     adaptiveReplan: input.adaptiveReplan ?? room.coordination.adaptiveReplan,
     planApproval: input.planApproval ?? room.coordination.planApproval,
     budget: input.budget ?? room.coordination.budget,
+    routerModel: nextRouterModel,
   };
   attachRoomAliases(room);
   if (input.coordinatorSessionId) {

@@ -18,32 +18,61 @@ import {
   writeRoom,
 } from "./storage";
 
-export function listRoomMessages(
-  roomId: string,
-  options: { afterSeq?: number; beforeSeq?: number; limit?: number } = {},
-): RoomMessage[] {
+function* readRoomMessages(roomId: string): Generator<RoomMessage> {
   const path = roomPaths(roomId).messages;
   getRoom(roomId);
-  if (!existsSync(path)) return [];
+  if (!existsSync(path)) return;
+  for (const line of readFileSync(path, "utf8").split(/\r?\n/)) {
+    if (!line) continue;
+    try {
+      const message = JSON.parse(line) as RoomMessage;
+      if (message.roomId !== roomId) continue;
+      message.payload ??= {
+        byteLength: Buffer.byteLength(message.content, "utf8"),
+        lineCount: message.content.split(/\r?\n/).length,
+        sha256: createHash("sha256").update(message.content, "utf8").digest("hex"),
+        truncated: false,
+      };
+      yield message;
+    } catch { /* Preserve legacy log tolerance. */ }
+  }
+}
+
+export function* roomMessagePagesAfter(roomId: string, afterSeq: number): Generator<RoomMessage[]> {
+  let page: RoomMessage[] = [];
+  for (const message of readRoomMessages(roomId)) {
+    if (message.seq <= afterSeq) continue;
+    page.push(message);
+    if (page.length === 500) {
+      yield page;
+      page = [];
+    }
+  }
+  if (page.length) yield page;
+}
+
+export function listRoomMessages(
+  roomId: string,
+  options: { afterSeq?: number; beforeSeq?: number; limit?: number; oldestFirst?: boolean } = {},
+): RoomMessage[] {
   const afterSeq = Math.max(0, options.afterSeq ?? 0);
   const limit = Math.max(1, Math.min(500, options.limit ?? 200));
-  const messages = readFileSync(path, "utf8")
-    .split(/\r?\n/)
-    .filter(Boolean)
-    .flatMap((line) => {
-      try {
-        const message = JSON.parse(line) as RoomMessage;
-        message.payload ??= {
-          byteLength: Buffer.byteLength(message.content, "utf8"),
-          lineCount: message.content.split(/\r?\n/).length,
-          sha256: createHash("sha256").update(message.content, "utf8").digest("hex"),
-          truncated: false,
-        };
-        return [message];
-      } catch { return []; }
-    })
-    .filter((message) => message.roomId === roomId && message.seq > afterSeq && (options.beforeSeq === undefined || message.seq < options.beforeSeq));
+  const messages: RoomMessage[] = [];
+  for (const message of readRoomMessages(roomId)) {
+    if (message.seq <= afterSeq || (options.beforeSeq !== undefined && message.seq >= options.beforeSeq)) continue;
+    messages.push(message);
+    if (options.oldestFirst && messages.length >= limit) break;
+  }
   return messages.slice(-limit);
+}
+
+export function roomMessageWindow(roomId: string, messageId: string): RoomMessage[] {
+  const target = findRoomMessage(roomId, messageId);
+  if (!target) return [];
+  const root = target.threadRootId ? findRoomMessage(roomId, target.threadRootId) : undefined;
+  const messages = listRoomMessages(roomId, { afterSeq: target.seq - 41, beforeSeq: target.seq + 41, limit: 81 });
+  if (root && !messages.some(message => message.id === root.id)) messages.unshift(root);
+  return messages;
 }
 
 export function appendRoomMessage(roomId: string, input: {
@@ -62,6 +91,7 @@ export function appendRoomMessage(roomId: string, input: {
   kind?: RoomMessage["kind"];
   targetMemberIds?: string[];
   attachments?: RoomMessage["attachments"];
+  images?: RoomMessage["images"];
   forwardDepth?: number;
   autoRound?: number;
   maxAutoRounds?: number;
@@ -133,6 +163,7 @@ export function appendRoomMessage(roomId: string, input: {
       ...(input.kind ? { kind: input.kind } : {}),
       ...(input.targetMemberIds?.length ? { targetMemberIds: input.targetMemberIds } : {}),
       ...(input.attachments?.length ? { attachments: input.attachments } : {}),
+      ...(input.images?.length ? { images: input.images } : {}),
       // Nine is the exhausted sentinel: clamping at eight would keep the final
       // allowed round dispatchable forever after each subsequent reply.
       ...(input.forwardDepth !== undefined ? { forwardDepth: Math.max(0, Math.min(9, Math.floor(input.forwardDepth))) } : {}),
@@ -162,8 +193,8 @@ export function readRoomMessageFullContent(roomId: string, messageOrId: RoomMess
     ? findRoomMessage(roomId, messageOrId)
     : messageOrId;
   if (!message || message.roomId !== roomId) throw new Error("未找到群聊消息。");
-  if (!message.payload.truncated) return message.content;
-  if (message.payload.payloadRef !== message.id) throw new Error("群聊消息内容引用无效。");
+  if (!message.payload?.truncated) return message.content;
+  if (message.payload.payloadRef !== message.id || !/^[\w-]{1,160}$/.test(message.id)) throw new Error("群聊消息内容引用无效。");
   const path = join(roomPaths(roomId).messageBlobs, `${message.id}.txt`);
   if (!existsSync(path)) throw new Error("群聊消息内容缺失。");
   const content = readFileSync(path, "utf8");

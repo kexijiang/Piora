@@ -22,6 +22,20 @@ import styles from "./RoomSettingsDialog.module.css";
 
 type Section = "overview" | "agents" | "workspace" | "coordination";
 type MemberDraft = TeamAgentProfile & { sessionId: string; capabilitiesText: string; personalityText: string; constraintsText: string; toolNamesText: string; skillNamesText: string };
+interface AvailableModelItem {
+  id: string;
+  name: string;
+  provider: string;
+  providerName?: string;
+}
+
+const CUSTOM_MODEL_SENTINEL = "__custom__";
+const encodeModelKey = (provider: string, modelId: string) => `${provider}\u0000${modelId}`;
+const decodeModelKey = (key: string): { provider: string; modelId: string } | null => {
+  const index = key.indexOf("\u0000");
+  if (index <= 0) return null;
+  return { provider: key.slice(0, index), modelId: key.slice(index + 1) };
+};
 
 function memberDraft(member: RoomMember): MemberDraft {
   return {
@@ -78,6 +92,113 @@ function initialSettingsSection(section?: Section): Section {
   return section ?? "overview";
 }
 
+function MemberPinnedModelFields({
+  memberId,
+  pinned,
+  availableModels,
+  modelThinkingLevels,
+  isManual,
+  onToggleManual,
+  onChange,
+  t,
+}: {
+  memberId: string;
+  pinned: { mode: "pinned"; provider: string; modelId: string; thinkingLevel: TeamThinkingLevel };
+  availableModels: AvailableModelItem[];
+  modelThinkingLevels: Record<string, string[]>;
+  isManual: boolean;
+  onToggleManual: (memberId: string, manual: boolean) => void;
+  onChange: (next: { mode: "pinned"; provider: string; modelId: string; thinkingLevel: TeamThinkingLevel }) => void;
+  t: (key: string) => string;
+}) {
+  const currentKey = pinned.provider && pinned.modelId ? encodeModelKey(pinned.provider, pinned.modelId) : "";
+  const matched = availableModels.some((item) => item.provider === pinned.provider && item.id === pinned.modelId);
+  const useManual = availableModels.length === 0 || isManual || (Boolean(currentKey) && !matched);
+  const supportedThinking = modelThinkingLevels[`${pinned.provider}:${pinned.modelId}`];
+  const allowedThinking = supportedThinking?.length
+    ? thinkingLevelOptions.filter((opt) => supportedThinking.includes(opt.value))
+    : thinkingLevelOptions;
+  const thinkingChoices = allowedThinking.length ? allowedThinking : thinkingLevelOptions;
+
+  return <>
+    {availableModels.length > 0 ? (
+      <label className={`${styles.field} ${styles.full}`}>
+        <span>{t("roomUx.selectModel")}</span>
+        <select
+          aria-label={t("roomUx.selectModel")}
+          value={useManual ? CUSTOM_MODEL_SENTINEL : currentKey}
+          onChange={(event) => {
+            const val = event.target.value;
+            if (val === CUSTOM_MODEL_SENTINEL) { onToggleManual(memberId, true); return; }
+            onToggleManual(memberId, false);
+            const decoded = decodeModelKey(val);
+            if (!decoded) return;
+            const levels = modelThinkingLevels[`${decoded.provider}:${decoded.modelId}`];
+            const nextLevel = levels?.length && !levels.includes(pinned.thinkingLevel)
+              ? (levels[0] as TeamThinkingLevel)
+              : pinned.thinkingLevel;
+            onChange({ mode: "pinned", provider: decoded.provider, modelId: decoded.modelId, thinkingLevel: nextLevel });
+          }}
+        >
+          {availableModels.map((item) => (
+            <option key={encodeModelKey(item.provider, item.id)} value={encodeModelKey(item.provider, item.id)}>
+              {(item.providerName || item.provider)} / {item.name || item.id} ({item.id})
+            </option>
+          ))}
+          <option value={CUSTOM_MODEL_SENTINEL}>{t("roomUx.customModelOption")}</option>
+        </select>
+      </label>
+    ) : null}
+    {useManual ? <>
+      <label className={styles.field}><span>模型服务商</span><input value={pinned.provider} onChange={(event) => onChange({ ...pinned, provider: event.target.value })} /></label>
+      <label className={styles.field}><span>模型编号</span><input value={pinned.modelId} onChange={(event) => onChange({ ...pinned, modelId: event.target.value })} /></label>
+    </> : null}
+    <label className={styles.field}>
+      <span>思考强度</span>
+      <select value={pinned.thinkingLevel} onChange={(event) => onChange({ ...pinned, thinkingLevel: event.target.value as TeamThinkingLevel })}>
+        {thinkingChoices.map((level) => <option key={level.value} value={level.value}>{level.label}</option>)}
+      </select>
+    </label>
+  </>;
+}
+
+function RouterModelSelect({
+  routerModel,
+  availableModels,
+  onChange,
+  t,
+}: {
+  routerModel: { provider: string; modelId: string } | null;
+  availableModels: AvailableModelItem[];
+  onChange: (next: { provider: string; modelId: string } | null) => void;
+  t: (key: string) => string;
+}) {
+  const showFallback = Boolean(routerModel && !availableModels.some((item) => item.provider === routerModel.provider && item.id === routerModel.modelId));
+  return (
+    <label className={styles.field}>
+      <span>{t("roomUx.routerModel")}</span>
+      <select
+        aria-label={t("roomUx.routerModel")}
+        value={routerModel ? encodeModelKey(routerModel.provider, routerModel.modelId) : ""}
+        onChange={(event) => onChange(event.target.value ? decodeModelKey(event.target.value) : null)}
+      >
+        <option value="">{t("roomUx.routerModelAuto")}</option>
+        {showFallback && routerModel ? (
+          <option value={encodeModelKey(routerModel.provider, routerModel.modelId)}>
+            {routerModel.provider} / {routerModel.modelId}
+          </option>
+        ) : null}
+        {availableModels.map((item) => (
+          <option key={encodeModelKey(item.provider, item.id)} value={encodeModelKey(item.provider, item.id)}>
+            {(item.providerName || item.provider)} / {item.name || item.id} ({item.id})
+          </option>
+        ))}
+      </select>
+      <small>{t("roomUx.routerModelHint")}</small>
+    </label>
+  );
+}
+
 function MemberSessionSelect({ room, member, sessions, value, onChange }: {
   room: CollaborationRoom; member: RoomMember; sessions: SessionInfo[]; value: string; onChange: (value: string) => void;
 }) {
@@ -108,6 +229,9 @@ export function RoomSettingsDialog({
   const { t } = useI18n();
   const [section, setSection] = useState<Section>(initialSettingsSection(initialSection));
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
+  const [availableModels, setAvailableModels] = useState<AvailableModelItem[]>([]);
+  const [modelThinkingLevels, setModelThinkingLevels] = useState<Record<string, string[]>>({});
+  const [customModelMemberIds, setCustomModelMemberIds] = useState<Set<string>>(new Set());
   const [audit, setAudit] = useState<RoomAuditEntry[]>([]);
   const [name, setName] = useState(room.name);
   const [description, setDescription] = useState(room.description ?? "");
@@ -126,6 +250,7 @@ export function RoomSettingsDialog({
   const [planApproval, setPlanApproval] = useState<TeamPlanApprovalMode>(() => room.coordination.planApproval ?? "never");
   const [adaptiveReplan, setAdaptiveReplan] = useState(room.coordination.adaptiveReplan !== false);
   const [budget, setBudget] = useState(() => room.coordination.budget ?? defaultTeamBudget());
+  const [routerModel, setRouterModel] = useState<{ provider: string; modelId: string } | null>(() => room.coordination.routerModel ?? null);
   const [leaseMinutes, setLeaseMinutes] = useState(Math.round(room.coordination.leaseDurationMs / 60_000));
   const [removeConfirmId, setRemoveConfirmId] = useState<string | null>(null);
   const [advancedMemberIds, setAdvancedMemberIds] = useState<Set<string>>(new Set());
@@ -156,6 +281,7 @@ export function RoomSettingsDialog({
     setPlanApproval(room.coordination.planApproval ?? "never");
     setAdaptiveReplan(room.coordination.adaptiveReplan !== false);
     setBudget(room.coordination.budget ?? defaultTeamBudget());
+    setRouterModel(room.coordination.routerModel ?? null);
     setLeaseMinutes(Math.round(room.coordination.leaseDurationMs / 60_000));
   }, [room]);
 
@@ -184,11 +310,22 @@ export function RoomSettingsDialog({
         if (!response.ok) throw new Error(data.error ?? `HTTP ${response.status}`);
         return data.audit ?? [];
       }),
+      fetch(`/api/models${room.projectRoot ? `?cwd=${encodeURIComponent(room.projectRoot)}` : ""}`, { cache: "no-store" })
+        .then(async (response) => {
+          if (!response.ok) return null;
+          const data = await response.json() as { modelList?: AvailableModelItem[]; thinkingLevels?: Record<string, string[]> };
+          return Array.isArray(data?.modelList) ? data : null;
+        })
+        .catch(() => null),
     ])
-      .then(([nextSessions, nextAudit]) => {
+      .then(([nextSessions, nextAudit, modelsData]) => {
         if (cancelled) return;
         setSessions(nextSessions);
         setAudit(nextAudit);
+        if (modelsData?.modelList) {
+          setAvailableModels(modelsData.modelList);
+          setModelThinkingLevels(modelsData.thinkingLevels ?? {});
+        }
       })
       .catch((reason) => { if (!cancelled) setError(reason instanceof Error ? reason.message : String(reason)); });
     return () => { cancelled = true; };
@@ -398,6 +535,7 @@ export function RoomSettingsDialog({
     planApproval,
     adaptiveReplan,
     budget,
+    routerModel,
     leaseDurationMs: leaseMinutes * 60_000,
   }, "编排策略已保存").catch(() => {});
 
@@ -471,13 +609,46 @@ export function RoomSettingsDialog({
                           <label className={`${styles.field} ${styles.full}`}><span>擅长能力（逗号分隔）</span><input value={draft.capabilitiesText} onChange={(event) => updateDraft(member.memberId, { capabilitiesText: event.target.value })} /></label>
                           <AITextAreaField className={styles.full} label="工作风格（每行一项）" help="描述沟通和执行偏好，例如先验证再修改、结论附证据；每行一项。" purpose={`${draft.name || "智能体"}的工作风格列表`} value={draft.personalityText} onChange={(value) => updateDraft(member.memberId, { personalityText: value })} cwd={room.projectRoot} rows={3} placeholder="例如：结论先行\n每个修改附测试证据" />
                           <AITextAreaField className={styles.full} label="限制条件（每行一项）" help="写出明确不可违反的边界，例如禁止改某目录、不得跳过测试；每行一项。" purpose={`${draft.name || "智能体"}的限制条件列表`} value={draft.constraintsText} onChange={(value) => updateDraft(member.memberId, { constraintsText: value })} cwd={room.projectRoot} rows={3} placeholder="例如：不要覆盖用户已有修改\n不得未经验证宣称完成" />
-                          <label className={styles.field}><span>模型策略</span><select value={draft.modelPolicy.mode} onChange={(event) => updateDraft(member.memberId, { modelPolicy: event.target.value === "session" ? { mode: "session" } : { mode: "pinned", provider: "", modelId: "", thinkingLevel: "medium" } })}><option value="session">沿用会话</option><option value="pinned">固定模型</option></select></label>
+                          <label className={styles.field}><span>模型策略</span><select value={draft.modelPolicy.mode} onChange={(event) => {
+                            if (event.target.value === "session") {
+                              updateDraft(member.memberId, { modelPolicy: { mode: "session" } });
+                            } else {
+                              const first = availableModels[0];
+                              updateDraft(member.memberId, { modelPolicy: { mode: "pinned", provider: first?.provider ?? "", modelId: first?.id ?? "", thinkingLevel: "medium" } });
+                            }
+                          }}><option value="session">沿用会话</option><option value="pinned">固定模型</option></select></label>
                           <label className={styles.field}><span>工作区策略</span><select value={draft.workspacePolicy.mode} onChange={(event) => updateDraft(member.memberId, { workspacePolicy: { ...draft.workspacePolicy, mode: event.target.value as TeamAgentProfile["workspacePolicy"]["mode"] } })}><option value="shared">共享</option><option value="dedicated_worktree">独立工作树</option><option value="read_only">只读</option></select></label>
-                          {draft.modelPolicy.mode === "pinned" ? <><label className={styles.field}><span>模型服务商</span><input value={draft.modelPolicy.provider} onChange={(event) => updateDraft(member.memberId, { modelPolicy: { mode: "pinned", provider: event.target.value, modelId: draft.modelPolicy.mode === "pinned" ? draft.modelPolicy.modelId : "", thinkingLevel: draft.modelPolicy.mode === "pinned" ? draft.modelPolicy.thinkingLevel : "medium" } })} /></label><label className={styles.field}><span>模型编号</span><input value={draft.modelPolicy.modelId} onChange={(event) => updateDraft(member.memberId, { modelPolicy: { mode: "pinned", provider: draft.modelPolicy.mode === "pinned" ? draft.modelPolicy.provider : "", modelId: event.target.value, thinkingLevel: draft.modelPolicy.mode === "pinned" ? draft.modelPolicy.thinkingLevel : "medium" } })} /></label><label className={styles.field}><span>思考强度</span><select value={draft.modelPolicy.thinkingLevel} onChange={(event) => updateDraft(member.memberId, { modelPolicy: { mode: "pinned", provider: draft.modelPolicy.mode === "pinned" ? draft.modelPolicy.provider : "", modelId: draft.modelPolicy.mode === "pinned" ? draft.modelPolicy.modelId : "", thinkingLevel: event.target.value as TeamThinkingLevel } })}>{thinkingLevelOptions.map((level) => <option key={level.value} value={level.value}>{level.label}</option>)}</select></label></> : null}
+                          {draft.modelPolicy.mode === "pinned" ? (
+                            <MemberPinnedModelFields
+                              memberId={member.memberId}
+                              pinned={draft.modelPolicy}
+                              availableModels={availableModels}
+                              modelThinkingLevels={modelThinkingLevels}
+                              isManual={customModelMemberIds.has(member.memberId)}
+                              onToggleManual={(id, manual) => setCustomModelMemberIds((prev) => {
+                                const next = new Set(prev);
+                                if (manual) next.add(id); else next.delete(id);
+                                return next;
+                              })}
+                              onChange={(modelPolicy) => updateDraft(member.memberId, { modelPolicy })}
+                              t={t}
+                            />
+                          ) : null}
                           <label className={styles.field}><span>工具策略</span><select value={draft.toolPolicy.mode} onChange={(event) => updateDraft(member.memberId, { toolPolicy: event.target.value === "inherit" ? { mode: "inherit" } : { mode: "allowlist", toolNames: [] } })}><option value="inherit">继承</option><option value="allowlist">仅允许指定工具</option></select></label>
                           <label className={styles.field}><span>技能策略</span><select value={draft.skillPolicy.mode} onChange={(event) => updateDraft(member.memberId, { skillPolicy: event.target.value === "inherit" ? { mode: "inherit" } : { mode: "allowlist", skillNames: [] } })}><option value="inherit">继承</option><option value="allowlist">仅允许指定技能</option></select></label>
                           {draft.toolPolicy.mode === "allowlist" ? <label className={`${styles.field} ${styles.full}`}><span>允许工具（逗号分隔）</span><input value={draft.toolNamesText} onChange={(event) => updateDraft(member.memberId, { toolNamesText: event.target.value })} /></label> : null}
                           {draft.skillPolicy.mode === "allowlist" ? <label className={`${styles.field} ${styles.full}`}><span>允许技能（逗号分隔）</span><input value={draft.skillNamesText} onChange={(event) => updateDraft(member.memberId, { skillNamesText: event.target.value })} /></label> : null}
+                          <label className={`${styles.field} ${styles.full}`}>
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                              <input
+                                type="checkbox"
+                                checked={draft.memoryPolicy.includePrivateNotes}
+                                onChange={(event) => updateDraft(member.memberId, { memoryPolicy: { ...draft.memoryPolicy, includePrivateNotes: event.target.checked } })}
+                              />
+                              {t("roomUx.includePrivateNotes")}
+                            </span>
+                            <small>{t("roomUx.includePrivateNotesHint")}</small>
+                          </label>
                           </> : null}
                         </fieldset>
                         <div className={styles.cardActions}><button type="button" disabled={Boolean(busy)} onClick={() => { dirtyMembers.current.delete(member.memberId); setMemberDrafts(current => ({ ...current, [member.memberId]: memberDraft(member) })); setError(null); }}>取消编辑</button><button type="button" disabled={Boolean(busy)} onClick={() => removeAgent(member)}>{removeConfirmId === member.memberId ? "再次点击确认移出" : "移出"}</button>{member.binding.managedByPiora && member.binding.status === "needs_restart" ? <button type="button" disabled={Boolean(busy)} onClick={() => { void reconfigureAgent(member); }}>应用配置</button> : null}<button type="button" className={styles.primary} disabled={Boolean(busy) || !draft.name?.trim()} onClick={() => { void saveMember(member); }}>保存智能体</button></div>
@@ -519,6 +690,7 @@ export function RoomSettingsDialog({
                 <div className={styles.pageHeading}><h3>任务编排</h3><p>控制谁负责协调、同时运行多少任务，以及失联任务何时自动释放。</p></div>
                 <label className={styles.field}><span>运行模式</span><select value={coordinationMode} onChange={(event) => setCoordinationMode(event.target.value as "manual" | "team")}><option value="manual">自由群聊</option><option value="team">协调者编排</option></select></label>
                 <label className={styles.field}><span>协调智能体</span><select value={coordinatorId} onChange={(event) => setCoordinatorId(event.target.value)}>{room.members.map((member) => <option key={member.memberId} value={getRoomMemberSessionId(member)}>{getRoomMemberName(member)}</option>)}</select></label>
+                <RouterModelSelect routerModel={routerModel} availableModels={availableModels} onChange={setRouterModel} t={t} />
                 <div className={styles.agentGrid}><label className={styles.field}><span>最大并发</span><input type="number" min={1} max={16} value={maxConcurrency} onChange={(event) => setMaxConcurrency(Number(event.target.value))} /></label><label className={styles.field}><span>任务租约（分钟）</span><input type="number" min={1} max={60} value={leaseMinutes} onChange={(event) => setLeaseMinutes(Number(event.target.value))} /></label></div>
                 <label className={styles.field}><span>{t("roomUx.planApprovalPolicy")}</span>
                   <select value={planApproval} onChange={(event) => setPlanApproval(event.target.value as TeamPlanApprovalMode)}>

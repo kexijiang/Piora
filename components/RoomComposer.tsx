@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useImperativeHandle, useRef, useState, type Ref, type KeyboardEvent } from "react";
-import { clearDraft, deferDraftPersistence, getDraft, hydrateDraft, setDraft, type ChatDraft } from "@/lib/draft-store";
+import { useEffect, useImperativeHandle, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type Ref } from "react";
+import { clearDraft, deferDraftPersistence, getDraft, hydrateDraft, setDraft, type ChatDraft, type ChatDraftImage } from "@/lib/draft-store";
 import { confirmPendingPrompts, dismissPendingPrompt, dismissPendingPrompts, PROMPT_RECOVERY_CONFIRMED_EVENT, readPendingPrompts, savePendingPrompt, type PendingPrompt } from "@/lib/prompt-recovery";
 import { storeBrowserFiles } from "@/lib/file-attachments";
+import { getBase64DecodedByteLength, MAX_ATTACHED_IMAGE_BYTES, MAX_ATTACHED_IMAGES, MAX_ATTACHED_IMAGE_TOTAL_BYTES } from "@/lib/image-attachments";
 import { adjustRoomMentions } from "@/lib/room-composer";
+import { ROOM_SLASH_COMMANDS, type RoomSlashCommandMeta, type RoomSlashCommandName } from "@/lib/rooms/slash-commands";
 import { matchesSendShortcut, isPlainEnter } from "@/lib/send-shortcut";
-import type { CollaborationRoom, RoomMessage, RoomSubmission } from "@/lib/room-types";
+import type { CollaborationRoom, RoomMember, RoomMessage, RoomSubmission } from "@/lib/room-types";
 import type { RoomSubmissionInput } from "@/lib/room-submissions";
 import { useSendShortcut } from "@/hooks/useSendShortcut";
 import { useI18n } from "@/hooks/useI18n";
@@ -17,8 +19,12 @@ import styles from "./RoomWorkspace.module.css";
 
 export interface RoomComposerHandle {
   mention: (memberId: string, prompt?: string) => void;
-  reply: (message: RoomMessage) => void;
+  reply: (message: RoomMessage, mode?: "inline" | "thread") => void;
 }
+
+const isConfirmed = (response: RoomSubmission) => response.status === "delivered" || response.status === "queued";
+const hasDraftPayload = (draft: ChatDraft) => Boolean(draft.value.trim() || draft.files.length || draft.images?.length);
+const isStopOnlyDraft = (draft: ChatDraft) => draft.value.trim().toLowerCase() === "/stop" && !draft.files.length && !draft.images?.length;
 
 function recoveryRecord(scope: string, draft: ChatDraft, actorSessionId: string): PendingPrompt {
   const id = crypto.randomUUID();
@@ -33,13 +39,9 @@ function resolveRecoverySessionId(
   submissions: readonly RoomSubmission[],
 ): { sessionId: string; bindingInvalid: boolean } {
   const savedSessionId = record.draft.roomInput?.sessionId;
-  if (savedSessionId && memberSessionIds.has(savedSessionId)) {
-    return { sessionId: savedSessionId, bindingInvalid: false };
-  }
+  if (savedSessionId && memberSessionIds.has(savedSessionId)) return { sessionId: savedSessionId, bindingInvalid: false };
   const hasReceipt = submissions.some((item) => item.clientPromptId === record.id);
-  if (!hasReceipt && memberSessionIds.has(actorSessionId)) {
-    return { sessionId: actorSessionId, bindingInvalid: false };
-  }
+  if (!hasReceipt && memberSessionIds.has(actorSessionId)) return { sessionId: actorSessionId, bindingInvalid: false };
   return { sessionId: savedSessionId ?? actorSessionId, bindingInvalid: true };
 }
 
@@ -48,28 +50,180 @@ function submissionInput(record: PendingPrompt, actorSessionId: string, memberSe
   const sessionId = memberSessionIds
     ? resolveRecoverySessionId(record, actorSessionId, memberSessionIds, submissions).sessionId
     : (input?.sessionId ?? actorSessionId);
+  const images = record.draft.images?.length
+    ? record.draft.images.map((image) => ({ type: "image" as const, data: image.data, mimeType: image.mimeType }))
+    : undefined;
   return { sessionId, clientPromptId: record.id, content: record.draft.value,
     intent: input?.intent ?? "auto", mentions: input?.mentions ?? [], replyTo: input?.reply?.id,
-    attachments: record.draft.files.filter((file) => file.path).map((file) => ({ name: file.name, path: file.path! })) };
+    ...(input?.reply && input.replyMode ? { replyMode: input.replyMode } : {}),
+    attachments: record.draft.files.filter((file) => file.path).map((file) => ({ name: file.name, path: file.path! })),
+    ...(images ? { images } : {}) };
 }
 
 function formatRoomError(reason: unknown, t: (key: string) => string): string {
   const raw = reason instanceof Error ? reason.message : String(reason);
-  if (/Session is not authorized for this Room\.|TEAM_INVALID_CONTEXT|你不在这个群聊中。/.test(raw)) {
-    return t("roomUx.sessionNotAuthorized");
-  }
+  if (/Session is not authorized for this Room\.|TEAM_INVALID_CONTEXT|你不在这个群聊中。/.test(raw)) return t("roomUx.sessionNotAuthorized");
   return raw;
 }
-
-const isConfirmed = (response: RoomSubmission) => response.status === "delivered" || response.status === "queued";
 
 function isRecoveryDraft(draft: ChatDraft, record: PendingPrompt, actor: string): boolean {
   return JSON.stringify(submissionInput({ ...record, draft }, actor)) === JSON.stringify(submissionInput(record, actor))
     && JSON.stringify(draft.images) === JSON.stringify(record.draft.images);
 }
 
-export function RoomComposer({ room, actorSessionId, submissions, checkingSubmissions = false, onSubmit, handleRef }: {
+function readImageFile(file: File): Promise<ChatDraftImage> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === "string" ? reader.result : "";
+      const comma = result.indexOf(",");
+      if (comma < 0) { reject(new Error("无法读取图片内容")); return; }
+      const mimeType = file.type || /^data:([^;]+);/u.exec(result)?.[1] || "image/png";
+      resolve({ data: result.slice(comma + 1), mimeType });
+    };
+    reader.onerror = () => reject(new Error("读取图片失败"));
+    reader.readAsDataURL(file);
+  });
+}
+
+function selectAcceptedImages(
+  existing: readonly ChatDraftImage[],
+  incoming: readonly File[],
+  t: (key: string, params?: Record<string, string | number>) => string,
+): { accepted: File[]; error: string | null } {
+  if (existing.length >= MAX_ATTACHED_IMAGES) {
+    return { accepted: [], error: t("roomUx.imageLimitError", { max: MAX_ATTACHED_IMAGES }) };
+  }
+  let totalBytes = existing.reduce((sum, img) => sum + (getBase64DecodedByteLength(img.data) ?? 0), 0);
+  const accepted: File[] = [];
+  let error: string | null = null;
+  for (const file of incoming) {
+    if (!file.type.startsWith("image/")) continue;
+    if (existing.length + accepted.length >= MAX_ATTACHED_IMAGES) {
+      error = t("roomUx.imageLimitError", { max: MAX_ATTACHED_IMAGES });
+      break;
+    }
+    if (file.size > MAX_ATTACHED_IMAGE_BYTES || totalBytes + file.size > MAX_ATTACHED_IMAGE_TOTAL_BYTES) {
+      error = t("roomUx.imageTooLarge", { max: Math.round(MAX_ATTACHED_IMAGE_BYTES / (1024 * 1024)) });
+      continue;
+    }
+    totalBytes += file.size;
+    accepted.push(file);
+  }
+  return { accepted, error };
+}
+
+function RoomRecoveryBanner({
+  recoverable, actorSessionId, memberSessionIds, submissions, receipts, actionDisabled, onRetry, onDismiss, t,
+}: {
+  recoverable: PendingPrompt[];
+  actorSessionId: string;
+  memberSessionIds: ReadonlySet<string>;
+  submissions: readonly RoomSubmission[];
+  receipts: ReadonlyMap<string, RoomSubmission>;
+  actionDisabled: boolean;
+  onRetry: (record: PendingPrompt) => void;
+  onDismiss: (ids: readonly string[]) => void;
+  t: (key: string) => string;
+}) {
+  if (!recoverable.length) return null;
+  return <div className={styles.recoveryList}>
+    {recoverable.length > 1 ? <div className={styles.recoveryHeader}>
+      <button type="button" disabled={actionDisabled} onClick={() => onDismiss(recoverable.map((item) => item.id))}>{t("roomUx.dismissAllRecovery")}</button>
+    </div> : null}
+    {recoverable.map((record) => {
+      const { bindingInvalid } = resolveRecoverySessionId(record, actorSessionId, memberSessionIds, submissions);
+      const failure = receipts.get(record.id);
+      const label = bindingInvalid ? "roomUx.recoveryBindingInvalid" : failure ? "roomUx.processingFailed" : "roomUx.recover";
+      return <div key={record.id} className={styles.recoveryRow}>
+        <span>
+          <strong>{t(label)}</strong>
+          <small>{record.draft.value.slice(0, 140)}</small>
+          {failure?.error ? <small>{formatRoomError(failure.error, t)}</small> : null}
+        </span>
+        <div className={styles.recoveryActions}>
+          {!bindingInvalid ? <button type="button" disabled={actionDisabled} onClick={() => onRetry(record)}>{t("roomUx.retrySend")}</button> : null}
+          <button type="button" className={styles.iconButton} disabled={actionDisabled} aria-label={t("roomUx.dismissRecovery")} title={t("roomUx.dismissRecovery")} onClick={() => onDismiss([record.id])}><AliIcon name="close" size={12} /></button>
+        </div>
+      </div>;
+    })}
+  </div>;
+}
+
+function RoomReplyStrip({
+  reply, intent, replyMode, onToggleMode, onClose, t,
+}: {
+  reply?: RoomMessage;
+  intent: "auto" | "new_task" | "answer";
+  replyMode?: "inline" | "thread";
+  onToggleMode: () => void;
+  onClose: () => void;
+  t: (key: string, params?: Record<string, string | number>) => string;
+}) {
+  if (!reply) return null;
+  const effectiveMode = reply.threadRootId ? "thread" : (replyMode ?? "inline");
+  const canToggleMode = !reply.threadRootId && intent !== "answer";
+  return (
+    <div className={styles.replyStrip}>
+      <AliIcon name="messages" size={15} />
+      <span>
+        <strong>{t("roomUx.replying", { name: reply.author.name ?? t("roomUx.participant") })}</strong>
+        <small>{reply.content.slice(0, 130)}</small>
+      </span>
+      {canToggleMode ? (
+        <button
+          type="button"
+          className={styles.replyModeToggle}
+          aria-pressed={effectiveMode === "thread"}
+          onClick={onToggleMode}
+        >
+          {t(effectiveMode === "thread" ? "roomUx.replyThreadMode" : "roomUx.replyInlineMode")}
+        </button>
+      ) : null}
+      <button type="button" className={styles.iconButton} aria-label={t("roomUx.close")} onClick={onClose}>
+        <AliIcon name="close" size={14} />
+      </button>
+    </div>
+  );
+}
+
+function RoomComposerPopovers({
+  slashCandidates, slashIndex, onSelectSlash,
+  mentionCandidates, mentionIndex, onSelectMention, t,
+}: {
+  slashCandidates: readonly RoomSlashCommandMeta[];
+  slashIndex: number;
+  onSelectSlash: (command: RoomSlashCommandName) => void;
+  mentionCandidates: Array<{ id: string; name: string; detail: string; member?: RoomMember }>;
+  mentionIndex: number;
+  onSelectMention: (id: string) => void;
+  t: (key: string) => string;
+}) {
+  if (slashCandidates.length > 0) {
+    return <div className={styles.mentionMenu} role="listbox" aria-label={t("roomUx.slashCommands")}>
+      {slashCandidates.map((item, index) => (
+        <button key={item.command} type="button" role="option" aria-selected={index === slashIndex} onMouseDown={(event) => event.preventDefault()} onClick={() => onSelectSlash(item.command)}>
+          <span><strong>/{item.command} · {t(item.labelKey)}</strong><small>{t(item.hintKey)}</small></span>
+        </button>
+      ))}
+    </div>;
+  }
+  if (mentionCandidates.length > 0) {
+    return <div className={styles.mentionMenu} role="listbox" aria-label={t("roomUx.selectMember")}>
+      {mentionCandidates.map((candidate, index) => (
+        <button key={candidate.id} type="button" role="option" aria-selected={index === mentionIndex} onMouseDown={(event) => event.preventDefault()} onClick={() => onSelectMention(candidate.id)}>
+          <RoomAvatar member={candidate.member} name={candidate.name} small />
+          <span><strong>{candidate.name}</strong><small>{candidate.detail}</small></span>
+        </button>
+      ))}
+    </div>;
+  }
+  return null;
+}
+
+export function RoomComposer({ room, actorSessionId, submissions, checkingSubmissions = false, canStop = false, stopping = false, onStop, onSubmit, handleRef }: {
   room: CollaborationRoom; actorSessionId: string; submissions: RoomSubmission[]; checkingSubmissions?: boolean;
+  canStop?: boolean; stopping?: boolean; onStop?: () => void;
   onSubmit: (input: RoomSubmissionInput) => Promise<RoomSubmission>; handleRef?: Ref<RoomComposerHandle>;
 }) {
   const { t } = useI18n();
@@ -84,6 +238,8 @@ export function RoomComposer({ room, actorSessionId, submissions, checkingSubmis
   const [pending, setPending] = useState<PendingPrompt[]>([]);
   const [query, setQuery] = useState<{ start: number; end: number; text: string } | null>(null);
   const [mentionIndex, setMentionIndex] = useState(0);
+  const [slashQuery, setSlashQuery] = useState<string | null>(null);
+  const [slashIndex, setSlashIndex] = useState(0);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const current = useRef(draft);
@@ -138,28 +294,123 @@ export function RoomComposer({ room, actorSessionId, submissions, checkingSubmis
     if (selected) mentions.push({ memberId, start, end: start + token.length });
     commit({ ...before, value, roomInput: { ...before.roomInput, intent: "auto", mentions } });
     setQuery(null);
+    setSlashQuery(null);
     window.requestAnimationFrame(() => { textarea.current?.focus(); textarea.current?.setSelectionRange(prefix.length + replacement.length, prefix.length + replacement.length); });
+  };
+
+  const selectSlashCommand = (command: RoomSlashCommandName) => {
+    setSlashQuery(null);
+    if (command === "stop") {
+      commit({ ...current.current, value: "", roomInput: { ...roomInput, mentions: [] } });
+      onStop?.();
+      focus();
+      return;
+    }
+    const meta = ROOM_SLASH_COMMANDS.find((item) => item.command === command);
+    if (!meta) return;
+    commit({ ...current.current, value: meta.usage, roomInput: { ...roomInput, intent: "auto", mentions: [] } });
+    window.requestAnimationFrame(() => { textarea.current?.focus(); textarea.current?.setSelectionRange(meta.usage.length, meta.usage.length); });
   };
 
   useImperativeHandle(handleRef, () => ({
     mention: insertMention,
-    reply(message) {
-      commit({ ...current.current, roomInput: { intent: message.kind === "question" || message.correlationId?.includes(":question:") ? "answer" : "auto", mentions: current.current.roomInput?.mentions ?? [], reply: message } });
+    reply(message, mode) {
+      const isQuestion = message.kind === "question" || message.correlationId?.includes(":question:");
+      const replyMode = message.threadRootId ? "thread" : (mode ?? "inline");
+      commit({
+        ...current.current,
+        roomInput: {
+          intent: isQuestion ? "answer" : "auto",
+          mentions: current.current.roomInput?.mentions ?? [],
+          reply: message,
+          replyMode,
+        },
+      });
       focus();
     },
   }));
 
   const syncQuery = (value: string, caret: number) => {
-    const match = /(?:^|\s)@([^@\n]*)$/u.exec(value.slice(0, caret));
+    const beforeCaret = value.slice(0, caret);
+    const slashMatch = /^\/([a-z]*)$/iu.exec(beforeCaret);
+    if (slashMatch && caret === value.length) {
+      setSlashQuery(slashMatch[1]!.toLowerCase());
+      setSlashIndex(0);
+      setQuery(null);
+      return;
+    }
+    setSlashQuery(null);
+    const match = /(?:^|\s)@([^@\n]*)$/u.exec(beforeCaret);
     setQuery(match ? { start: caret - match[1].length - 1, end: caret, text: match[1] } : null);
     setMentionIndex(0);
   };
-  const candidates = [
-    { id: "all", name: t("roomUx.all"), detail: t("roomUx.allHint"), member: undefined },
-    ...room.members.map((member) => ({ id: member.memberId, name: member.profile.name, detail: t(`roomUx.${member.profile.role === "coordinator" ? "lead" : member.profile.role}`), member })),
-  ].filter((candidate) => !query?.text || candidate.name.toLocaleLowerCase().includes(query.text.toLocaleLowerCase()));
+
+  const mentionCandidates = query
+    ? [
+      { id: "all", name: t("roomUx.all"), detail: t("roomUx.allHint"), member: undefined },
+      ...room.members.map((member) => ({ id: member.memberId, name: member.profile.name, detail: t(`roomUx.${member.profile.role === "coordinator" ? "lead" : member.profile.role}`), member })),
+    ].filter((candidate) => !query.text || candidate.name.toLocaleLowerCase().includes(query.text.toLocaleLowerCase()))
+    : [];
+
+  const slashCandidates = slashQuery !== null
+    ? ROOM_SLASH_COMMANDS.filter((item) => !slashQuery || item.command.startsWith(slashQuery))
+    : [];
 
   const memberSessionIds = new Set(room.members.map((member) => member.binding.sessionId));
+
+  const addImageFiles = async (imageFiles: File[]) => {
+    const { accepted, error: validationError } = selectAcceptedImages(current.current.images ?? [], imageFiles, t);
+    if (validationError) setError(validationError);
+    if (!accepted.length) return;
+    const key = scope;
+    setUploading(true);
+    try {
+      const encoded = await Promise.all(accepted.map(readImageFile));
+      if (currentScope.current !== key) return;
+      const latest = current.current;
+      commit({ ...latest, images: [...(latest.images ?? []), ...encoded].slice(0, MAX_ATTACHED_IMAGES) });
+    } catch (reason) {
+      if (currentScope.current === key) setError(formatRoomError(reason, t));
+    } finally {
+      if (currentScope.current === key) setUploading(false);
+    }
+  };
+
+  const attachIncomingFiles = async (files: File[]) => {
+    if (!files.length) return;
+    const images = files.filter((file) => file.type.startsWith("image/"));
+    const nonImages = files.filter((file) => !file.type.startsWith("image/"));
+    if (images.length) await addImageFiles(images);
+    if (!nonImages.length) return;
+    const key = scope;
+    setUploading(true);
+    setError(null);
+    try {
+      const saved = await storeBrowserFiles(nonImages, nonImages.map((file) => file.name));
+      if (currentScope.current === key) commit({ ...current.current, files: [...current.current.files, ...saved] });
+    } catch (reason) {
+      if (currentScope.current === key) setError(String(reason));
+    } finally {
+      if (currentScope.current === key) setUploading(false);
+    }
+  };
+
+  const handlePaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    const pastedImages = Array.from(event.clipboardData?.items ?? [])
+      .filter((item) => item.kind === "file" && item.type.startsWith("image/"))
+      .map((item) => item.getAsFile())
+      .filter((file): file is File => Boolean(file));
+    if (!pastedImages.length) return;
+    event.preventDefault();
+    void addImageFiles(pastedImages);
+  };
+
+  const handleDrop = (event: DragEvent<HTMLDivElement>) => {
+    const files = Array.from(event.dataTransfer?.files ?? []);
+    if (!files.length) return;
+    event.preventDefault();
+    void attachIncomingFiles(files);
+  };
 
   const dismissRecoveries = async (ids: readonly string[]) => {
     if (!ids.length || sending.current || dismissing) return;
@@ -179,50 +430,71 @@ export function RoomComposer({ room, actorSessionId, submissions, checkingSubmis
     }
   };
 
-  const send = async (recovery?: PendingPrompt) => {
-    if (sending.current || uploading || dismissing) return;
-    const original = recovery?.draft ?? current.current;
-    if (!original.value.trim() && !original.files.length) return;
+  const deliverPendingRecord = async (record: PendingPrompt, original: ChatDraft, version: number, isRetry: boolean) => {
     const key = scope;
-    const version = revision.current;
-    const record = recovery ?? recoveryRecord(key, original, actorSessionId);
-    const id = record.id;
-    sending.current = true; setSendingId(id); setError(null); setReceipt(null);
     const release = deferDraftPersistence(key);
     let clearedAt: number | undefined;
     try {
       await savePendingPrompt(record);
       if (currentScope.current !== key) return;
-      setPending((previous) => [...previous.filter((item) => item.id !== id), record]);
-      if (revision.current === version && (!recovery || isRecoveryDraft(current.current, recovery, actorSessionId))) {
+      setPending((previous) => [...previous.filter((item) => item.id !== record.id), record]);
+      if (revision.current === version && (!isRetry || isRecoveryDraft(current.current, record, actorSessionId))) {
         commit({ value: "", images: [], files: [] }); clearDraft(key); clearedAt = revision.current;
       }
-      release(); setQuery(null);
-      const input = submissionInput(record, actorSessionId, memberSessionIds, submissions);
-      const response = await onSubmit(input);
+      release(); setQuery(null); setSlashQuery(null);
+      const response = await onSubmit(submissionInput(record, actorSessionId, memberSessionIds, submissions));
       if (response.status === "error") throw new Error(response.error ?? t("roomUx.failed"));
-      const confirmed = isConfirmed(response);
-      if (confirmed) await confirmPendingPrompts([id]);
-      if (currentScope.current !== key) return;
-      if (confirmed) setPending((previous) => previous.filter((item) => item.id !== id));
-      setReceipt(response);
+      if (isConfirmed(response)) {
+        await confirmPendingPrompts([record.id]);
+        if (currentScope.current === key) setPending((previous) => previous.filter((item) => item.id !== record.id));
+      }
+      if (currentScope.current === key) setReceipt(response);
     } catch (reason) {
       if (currentScope.current !== key) return;
-      if (clearedAt !== undefined && revision.current === clearedAt && !current.current.value && !current.current.files.length) commit(original);
+      if (clearedAt !== undefined && revision.current === clearedAt && !hasDraftPayload(current.current)) commit(original);
       setError(formatRoomError(reason, t));
     } finally {
-      release(); sending.current = false;
+      release();
+    }
+  };
+
+  const send = async (recovery?: PendingPrompt) => {
+    if (sending.current || uploading || dismissing) return;
+    const original = recovery?.draft ?? current.current;
+    if (!hasDraftPayload(original)) return;
+    if (!recovery && isStopOnlyDraft(original) && onStop) {
+      commit({ value: "", images: [], files: [] }); clearDraft(scope); setSlashQuery(null); onStop(); focus();
+      return;
+    }
+    const key = scope;
+    const version = revision.current;
+    const record = recovery ?? recoveryRecord(key, original, actorSessionId);
+    sending.current = true; setSendingId(record.id); setError(null); setReceipt(null);
+    try {
+      await deliverPendingRecord(record, original, version, Boolean(recovery));
+    } finally {
+      sending.current = false;
       if (currentScope.current === key) { setSendingId(null); focus(); }
     }
   };
 
+  const handleMenuKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): boolean => {
+    if (slashCandidates.length) {
+      if (["ArrowUp", "ArrowDown"].includes(event.key)) { event.preventDefault(); setSlashIndex((index) => (index + (event.key === "ArrowDown" ? 1 : -1) + slashCandidates.length) % slashCandidates.length); return true; }
+      if (event.key === "Tab" || isPlainEnter(event)) { event.preventDefault(); selectSlashCommand((slashCandidates[slashIndex] ?? slashCandidates[0]!).command); return true; }
+      if (event.key === "Escape") { event.preventDefault(); setSlashQuery(null); return true; }
+    }
+    if (mentionCandidates.length) {
+      if (["ArrowUp", "ArrowDown"].includes(event.key)) { event.preventDefault(); setMentionIndex((index) => (index + (event.key === "ArrowDown" ? 1 : -1) + mentionCandidates.length) % mentionCandidates.length); return true; }
+      if (event.key === "Tab" || isPlainEnter(event)) { event.preventDefault(); insertMention((mentionCandidates[mentionIndex] ?? mentionCandidates[0]!).id); return true; }
+      if (event.key === "Escape") { event.preventDefault(); setQuery(null); return true; }
+    }
+    return false;
+  };
+
   const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.nativeEvent.isComposing || composing.current || event.keyCode === 229 || event.timeStamp - compositionEnded.current < 80) return;
-    if (query && candidates.length) {
-      if (["ArrowUp", "ArrowDown"].includes(event.key)) { event.preventDefault(); setMentionIndex((index) => (index + (event.key === "ArrowDown" ? 1 : -1) + candidates.length) % candidates.length); return; }
-      if (event.key === "Tab" || isPlainEnter(event)) { event.preventDefault(); insertMention(candidates[mentionIndex]?.id ?? candidates[0].id); return; }
-      if (event.key === "Escape") { event.preventDefault(); setQuery(null); return; }
-    }
+    if (handleMenuKeyDown(event)) return;
     if (matchesSendShortcut(event, newlineShortcut)) {
       event.preventDefault();
       const element = event.currentTarget;
@@ -246,48 +518,73 @@ export function RoomComposer({ room, actorSessionId, submissions, checkingSubmis
   const busy = sendingId !== null;
   const actionDisabled = busy || dismissing;
   return <div className={`${styles.composerWrap} room-workspace-composer`}>
-    {recoverable.length ? <div className={styles.recoveryList}>
-      {recoverable.length > 1 ? <div className={styles.recoveryHeader}>
-        <button type="button" disabled={actionDisabled} onClick={() => void dismissRecoveries(recoverable.map((item) => item.id))}>{t("roomUx.dismissAllRecovery")}</button>
-      </div> : null}
-      {recoverable.map((record) => {
-        const { bindingInvalid } = resolveRecoverySessionId(record, actorSessionId, memberSessionIds, submissions);
-        const failure = receipts.get(record.id);
-        const label = bindingInvalid ? "roomUx.recoveryBindingInvalid" : failure ? "roomUx.processingFailed" : "roomUx.recover";
-        return <div key={record.id} className={styles.recoveryRow}>
-          <span>
-            <strong>{t(label)}</strong>
-            <small>{record.draft.value.slice(0, 140)}</small>
-            {failure?.error ? <small>{formatRoomError(failure.error, t)}</small> : null}
-          </span>
-          <div className={styles.recoveryActions}>
-            {!bindingInvalid ? <button type="button" disabled={actionDisabled} onClick={() => void send(record)}>{t("roomUx.retrySend")}</button> : null}
-            <button type="button" className={styles.iconButton} disabled={actionDisabled} aria-label={t("roomUx.dismissRecovery")} title={t("roomUx.dismissRecovery")} onClick={() => void dismissRecoveries([record.id])}><AliIcon name="close" size={12} /></button>
-          </div>
-        </div>;
-      })}
-    </div> : null}
+    <RoomRecoveryBanner
+      recoverable={recoverable}
+      actorSessionId={actorSessionId}
+      memberSessionIds={memberSessionIds}
+      submissions={submissions}
+      receipts={receipts}
+      actionDisabled={actionDisabled}
+      onRetry={(record) => { void send(record); }}
+      onDismiss={(ids) => { void dismissRecoveries(ids); }}
+      t={t}
+    />
     {error ? <div className={styles.error} role="alert">{error}</div> : null}
-    <div className={styles.composer}>
-      {roomInput.reply ? <div className={styles.replyStrip}><AliIcon name="messages" size={15} /><span><strong>{t("roomUx.replying", { name: roomInput.reply.author.name ?? t("roomUx.participant") })}</strong><small>{roomInput.reply.content.slice(0, 130)}</small></span><button type="button" className={styles.iconButton} aria-label={t("roomUx.close")} onClick={() => commit({ ...draft, roomInput: { intent: "auto", mentions: roomInput.mentions } })}><AliIcon name="close" size={14} /></button></div> : null}
+    <div className={styles.composer} onDragOver={(event) => { if (event.dataTransfer?.types?.includes("Files")) event.preventDefault(); }} onDrop={handleDrop}>
+      <RoomReplyStrip
+        reply={roomInput.reply}
+        intent={roomInput.intent}
+        replyMode={roomInput.replyMode}
+        onToggleMode={() => commit({
+          ...draft,
+          roomInput: {
+            ...roomInput,
+            replyMode: (roomInput.replyMode ?? "inline") === "thread" ? "inline" : "thread",
+          },
+        })}
+        onClose={() => commit({ ...draft, roomInput: { intent: "auto", mentions: roomInput.mentions } })}
+        t={t}
+      />
       {roomInput.intent === "new_task" ? <div className={styles.intentStrip}><AliIcon name="plus" size={14} /><span>{t("roomUx.newTaskHint")}</span><button type="button" className={styles.iconButton} aria-label={t("roomUx.close")} onClick={() => commit({ ...draft, roomInput: { ...roomInput, intent: "auto" } })}><AliIcon name="close" size={14} /></button></div> : null}
+      {draft.images?.length ? <div className={styles.imageStrip}>{draft.images.map((image, index) => (
+        <span key={`${index}:${image.mimeType}:${image.data.slice(0, 24)}`} className={styles.imageThumb}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={`data:${image.mimeType};base64,${image.data}`} alt="" />
+          <button type="button" aria-label={`${t("roomUx.removeImage")} ${index + 1}`} onClick={() => commit({ ...draft, images: draft.images.filter((_, item) => item !== index) })}><AliIcon name="close" size={11} /></button>
+        </span>
+      ))}</div> : null}
       {draft.files.length ? <div className={styles.attachments}>{draft.files.map((file, index) => <span key={`${file.path}:${index}`}><AliIcon name="file" size={14} />{file.name}<button type="button" className={styles.iconButton} aria-label={`${t("roomUx.removeAttachment")} ${file.name}`} onClick={() => commit({ ...draft, files: draft.files.filter((_, item) => item !== index) })}><AliIcon name="close" size={12} /></button></span>)}</div> : null}
       <textarea ref={textarea} value={draft.value} rows={2} aria-label={t("roomUx.placeholder")} placeholder={t(roomInput.intent === "answer" ? "roomUx.answerPlaceholder" : "roomUx.placeholder")}
         onChange={(event) => { const value = event.target.value; commit({ ...current.current, value, roomInput: { ...roomInput, mentions: adjustRoomMentions(current.current.value, value, roomInput.mentions) } }); syncQuery(value, event.target.selectionStart); }}
-        onClick={(event) => syncQuery(event.currentTarget.value, event.currentTarget.selectionStart)} onKeyDown={keyDown}
+        onClick={(event) => syncQuery(event.currentTarget.value, event.currentTarget.selectionStart)}
+        onPaste={handlePaste}
+        onKeyDown={keyDown}
         onCompositionStart={() => { composing.current = true; }} onCompositionEnd={(event) => { composing.current = false; compositionEnded.current = event.timeStamp; }} />
-      {query && candidates.length ? <div className={styles.mentionMenu} role="listbox" aria-label={t("roomUx.selectMember")}>{candidates.map((candidate, index) => <button key={candidate.id} type="button" role="option" aria-selected={index === mentionIndex} onMouseDown={(event) => event.preventDefault()} onClick={() => insertMention(candidate.id)}><RoomAvatar member={candidate.member} name={candidate.name} small /><span><strong>{candidate.name}</strong><small>{candidate.detail}</small></span></button>)}</div> : null}
+      <RoomComposerPopovers
+        slashCandidates={slashCandidates}
+        slashIndex={slashIndex}
+        onSelectSlash={selectSlashCommand}
+        mentionCandidates={mentionCandidates}
+        mentionIndex={mentionIndex}
+        onSelectMention={insertMention}
+        t={t}
+      />
       <div className={styles.composerFooter}>
         <button type="button" className={styles.iconButton} aria-label={t("roomUx.attach")} disabled={uploading} onClick={() => fileInput.current?.click()}><AliIcon name="plus" size={19} /></button>
-        <button type="button" className={styles.iconButton} aria-label={t("roomUx.selectMember")} onClick={() => { const caret = textarea.current?.selectionStart ?? draft.value.length; setQuery({ start: caret, end: caret, text: "" }); setMentionIndex(0); focus(); }}>@</button>
+        <button type="button" className={styles.iconButton} aria-label={t("roomUx.selectMember")} onClick={() => { const caret = textarea.current?.selectionStart ?? draft.value.length; setQuery({ start: caret, end: caret, text: "" }); setSlashQuery(null); setMentionIndex(0); focus(); }}>@</button>
         {room.coordination.mode === "team" ? <button type="button" className={styles.newTaskButton} aria-pressed={roomInput.intent === "new_task"} title={t("roomUx.newTaskHint")} onClick={() => { commit({ ...draft, roomInput: { intent: "new_task", mentions: roomInput.mentions } }); focus(); }}>{t("roomUx.newTask")}</button> : null}
         <RoomSendHint sending={busy} receipt={latestReceipt} shortcut={shortcut} newlineShortcut={newlineShortcut} />
-        <button type="button" className={styles.sendButton} aria-label={t("roomUx.send")} disabled={busy || uploading || (!draft.value.trim() && !draft.files.length)} onClick={() => void send()}><AliIcon name="send" size={18} /></button>
+        {canStop && onStop ? (
+          <button type="button" className={styles.stopButton} disabled={stopping} aria-label={t("roomUx.stopReplies")} onClick={onStop}>
+            <AliIcon name="stop" size={13} />
+            <span>{t("roomUx.stop")}</span>
+          </button>
+        ) : null}
+        <button type="button" className={styles.sendButton} aria-label={t("roomUx.send")} disabled={busy || uploading || !hasDraftPayload(draft)} onClick={() => void send()}><AliIcon name="send" size={18} /></button>
       </div>
       <input ref={fileInput} type="file" hidden multiple onChange={(event) => {
-        const files = Array.from(event.target.files ?? []); event.target.value = ""; if (!files.length) return;
-        const key = scope; setUploading(true); setError(null);
-        void storeBrowserFiles(files, files.map((file) => file.name)).then((saved) => { if (currentScope.current === key) commit({ ...current.current, files: [...current.current.files, ...saved] }); }).catch((reason) => { if (currentScope.current === key) setError(String(reason)); }).finally(() => { if (currentScope.current === key) setUploading(false); });
+        const files = Array.from(event.target.files ?? []); event.target.value = "";
+        void attachIncomingFiles(files);
       }} />
     </div>
   </div>;

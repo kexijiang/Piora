@@ -9,6 +9,8 @@ export type SessionDeliveryMode = "next_turn" | "steer";
 export interface SessionRoomContext {
   roomId: string;
   messageId: string;
+  suppressAutomaticHandoffs?: boolean;
+  stopGeneration?: number;
 }
 export type SessionCommandStatus =
   | "accepted"
