@@ -26,6 +26,7 @@ All notable changes to Piora are documented here. The project follows [Semantic 
 
 ### 工程
 
+- 会话启动故障注入测试复用实际缓存键，继续验证启动异常后的资源清理与重试。
 - 桌面验收等待 Electron 主窗口完成导航后再连接。正式标签的连接验收失败时，可从 main 使用更新后的测试连接代码重新验证原标签的安装包，发布仍以完整 Windows 测试和安装验收通过为准。
 - 正式标签复验把经核对的标签提交传给测试夹具，避免手动运行时因触发分支的提交号不同而误判。
 
