@@ -7,7 +7,7 @@ const excludedDirectories = new Set(["node_modules", ".next", ".verification", "
 
 export const WINDOWS_TEST_SHARD_COUNT = 14;
 // Native loader diagnostics, read-model budgets and Shell resource tests.
-export const WINDOWS_SHARD_ONE_OVERHEAD_MS = 90_000;
+export const WINDOWS_SHARD_ONE_OVERHEAD_MS = 170_000;
 
 const SERIAL_TEST_PATTERNS = [
   /(?:^|\/)character-wallpaper-browser\.test\.mjs$/,
