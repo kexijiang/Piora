@@ -16,7 +16,7 @@ async function hashFile(path) {
 }
 async function inventory(root, allowReady = false) {
   if (!(await lstat(root)).isDirectory() || (await lstat(root)).isSymbolicLink()) throw new Error("Payload root must be a regular directory");
-  const files = [];
+  const fileEntries = [];
   const directories = [];
   async function visit(relative = "") {
     for (const name of (await readdir(join(root, relative))).sort()) {
@@ -25,11 +25,21 @@ async function inventory(root, allowReady = false) {
       const entry = await lstat(join(root, path));
       if (entry.isSymbolicLink()) throw new Error(`Payload links are forbidden: ${path}`);
       if (entry.isDirectory()) { directories.push(path); await visit(path); }
-      else if (entry.isFile()) files.push({ path, size: entry.size, sha256: await hashFile(join(root, path)) });
+      else if (entry.isFile()) fileEntries.push({ path, size: entry.size });
       else throw new Error(`Unsupported payload entry: ${path}`);
     }
   }
   await visit();
+  const files = new Array(fileEntries.length);
+  let cursor = 0;
+  const concurrency = Math.min(8, fileEntries.length);
+  await Promise.all(Array.from({ length: concurrency }, async () => {
+    while (cursor < fileEntries.length) {
+      const index = cursor++;
+      const item = fileEntries[index];
+      files[index] = { path: item.path, size: item.size, sha256: await hashFile(join(root, item.path)) };
+    }
+  }));
   return { files, directories };
 }
 async function createPayloadManifest(root, { version, executable }) {

@@ -16,7 +16,7 @@ concurrency:
 jobs:
   main-tests:
     name: Reuse matching main CI tests when available
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
       reuse: ${{ steps.lookup.outputs.reuse }}
@@ -46,7 +46,7 @@ jobs:
     name: Require complete tests for the tagged commit
     needs: [main-tests, tests]
     if: ${{ always() }}
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -82,6 +82,8 @@ jobs:
           package-manager-cache: false
       - name: Install dependencies
         uses: ./.github/actions/install-ci-dependencies
+      - name: Cache static analysis state
+        uses: ./.github/actions/cache-static-analysis
       - name: Audit production dependencies
         run: npm run audit:runtime
       - name: Verify Harmony schemas and documentation
@@ -95,7 +97,7 @@ jobs:
       - name: Generate Next.js route types
         run: npx --no-install next typegen
       - name: Typecheck with Next.js TypeScript version
-        run: node node_modules/typescript/bin/tsc6 --noEmit
+        run: node node_modules/typescript/bin/tsc6 --noEmit --tsBuildInfoFile .tsc6.tsbuildinfo
       - name: Typecheck
         run: npm run typecheck
       - name: Verify bundled backgrounds
@@ -142,6 +144,11 @@ jobs:
 
       - name: Install dependencies
         uses: ./.github/actions/install-ci-dependencies
+
+      - name: Cache Electron and Windows packaging downloads
+        uses: ./.github/actions/cache-electron-tooling
+        with:
+          include-packaging-tools: 'true'
 
       - name: Prepare verified Electron download
         run: node scripts/prepare-electron-download.mjs

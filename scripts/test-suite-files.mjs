@@ -5,9 +5,52 @@ import { readFile } from "node:fs/promises";
 const applicationRoots = ["app", "components", "desktop", "extensions", "hooks", "lib", "scripts", "services", "tests"];
 const excludedDirectories = new Set(["node_modules", ".next", ".verification", "fixtures", "__fixtures__", "dist", "release"]);
 
-export const WINDOWS_TEST_SHARD_COUNT = 7;
+export const WINDOWS_TEST_SHARD_COUNT = 14;
 // Native loader diagnostics, read-model budgets and Shell resource tests.
 export const WINDOWS_SHARD_ONE_OVERHEAD_MS = 90_000;
+
+const SERIAL_TEST_PATTERNS = [
+  /(?:^|\/)character-wallpaper-browser\.test\.mjs$/,
+  /(?:^|\/)HarmonyMirror\.resize\.browser\.test\.mjs$/,
+  /(?:^|\/)harmony-window\.test\.mjs$/,
+  /(?:^|\/)clipboard-/,
+  /(?:^|\/)shell-/,
+  /(?:^|\/)terminal-/,
+  /(?:^|\/)native-terminal-/,
+  /(?:^|\/)desktop-startup-electron\.test\.mjs$/,
+  /(?:^|\/)browser-login-/,
+  /(?:^|\/)browser-cookie-persistence\.test\.mjs$/,
+  /(?:^|\/)pi-source-profile\.test\.mjs$/,
+  /(?:^|\/)dsh-pet\.test\.mjs$/,
+  /(?:^|\/)worktree\.test\.mjs$/,
+  /(?:^|\/)test-runner\.test\.mjs$/,
+  /(?:^|\/)native-mcp\.test\.mjs$/,
+  /(?:^|\/)portable-payload\.test\.mjs$/,
+  /(?:^|\/)electron-builder-workspace\.test\.mjs$/,
+  /(?:^|\/)server-supervisor\.test\.mjs$/,
+  /(?:^|\/)speech-download\.test\.mjs$/,
+  /(?:^|\/)electron-/,
+];
+
+export function isBrowserTestFile(file) {
+  return /(?:^|\/).*[-.]browser\.test\.mjs$/.test(file);
+}
+
+export function classifyTestFiles(files) {
+  const parallel = [];
+  const browser = [];
+  const serial = [];
+  for (const file of files) {
+    if (SERIAL_TEST_PATTERNS.some((pattern) => pattern.test(file))) {
+      serial.push(file);
+    } else if (isBrowserTestFile(file)) {
+      browser.push(file);
+    } else {
+      parallel.push(file);
+    }
+  }
+  return { parallel, browser, serial };
+}
 
 export function discoverTestFiles(root = process.cwd()) {
   return globSync(applicationRoots.map(directory => directory + "/**/*.test.mjs"), {

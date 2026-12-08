@@ -19,7 +19,7 @@ jobs:
   release-ref:
     name: Resolve stable release tag
     if: ${{ github.event_name == 'workflow_dispatch' || !contains(github.ref_name, '-') }}
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     outputs:
@@ -41,13 +41,65 @@ jobs:
           "tag=$env:REQUESTED_TAG" >> $env:GITHUB_OUTPUT
           "ref=refs/tags/$env:REQUESTED_TAG" >> $env:GITHUB_OUTPUT
 
-  tests:
+  main-tests:
+    name: Reuse matching main CI tests when available
     needs: release-ref
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      reuse: ${{ steps.lookup.outputs.reuse }}
+      matrix: ${{ steps.lookup.outputs.matrix }}
+      plan: ${{ steps.lookup.outputs.plan }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ needs.release-ref.outputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22.19.0
+      - name: Resolve tagged commit SHA
+        run: echo "TARGET_COMMIT_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+      - name: Find successful test shards for the exact tagged commit
+        id: lookup
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/reuse-main-ci-tests.mjs
+
+  tests:
+    needs: [release-ref, main-tests]
+    if: ${{ !cancelled() && needs.main-tests.outputs.reuse != 'true' }}
     uses: ./.github/workflows/test-suite.yml
     with:
       source_ref: ${{ needs.release-ref.outputs.ref }}
+      matrix: ${{ needs.main-tests.outputs.matrix }}
     permissions:
       contents: read
+
+  test-gate:
+    name: Require complete tests for the tagged commit
+    needs: [main-tests, tests]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Verify reused or fallback test results
+        env:
+          LOOKUP_RESULT: ${{ needs.main-tests.result }}
+          TEST_PLAN: ${{ needs.main-tests.outputs.plan }}
+          TEST_RESULT: ${{ needs.tests.result }}
+        run: >-
+          node --input-type=module -e "import { verifyTestPlan } from './scripts/reuse-main-ci-tests.mjs';
+          if (!verifyTestPlan(JSON.parse(process.env.TEST_PLAN || 'null'), process.env.LOOKUP_RESULT,
+          process.env.TEST_RESULT)) process.exitCode = 1;"
 
   source-gate:
     name: Source gate (Windows)
@@ -96,6 +148,9 @@ jobs:
       - name: Install dependencies
         uses: ./.github/actions/install-ci-dependencies
 
+      - name: Cache static analysis state
+        uses: ./.github/actions/cache-static-analysis
+
       - name: Audit production dependencies
         run: npm run audit:runtime
 
@@ -121,6 +176,9 @@ jobs:
 
       - name: Generate Next.js route types
         run: npx --no-install next typegen
+
+      - name: Typecheck with Next.js TypeScript version
+        run: node node_modules/typescript/bin/tsc6 --noEmit --tsBuildInfoFile .tsc6.tsbuildinfo
 
       - name: Typecheck
         run: npm run typecheck
@@ -176,8 +234,22 @@ jobs:
       - name: Install dependencies
         uses: ./.github/actions/install-ci-dependencies
 
+      - name: Cache Electron and Windows packaging downloads
+        uses: ./.github/actions/cache-electron-tooling
+        with:
+          include-packaging-tools: 'true'
+
+      - name: Prepare verified Electron download
+        run: node scripts/prepare-electron-download.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
       - name: Build Windows desktop applications
         run: npm run dist:win
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          # The parallel source-gate job runs next typegen, tsc6, and tsgo.
+          PIORA_PREVIEW_PARALLEL_TYPECHECK: "1"
 
       - name: Verify Windows update metadata
         shell: pwsh
@@ -265,8 +337,8 @@ jobs:
 
   publish-release:
     name: Publish stable release
-    needs: [release-ref, tests, source-gate, windows-build]
-    runs-on: windows-latest
+    needs: [release-ref, test-gate, source-gate, windows-build]
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write

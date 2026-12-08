@@ -58,7 +58,8 @@ export function verifyTestPlan(plan, lookupResult, testResult) {
 }
 
 async function main() {
-  const { GITHUB_REPOSITORY: repo, GITHUB_SHA: sha, GITHUB_TOKEN: token, GITHUB_OUTPUT: output } = process.env;
+  const { GITHUB_REPOSITORY: repo, TARGET_COMMIT_SHA: targetSha, GITHUB_SHA: githubSha, GITHUB_TOKEN: token, GITHUB_OUTPUT: output } = process.env;
+  const sha = targetSha || githubSha;
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo ?? "") || !token || !output) throw new Error("Missing GitHub CI lookup context");
   const api = async path => {
     const response = await fetch(`https://api.github.com/repos/${repo}/${path}`, {

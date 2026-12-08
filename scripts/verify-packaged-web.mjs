@@ -1024,30 +1024,44 @@ async function main() {
   for (const relative of [".harmony-worker/harmony/runtime/worker-entry.js", "lib/harmony/audio/acoustic-provider.ps1", "node_modules/hypium-driver/build/lib/resource/uitest_agent_v1.2.2.so"]) {
     await assertFile(join(`${packagedRuntimeArchive}.unpacked`, relative));
   }
-  const packagedPiAiRuntime = await timings.measure("pi-source-integrity", () => verifyPackagedPiAiRuntime(runtimeWebRoot));
-  const packagedPiAiModules = await timings.measure("pi-module-surface", () => verifyPackagedPiAiModuleSurface(runtimeWebRoot));
-  const patchedBundledDependencies = await timings.measure("bundled-dependency-integrity", () => verifyPackagedBundledDependencies(runtimeWebRoot));
+  const [
+    packagedPiAiRuntime,
+    packagedPiAiModules,
+    patchedBundledDependencies,
+    nativePiRuntime,
+    harmonyHapPreview,
+    harmonyLogs,
+    packagedBackgrounds,
+    packagedCompanion,
+    electronShell,
+    forbiddenDependencyCopies,
+  ] = await Promise.all([
+    timings.measure("pi-source-integrity", () => verifyPackagedPiAiRuntime(runtimeWebRoot)),
+    timings.measure("pi-module-surface", () => verifyPackagedPiAiModuleSurface(runtimeWebRoot)),
+    timings.measure("bundled-dependency-integrity", () => verifyPackagedBundledDependencies(runtimeWebRoot)),
+    timings.measure("native-pi-runtime", () => verifyPackagedNativePiRuntime(runtimeWebRoot)),
+    timings.measure("harmony-hap-preview", () => verifyPackagedHarmonyHapPreview(runtimeWebRoot)),
+    timings.measure("harmony-log-runtime", () => verifyPackagedHarmonyLogAssets(runtimeWebRoot, `${packagedRuntimeArchive}.unpacked`)),
+    verifyPackagedBackgroundAssets(runtimeWebRoot),
+    verifyPackagedCompanionAssets(runtimeWebRoot),
+    timings.measure("electron-shell-and-licenses", () => inspectElectronShell(packagedWebRoot, requireElectronShell, runtimeWebRoot)),
+    findForbiddenPackagedDependencies(runtimeWebRoot),
+  ]);
   for (const name of ["@deveco", "vscode-jsonrpc", "node-forge"]) {
     if (await lstat(join(runtimeWebRoot, "node_modules", name)).catch(error => {
       if (error?.code === "ENOENT") return null;
       throw error;
     })) throw new Error(`The packaged runtime must not contain the removed DevEco CLI or its exclusive dependencies: ${name}`);
   }
-  const nativePiRuntime = await timings.measure("native-pi-runtime", () => verifyPackagedNativePiRuntime(runtimeWebRoot));
-  const harmonyHapPreview = await timings.measure("harmony-hap-preview", () => verifyPackagedHarmonyHapPreview(runtimeWebRoot));
-  const harmonyLogs = await timings.measure("harmony-log-runtime", () => verifyPackagedHarmonyLogAssets(runtimeWebRoot, `${packagedRuntimeArchive}.unpacked`));
   const looseNodeModules = await stat(join(packagedWebRoot, "node_modules")).catch(() => undefined);
   if (looseNodeModules) {
     throw new Error("Packaged web dependencies must be archived; loose node_modules would regress portable startup");
   }
-  await assertFile(join(fixtureSourceRoot, "package.json"));
-  await assertFile(join(fixtureSourceRoot, "extensions", "package-probe.js"));
-  await assertFile(join(fixtureSourceRoot, "skills", "package-probe", "SKILL.md"));
-  const packagedBackgrounds = await verifyPackagedBackgroundAssets(runtimeWebRoot);
-  const packagedCompanion = await verifyPackagedCompanionAssets(runtimeWebRoot);
-
-  const electronShell = await timings.measure("electron-shell-and-licenses", () => inspectElectronShell(packagedWebRoot, requireElectronShell, runtimeWebRoot));
-  const forbiddenDependencyCopies = await findForbiddenPackagedDependencies(runtimeWebRoot);
+  await Promise.all([
+    assertFile(join(fixtureSourceRoot, "package.json")),
+    assertFile(join(fixtureSourceRoot, "extensions", "package-probe.js")),
+    assertFile(join(fixtureSourceRoot, "skills", "package-probe", "SKILL.md")),
+  ]);
   if (forbiddenDependencyCopies.length > 0) {
     throw new Error(
       `Packaged output contains development-only dependencies:\n${forbiddenDependencyCopies
@@ -1073,29 +1087,36 @@ async function main() {
   let stderr = "";
   try {
     await prepareIsolatedEnvironment(temporaryDirectory);
-    await timings.measure("copy-isolated-web", () => cp(packagedWebRoot, isolatedWebRoot, {
-      recursive: true,
-      dereference: true,
-      force: true,
-    }), { isolatedWebRoot });
+    const isolationTasks = [
+      timings.measure("copy-isolated-web", () => cp(packagedWebRoot, isolatedWebRoot, {
+        recursive: true,
+        dereference: true,
+        force: true,
+      }), { isolatedWebRoot }),
+    ];
     if (process.platform === "win32") {
-      const { verifyStagedPortableExtractor } = await import("./stage-portable-extractor.mjs");
-      await verifyStagedPortableExtractor(join(dirname(packagedWebRoot), "portable-extractor"));
-      const { verifyPayload } = createRequire(import.meta.url)("./portable-payload.cjs");
-      const expectedVersion = JSON.parse(await readFile(join(projectRoot, "desktop/package.json"), "utf8")).version;
-      await timings.measure("verify-physical-payload", () => verifyPayload(dirname(dirname(packagedWebRoot)), join(projectRoot, "desktop/build/portable-payload-x64.json"), expectedVersion));
-      const { verifyStagedPowerShell } = await import("./stage-powershell.mjs");
-      const shellRoot = join(temporaryDirectory, "powershell");
-      await timings.measure("copy-isolated-powershell", () => cp(join(dirname(packagedWebRoot), "powershell"), shellRoot, { recursive: true }));
-      await timings.measure("verify-powershell", () => verifyStagedPowerShell(shellRoot));
-      if (await lstat(join(dirname(packagedWebRoot), "speech")).catch(error => {
-        if (error?.code === "ENOENT") return null;
-        throw error;
-      })) throw new Error("The release unexpectedly contains a bundled speech pack");
-      for (const name of ["LICENSE", "MODEL_LICENSE", "SHERPA-LICENSE", "ONNXRUNTIME-LICENSE", "ONNXRUNTIME-NOTICES", "SOURCE.md"]) {
-        await assertFile(join(dirname(packagedWebRoot), "licenses", "sensevoice", name));
-      }
+      isolationTasks.push((async () => {
+        const { verifyStagedPortableExtractor } = await import("./stage-portable-extractor.mjs");
+        await verifyStagedPortableExtractor(join(dirname(packagedWebRoot), "portable-extractor"));
+        const { verifyPayload } = createRequire(import.meta.url)("./portable-payload.cjs");
+        const expectedVersion = JSON.parse(await readFile(join(projectRoot, "desktop/package.json"), "utf8")).version;
+        await timings.measure("verify-physical-payload", () => verifyPayload(dirname(dirname(packagedWebRoot)), join(projectRoot, "desktop/build/portable-payload-x64.json"), expectedVersion));
+        if (await lstat(join(dirname(packagedWebRoot), "speech")).catch(error => {
+          if (error?.code === "ENOENT") return null;
+          throw error;
+        })) throw new Error("The release unexpectedly contains a bundled speech pack");
+        for (const name of ["LICENSE", "MODEL_LICENSE", "SHERPA-LICENSE", "ONNXRUNTIME-LICENSE", "ONNXRUNTIME-NOTICES", "SOURCE.md"]) {
+          await assertFile(join(dirname(packagedWebRoot), "licenses", "sensevoice", name));
+        }
+      })());
+      isolationTasks.push((async () => {
+        const { verifyStagedPowerShell } = await import("./stage-powershell.mjs");
+        const shellRoot = join(temporaryDirectory, "powershell");
+        await timings.measure("copy-isolated-powershell", () => cp(join(dirname(packagedWebRoot), "powershell"), shellRoot, { recursive: true }));
+        await timings.measure("verify-powershell", () => verifyStagedPowerShell(shellRoot));
+      })());
     }
+    await Promise.all(isolationTasks);
     const isolatedAgentDir = join(temporaryDirectory, "agent");
     const isolatedHomeDir = join(temporaryDirectory, "home");
     const isolatedProjectDir = join(temporaryDirectory, "project");
@@ -1172,23 +1193,21 @@ async function main() {
     });
     await Promise.race([waitForHealth(origin, 30_000), earlyExit]);
 
-    const unauthorized = await fetch(`${origin}/api/health`);
+    const [unauthorized, rootResponse, companionPageResponse, threeResponse, quickClipboardResponse, shelfClipboardResponse] = await Promise.all([
+      fetch(`${origin}/api/health`),
+      fetch(`${origin}/`, { headers: { "X-Pi-Desktop-Token": token } }),
+      fetch(`${origin}/desktop-pet`, { headers: { "X-Pi-Desktop-Token": token } }),
+      fetch(`${origin}/api/backgrounds/three-runtime`, { headers: { "X-Pi-Desktop-Token": token } }),
+      fetch(`${origin}/desktop-clipboard?surface=quick`, { headers: { "X-Pi-Desktop-Token": token } }),
+      fetch(`${origin}/desktop-clipboard?surface=shelf`, { headers: { "X-Pi-Desktop-Token": token } }),
+    ]);
     if (unauthorized.status !== 403) {
       throw new Error(`Health endpoint without a desktop token returned ${unauthorized.status}`);
     }
-    const rootResponse = await fetch(`${origin}/`, {
-      headers: { "X-Pi-Desktop-Token": token },
-    });
     if (!rootResponse.ok) throw new Error(`Packaged root page returned ${rootResponse.status}`);
-    const companionPageResponse = await fetch(`${origin}/desktop-pet`, {
-      headers: { "X-Pi-Desktop-Token": token },
-    });
     if (!companionPageResponse.ok) {
       throw new Error(`Packaged companion page returned ${companionPageResponse.status}`);
     }
-    const threeResponse = await fetch(`${origin}/api/backgrounds/three-runtime`, {
-      headers: { "X-Pi-Desktop-Token": token },
-    });
     if (!threeResponse.ok || threeResponse.headers.get("content-type") !== "application/octet-stream") {
       throw new Error(`Packaged Three.js runtime endpoint returned ${threeResponse.status}`);
     }
@@ -1201,41 +1220,46 @@ async function main() {
         !threeRuntime.subarray(4 + threeCore.length).equals(threeModule)) {
       throw new Error("Packaged wallpaper sandbox did not serve the pinned Three.js runtime");
     }
-    if (process.platform === "win32") {
-      const headers = { "X-Pi-Desktop-Token": token };
-      const speech = await fetch(`${origin}/api/speech/settings`, { headers }).then(response => response.json());
-      if (speech.installed || speech.bundled || speech.enabled) throw new Error("A fresh packaged app must not include or enable the speech pack");
-      const enabled = await fetch(`${origin}/api/speech/settings`, {
-        method: "PATCH", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify({ enabled: true }),
-      });
-      if (!enabled.ok) throw new Error("Unable to enable on-demand offline speech");
-      let installed = await enabled.json();
-      if (!installed.enabled || !["downloading", "installing", "complete"].includes(installed.install.phase)) {
-        throw new Error("Enabling speech did not start its on-demand installation");
-      }
-      const deadline = Date.now() + 8 * 60_000;
-      while (!installed.available && Date.now() < deadline) {
-        if (installed.install.phase === "error") throw new Error(`Speech pack download failed: ${installed.install.error}`);
-        await new Promise(resolveDelay => setTimeout(resolveDelay, 1000));
-        const response = await fetch(`${origin}/api/speech/settings`, { headers });
-        if (!response.ok) throw new Error(`Unable to read speech installation status: ${response.status}`);
-        installed = await response.json();
-      }
-      if (!installed.available || installed.bundled) throw new Error("On-demand speech pack did not become available");
-      const { createJiti } = await import("jiti");
-      const { encodePcm16Wav } = await createJiti(import.meta.url).import("../lib/voice-audio.ts");
-      const samples = Float32Array.from({ length: 8_000 }, (_, index) => Math.sin(index * 0.1) * 0.05);
-      const decoded = await fetch(`${origin}/api/speech/transcribe?language=zh`, {
-        method: "POST", headers: { ...headers, "content-type": "audio/wav" }, body: encodePcm16Wav(samples), signal: AbortSignal.timeout(60_000),
-      });
-      if (!decoded.ok || typeof (await decoded.json()).text !== "string") throw new Error("Packaged offline speech inference failed");
-    }
-    const clipboardPageStatuses = {};
-    for (const surface of ["quick", "shelf"]) {
-      const response = await fetch(`${origin}/desktop-clipboard?surface=${surface}`, { headers: { "X-Pi-Desktop-Token": token } });
-      if (!response.ok) throw new Error(`Packaged clipboard ${surface} page returned ${response.status}`);
-      clipboardPageStatuses[surface] = response.status;
-    }
+    if (!quickClipboardResponse.ok) throw new Error(`Packaged clipboard quick page returned ${quickClipboardResponse.status}`);
+    if (!shelfClipboardResponse.ok) throw new Error(`Packaged clipboard shelf page returned ${shelfClipboardResponse.status}`);
+    const clipboardPageStatuses = {
+      quick: quickClipboardResponse.status,
+      shelf: shelfClipboardResponse.status,
+    };
+
+    // Run on-demand offline speech download/inference concurrently with interactive
+    // Shell and Pi capability verification so network wait overlaps CPU/PTY probes.
+    const speechVerification = process.platform === "win32"
+      ? timings.measure("speech-ondemand-acceptance", async () => {
+        const headers = { "X-Pi-Desktop-Token": token };
+        const speech = await fetch(`${origin}/api/speech/settings`, { headers }).then(response => response.json());
+        if (speech.installed || speech.bundled || speech.enabled) throw new Error("A fresh packaged app must not include or enable the speech pack");
+        const enabled = await fetch(`${origin}/api/speech/settings`, {
+          method: "PATCH", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify({ enabled: true }),
+        });
+        if (!enabled.ok) throw new Error("Unable to enable on-demand offline speech");
+        let installed = await enabled.json();
+        if (!installed.enabled || !["downloading", "installing", "complete"].includes(installed.install.phase)) {
+          throw new Error("Enabling speech did not start its on-demand installation");
+        }
+        const deadline = Date.now() + 8 * 60_000;
+        while (!installed.available && Date.now() < deadline) {
+          if (installed.install.phase === "error") throw new Error(`Speech pack download failed: ${installed.install.error}`);
+          await new Promise(resolveDelay => setTimeout(resolveDelay, 1000));
+          const response = await fetch(`${origin}/api/speech/settings`, { headers });
+          if (!response.ok) throw new Error(`Unable to read speech installation status: ${response.status}`);
+          installed = await response.json();
+        }
+        if (!installed.available || installed.bundled) throw new Error("On-demand speech pack did not become available");
+        const { createJiti } = await import("jiti");
+        const { encodePcm16Wav } = await createJiti(import.meta.url).import("../lib/voice-audio.ts");
+        const samples = Float32Array.from({ length: 8_000 }, (_, index) => Math.sin(index * 0.1) * 0.05);
+        const decoded = await fetch(`${origin}/api/speech/transcribe?language=zh`, {
+          method: "POST", headers: { ...headers, "content-type": "audio/wav" }, body: encodePcm16Wav(samples), signal: AbortSignal.timeout(60_000),
+        });
+        if (!decoded.ok || typeof (await decoded.json()).text !== "string") throw new Error("Packaged offline speech inference failed");
+      })
+      : Promise.resolve();
 
     const { response: newSessionResponse, body: newSession } = await postJson(
       origin,
@@ -1247,152 +1271,156 @@ async function main() {
     }
 
     await assertFile(extensionMarker);
-    let smartShell;
-    try {
-      smartShell = await timings.measure("interactive-shell-acceptance", () => verifyPackagedShell({ origin, cwd: isolatedProjectDir, token, bundledPowerShell: process.platform === "win32" ? join(temporaryDirectory, "powershell", "pwsh.exe") : undefined }));
-    } catch (error) {
-      throw new Error(
-        `${error instanceof Error ? error.stack ?? error.message : String(error)}` +
-        (activeServerStderr ? `\nPackaged server output:\n${activeServerStderr}` : ""),
+    const shellVerification = (async () => {
+      try {
+        return await timings.measure("interactive-shell-acceptance", () => verifyPackagedShell({ origin, cwd: isolatedProjectDir, token, bundledPowerShell: process.platform === "win32" ? join(temporaryDirectory, "powershell", "pwsh.exe") : undefined }));
+      } catch (error) {
+        throw new Error(
+          `${error instanceof Error ? error.stack ?? error.message : String(error)}` +
+          (activeServerStderr ? `\nPackaged server output:\n${activeServerStderr}` : ""),
+        );
+      }
+    })();
+
+    const capabilityVerification = (async () => {
+      const [{ body: plugins }, { body: skills }, { body: extensionInventory }] = await Promise.all([
+        fetchJson(origin, `/api/plugins?cwd=${encodeURIComponent(isolatedProjectDir)}`),
+        fetchJson(origin, `/api/skills?cwd=${encodeURIComponent(isolatedProjectDir)}`),
+        fetchJson(origin, `/api/extensions?cwd=${encodeURIComponent(isolatedProjectDir)}`),
+      ]);
+      const fixturePackage = requireArrayEntry(
+        Array.isArray(plugins.packages) ? plugins.packages : [],
+        (entry) => entry.packageName === fixturePackageName,
+        `Pi package ${fixturePackageName}`,
       );
-    }
+      if (fixturePackage.status !== "loaded") {
+        throw new Error(`Fixture Pi package was discovered but is not loaded: ${JSON.stringify(fixturePackage)}`);
+      }
+      if (fixturePackage.counts?.extensions !== 1 || fixturePackage.counts?.skills !== 1) {
+        throw new Error(`Fixture Pi package resource counts are incorrect: ${JSON.stringify(fixturePackage.counts)}`);
+      }
+      requireArrayEntry(
+        Array.isArray(skills.skills) ? skills.skills : [],
+        (entry) => entry.name === fixtureSkillName,
+        `Pi package skill ${fixtureSkillName}`,
+      );
+      const extensionDiagnostics = Array.isArray(extensionInventory.diagnostics)
+        ? extensionInventory.diagnostics
+        : [];
+      if (extensionDiagnostics.length > 0) {
+        throw new Error(`Packaged first-party extensions failed to load: ${JSON.stringify(extensionDiagnostics)}`);
+      }
 
-    const { body: plugins } = await fetchJson(
-      origin,
-      `/api/plugins?cwd=${encodeURIComponent(isolatedProjectDir)}`,
-    );
-    const fixturePackage = requireArrayEntry(
-      Array.isArray(plugins.packages) ? plugins.packages : [],
-      (entry) => entry.packageName === fixturePackageName,
-      `Pi package ${fixturePackageName}`,
-    );
-    if (fixturePackage.status !== "loaded") {
-      throw new Error(`Fixture Pi package was discovered but is not loaded: ${JSON.stringify(fixturePackage)}`);
-    }
-    if (fixturePackage.counts?.extensions !== 1 || fixturePackage.counts?.skills !== 1) {
-      throw new Error(`Fixture Pi package resource counts are incorrect: ${JSON.stringify(fixturePackage.counts)}`);
-    }
+      const agentPath = `/api/agent/${encodeURIComponent(newSession.sessionId)}`;
+      const [{ body: commandResult }, { body: initialToolResult }] = await Promise.all([
+        postJson(origin, agentPath, { type: "get_commands" }),
+        postJson(origin, agentPath, { type: "get_tools" }),
+      ]);
+      const commands = Array.isArray(commandResult.data?.commands) ? commandResult.data.commands : [];
+      requireArrayEntry(
+        commands,
+        (entry) => entry.name === fixtureCommandName && entry.source === "extension",
+        `extension command /${fixtureCommandName}`,
+      );
+      requireArrayEntry(
+        commands,
+        (entry) => entry.name === `skill:${fixtureSkillName}` && entry.source === "skill",
+        `skill command /skill:${fixtureSkillName}`,
+      );
 
-    const { body: skills } = await fetchJson(
-      origin,
-      `/api/skills?cwd=${encodeURIComponent(isolatedProjectDir)}`,
-    );
-    requireArrayEntry(
-      Array.isArray(skills.skills) ? skills.skills : [],
-      (entry) => entry.name === fixtureSkillName,
-      `Pi package skill ${fixtureSkillName}`,
-    );
+      const initialTools = Array.isArray(initialToolResult.data) ? initialToolResult.data : [];
+      const initialFixtureTool = requireArrayEntry(
+        initialTools,
+        (entry) => entry.name === fixtureToolName,
+        `extension tool ${fixtureToolName}`,
+      );
+      if (!initialFixtureTool.active) {
+        throw new Error(`Installed extension helpers must remain active in the default coding preset: ${JSON.stringify(initialFixtureTool)}`);
+      }
 
-    const { body: extensionInventory } = await fetchJson(
-      origin,
-      `/api/extensions?cwd=${encodeURIComponent(isolatedProjectDir)}`,
-    );
-    const extensionDiagnostics = Array.isArray(extensionInventory.diagnostics)
-      ? extensionInventory.diagnostics
-      : [];
-    if (extensionDiagnostics.length > 0) {
-      throw new Error(`Packaged first-party extensions failed to load: ${JSON.stringify(extensionDiagnostics)}`);
-    }
+      const coreExtensionTools = verifyPackagedCoreTools(initialTools);
+      for (const name of ["codemode", "tool_search"]) {
+        const helper = requireArrayEntry(initialTools, entry => entry.name === name, `native Pi helper ${name}`);
+        const expectedActive = name === "codemode";
+        if (Boolean(helper.active) !== expectedActive) throw new Error(`Native helper ${name} must be ${expectedActive ? "active" : "inactive"} without MCP config in the default coding preset`);
+      }
+      requireArrayEntry(commands, entry => entry.name === "mcp" && entry.source === "extension", "native MCP command");
 
-    const agentPath = `/api/agent/${encodeURIComponent(newSession.sessionId)}`;
-    const { body: commandResult } = await postJson(origin, agentPath, { type: "get_commands" });
-    const commands = Array.isArray(commandResult.data?.commands) ? commandResult.data.commands : [];
-    requireArrayEntry(
-      commands,
-      (entry) => entry.name === fixtureCommandName && entry.source === "extension",
-      `extension command /${fixtureCommandName}`,
-    );
-    requireArrayEntry(
-      commands,
-      (entry) => entry.name === `skill:${fixtureSkillName}` && entry.source === "skill",
-      `skill command /skill:${fixtureSkillName}`,
-    );
+      const { body: projectTools } = await fetchJson(
+        origin,
+        `/api/project-tools?cwd=${encodeURIComponent(isolatedProjectDir)}`,
+      );
+      const capabilities = projectTools.capabilities;
+      const capabilityItems = Array.isArray(capabilities?.items) ? capabilities.items : [];
+      const fixtureCapability = requireArrayEntry(
+        capabilityItems,
+        (entry) => entry.id === `tool:${fixtureToolName}`,
+        `project tool ${fixtureToolName}`,
+      );
+      if (!fixtureCapability.enabled || !fixtureCapability.activeToolNames?.includes(fixtureToolName)) {
+        throw new Error(`Installed extension project tool must start enabled: ${JSON.stringify(fixtureCapability)}`);
+      }
+      const { body: disabledProjectTools } = await patchJson(origin, "/api/project-tools", {
+        cwd: isolatedProjectDir,
+        preset: "custom",
+        enabledCapabilityIds: capabilities.policy.enabledCapabilityIds.filter(id => id !== fixtureCapability.id),
+        expectedRevision: capabilities.policy.revision,
+      });
+      if (disabledProjectTools.managed !== true || disabledProjectTools.appliedSessions !== 1) {
+        throw new Error(`Project tool opt-out was not applied to the packaged Session: ${JSON.stringify(disabledProjectTools)}`);
+      }
+      const { body: disabledToolResult } = await postJson(origin, agentPath, { type: "get_tools" });
+      const disabledFixtureTool = requireArrayEntry(
+        Array.isArray(disabledToolResult.data) ? disabledToolResult.data : [],
+        entry => entry.name === fixtureToolName,
+        `disabled extension tool ${fixtureToolName}`,
+      );
+      if (disabledFixtureTool.active) {
+        throw new Error(`Fixture extension tool ignored the explicit project opt-out: ${JSON.stringify(disabledFixtureTool)}`);
+      }
+      const enabledCapabilityIds = [
+        ...new Set([
+          ...(Array.isArray(capabilities?.policy?.enabledCapabilityIds)
+            ? capabilities.policy.enabledCapabilityIds
+            : []),
+          fixtureCapability.id,
+        ]),
+      ];
+      const { body: updatedProjectTools } = await patchJson(origin, "/api/project-tools", {
+        cwd: isolatedProjectDir,
+        preset: "custom",
+        enabledCapabilityIds,
+        expectedRevision: disabledProjectTools.capabilities.policy.revision,
+      });
+      if (updatedProjectTools.managed !== true || updatedProjectTools.appliedSessions !== 1) {
+        throw new Error(`Project tool selection was not applied to the packaged Session: ${JSON.stringify(updatedProjectTools)}`);
+      }
+      const { body: activeToolResult } = await postJson(origin, agentPath, { type: "get_tools" });
+      const activeTools = Array.isArray(activeToolResult.data) ? activeToolResult.data : [];
+      const activeFixtureTool = requireArrayEntry(
+        activeTools,
+        (entry) => entry.name === fixtureToolName,
+        `enabled extension tool ${fixtureToolName}`,
+      );
+      if (!activeFixtureTool.active) {
+        throw new Error(`Fixture extension tool did not activate through project settings: ${JSON.stringify(activeFixtureTool)}`);
+      }
 
-    const { body: initialToolResult } = await postJson(origin, agentPath, { type: "get_tools" });
-    const initialTools = Array.isArray(initialToolResult.data) ? initialToolResult.data : [];
-    const initialFixtureTool = requireArrayEntry(
-      initialTools,
-      (entry) => entry.name === fixtureToolName,
-      `extension tool ${fixtureToolName}`,
-    );
-    if (!initialFixtureTool.active) {
-      throw new Error(`Installed extension helpers must remain active in the default coding preset: ${JSON.stringify(initialFixtureTool)}`);
-    }
+      const pioraOwnedSubagentEntries = [...commands, ...activeTools].filter((entry) => (
+        typeof entry.name === "string" && /^(?:pi[-_]?gui)[-_]?sub[-_]?agents?$/i.test(entry.name)
+      ));
+      if (pioraOwnedSubagentEntries.length > 0) {
+        throw new Error(`Unexpected Piora-owned SubAgent capability: ${JSON.stringify(pioraOwnedSubagentEntries)}`);
+      }
 
-    const coreExtensionTools = verifyPackagedCoreTools(initialTools);
-    for (const name of ["codemode", "tool_search"]) {
-      const helper = requireArrayEntry(initialTools, entry => entry.name === name, `native Pi helper ${name}`);
-      const expectedActive = name === "codemode";
-      if (Boolean(helper.active) !== expectedActive) throw new Error(`Native helper ${name} must be ${expectedActive ? "active" : "inactive"} without MCP config in the default coding preset`);
-    }
-    requireArrayEntry(commands, entry => entry.name === "mcp" && entry.source === "extension", "native MCP command");
+      return { initialFixtureTool, disabledFixtureTool, coreExtensionTools };
+    })();
 
-    const { body: projectTools } = await fetchJson(
-      origin,
-      `/api/project-tools?cwd=${encodeURIComponent(isolatedProjectDir)}`,
-    );
-    const capabilities = projectTools.capabilities;
-    const capabilityItems = Array.isArray(capabilities?.items) ? capabilities.items : [];
-    const fixtureCapability = requireArrayEntry(
-      capabilityItems,
-      (entry) => entry.id === `tool:${fixtureToolName}`,
-      `project tool ${fixtureToolName}`,
-    );
-    if (!fixtureCapability.enabled || !fixtureCapability.activeToolNames?.includes(fixtureToolName)) {
-      throw new Error(`Installed extension project tool must start enabled: ${JSON.stringify(fixtureCapability)}`);
-    }
-    const { body: disabledProjectTools } = await patchJson(origin, "/api/project-tools", {
-      cwd: isolatedProjectDir,
-      preset: "custom",
-      enabledCapabilityIds: capabilities.policy.enabledCapabilityIds.filter(id => id !== fixtureCapability.id),
-      expectedRevision: capabilities.policy.revision,
-    });
-    if (disabledProjectTools.managed !== true || disabledProjectTools.appliedSessions !== 1) {
-      throw new Error(`Project tool opt-out was not applied to the packaged Session: ${JSON.stringify(disabledProjectTools)}`);
-    }
-    const { body: disabledToolResult } = await postJson(origin, agentPath, { type: "get_tools" });
-    const disabledFixtureTool = requireArrayEntry(
-      Array.isArray(disabledToolResult.data) ? disabledToolResult.data : [],
-      entry => entry.name === fixtureToolName,
-      `disabled extension tool ${fixtureToolName}`,
-    );
-    if (disabledFixtureTool.active) {
-      throw new Error(`Fixture extension tool ignored the explicit project opt-out: ${JSON.stringify(disabledFixtureTool)}`);
-    }
-    const enabledCapabilityIds = [
-      ...new Set([
-        ...(Array.isArray(capabilities?.policy?.enabledCapabilityIds)
-          ? capabilities.policy.enabledCapabilityIds
-          : []),
-        fixtureCapability.id,
-      ]),
-    ];
-    const { body: updatedProjectTools } = await patchJson(origin, "/api/project-tools", {
-      cwd: isolatedProjectDir,
-      preset: "custom",
-      enabledCapabilityIds,
-      expectedRevision: disabledProjectTools.capabilities.policy.revision,
-    });
-    if (updatedProjectTools.managed !== true || updatedProjectTools.appliedSessions !== 1) {
-      throw new Error(`Project tool selection was not applied to the packaged Session: ${JSON.stringify(updatedProjectTools)}`);
-    }
-    const { body: activeToolResult } = await postJson(origin, agentPath, { type: "get_tools" });
-    const activeTools = Array.isArray(activeToolResult.data) ? activeToolResult.data : [];
-    const activeFixtureTool = requireArrayEntry(
-      activeTools,
-      (entry) => entry.name === fixtureToolName,
-      `enabled extension tool ${fixtureToolName}`,
-    );
-    if (!activeFixtureTool.active) {
-      throw new Error(`Fixture extension tool did not activate through project settings: ${JSON.stringify(activeFixtureTool)}`);
-    }
-
-    const pioraOwnedSubagentEntries = [...commands, ...activeTools].filter((entry) => (
-      typeof entry.name === "string" && /^(?:pi[-_]?gui)[-_]?sub[-_]?agents?$/i.test(entry.name)
-    ));
-    if (pioraOwnedSubagentEntries.length > 0) {
-      throw new Error(`Unexpected Piora-owned SubAgent capability: ${JSON.stringify(pioraOwnedSubagentEntries)}`);
-    }
+    const [, smartShell, { initialFixtureTool, disabledFixtureTool, coreExtensionTools }] = await Promise.all([
+      speechVerification,
+      shellVerification,
+      capabilityVerification,
+    ]);
 
     console.log(JSON.stringify({
       isolated: true,

@@ -2,17 +2,24 @@ import { relative, resolve, sep } from "node:path";
 
 export default async function* testFileTimingReporter(events) {
   const files = {};
-  let current;
+  const started = new Map();
   for await (const { type, data } of events) {
-    // The suite runs one worker at a time. A file's interval includes process
-    // startup, imports, test bodies and teardown before the next worker starts.
-    if (type !== "test:dequeue" || !data.file || resolve(data.name) !== data.file) continue;
+    if (!data?.file || typeof data.name !== "string" || resolve(data.name) !== data.file) continue;
     const file = relative(process.cwd(), data.file).split(sep).join("/");
-    if (file === current?.file) continue;
-    const now = performance.now();
-    if (current) files[current.file] = Math.max(1, Math.round(now - current.startedAt));
-    current = { file, startedAt: now };
+    if (type === "test:dequeue") {
+      if (!started.has(file)) started.set(file, performance.now());
+    } else if ((type === "test:pass" || type === "test:fail") && data.nesting === 0) {
+      const startedAt = started.get(file);
+      const elapsed = startedAt === undefined
+        ? Number(data.details?.duration_ms ?? 1)
+        : performance.now() - startedAt;
+      files[file] = Math.max(1, Math.round(elapsed));
+      started.delete(file);
+    }
   }
-  if (current) files[current.file] = Math.max(1, Math.round(performance.now() - current.startedAt));
+  const end = performance.now();
+  for (const [file, startedAt] of started) {
+    files[file] = Math.max(1, Math.round(end - startedAt));
+  }
   yield JSON.stringify({ files }, null, 2) + "\n";
 }

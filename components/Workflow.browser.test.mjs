@@ -9,15 +9,8 @@ const require = createRequire(import.meta.url);
 const { webpack } = require("next/dist/compiled/webpack/webpack.js");
 const repo = path.resolve(import.meta.dirname, "..");
 
-for (const locale of ["zh-CN", "en-US"]) {
-test(`workflow UI preserves revisions, switches sessions, reviews plans and changes budgets without resuming (${locale})`, { timeout: 180000 }, async (t) => {
+async function prepareWorkflowFixture() {
   const directory = await mkdtemp(path.join(tmpdir(), "piora-workflow-ui-"));
-  let browser;
-  let page;
-  const transport = [], browserMessages = [];
-  const held = [];
-  const laboratorySaveRecovery = Promise.withResolvers();
-  const laboratoryEnableResponse = Promise.withResolvers();
   try {
     await writeFile(path.join(directory, "ts.cjs"), `const ts=require(${JSON.stringify(require.resolve("typescript"))});module.exports=s=>ts.transpileModule(s,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText`);
     await writeFile(path.join(directory, "css.cjs"), `module.exports=function(s){
@@ -70,8 +63,27 @@ createRoot(document.getElementById('root')).render(<I18nProvider><App/></I18nPro
     const tooltipCss = tooltipRules.join("\n");
     assert.ok(composerThemeRules.some(rule => rule.includes("--composer-background:")), "the fixture loads the real composer transparency formula");
     const composerThemeCss = composerThemeRules.join("\n");
+    return { directory, tooltipCss, composerThemeCss };
+  } catch (error) {
+    assert.equal(path.dirname(directory), tmpdir());
+    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    throw error;
+  }
+}
+
+test("workflow UI preserves revisions, switches sessions, reviews plans and changes budgets without resuming", { timeout: 180000, concurrency: true }, async (suite) => {
+  const { directory, tooltipCss, composerThemeCss } = await prepareWorkflowFixture();
+  let browser;
+  try {
     browser = await chromium.launch({ channel: process.platform === "win32" ? "msedge" : "chromium", headless: true });
-    page = await browser.newPage({ locale, hasTouch: true, viewport: { width: 390, height: 800 } });
+    await Promise.all(["zh-CN", "en-US"].map(locale => suite.test(locale, { timeout: 180000 }, async (t) => {
+      let page;
+      const transport = [], browserMessages = [];
+      const held = [];
+      const laboratorySaveRecovery = Promise.withResolvers();
+      const laboratoryEnableResponse = Promise.withResolvers();
+      try {
+        page = await browser.newPage({ locale, hasTouch: true, viewport: { width: 390, height: 800 } });
     await page.emulateMedia({ reducedMotion: "no-preference" });
     page.on("console", message => { if (message.type() === "warning" || message.type() === "error") browserMessages.push({ type: message.type(), text: message.text() }); });
     page.on("request", request => {
@@ -871,13 +883,16 @@ createRoot(document.getElementById('root')).render(<I18nProvider><App/></I18nPro
     t.diagnostic(JSON.stringify({ locale, retryRequests: transport.filter(event => event.event === "request" && event.retry === "true").length,
       transport: transport.slice(-60), browserMessages: { first: browserMessages.slice(0, 10), last: browserMessages.slice(-10) }, state }));
     throw error;
+      } finally {
+        laboratorySaveRecovery.resolve();
+        laboratoryEnableResponse.resolve();
+        held.splice(0).forEach(resolve => resolve());
+        await page?.context().close().catch(() => {});
+      }
+    })));
   } finally {
-    laboratorySaveRecovery.resolve();
-    laboratoryEnableResponse.resolve();
-    held.splice(0).forEach(resolve => resolve());
     await browser?.close();
     assert.equal(path.dirname(directory), tmpdir());
     await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
-}

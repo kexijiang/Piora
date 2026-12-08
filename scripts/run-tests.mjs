@@ -1,5 +1,16 @@
 import { spawn } from "node:child_process";
-import { WINDOWS_SHARD_ONE_OVERHEAD_MS, checkTrackedTestOwnership, discoverTestFiles, partitionTests, readTestTimings } from "./test-suite-files.mjs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { availableParallelism, tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  WINDOWS_SHARD_ONE_OVERHEAD_MS,
+  checkTrackedTestOwnership,
+  classifyTestFiles,
+  discoverTestFiles,
+  isBrowserTestFile,
+  partitionTests,
+  readTestTimings,
+} from "./test-suite-files.mjs";
 
 const options = process.argv.slice(2);
 if (options.length === 1 && options[0] === "--check-ownership") {
@@ -22,26 +33,102 @@ if (shardOptions.length) {
 // An empty partition must not cause Node to discover and rerun the whole suite.
 if (!files.length) process.exit(0);
 
-const { PIORA_TEST_TIMINGS_FILE: timingFile, ...testEnvironment } = process.env;
-const reporterOptions = timingFile ? [
-  "--test-reporter=tap",
-  "--test-reporter-destination=stdout",
-  `--test-reporter=${new URL("./test-file-timing-reporter.mjs", import.meta.url).href}`,
-  `--test-reporter-destination=${timingFile}`,
-] : [];
+const forwardedOptions = options.filter(option => !option.startsWith("--test-shard="));
+const explicitConcurrency = forwardedOptions.some(option => option === "--test-concurrency" || option.startsWith("--test-concurrency="));
+const { PIORA_TEST_TIMINGS_FILE: timingFile, ...baseTestEnvironment } = process.env;
+const reporterUrl = new URL("./test-file-timing-reporter.mjs", import.meta.url).href;
+const preloadUrl = new URL("./test-fast-preload.mjs", import.meta.url).href;
 
-// Node only interprets test-runner options before the first file pattern.
-// npm appends forwarded flags, so keep them ahead of the complete suite here.
-const child = spawn(process.execPath, [
-  "--test",
-  "--test-concurrency=1",
-  ...reporterOptions,
-  ...options.filter(option => !option.startsWith("--test-shard=")),
-  ...files,
-], { stdio: "inherit", windowsHide: true, env: testEnvironment });
+async function startSharedBrowserServer(selectedFiles) {
+  if (process.env.PIORA_DISABLE_SHARED_BROWSER === "1") return null;
+  if (!selectedFiles.some(isBrowserTestFile)) return null;
+  try {
+    const { chromium } = await import("playwright-core");
+    const channel = process.platform === "win32" ? "msedge" : "chromium";
+    const server = await chromium.launchServer({ channel, headless: true });
+    return { server, wsEndpoint: server.wsEndpoint(), channel };
+  } catch {
+    return null;
+  }
+}
 
-child.once("error", error => {
-  console.error(error);
-  process.exitCode = 1;
-});
-child.once("exit", (code) => { process.exitCode = code ?? 1; });
+function runBatch(batchFiles, concurrency, env, batchTimingFile, extraNodeArgs) {
+  return new Promise((resolveRun, rejectRun) => {
+    const reporterOptions = batchTimingFile ? [
+      "--test-reporter=tap",
+      "--test-reporter-destination=stdout",
+      `--test-reporter=${reporterUrl}`,
+      `--test-reporter-destination=${batchTimingFile}`,
+    ] : [];
+    // Node only interprets test-runner options before the first file pattern.
+    // npm appends forwarded flags, so keep them ahead of the complete suite here.
+    const args = [
+      ...extraNodeArgs,
+      "--test",
+      ...(concurrency ? [`--test-concurrency=${concurrency}`] : []),
+      ...reporterOptions,
+      ...forwardedOptions,
+      ...batchFiles,
+    ];
+    const child = spawn(process.execPath, args, { stdio: "inherit", windowsHide: true, env });
+    child.once("error", rejectRun);
+    child.once("exit", (code) => resolveRun(code ?? 1));
+  });
+}
+
+const cpuCount = typeof availableParallelism === "function" ? availableParallelism() : 4;
+const parallelConcurrency = Math.min(4, Math.max(2, cpuCount));
+const browserConcurrency = Math.min(2, Math.max(1, Math.floor(cpuCount / 2)));
+
+const batches = explicitConcurrency
+  ? [{ name: "all", files, concurrency: null, useSharedBrowser: files.some(isBrowserTestFile) }]
+  : (() => {
+    const { parallel, browser, serial } = classifyTestFiles(files);
+    return [
+      ...(parallel.length ? [{ name: "parallel", files: parallel, concurrency: parallelConcurrency, useSharedBrowser: false }] : []),
+      ...(browser.length ? [{ name: "browser", files: browser, concurrency: browserConcurrency, useSharedBrowser: true }] : []),
+      ...(serial.length ? [{ name: "serial", files: serial, concurrency: 1, useSharedBrowser: serial.some(isBrowserTestFile) }] : []),
+    ];
+  })();
+
+const sharedBrowser = await startSharedBrowserServer(files);
+const timingTempDir = timingFile && batches.length > 1 ? mkdtempSync(join(tmpdir(), "piora-timings-")) : null;
+const mergedTimings = {};
+let exitCode = 0;
+
+try {
+  for (let index = 0; index < batches.length; index += 1) {
+    const batch = batches[index];
+    const batchTimingFile = timingFile
+      ? (timingTempDir ? join(timingTempDir, `batch-${index}.json`) : timingFile)
+      : null;
+    const usePool = Boolean(sharedBrowser && batch.useSharedBrowser);
+    const batchEnv = usePool
+      ? {
+        ...baseTestEnvironment,
+        PIORA_SHARED_BROWSER_WS_ENDPOINT: sharedBrowser.wsEndpoint,
+        PIORA_SHARED_BROWSER_CHANNEL: sharedBrowser.channel,
+      }
+      : baseTestEnvironment;
+    const extraNodeArgs = usePool ? [`--import=${preloadUrl}`] : [];
+    const code = await runBatch(batch.files, batch.concurrency, batchEnv, batchTimingFile, extraNodeArgs);
+    if (code !== 0 && exitCode === 0) exitCode = code;
+    if (timingTempDir && batchTimingFile) {
+      try {
+        const parsed = JSON.parse(readFileSync(batchTimingFile, "utf8"));
+        Object.assign(mergedTimings, parsed.files ?? {});
+      } catch {
+        // Preserve partial timing data even if a batch aborted early.
+      }
+    }
+  }
+  if (timingFile && timingTempDir) {
+    const sorted = Object.fromEntries(Object.entries(mergedTimings).sort(([a], [b]) => a.localeCompare(b, "en")));
+    writeFileSync(timingFile, JSON.stringify({ files: sorted }, null, 2) + "\n");
+  }
+} finally {
+  if (timingTempDir) rmSync(timingTempDir, { recursive: true, force: true });
+  if (sharedBrowser) await sharedBrowser.server.close().catch(() => {});
+}
+
+process.exitCode = exitCode;

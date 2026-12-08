@@ -38,7 +38,7 @@ concurrency:
 jobs:
   changelog:
     name: Changelog fragments
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -55,11 +55,11 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: npm run changelog:check-pr -- "$env:BASE_SHA" "$env:HEAD_SHA"
+        run: npm run changelog:check-pr -- "$BASE_SHA" "$HEAD_SHA"
 
   website:
     name: Website checks
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
       run:
@@ -107,6 +107,9 @@ jobs:
       - name: Install exact Windows dependencies
         uses: ./.github/actions/install-ci-dependencies
 
+      - name: Cache static analysis state
+        uses: ./.github/actions/cache-static-analysis
+
       - name: Audit production dependencies
         run: npm run audit:runtime
 
@@ -126,7 +129,7 @@ jobs:
         run: npx --no-install next typegen
 
       - name: Typecheck with Next.js TypeScript version
-        run: node node_modules/typescript/bin/tsc6 --noEmit
+        run: node node_modules/typescript/bin/tsc6 --noEmit --tsBuildInfoFile .tsc6.tsbuildinfo
 
       - name: Typecheck
         run: npm run typecheck
@@ -156,6 +159,11 @@ jobs:
 
       - name: Install exact Windows dependencies
         uses: ./.github/actions/install-ci-dependencies
+
+      - name: Cache Electron and Windows packaging downloads
+        uses: ./.github/actions/cache-electron-tooling
+        with:
+          include-packaging-tools: 'true'
 
       - name: Prepare verified Electron download
         run: node scripts/prepare-electron-download.mjs
@@ -228,6 +236,11 @@ jobs:
       - name: Install optimized dependencies
         if: matrix.variant == 'after'
         uses: ./.github/actions/install-ci-dependencies
+      - name: Cache Electron and Windows packaging downloads
+        if: matrix.variant == 'after'
+        uses: ./.github/actions/cache-electron-tooling
+        with:
+          include-packaging-tools: 'true'
       - name: Read exact package identity
         id: metadata
         shell: pwsh
@@ -306,7 +319,7 @@ jobs:
     name: Quality checks (${{ matrix.os }})
     needs: [tests, quality-validation, windows-package-validation, changelog]
     if: ${{ always() }}
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     strategy:
       fail-fast: false

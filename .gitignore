@@ -12,6 +12,7 @@
 
 # testing
 /coverage
+/.eslintcache
 /test-results/
 /playwright-report/
 /.verification/
@@ -32,6 +33,7 @@
 /desktop/build/release-notes.md
 /desktop/build/powershell/
 /desktop/build/.powershell-*/
+/desktop/build/.powershell-cache.json
 
 # electron download cache
 .electron-cache/

@@ -76,20 +76,37 @@ const assets = [
     // First-party extensions execute from source at runtime and resolve their
     // relative imports through this tree. Stage the complete Piora library so
     // adding a transitive helper cannot silently break only packaged builds.
-    ["Piora runtime support modules", "lib"],
+    // Omit test files so runtime archives stay lean and fast to pack.
+    ["Piora runtime support modules", "lib", { excludeTests: true }],
     ["Browser agent upload helpers", "desktop/src/browser-agent-logic.ts"],
     ["Browser agent frame helpers", "desktop/src/browser/frame-logic.ts"],
     ["Browser login observation", "desktop/src/browser-login.ts"],
     ["Browser login recovery", "desktop/src/browser-login-recovery.ts"],
     ["Piora analytics shared store", "desktop/src/analytics-store.mts"],
     ["Isolated Harmony driver worker", ".harmony-worker"],
-  ].map(([name, relativePath]) => ({
+  ].map(([name, relativePath, extra]) => ({
     name,
     source: join(projectRoot, relativePath),
     destination: join(standaloneDirectory, relativePath),
     required: true,
     rejectSymlinks: true,
+    ...extra,
   })),
+  {
+    name: "Harmony video native libraries",
+    source: join(projectRoot, "third_party", "harmony-video"),
+    destination: join(standaloneDirectory, "third_party", "harmony-video"),
+    required: true,
+    rejectSymlinks: true,
+    harmonyVideoOnly: true,
+  },
+  {
+    name: "SWC runtime helpers",
+    source: join(projectRoot, "node_modules", "@swc", "helpers"),
+    destination: join(standaloneDirectory, "node_modules", "@swc", "helpers"),
+    required: true,
+    rejectSymlinks: true,
+  },
   {
     name: "Playwright browser runtime",
     source: join(projectRoot, "node_modules", "playwright-core"),
@@ -130,19 +147,20 @@ const assets = [
     ["scheduled-task recurrence runtime", "rrule"],
     ["scheduled-task recurrence runtime helpers", "tslib"],
     // ConPTY DLLs and native bindings are loaded by computed paths.
-    ["interactive terminal runtime", "node-pty"],
+    ["interactive terminal runtime", "node-pty", { platformOnlyPrebuilds: true }],
     ["workspace file handle runtime", "koffi"],
     ["workspace file handle native binding", join("@koromix", "koffi-" + process.platform + "-" + process.arch)],
     // Code intelligence loads TypeScript from a worker by computed path.
     ["TypeScript language service", "typescript"],
     ["TypeScript language service implementation", "@typescript/old"],
     ["SQLite error position parser", "@sqlite.org/sqlite-wasm"],
-  ].map(([name, packageName]) => ({
+  ].map(([name, packageName, extra]) => ({
     name,
     source: join(projectRoot, "node_modules", packageName),
     destination: join(standaloneDirectory, "node_modules", packageName),
     required: true,
     rejectSymlinks: true,
+    ...extra,
   })),
 ];
 
@@ -297,6 +315,69 @@ export function isNodeModulesBinPath(root, candidate) {
   return segments.some((segment, index) => segment === "node_modules" && segments[index + 1] === ".bin");
 }
 
+function createCopyFilter(asset) {
+  const targetPrebuild = `${process.platform}-${process.arch}`;
+  const filters = [];
+  if (asset.omitNodeModuleBins) {
+    filters.push((source) => !isNodeModulesBinPath(asset.source, source));
+  }
+  if (asset.excludeTests) {
+    filters.push((source) => !/\.test\.[cm]?[jt]sx?$/i.test(source));
+  }
+  if (asset.platformOnlyPrebuilds) {
+    filters.push((source) => {
+      const rel = relative(asset.source, source).replaceAll("\\", "/");
+      if (!rel || !rel.startsWith("prebuilds/")) return true;
+      const platformSegment = rel.slice("prebuilds/".length).split("/")[0];
+      return !platformSegment || platformSegment === targetPrebuild;
+    });
+  }
+  if (asset.harmonyVideoOnly) {
+    filters.push((source) => {
+      const rel = relative(asset.source, source).replaceAll("\\", "/");
+      if (!rel) return true;
+      return /\.(?:so)$/i.test(rel) || ["manifest.json", "LICENSE", "SOURCE.md"].includes(rel);
+    });
+  }
+  if (!filters.length) return undefined;
+  return (source) => filters.every((predicate) => predicate(source));
+}
+
+async function runWithConcurrency(items, concurrency, task) {
+  let cursor = 0;
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+    while (cursor < items.length) {
+      const item = items[cursor++];
+      await task(item);
+    }
+  }));
+}
+
+function partitionStagingWaves(assetsList) {
+  const sorted = [...assetsList].sort((left, right) => left.destination.length - right.destination.length);
+  const waves = [];
+  for (const asset of sorted) {
+    const dest = resolve(asset.destination);
+    let placed = false;
+    for (const wave of waves) {
+      const overlaps = wave.some((other) => {
+        const otherDest = resolve(other.destination);
+        const relA = relative(otherDest, dest);
+        const relB = relative(dest, otherDest);
+        return (!relA || (!relA.startsWith("..") && !isAbsolute(relA)))
+          || (!relB || (!relB.startsWith("..") && !isAbsolute(relB)));
+      });
+      if (!overlaps) {
+        wave.push(asset);
+        placed = true;
+        break;
+      }
+    }
+    if (!placed) waves.push([asset]);
+  }
+  return waves;
+}
+
 async function isNonEmptyDirectory(path) {
   const type = await getPathType(path);
   if (type !== "directory") return false;
@@ -422,50 +503,57 @@ async function main() {
   }
   const runtimeAssets = [...runtimeAssetsByDestination.values()];
 
-  const stagedAssets = [];
-  for (const asset of runtimeAssets) {
-    assertInside(standaloneDirectory, asset.destination);
-    const sourceType = await getPathType(asset.source);
-    if (sourceType === "missing" && !asset.required) {
-      stagedAssets.push({ ...asset, sourceType });
-      continue;
-    }
-    if (sourceType !== "directory" && sourceType !== "file") {
-      throw new Error(`Expected ${asset.name} at ${asset.source}.`);
-    }
-    if (asset.rejectSymlinks) {
-      const symbolicLinks = (await findSymbolicLinks(asset.source)).filter((path) => (
-        !asset.omitNodeModuleBins || !isNodeModulesBinPath(asset.source, path)
-      ));
-      if (symbolicLinks.length > 0) {
-        throw new Error(
-          `Refusing to stage ${asset.name} containing symbolic links:\n${symbolicLinks.join("\n")}`,
-        );
+  const stagedAssets = new Array(runtimeAssets.length);
+  await runWithConcurrency(
+    runtimeAssets.map((asset, index) => ({ asset, index })),
+    8,
+    async ({ asset, index }) => {
+      assertInside(standaloneDirectory, asset.destination);
+      const sourceType = await getPathType(asset.source);
+      if (sourceType === "missing" && !asset.required) {
+        stagedAssets[index] = { ...asset, sourceType };
+        return;
       }
-    }
-    stagedAssets.push({ ...asset, sourceType });
-  }
+      if (sourceType !== "directory" && sourceType !== "file") {
+        throw new Error(`Expected ${asset.name} at ${asset.source}.`);
+      }
+      if (asset.rejectSymlinks) {
+        const symbolicLinks = (await findSymbolicLinks(asset.source)).filter((path) => (
+          !asset.omitNodeModuleBins || !isNodeModulesBinPath(asset.source, path)
+        ));
+        if (symbolicLinks.length > 0) {
+          throw new Error(
+            `Refusing to stage ${asset.name} containing symbolic links:\n${symbolicLinks.join("\n")}`,
+          );
+        }
+      }
+      stagedAssets[index] = { ...asset, sourceType };
+    },
+  );
 
-  for (const asset of stagedAssets) {
-    await rm(asset.destination, { recursive: true, force: true });
-    if (asset.sourceType === "missing") {
-      console.log(`Skipped ${asset.name}; source directory does not exist.`);
-      continue;
-    }
-    await mkdir(dirname(asset.destination), { recursive: true });
-    await cp(asset.source, asset.destination, {
-      recursive: true,
-      force: true,
-      dereference: true,
-      ...(asset.omitNodeModuleBins
-        ? { filter: (source) => !isNodeModulesBinPath(asset.source, source) }
-        : {}),
+  // Partition into non-overlapping waves so parent packages (e.g. pi-coding-agent)
+  // always finish before any nested packages inside them copy in parallel.
+  for (const wave of partitionStagingWaves(stagedAssets)) {
+    await runWithConcurrency(wave, 8, async (asset) => {
+      await rm(asset.destination, { recursive: true, force: true });
+      if (asset.sourceType === "missing") {
+        console.log(`Skipped ${asset.name}; source directory does not exist.`);
+        return;
+      }
+      await mkdir(dirname(asset.destination), { recursive: true });
+      const filter = createCopyFilter(asset);
+      await cp(asset.source, asset.destination, {
+        recursive: true,
+        force: true,
+        dereference: true,
+        ...(filter ? { filter } : {}),
+      });
+      const destinationType = await getPathType(asset.destination);
+      if ((asset.sourceType === "directory" && !await isNonEmptyDirectory(asset.destination)) || (asset.sourceType === "file" && destinationType !== "file")) {
+        throw new Error(`Staging ${asset.name} produced an invalid destination at ${asset.destination}.`);
+      }
+      console.log(`Staged ${asset.name} at ${asset.destination}`);
     });
-    const destinationType = await getPathType(asset.destination);
-    if ((asset.sourceType === "directory" && !await isNonEmptyDirectory(asset.destination)) || (asset.sourceType === "file" && destinationType !== "file")) {
-      throw new Error(`Staging ${asset.name} produced an invalid destination at ${asset.destination}.`);
-    }
-    console.log(`Staged ${asset.name} at ${asset.destination}`);
   }
 }
 

@@ -122,7 +122,7 @@
     "postinstall": "node scripts/patch-bundled-dependencies.mjs && npm run brand:prepare",
     "start": "next start -H 127.0.0.1 -p 30141",
     "start:lan": "next start -H 0.0.0.0 -p 30141",
-    "lint": "eslint .",
+    "lint": "eslint --cache --cache-strategy content .",
     "harmony:docs": "node scripts/generate-harmony-docs.mjs",
     "harmony:docs:check": "node scripts/generate-harmony-docs.mjs --check && node scripts/verify-harmony-docs.mjs",
     "harmony:fixture:prepare": "node scripts/prepare-harmony-fixture.mjs",

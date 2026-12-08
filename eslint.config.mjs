@@ -6,6 +6,7 @@ const eslintConfig = [
   {
     ignores: [
       ".branding/**",
+      ".eslintcache",
       ".verification/**",
       ".worktrees/**", // Each Git checkout runs its own lint with its own dependencies.
       ".harmony-worker/**",
