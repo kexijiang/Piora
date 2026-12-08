@@ -11,25 +11,17 @@ import { SessionRuntimeResolverError } from "../session-runtime-resolver";
 import { formatSkillDiagnostics } from "./commands/session-commands";
 
 /**
- * Load slash command metadata for an idle/unstarted session without creating an
+ * Load slash command metadata for a workspace directory without creating an
  * AgentSession, emitting `session_start`, or spawning MCP stdio servers.
  */
-export async function readColdSessionCommands(
-  sessionId: string,
+export async function readColdCommandsForCwd(
+  rawCwd: string | null | undefined,
   runtimeProfile: AgentRuntimeProfile,
 ) {
-  const filePath = await resolveSessionPath(sessionId);
-  if (!filePath) {
-    throw new SessionRuntimeResolverError("SESSION_NOT_FOUND", `Session ${sessionId} not found.`);
-  }
-  await resolveSessionAgentRuntimeProfile(sessionId, runtimeProfile);
-  const manager = SessionManager.open(filePath);
-  const entries = manager.getEntries();
-  if (isLegacyNotesSession(entries) || runtimeProfile === "device-control") {
+  if (runtimeProfile === "device-control") {
     return { commands: [] as SlashCommandInfo[], catalog: createChatCommandCatalog([]) };
   }
 
-  const rawCwd = manager.getCwd();
   const cwd = rawCwd && existsSync(rawCwd) ? rawCwd : process.cwd();
   const agentDir = getAgentDir();
   const settingsManager = SettingsManager.create(cwd, agentDir);
@@ -77,7 +69,7 @@ export async function readColdSessionCommands(
           name,
           description: registered.description,
           source: "extension",
-          sourceInfo: extension.sourceInfo,
+          sourceInfo: (registered as { sourceInfo?: SlashCommandInfo["sourceInfo"] }).sourceInfo ?? extension.sourceInfo,
         });
       }
     }
@@ -113,4 +105,26 @@ export async function readColdSessionCommands(
     ? { ...baseCatalog, diagnostics: [...baseCatalog.diagnostics, ...resourceDiagnostics] }
     : baseCatalog;
   return { commands, catalog };
+}
+
+/**
+ * Load slash command metadata for an idle/unstarted session without creating an
+ * AgentSession, emitting `session_start`, or spawning MCP stdio servers.
+ */
+export async function readColdSessionCommands(
+  sessionId: string,
+  runtimeProfile: AgentRuntimeProfile,
+) {
+  const filePath = await resolveSessionPath(sessionId);
+  if (!filePath) {
+    throw new SessionRuntimeResolverError("SESSION_NOT_FOUND", `Session ${sessionId} not found.`);
+  }
+  await resolveSessionAgentRuntimeProfile(sessionId, runtimeProfile);
+  const manager = SessionManager.open(filePath);
+  const entries = manager.getEntries();
+  if (isLegacyNotesSession(entries) || runtimeProfile === "device-control") {
+    return { commands: [] as SlashCommandInfo[], catalog: createChatCommandCatalog([]) };
+  }
+
+  return readColdCommandsForCwd(manager.getCwd(), runtimeProfile);
 }

@@ -107,7 +107,9 @@ export function InputHistoryMenu({
 }
 
 export interface SlashCommandMenuProps {
+  menuRef: React.RefObject<HTMLDivElement | null>;
   listId: string;
+  position: React.CSSProperties;
   countLabel: string;
   loading?: boolean;
   error?: string | null;
@@ -123,7 +125,9 @@ export interface SlashCommandMenuProps {
 }
 
 export function SlashCommandMenu({
+  menuRef,
   listId,
+  position,
   countLabel,
   loading,
   error,
@@ -139,8 +143,16 @@ export function SlashCommandMenu({
 }: SlashCommandMenuProps) {
   const { t } = useI18n();
   const resourceDiagnostics = (diagnostics ?? []).filter((item) => /^(skill|extension):/.test(item));
-  return (
-    <div id={listId} className="slash-command-menu" role="listbox" aria-label={t("chat.slashCommands", { label: countLabel })}>
+  return createPortal(
+    <div
+      ref={menuRef}
+      id={listId}
+      className="slash-command-menu"
+      data-testid="slash-command-menu"
+      role="listbox"
+      aria-label={t("chat.slashCommands", { label: countLabel })}
+      style={position}
+    >
       <div className="slash-command-menu-header">
         <span>{loading ? t("chat.loadingCommands") : t("chat.slashCommands", { label: countLabel })}</span>
         <span className="slash-command-menu-hints" aria-hidden="true">
@@ -208,7 +220,8 @@ export function SlashCommandMenu({
           ))
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

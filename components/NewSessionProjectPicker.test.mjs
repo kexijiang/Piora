@@ -97,6 +97,8 @@ test("new tasks start from one production composer with progressive context cont
   assert.doesNotMatch(launcher, /StarterCards|newSession\.description|newSession\.projectDescription/);
 
   assert.match(picker, /fetchModelCatalog\(\{/);
+  assert.match(picker, /useLandingSlashCommands\(selectedProject\?\.cwd \?\? null\)/);
+  assert.match(picker, /slashCommands=\{slashCommands\}[\s\S]*?commandCatalog=\{commandCatalog\}[\s\S]*?onLoadSlashCommands=\{loadSlashCommands\}/);
   assert.match(picker, /cwd: requestCwd/);
   assert.match(picker, /const preferred = data\.defaultModel/);
   assert.match(picker, /const first = nextModels\[0\]/);

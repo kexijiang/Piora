@@ -26,6 +26,7 @@ import {
 import { DirectoryPicker } from "./DirectoryPicker";
 import { NewSessionLauncher } from "./NewSessionLauncher";
 import { NewSessionContextMenu, type WorktreeChoice } from "./new-session/NewSessionContextMenu";
+import { useLandingSlashCommands } from "./new-session/useLandingSlashCommands";
 import { HIDDEN_PROJECTS_STORAGE_KEY, REMEMBERED_PROJECTS_STORAGE_KEY, loadStoredStringSet } from "./sidebar/sidebar-utils";
 import type { NewSessionLaunch, ProjectChoice } from "./new-session-types";
 import styles from "./NewSessionProjectPicker.module.css";
@@ -251,6 +252,14 @@ export function NewSessionProjectPicker({
     }
   }, [validateAndChooseProject]);
 
+  const {
+    slashCommands,
+    commandCatalog,
+    slashCommandsLoading,
+    slashCommandsError,
+    loadSlashCommands,
+  } = useLandingSlashCommands(selectedProject?.cwd ?? null);
+
   const handleLandingSend = useCallback(async (
     message: string,
     images?: AttachedImage[],
@@ -291,8 +300,13 @@ export function NewSessionProjectPicker({
     }
     const id = createLaunchId();
     const shell = !images?.length && !files?.length && message.trimStart().startsWith("!");
+    const normalizedCommandInput = persistentChatInputOptions(commandInput);
+    if (launchCwd !== cwd) {
+      delete normalizedCommandInput.commandKey;
+      delete normalizedCommandInput.catalogRevision;
+    }
     if (!shell) {
-      const draft = { value: message, images: (images ?? []).map(({ data, mimeType }) => ({ data, mimeType })), files: (files ?? []).map(file => ({ ...file })), commandInput: persistentChatInputOptions(commandInput), ...(retryOfPromptIds?.length ? { retryOfPromptIds } : {}) };
+      const draft = { value: message, images: (images ?? []).map(({ data, mimeType }) => ({ data, mimeType })), files: (files ?? []).map(file => ({ ...file })), commandInput: normalizedCommandInput, ...(retryOfPromptIds?.length ? { retryOfPromptIds } : {}) };
       await savePendingPrompt({ id, scope: `new:${launchCwd}`, draft, message: { role: "user", content: message, timestamp: Date.now(), clientPromptId: id, ...(commandSubmission ? { commandSubmission: true } : {}), recoveryDraft: draft } });
       onDurable?.(id);
     }
@@ -307,7 +321,7 @@ export function NewSessionProjectPicker({
         files,
         systemPromptSelection,
         permissionMode: toolPermission?.mode,
-        commandInput: { ...persistentChatInputOptions(commandInput), ...(!shell ? { submissionId: id } : {}) },
+        commandInput: { ...normalizedCommandInput, ...(!shell ? { submissionId: id } : {}) },
         retryOfPromptIds,
       },
     });
@@ -347,6 +361,11 @@ export function NewSessionProjectPicker({
           }}
           draftKey={draftKey}
           cwd={selectedProject?.cwd ?? null}
+          slashCommands={slashCommands}
+          commandCatalog={commandCatalog}
+          slashCommandsLoading={slashCommandsLoading}
+          slashCommandsError={slashCommandsError}
+          onLoadSlashCommands={loadSlashCommands}
           placeholder={selectedProject ? t("newSession.placeholder") : t("newSession.placeholderWithoutProject")}
           contextControl={(
             <NewSessionContextMenu

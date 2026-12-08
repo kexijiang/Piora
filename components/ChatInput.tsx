@@ -29,6 +29,7 @@ import {
 } from "@/lib/prompt-input-policy";
 import { ModelChangeCoordinator } from "@/lib/model-change-coordinator";
 import { useIsMobile } from "@/hooks/useIsMobile";
+import { useAnchoredMenuPosition } from "@/hooks/useAnchoredMenuPosition";
 import { useI18n } from "@/hooks/useI18n";
 import { useApplicationShortcuts } from "@/hooks/useApplicationShortcuts";
 import { useLocalDictation } from "@/hooks/useLocalDictation";
@@ -311,6 +312,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
   const modelDropdownPanelRef = useRef<HTMLDivElement>(null);
   const attachmentMenuRef = useRef<HTMLDivElement>(null);
   const historyMenuRef = useRef<HTMLDivElement>(null);
+  const slashMenuRef = useRef<HTMLDivElement>(null);
   const modelChangeCoordinatorRef = useRef<ModelChangeCoordinator | null>(null);
   if (!modelChangeCoordinatorRef.current) {
     modelChangeCoordinatorRef.current = new ModelChangeCoordinator();
@@ -943,6 +945,12 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
   const slashQuery = value.trimStart().startsWith("/") && !/\s/.test(value.trimStart().slice(1))
     ? value.trimStart().slice(1).toLowerCase()
     : null;
+  const slashMenuPosition = useAnchoredMenuPosition(
+    inputAnchorRef,
+    slashMenuOpen && slashQuery !== null,
+    560,
+    420,
+  );
 
   const filteredSlashCommands = (() => {
     if (slashQuery === null) return [];
@@ -1544,6 +1552,9 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
       if (historyMenuRef.current && !historyMenuRef.current.contains(e.target as Node) && !textareaRef.current?.contains(e.target as Node)) {
         setHistoryMenuOpen(false);
       }
+      if (slashMenuRef.current && !slashMenuRef.current.contains(e.target as Node) && !textareaRef.current?.contains(e.target as Node)) {
+        setSlashMenuOpen(false);
+      }
       if (atMenuRef.current && !atMenuRef.current.contains(e.target as Node) && !textareaRef.current?.contains(e.target as Node)) {
         setAtMenuOpen(false);
       }
@@ -1663,9 +1674,11 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
               onSelect={applyHistoryInput}
             />
           )}
-          {slashMenuOpen && slashQuery !== null && (
+          {slashMenuOpen && slashQuery !== null && slashMenuPosition && (
             <SlashCommandMenu
+              menuRef={slashMenuRef}
               listId={slashListId}
+              position={slashMenuPosition}
               countLabel={slashCommandCountLabel}
               loading={slashCommandsLoading}
               error={slashCommandsError}

@@ -42,7 +42,21 @@ export function createChatCommandCatalog(commands: Array<{ name: string; descrip
     resolved.set(name, { key: `interactive:${name}`, name, source: "builtin", argumentMode: "opaque", busyBehavior: "wait", supported: false, unavailableReason: "PI_INTERACTIVE_ONLY" });
   }
   const catalog = [...resolved.values()];
-  const signature = JSON.stringify(catalog);
+  // Hash execution/identity fields only: live sessions truncate skill
+  // descriptions under the prompt budget while cold discovery reads raw
+  // frontmatter, so display descriptions must not cause false revision drift.
+  const signature = JSON.stringify(catalog.map((command) => ({
+    key: command.key,
+    name: command.name,
+    source: command.source,
+    sourceInfo: command.sourceInfo,
+    argumentMode: command.argumentMode,
+    argumentHint: command.argumentHint,
+    busyBehavior: command.busyBehavior,
+    supported: command.supported,
+    unavailableReason: command.unavailableReason,
+    usesTemplateArguments: command.usesTemplateArguments,
+  })));
   let hash = 2166136261;
   for (const character of signature) hash = Math.imul(hash ^ character.charCodeAt(0), 16777619);
   return { revision: `commands-v1-${(hash >>> 0).toString(16)}`, commands: catalog, diagnostics };
