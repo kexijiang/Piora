@@ -2,7 +2,7 @@
 
 > Deterministically generated from the committed npm lockfile. Do not edit by hand; run `npm run licenses:generate`.
 
-Lockfile SHA-256: `c0d1ee846ba87253489db4ca748bc029a1b602ec855f203d60678ab0f9b55c83`
+Lockfile SHA-256: `c16e59e6613d06bd6ac0d438bd6760a738fb841f810c27b0850c400c2d6284d6`
 
 Unique locked packages: **1273**. Runtime packages: **769**. Build/development-only packages: **504**.
 
@@ -741,11 +741,11 @@ Every locked package declares a license.
 | `tweetnacl` | `0.14.5` | Unlicense | No |
 | `type-is` | `2.1.0` | MIT | No |
 | `typebox` | `1.3.27` | MIT | No |
-| `typebox` | `1.4.7` | MIT | No |
+| `typebox` | `1.4.8` | MIT | No |
 | `typescript` | `6.0.2` | Apache-2.0 | No |
 | `ufo` | `1.6.4` | MIT | No |
 | `underscore` | `1.13.8` | MIT | No |
-| `undici` | `8.14.0` | MIT | No |
+| `undici` | `8.14.1` | MIT | No |
 | `undici-types` | `5.26.5` | MIT | No |
 | `undici-types` | `8.9.0` | MIT | No |
 | `unified` | `11.0.5` | MIT | No |
