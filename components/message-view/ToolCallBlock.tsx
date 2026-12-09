@@ -6,7 +6,9 @@ import dynamic from "next/dynamic";
 import { useI18n } from "@/hooks/useI18n";
 import { commandExitCode, commandResultMetadata, commandStatus, isCommandToolName, toolResultText, type CommandExecutionData } from "@/lib/command-execution";
 import { getFileChangeInfo, type FileChangeInfo } from "@/lib/file-change";
+import type { OpenFileReference } from "@/lib/file-references";
 import { fileToolResult } from "@/lib/file-tool-result";
+import { isHtmlPath } from "@/lib/file-types";
 import { summarizeToolDisclosure } from "@/lib/tool-summary";
 import type { ToolCallContent, ToolResultMessage } from "@/lib/types";
 import { AliIcon, type AliIconName } from "../AliIcon";
@@ -104,7 +106,7 @@ function FileChangeBlock({
   diagnosticsOpen: boolean;
   diagnostics: string;
   payloadStatus?: string;
-  onOpenFile?: (filePath: string) => void;
+  onOpenFile?: OpenFileReference;
   onExpandedChange: (value: boolean) => void;
   onDiagnosticsOpenChange: (value: boolean) => void;
 }) {
@@ -124,6 +126,7 @@ function FileChangeBlock({
           ? "fileChange.unchanged"
           : "fileChange.edited";
   const icon: AliIconName = change.kind === "created" ? "file-add" : "edit";
+  const canPreviewHtml = change.status === "completed" && isHtmlPath(change.path);
   const statusClass = change.status === "failed" ? "is-failed" : change.status === "running" ? "is-running" : "is-complete";
   const noDiffMessage = change.unavailableReason === "too_large"
     ? t("fileChange.tooLarge")
@@ -137,6 +140,7 @@ function FileChangeBlock({
     <ChatDisclosure
       className={`file-change-card ${statusClass}`}
       data-file-change-path={change.path}
+      data-html-preview={canPreviewHtml ? "true" : undefined}
       expanded={expanded}
       onExpandedChange={onExpandedChange}
       icon={icon}
@@ -160,16 +164,30 @@ function FileChangeBlock({
         </>
       }
       actions={onOpenFile ? (
-        <button
-          type="button"
-          className="chat-disclosure-action"
-          title={t("diff.openFile")}
-          data-chat-file-path={change.path}
-          aria-label={t("diff.openFile")}
-          onClick={() => onOpenFile(change.path)}
-        >
-          <AliIcon name="external-link" size={14} />
-        </button>
+        canPreviewHtml ? (
+          <button
+            type="button"
+            className="chat-disclosure-action chat-disclosure-action--preview"
+            title={t("htmlPreview.previewFile")}
+            data-chat-file-path={change.path}
+            aria-label={t("htmlPreview.previewFile")}
+            onClick={() => onOpenFile(change.path, { modeHint: "preview" })}
+          >
+            <AliIcon name="eye" size={13} />
+            <span>{t("i18n.preview")}</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="chat-disclosure-action"
+            title={t("diff.openFile")}
+            data-chat-file-path={change.path}
+            aria-label={t("diff.openFile")}
+            onClick={() => onOpenFile(change.path)}
+          >
+            <AliIcon name="external-link" size={14} />
+          </button>
+        )
       ) : null}
     >
       {payloadStatus ? <div className="chat-disclosure-notice" role="status">{payloadStatus}</div> : change.patch ? (
@@ -198,7 +216,7 @@ interface ToolCallBlockProps {
   duration?: number;
   cwd?: string;
   sessionId?: string;
-  onOpenFile?: (filePath: string) => void;
+  onOpenFile?: OpenFileReference;
   onOpenAutomation?: (automationId: string) => void;
   onOpenCommandExecution?: (data: CommandExecutionData) => void;
 }

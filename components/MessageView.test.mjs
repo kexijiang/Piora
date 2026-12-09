@@ -279,10 +279,7 @@ test("renders user messages as escaped plain text and keeps assistant Markdown",
   const userSource = userMessageViewSource.slice(
     userMessageViewSource.indexOf("function UserMessageView"),
   );
-  const textBlockSource = messageViewSource.slice(
-    messageViewSource.indexOf("function TextBlock"),
-    messageViewSource.indexOf("function ThinkingBlock"),
-  );
+  const assistantBlockSource = messageViewSource.slice(messageViewSource.indexOf("function BlockView"));
 
   for (const rendered of [html, history]) {
     assert.match(rendered, /class="user-message-text"/);
@@ -298,7 +295,7 @@ test("renders user messages as escaped plain text and keeps assistant Markdown",
   assert.match(userSource, /copyContent/);
   assert.doesNotMatch(userSource, /MarkdownBody|dangerouslySetInnerHTML/);
   assert.doesNotMatch(userMessageTextSource, /dangerouslySetInnerHTML|MarkdownBody/);
-  assert.match(textBlockSource, /<MarkdownBody className="markdown-assistant-message"[^>]*>\{block\.text\}<\/MarkdownBody>/);
+  assert.match(assistantBlockSource, /if \(block\.type === "text"\)[\s\S]*?<MarkdownBody className="markdown-assistant-message"[\s\S]*?>\{\(block as TextContent\)\.text\}<\/MarkdownBody>/);
   assert.match(globalCss, /\.user-message-text\s*\{[^}]*white-space:\s*pre-wrap/s);
 });
 
@@ -477,6 +474,31 @@ test("renders file edits as a collapsed change card with line stats", () => {
   assert.match(html, /\+2/);
   assert.match(html, /−1/);
   assert.doesNotMatch(html, /export const ready/);
+});
+
+test("shows a direct preview action on completed HTML file change cards", () => {
+  const toolCallId = "write-html-1";
+  const html = renderMessage({
+    role: "assistant",
+    content: [{
+      type: "toolCall",
+      toolCallId,
+      toolName: "write",
+      input: { path: "reports/dashboard.html", content: "<!doctype html><title>Dashboard</title><h1>OK</h1>" },
+    }],
+    timestamp: 1_700_000_000_000,
+  }, {
+    onOpenFile() {},
+    toolResults: new Map([[toolCallId, {
+      role: "toolResult",
+      toolCallId,
+      content: [{ type: "text", text: "ok" }],
+    }]]),
+  });
+
+  assert.match(html, /data-html-preview="true"/);
+  assert.match(html, /chat-disclosure-action--preview/);
+  assert.match(html, /data-chat-file-path="reports\/dashboard\.html"/);
 });
 
 test("derives a persistent scheduled-task card from a successful create tool result", () => {

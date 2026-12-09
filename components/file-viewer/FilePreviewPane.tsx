@@ -2,10 +2,11 @@
 
 import type { ComponentProps, MouseEvent } from "react";
 import ReactMarkdown from "react-markdown";
-import { useI18n } from "@/hooks/useI18n";
 import { resolveLocalFileHref } from "@/lib/file-links";
+import { getFileName } from "@/lib/file-paths";
 import { markdownPreviewRemarkPlugins } from "@/lib/markdown";
 import { CodeBlock, MermaidBlock } from "../MermaidBlock";
+import { HtmlPreviewPane } from "./HtmlPreviewPane";
 import { getFileApiUrl } from "./shared";
 
 export function FilePreviewPane({
@@ -13,6 +14,8 @@ export function FilePreviewPane({
   live,
   content,
   debouncedHtml,
+  filePath,
+  active,
   markdownPreview,
   markdownRehypePlugins,
   markdownDirectory,
@@ -24,6 +27,8 @@ export function FilePreviewPane({
   live: boolean;
   content: string;
   debouncedHtml: string;
+  filePath?: string;
+  active?: boolean;
   markdownPreview: string;
   markdownRehypePlugins: ComponentProps<typeof ReactMarkdown>["rehypePlugins"];
   markdownDirectory: string;
@@ -31,15 +36,13 @@ export function FilePreviewPane({
   sourceSessionId?: string | null;
   onOpenFile?: (filePath: string, options?: { line?: number; column?: number }) => void;
 }) {
-  const { t } = useI18n();
-
   if (isHtml) {
     return (
-      <iframe
-        srcDoc={live ? debouncedHtml : content}
-        sandbox="allow-scripts"
-        style={{ width: "100%", height: "100%", border: "none", background: "var(--file-panel-surface, var(--bg))" }}
-        title={t("i18n.htmlPreview")}
+      <HtmlPreviewPane
+        html={live ? debouncedHtml : content}
+        title={filePath ? getFileName(filePath) : undefined}
+        compact={live}
+        active={active}
       />
     );
   }

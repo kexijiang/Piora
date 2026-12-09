@@ -10,6 +10,7 @@ test("workspace file tabs restore through the existing AppShell state", () => {
   assert.match(shell, /setFileTabs\(restored\.tabs\)/);
   assert.match(shell, /setActiveFileTabId\(restored\.activeTabId\)/);
   assert.match(shell, /updateWorkspaceContinuity/);
+  assert.match(shell, /fileTabs\s*\.filter\(\(tab\) => tab\.kind !== "inline-html"\)/, "memory-only HTML tabs are excluded from persistence");
 });
 
 test("file tree expansion restores per cwd and survives refreshes", () => {

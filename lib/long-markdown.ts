@@ -35,9 +35,14 @@ export function parseLongMarkdown(source: string, fileReferences: boolean): Mark
   for (let start = Math.floor((tree.children.length - 1) / CHUNK_NODES) * CHUNK_NODES; start >= 0; start -= CHUNK_NODES) {
     const nodes = tree.children.slice(start, start + CHUNK_NODES);
     const offset = start === 0 ? 0 : Math.min(end, nodes.find(node => node.position)?.position?.start.offset ?? end);
-    // Only decode a small group on the UI thread. Position objects are for
-    // parsing and need not be cloned across threads or retained in the DOM.
-    chunks.push({ tree: JSON.stringify(nodes, (key, value) => key === "position" ? undefined : value), preview: text.slice(offset, end) });
+    // Fenced code keeps its opening offset when the streaming reply moves
+    // to worker rendering. Other source positions are only used for parsing.
+    chunks.push({
+      tree: JSON.stringify(nodes, function (key, value) {
+        return key === "position" && this.tagName !== "code" ? undefined : value;
+      }),
+      preview: text.slice(offset, end),
+    });
     end = offset;
   }
   return chunks.reverse();

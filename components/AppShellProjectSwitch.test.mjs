@@ -3,6 +3,9 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
+import { createJiti } from "jiti";
+
+const { openFileTab } = await createJiti(import.meta.url).import("../lib/file-tabs.ts");
 
 const source = await readFile(new URL("./AppShell.tsx", import.meta.url), "utf8");
 const cwdHandler = source.slice(
@@ -133,16 +136,21 @@ test("the file panel and new file tabs use the selected worktree before sidebar 
   ]) {
     let tabs = [];
     let fileNavMode = "run";
+    let activeFileTabId = null;
     const noop = () => {};
+    const file = `${expected ?? "F:\\scratch"}\\readme.md`;
     assert.equal(vm.runInNewContext(getCwd, {
       activeCwd, isMobile: false, newSessionCwd: null, effectiveNewSessionCwd: selection.newSessionCwd ?? null,
       selectedRoom: null, selectedSession: null, isProjectlessChatCwd: () => false, ...selection,
-      file: `${expected ?? "F:\\scratch"}\\readme.md`, useCallback: callback => callback,
+      file, useCallback: callback => callback,
+      openFileTab,
       setFileTabs: update => { tabs = update(tabs); }, setClosedFileTabs: noop,
       setFileNavMode: mode => { fileNavMode = mode; },
       setActiveFileTabId: noop, setRightPanelTab: noop, setRightPanelOpen: noop,
+      activateFileTab: id => { activeFileTabId = id; fileNavMode = "tree"; },
     }), expected);
     assert.equal(tabs[0].cwd, expected ?? undefined);
+    assert.equal(activeFileTabId, `file:${file}`);
     assert.equal(fileNavMode, "tree", "opening a regular file leaves the per-run diff view");
   }
 });

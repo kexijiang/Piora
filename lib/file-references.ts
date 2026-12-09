@@ -1,7 +1,7 @@
 import { resolveLocalFileHref, resolveWorkspaceFilePath } from "./file-links";
 
 export interface FileReference { path: string; line?: number; column?: number }
-export type OpenFileReference = (filePath: string, options?: { preferBuiltIn?: boolean }) => void;
+export type OpenFileReference = (filePath: string, options?: { preferBuiltIn?: boolean; modeHint?: "diff" | "preview" }) => void;
 export const FILE_REFERENCE_HREF = "#piora-file=";
 export const FILE_REFERENCE_INSTRUCTIONS = "When linking local files in replies, put the full workspace-relative path (or absolute path for files outside the workspace) and optional :line:column in the Markdown link target, and keep the visible link label concise (for example `[name.ts](path/to/name.ts:12)`).";
 
@@ -37,7 +37,7 @@ export function resolveFileReferenceTarget(value: string, cwd?: string): { fileP
   return filePath ? { filePath, ...(reference.line ? { line: reference.line } : {}), ...(reference.column ? { column: reference.column } : {}) } : null;
 }
 
-const bareSourceFile = /\.(?:[cm]?[jt]sx?|ets|vue|svelte|rs|go|py|java|kt|swift|[ch](?:pp|xx)?|cs|jsonc?|ya?ml|toml|md|txt|sql|xml|sh|ps1|gradle|proto|properties)$/i;
+const bareSourceFile = /\.(?:[cm]?[jt]sx?|ets|vue|svelte|html?|rs|go|py|java|kt|swift|[ch](?:pp|xx)?|cs|jsonc?|ya?ml|toml|md|txt|sql|xml|sh|ps1|gradle|proto|properties)$/i;
 export function looksLikeFileReference(value: string): boolean {
   const reference = parseFileReference(value);
   return Boolean(reference && (reference.line || /[\\/]/.test(reference.path) || bareSourceFile.test(reference.path)));

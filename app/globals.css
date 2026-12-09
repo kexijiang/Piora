@@ -2951,6 +2951,22 @@ select:focus:enabled {
   cursor: pointer;
 }
 .chat-disclosure-action:hover { background: var(--bg-hover); }
+.chat-disclosure-action--preview {
+  width: auto;
+  height: 24px;
+  gap: 4px;
+  padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--border));
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+  color: var(--text);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.chat-disclosure-action--preview:hover {
+  background: color-mix(in srgb, var(--accent) 18%, var(--bg));
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
 .chat-disclosure-content { min-width: 0; padding: 12px; overflow-wrap: anywhere; }
 .chat-disclosure-heading { display: flex; flex: 1; min-width: 0; min-height: 36px; align-items: center; gap: 8px; padding: 8px 12px; color: var(--text-muted); }
 .chat-disclosure-heading > svg { flex-shrink: 0; }
@@ -5687,7 +5703,8 @@ span.linenumber {
     transition: opacity 120ms ease;
   }
   .chat-process-stack .chat-disclosure-header:hover > .chat-disclosure-actions,
-  .chat-process-stack .chat-disclosure-header:focus-within > .chat-disclosure-actions {
+  .chat-process-stack .chat-disclosure-header:focus-within > .chat-disclosure-actions,
+  .chat-process-stack .file-change-card[data-html-preview="true"] .chat-disclosure-header > .chat-disclosure-actions {
     opacity: 1;
     pointer-events: auto;
   }

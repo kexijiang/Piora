@@ -15,6 +15,7 @@ export interface FileViewerProps {
   onMentionLines?: (relativePath: string, startLine: number, endLine: number) => void;
   gitRefreshKey?: number;
   initialDisplayMode?: DisplayMode;
+  displayModeKey?: number;
   revealLine?: number;
   revealColumn?: number;
   revealKey?: number;

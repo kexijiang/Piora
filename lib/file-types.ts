@@ -73,6 +73,11 @@ export function isMarkdownPath(filePath: string): boolean {
   return ext === "md" || ext === "mdx";
 }
 
+export function isHtmlPath(filePath: string): boolean {
+  const ext = getFileExt(filePath);
+  return ext === "html" || ext === "htm";
+}
+
 export function isAudioPath(filePath: string): boolean {
   return getAudioMime(filePath) !== null;
 }

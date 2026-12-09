@@ -5,22 +5,11 @@ import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent
 import { createPortal } from "react-dom";
 import { getFileIcon } from "./FileIcons";
 import { useI18n } from "@/hooks/useI18n";
+import type { WorkspaceTab as Tab } from "@/lib/file-tabs";
 import { AliIcon } from "./AliIcon";
 import styles from "./TabBar.module.css";
 
-export interface Tab {
-  id: string;
-  label: string;
-  filePath: string;
-  cwd?: string;
-  sourceSessionId?: string | null;
-  initialDisplayMode?: "source" | "preview" | "diff" | "edit";
-  revealLine?: number;
-  revealColumn?: number;
-  revealKey?: number;
-  preferBuiltIn?: boolean;
-  isDirty?: boolean;
-}
+export type { WorkspaceTab as Tab } from "@/lib/file-tabs";
 
 interface Props {
   tabs: Tab[];
@@ -285,8 +274,8 @@ export function TabBar({
                 onCloseTab(tab.id);
               }}
             >
-              <span className={styles.icon} data-active={isActive || undefined}>{getFileIcon(tab.label, 13)}</span>
-              <span className={styles.label} data-active={isActive || undefined} title={tab.filePath}>{tab.label}</span>
+              <span className={styles.icon} data-active={isActive || undefined}>{getFileIcon(tab.kind === "inline-html" ? "preview.html" : tab.label, 13)}</span>
+              <span className={styles.label} data-active={isActive || undefined} title={tab.kind === "inline-html" ? tab.label : tab.filePath}>{tab.label}</span>
               {tab.isDirty && <span className={styles.dirty} title={t("files.unsavedChanges")} aria-label={t("files.unsavedChanges")} />}
               <button
                 className={styles.closeButton}
@@ -338,7 +327,7 @@ export function TabBar({
           onKeyDown={onMenuKeyDown}
         >
           <div className={styles.menuHeading}>{t("files.openFiles")}</div>
-          <div className={styles.openTabList}>{tabs.map((tab) => <button key={tab.id} type="button" role="menuitem" aria-current={tab.id === activeTabId ? "true" : undefined} title={tab.filePath} onClick={() => runMenuAction(() => onSelectTab(tab.id))}><span>{tab.label}</span>{tab.isDirty ? <small aria-label={t("files.unsavedChanges")}>●</small> : null}</button>)}</div>
+          <div className={styles.openTabList}>{tabs.map((tab) => <button key={tab.id} type="button" role="menuitem" aria-current={tab.id === activeTabId ? "true" : undefined} title={tab.kind === "inline-html" ? tab.label : tab.filePath} onClick={() => runMenuAction(() => onSelectTab(tab.id))}><span>{tab.label}</span>{tab.isDirty ? <small aria-label={t("files.unsavedChanges")}>●</small> : null}</button>)}</div>
           <div className={styles.separator} role="separator" />
           <button role="menuitem" disabled={!menuTab || menuTabIndex === 0} onClick={() => menuTab && runMenuAction(() => onMoveTab(menuTab.id, menuTabIndex - 1))}>{t("files.moveTabLeft")}</button>
           <button role="menuitem" disabled={!menuTab || menuTabIndex === tabs.length - 1} onClick={() => menuTab && runMenuAction(() => onMoveTab(menuTab.id, menuTabIndex + 1))}>{t("files.moveTabRight")}</button>

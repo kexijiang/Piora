@@ -24,6 +24,8 @@ import { rightPanelLayoutScope, useRightPanelLayout } from "@/hooks/useRightPane
 import { RunChangesSummary } from "./workspace/RunChangesSummary";
 import { useRunFileChanges } from "./workspace/useRunFileChanges";
 import { AnswerLinkProvider } from "./AnswerLinkProvider";
+import { HtmlPreviewProvider } from "./file-viewer/HtmlPreviewProvider";
+import { shouldDefaultChatFileToPreview } from "@/lib/file-preview/html-preview";
 import { useAnswerLinkNavigation } from "@/hooks/useAnswerLinkNavigation";
 import { useBrowserPanelNavigation } from "@/hooks/useBrowserPanelNavigation";
 import { isWorkflowSidePanelTab, OPEN_WORKFLOW_PANEL_EVENT, type OpenWorkflowPanelDetail } from "./workflow/workflow-events";
@@ -128,9 +130,13 @@ import { SETTINGS_REOPEN_STORAGE_KEY } from "@/lib/settings-portability";
 import {
   findReopenableFileTab,
   moveFileTab,
+  openFileTab,
   rememberClosedFileTabs,
   tabsAfter,
   tabsExcept,
+  updateInlineHtmlTab,
+  type FileTabOpenOptions,
+  type InlineHtmlPreviewPayload,
 } from "@/lib/file-tabs";
 import {
   parseWorkspaceContinuity,
@@ -983,26 +989,27 @@ export function AppShell() {
     if (!activeProjectRoot) return;
     try {
       const key = workspaceContinuityStorageKey(activeProjectRoot);
-      const persistedTabs = fileTabs.map((tab) => ({
-        id: tab.id,
-        label: tab.label,
-        filePath: tab.filePath,
-        cwd: tab.cwd ?? activeProjectRoot,
-        initialDisplayMode: tab.initialDisplayMode,
-        revealLine: tab.revealLine,
-        revealColumn: tab.revealColumn,
-      }));
+      const persistedTabs = fileTabs
+        .filter((tab) => tab.kind !== "inline-html")
+        .map((tab) => ({
+          id: tab.id,
+          label: tab.label,
+          filePath: tab.filePath,
+          cwd: tab.cwd ?? activeProjectRoot,
+          initialDisplayMode: tab.initialDisplayMode,
+          revealLine: tab.revealLine,
+          revealColumn: tab.revealColumn,
+        }));
       const persistedActiveId = activeFileTabId && persistedTabs.some((tab) => tab.id === activeFileTabId)
         ? activeFileTabId
         : persistedTabs.at(-1)?.id ?? null;
-      window.localStorage.setItem(
-        key,
-        updateWorkspaceContinuity(
-          window.localStorage.getItem(key),
-          activeProjectRoot,
-          { tabs: persistedTabs, activeTabId: persistedActiveId },
-        ),
+      const previous = window.localStorage.getItem(key);
+      const next = updateWorkspaceContinuity(
+        previous,
+        activeProjectRoot,
+        { tabs: persistedTabs, activeTabId: persistedActiveId },
       );
+      if (previous !== next) window.localStorage.setItem(key, next);
     } catch {
       // Open files remain usable even when localStorage is blocked or full.
     }
@@ -1615,53 +1622,24 @@ export function AppShell() {
   const chatWorkspaceCwd = selectedSession?.cwd ?? newSessionCwd;
   const isProjectlessConversation = selectedSession?.projectless === true || isProjectlessChatCwd(chatWorkspaceCwd);
   const workspaceCwd = selectedRoom?.workspace.path ?? (isProjectlessConversation ? null : chatWorkspaceCwd ?? activeCwd);
-  const handleOpenFile = useCallback((
-    filePath: string,
-    fileName: string,
-    options?: { sourceSessionId?: string | null; modeHint?: "diff"; line?: number; column?: number; preferBuiltIn?: boolean },
-  ) => {
-    const sourceSessionId = options?.sourceSessionId;
-    const modeHint = options?.modeHint;
-    const revealLine = options?.line;
-    const revealColumn = options?.column;
-    const preferBuiltIn = options?.preferBuiltIn;
-    const tabId = `file:${filePath}`;
-    setClosedFileTabs((current) => current.filter((tab) => tab.id !== tabId));
-    setFileTabs((prev) => {
-      const existing = prev.find((t) => t.id === tabId);
-      if (!existing) {
-        return [...prev, {
-          id: tabId,
-          label: fileName,
-          filePath,
-          cwd: workspaceCwd ?? undefined,
-          sourceSessionId,
-          initialDisplayMode: modeHint,
-          ...(preferBuiltIn ? { preferBuiltIn } : {}),
-          ...(revealLine ? { revealLine, revealColumn, revealKey: Date.now() } : {}),
-        }];
-      }
-      const sourceUnchanged = !sourceSessionId || existing.sourceSessionId === sourceSessionId;
-      const modeUnchanged = !modeHint || existing.initialDisplayMode === modeHint;
-      const builtInUnchanged = preferBuiltIn === undefined || existing.preferBuiltIn === preferBuiltIn;
-      if (sourceUnchanged && modeUnchanged && builtInUnchanged && !revealLine) return prev;
-      return prev.map((t) => {
-        if (t.id !== tabId) return t;
-        const next: Tab = { ...t };
-        if (sourceSessionId) next.sourceSessionId = sourceSessionId;
-        if (modeHint) next.initialDisplayMode = modeHint;
-        if (preferBuiltIn !== undefined) next.preferBuiltIn = preferBuiltIn;
-        if (revealLine) { next.revealLine = revealLine; next.revealColumn = revealColumn; next.revealKey = Date.now(); }
-        return next;
-      });
-    });
+  const activateFileTab = useCallback((tabId: string) => {
     setActiveFileTabId(tabId);
     setFileNavMode("tree");
     setRightPanelTab("files");
     setRightPanelOpen(true);
-    // On mobile the file panel is full-screen; close the drawer so it shows.
     if (isMobile) setSidebarOpen(false);
-  }, [workspaceCwd, isMobile, setRightPanelOpen, setRightPanelTab]);
+  }, [isMobile, setRightPanelOpen, setRightPanelTab]);
+
+  const handleOpenFile = useCallback((
+    filePath: string,
+    fileName: string,
+    options?: FileTabOpenOptions,
+  ) => {
+    const tabId = `file:${filePath}`;
+    setClosedFileTabs((current) => current.filter((tab) => tab.id !== tabId));
+    setFileTabs((tabs) => openFileTab(tabs, { id: tabId, label: fileName, filePath, cwd: workspaceCwd ?? undefined }, options));
+    activateFileTab(tabId);
+  }, [activateFileTab, workspaceCwd]);
 
   const handleOpenLinkedFile = useCallback<OpenFileReference>((filePath, options) => {
     const cwd = selectedSession?.cwd ?? newSessionCwd ?? activeCwd ?? undefined;
@@ -1670,8 +1648,10 @@ export function AppShell() {
       void showPioraMessage({ title: translate("fileReference.unavailable"), message: translate("fileReference.invalidPath", { path: filePath }), tone: "error", presentation: "notice", durationMs: 5000, actions: [{ id: "done", label: translate("i18n.close") }] });
       return;
     }
+    const modeHint = options?.modeHint ?? (shouldDefaultChatFileToPreview(reference.filePath, reference.line) ? "preview" : undefined);
     const openInBuiltIn = (preferBuiltIn = false) => handleOpenFile(reference.filePath, getFileName(reference.filePath), {
       sourceSessionId: selectedSession?.id ?? null,
+      ...(modeHint ? { modeHint } : {}),
       line: reference.line,
       column: reference.column,
       ...(preferBuiltIn ? { preferBuiltIn: true } : {}),
@@ -1679,6 +1659,17 @@ export function AppShell() {
     if (options?.preferBuiltIn) openInBuiltIn(true);
     else void openChatFile(reference.filePath, openInBuiltIn, translate);
   }, [activeCwd, handleOpenFile, newSessionCwd, selectedSession?.cwd, selectedSession?.id, translate]);
+
+  const handleOpenInlineHtmlPreview = useCallback((payload: InlineHtmlPreviewPayload) => {
+    setClosedFileTabs((current) => current.filter((tab) => tab.id !== payload.id));
+    setFileTabs((tabs) => updateInlineHtmlTab(tabs, payload, true));
+    setSubagentSelection(undefined);
+    activateFileTab(payload.id);
+  }, [activateFileTab]);
+
+  const handleSyncInlineHtmlPreview = useCallback((payload: InlineHtmlPreviewPayload) => {
+    setFileTabs((tabs) => updateInlineHtmlTab(tabs, payload, false));
+  }, []);
 
   const handleCloseFileTab = useCallback(async (tabId: string) => {
     const closingIndex = fileTabs.findIndex((tab) => tab.id === tabId);
@@ -2381,9 +2372,21 @@ export function AppShell() {
     />
   ) : null;
   const rightPanelIsResizing = subagentPanelOpen ? subagentPanelResizer.isResizing : rightPanelResizer.isResizing;
+  const openInlineHtmlPreviewIds = useMemo(() => new Set(
+    fileTabs.filter((tab) => tab.kind === "inline-html").map((tab) => tab.id),
+  ), [fileTabs]);
+  const activeInlineHtmlPreviewId = rightPanelOpen && !shownSubagent && !settingsDialogOpen
+    && visibleRightPanelTab === "files" && fileNavMode === "tree"
+    && activeFileTabId && openInlineHtmlPreviewIds.has(activeFileTabId) ? activeFileTabId : null;
 
   return (
     <AnswerLinkProvider openLink={answerNavigation.openLink}>
+    <HtmlPreviewProvider
+      openHtmlPreview={handleOpenInlineHtmlPreview}
+      syncHtmlPreview={handleSyncInlineHtmlPreview}
+      openPreviewIds={openInlineHtmlPreviewIds}
+      activePreviewId={activeInlineHtmlPreviewId}
+    >
     <style>{`
       @keyframes session-info-pop {
         0% {
@@ -3422,6 +3425,7 @@ export function AppShell() {
       onCancel={sideChat.cancelCloseConfirm}
       onConfirm={sideChat.confirmCloseTemporary}
     />
+    </HtmlPreviewProvider>
     </AnswerLinkProvider>
   );
 }

@@ -3,13 +3,14 @@
 import {
   memo,
   useEffect,
+  useLayoutEffect,
   useState,
   useRef,
   useCallback,
   useMemo,
   useId,
 } from "react";
-import { canOpenWithSystemDefaultApp, getFileViewerKind, isMarkdownPath } from "@/lib/file-types";
+import { canOpenWithSystemDefaultApp, getFileViewerKind, isHtmlPath, isMarkdownPath } from "@/lib/file-types";
 import { getFileDirectory, getFileName, getRelativeFilePath } from "@/lib/file-paths";
 import { normalizeDisplayMath } from "@/lib/markdown";
 import { useMarkdownRehypePlugins } from "@/hooks/useMarkdownRehypePlugins";
@@ -57,6 +58,13 @@ import {
 
 export type { DisplayMode } from "./file-viewer/shared";
 
+function initialDisplayModeForFile(filePath: string, modeHint?: DisplayMode, revealLine?: number): DisplayMode {
+  const defaultMode = isMarkdownPath(filePath) ? "preview" : "edit";
+  if (modeHint !== "preview") return modeHint ?? defaultMode;
+  if (revealLine) return defaultMode;
+  return isMarkdownPath(filePath) || isHtmlPath(filePath) ? "preview" : defaultMode;
+}
+
 export const FileViewer = memo(function FileViewer(props: FileViewerProps) {
   const { filePath: originalPath, onOpenFile, revealLine, revealColumn } = props;
   const [recovered, setRecovered] = useState<{ original: string; path: string } | null>(null);
@@ -76,6 +84,7 @@ function FileViewerContent({
   onMentionLines,
   gitRefreshKey,
   initialDisplayMode,
+  displayModeKey,
   revealLine,
   revealColumn,
   revealKey,
@@ -117,6 +126,7 @@ function FileViewerContent({
       onMentionLines={onMentionLines}
       gitRefreshKey={gitRefreshKey}
       initialDisplayMode={initialDisplayMode}
+      displayModeKey={displayModeKey}
       revealLine={revealLine}
       revealColumn={revealColumn}
       revealKey={revealKey}
@@ -137,6 +147,7 @@ function TextFileViewer({
   onMentionLines,
   gitRefreshKey,
   initialDisplayMode,
+  displayModeKey,
   revealLine,
   revealColumn,
   revealKey,
@@ -155,7 +166,9 @@ function TextFileViewer({
   const [error, setError] = useState<string | null>(null);
   const [unsupported, setUnsupported] = useState(false);
   const [missing, setMissing] = useState(false);
-  const [displayMode, setDisplayMode] = useState<DisplayMode>(() => isMarkdownPath(filePath) ? "preview" : "edit");
+  const [displayMode, setDisplayMode] = useState<DisplayMode>(() =>
+    initialDisplayModeForFile(filePath, initialDisplayMode, revealLine)
+  );
   const [viewerWidth, setViewerWidth] = useState(0);
   const [compactSplitSide, setCompactSplitSide] = useState<"edit" | "preview">("edit");
   const [debouncedHtml, setDebouncedHtml] = useState("");
@@ -180,6 +193,10 @@ function TextFileViewer({
   const editorRef = useRef<FileCodeEditorHandle | null>(null);
   const splitPreviewRef = useRef<HTMLDivElement | null>(null);
   const conflictConfirmRef = useRef<HTMLButtonElement | null>(null);
+  const initialDisplayModeRef = useRef(initialDisplayMode);
+  initialDisplayModeRef.current = initialDisplayMode;
+  const revealLineRef = useRef(revealLine);
+  revealLineRef.current = revealLine;
   const loadedRef = useRef(false);
   const dirtyRef = useRef(false);
   const savingRef = useRef(false);
@@ -319,7 +336,7 @@ function TextFileViewer({
     setError(null);
     setData(null);
     setGitDiff(null);
-    setDisplayMode(isMarkdownPath(filePath) ? "preview" : "edit");
+    setDisplayMode(initialDisplayModeForFile(filePath, initialDisplayModeRef.current, revealLineRef.current));
     setWrapLines(false);
     setWatching(false);
     setDraftContent("");
@@ -496,16 +513,20 @@ function TextFileViewer({
   // once it is available. Apply the hint only once so a user's later view
   // choice is not overwritten.
   const initialDisplayModeAppliedRef = useRef(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     initialDisplayModeAppliedRef.current = false;
-  }, [filePath]);
-  useEffect(() => {
+  }, [filePath, displayModeKey]);
+  useLayoutEffect(() => {
     if (!initialDisplayMode || initialDisplayModeAppliedRef.current) return;
+    if (revealLine && initialDisplayMode === "preview") {
+      initialDisplayModeAppliedRef.current = true;
+      return;
+    }
     if (initialDisplayMode === "diff" && !hasGitDiff) return;
     if (initialDisplayMode === "preview" && data?.language !== "markdown" && data?.language !== "html") return;
     initialDisplayModeAppliedRef.current = true;
     setDisplayMode(initialDisplayMode);
-  }, [data?.language, initialDisplayMode, hasGitDiff]);
+  }, [data?.language, displayModeKey, initialDisplayMode, hasGitDiff, revealLine]);
 
   const saveFile = useCallback(async (force = false) => {
     if (savingRef.current) return;
@@ -761,6 +782,8 @@ function TextFileViewer({
       live={live}
       content={content}
       debouncedHtml={debouncedHtml}
+      filePath={filePath}
+      active={active}
       markdownPreview={markdownPreview}
       markdownRehypePlugins={markdownPreviewRehypePluginsWithMath}
       markdownDirectory={markdownDirectory}

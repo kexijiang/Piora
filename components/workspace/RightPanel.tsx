@@ -4,8 +4,10 @@ import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayou
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import { useI18n } from "@/hooks/useI18n";
+import type { FileTabOpenOptions } from "@/lib/file-tabs";
 import { FileExplorer, type FileExplorerHandle } from "../FileExplorer";
 import { FileViewer } from "../FileViewer";
+import { InlineHtmlViewer } from "../file-viewer/InlineHtmlViewer";
 import { TabBar, type Tab } from "../TabBar";
 import { ReviewPanel } from "./ReviewPanel";
 import { CommandPanel } from "./CommandPanel";
@@ -73,7 +75,7 @@ interface Props {
   onCloseFileTabsToRight: (id: string) => void;
   onMoveFileTab: (id: string, targetIndex: number) => void;
   onReopenClosedFileTab: () => void;
-  onOpenFile: (path: string, name: string, options?: { sourceSessionId?: string | null; modeHint?: "diff"; line?: number; column?: number }) => void;
+  onOpenFile: (path: string, name: string, options?: FileTabOpenOptions) => void;
   onDirtyChange: (id: string, dirty: boolean) => void;
   onRefresh: () => void;
   onMention: (relativePath: string, isDir: boolean) => void;
@@ -127,7 +129,7 @@ interface FileViewerTabSlotProps {
   onDirtyChange: (id: string, dirty: boolean) => void;
   onRefresh: () => void;
   onMentionLines: (relativePath: string, startLine: number, endLine: number) => void;
-  onOpenFile: (path: string, name: string, options?: { sourceSessionId?: string | null; modeHint?: "diff"; line?: number; column?: number }) => void;
+  onOpenFile: Props["onOpenFile"];
 }
 
 const FileViewerTabSlot = memo(function FileViewerTabSlot({
@@ -146,11 +148,21 @@ const FileViewerTabSlot = memo(function FileViewerTabSlot({
     [onDirtyChange, tab.id],
   );
   const handleOpenFile = useCallback(
-    (path: string, options?: { sourceSessionId?: string | null; modeHint?: "diff"; line?: number; column?: number }) => {
+    (path: string, options?: FileTabOpenOptions) => {
       onOpenFile(path, path.replace(/\\/g, "/").split("/").pop() ?? path, options);
     },
     [onOpenFile],
   );
+  if (tab.kind === "inline-html") {
+    return <div aria-hidden={!selected} style={{ position: "absolute", inset: 0, display: selected ? "block" : "none", overflow: "hidden" }}>
+      <InlineHtmlViewer
+        title={tab.label}
+        content={tab.inlineHtml ?? ""}
+        displayModeKey={tab.displayModeKey}
+        active={panelActive && selected}
+      />
+    </div>;
+  }
   return <div aria-hidden={!selected} style={{ position: "absolute", inset: 0, display: selected ? "block" : "none", overflow: "hidden" }}>
     <FileViewer
       filePath={tab.filePath}
@@ -158,6 +170,7 @@ const FileViewerTabSlot = memo(function FileViewerTabSlot({
       sourceSessionId={tab.sourceSessionId}
       gitRefreshKey={refreshKey}
       initialDisplayMode={tab.initialDisplayMode}
+      displayModeKey={tab.displayModeKey}
       revealLine={tab.revealLine}
       revealColumn={tab.revealColumn}
       revealKey={tab.revealKey}
@@ -216,14 +229,14 @@ export const RightPanel = memo(forwardRef<RightPanelHandle, Props>(function Righ
 
   useEffect(() => { if (!compactFiles) setTreeDrawerOpen(false); }, [compactFiles]);
 
-  const selectedFilePath = useMemo(
-    () => fileTabs.find((tab) => tab.id === activeFileTabId)?.filePath ?? null,
-    [fileTabs, activeFileTabId],
-  );
+  const selectedFilePath = useMemo(() => {
+    const activeFileTab = fileTabs.find((tab) => tab.id === activeFileTabId);
+    return activeFileTab && activeFileTab.kind !== "inline-html" ? activeFileTab.filePath : null;
+  }, [fileTabs, activeFileTabId]);
   const handleExplorerOpenFile = useCallback((
     path: string,
     name: string,
-    options?: { sourceSessionId?: string | null; modeHint?: "diff"; line?: number; column?: number },
+    options?: FileTabOpenOptions,
   ) => {
     onOpenFile(path, name, options);
     setTreeDrawerOpen(false);

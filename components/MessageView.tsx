@@ -67,6 +67,7 @@ interface Props {
   historyVersion?: string;
   messageActions?: ReactNode;
   message: AgentMessage;
+  originalAssistantContent?: AssistantContentBlock[];
   isStreaming?: boolean;
   toolRunActive?: boolean;
   intermediate?: boolean;
@@ -130,6 +131,7 @@ const MessageContent = memo(function MessageContent({
   mode,
   messageActions,
   message,
+  originalAssistantContent,
   isStreaming,
   intermediate,
   toolResults,
@@ -191,6 +193,7 @@ const MessageContent = memo(function MessageContent({
       <AssistantMessageView
         messageActions={messageActions}
         message={message as AssistantMessage}
+        originalAssistantContent={originalAssistantContent}
         isStreaming={isStreaming}
         intermediate={intermediate}
         toolResults={toolResults}
@@ -264,6 +267,7 @@ const MessageContent = memo(function MessageContent({
   return prev.message === next.message
     && prev.mode === next.mode
     && prev.messageActions === next.messageActions
+    && prev.originalAssistantContent === next.originalAssistantContent
     && prev.isStreaming === next.isStreaming
     && prev.intermediate === next.intermediate
     && haveSameRelevantToolResults(prev.message, prev.toolResults, next.toolResults)
@@ -303,6 +307,7 @@ function AssistantMessageView({
   retryDisabled,
   messageActions,
   message,
+  originalAssistantContent,
   isStreaming,
   intermediate,
   toolResults,
@@ -326,6 +331,7 @@ function AssistantMessageView({
   retryDisabled?: boolean;
   messageActions?: ReactNode;
   message: AssistantMessage;
+  originalAssistantContent?: AssistantContentBlock[];
   isStreaming?: boolean;
   intermediate?: boolean;
   toolResults?: Pick<ReadonlyMap<string, ToolResultMessage>, "get">;
@@ -350,8 +356,18 @@ function AssistantMessageView({
   const historyMode = useContext(HistoryModeContext);
   const elapsed = taskTiming?.outcome ? taskElapsedMs(taskTiming, 0) : null;
   const responseDuration = elapsed === null ? null : formatStatusDuration(elapsed);
+  const messageSourceId = sessionId ? `${sessionId}:${message.timestamp}` : undefined;
+  const originalBlocks = originalAssistantContent ?? message.content;
   const blockItems = (Array.isArray(message.content) ? message.content : [])
-    .map((block, originalIndex) => ({ block, originalIndex }))
+    .map((block, originalIndex) => ({
+      block,
+      originalIndex,
+      // Final projection can move the answer to a different virtual row and
+      // omit preceding thinking/tool blocks. Keep the artifact on the SDK block.
+      htmlArtifactSourceId: block.type === "text" && messageSourceId
+        ? `${messageSourceId}:${(block as TextContent).deferredTextIndex ?? originalBlocks.indexOf(block)}`
+        : undefined,
+    }))
     .filter(({ block }) => !isEmptyThinkingBlock(block, { isStreaming }));
   const blocks = blockItems.map(({ block }) => block);
   const blockGroups: { process: boolean; items: typeof blockItems }[] = [];
@@ -481,7 +497,7 @@ function AssistantMessageView({
       <div className="message-assistant-blocks">
         {blockGroups.map((group) => {
           const key = `${entryId ?? "stream"}-${group.items[0].originalIndex}`;
-          const content = group.items.map(({ block, originalIndex }) => (
+          const content = group.items.map(({ block, originalIndex, htmlArtifactSourceId }) => (
             <BlockView
               key={`${entryId ?? "stream"}-${originalIndex}`}
               block={block}
@@ -494,6 +510,7 @@ function AssistantMessageView({
               sessionId={sessionId}
               entryId={entryId}
               blockIndex={originalIndex}
+              htmlArtifactSourceId={htmlArtifactSourceId}
               onOpenAutomation={onOpenAutomation}
               onOpenCommandExecution={onOpenCommandExecution}
             />
@@ -655,6 +672,7 @@ function BlockView({
   sessionId,
   entryId,
   blockIndex,
+  htmlArtifactSourceId,
   onOpenAutomation,
   onOpenCommandExecution,
 }: {
@@ -664,15 +682,17 @@ function BlockView({
   streamingDuration?: number;
   toolCallDurations?: Map<string, number>;
   cwd?: string;
-  onOpenFile?: (filePath: string) => void;
+  onOpenFile?: OpenFileReference;
   sessionId?: string;
   entryId?: string;
   blockIndex: number;
+  htmlArtifactSourceId?: string;
   onOpenAutomation?: (automationId: string) => void;
   onOpenCommandExecution?: (data: CommandExecutionData) => void;
 }) {
   if (block.type === "text") {
-    return <TextBlock block={block as TextContent} isStreaming={isStreaming} cwd={cwd} onOpenFile={onOpenFile} />;
+    return <MarkdownBody className="markdown-assistant-message" isStreaming={isStreaming} htmlArtifactSourceId={htmlArtifactSourceId}
+      cwd={cwd} onOpenFile={onOpenFile}>{(block as TextContent).text}</MarkdownBody>;
   }
   if (block.type === "thinking") {
     const thinkingBlock = block as ThinkingContent;
@@ -722,8 +742,4 @@ function BlockView({
     );
   }
   return null;
-}
-
-function TextBlock({ block, isStreaming, cwd, onOpenFile }: { block: TextContent; isStreaming?: boolean; cwd?: string; onOpenFile?: (filePath: string) => void }) {
-  return <MarkdownBody className="markdown-assistant-message" isStreaming={isStreaming} cwd={cwd} onOpenFile={onOpenFile}>{block.text}</MarkdownBody>;
 }

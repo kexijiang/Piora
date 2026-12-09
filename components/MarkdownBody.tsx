@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, memo, Suspense, useDeferredValue, useMemo } from "react";
+import { createContext, lazy, memo, Suspense, useContext, useDeferredValue, useId, useMemo } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import { resolveLocalFileHref } from "@/lib/file-links";
 import { createLocalFileLinkClickHandler } from "@/lib/file-link-click";
@@ -11,7 +11,9 @@ import { markdownRemarkPlugins, normalizeDisplayMath, normalizeTextHighlights } 
 import { useMarkdownRehypePlugins } from "@/hooks/useMarkdownRehypePlugins";
 import { rehypeAssistantEmphasis } from "@/lib/markdown-emphasis";
 import { answerLinkTargetForClick, normalizeAnswerLink } from "@/lib/answer-links";
+import { buildInlineHtmlTabId, isHtmlCodeLanguage } from "@/lib/file-preview/html-preview";
 import { useAnswerLinks } from "./AnswerLinkProvider";
+import { useHtmlPreview } from "./file-viewer/HtmlPreviewProvider";
 import { LongMarkdown } from "./LongMarkdown";
 
 export { preloadMarkdownMathRenderer, preloadMarkdownRawHtmlParser } from "@/hooks/useMarkdownRehypePlugins";
@@ -31,6 +33,18 @@ function loadMarkdownCodeTools() {
 
 const LazyMermaidBlock = lazy(() => loadMarkdownCodeTools().then((module) => ({ default: module.MermaidBlock })));
 const LazyCodeBlock = lazy(() => loadMarkdownCodeTools().then((module) => ({ default: module.CodeBlock })));
+const LazyHtmlCodeBlock = lazy(() => import("./file-viewer/HtmlCodeBlock").then((module) => ({ default: module.HtmlCodeBlock })));
+const MarkdownStreamingContext = createContext(false);
+
+function StreamingMermaidBlock({ code }: { code: string }) {
+  const isStreaming = useContext(MarkdownStreamingContext);
+  return <LazyMermaidBlock code={code} isStreaming={isStreaming} defaultPreview />;
+}
+
+function StreamingHtmlCodeBlock({ code, lang, tabId }: { code: string; lang: string; tabId: string }) {
+  const isStreaming = useContext(MarkdownStreamingContext);
+  return <LazyHtmlCodeBlock code={code} lang={lang} tabId={tabId} isStreaming={isStreaming} />;
+}
 
 function CodeBlockFallback({ code, lang }: { code: string; lang: string }) {
   return (
@@ -58,6 +72,7 @@ export interface MarkdownBodyProps {
   children: string;
   className?: string;
   isStreaming?: boolean;
+  htmlArtifactSourceId?: string;
   cwd?: string;
   onOpenFile?: (filePath: string) => void;
 }
@@ -69,9 +84,12 @@ export const MarkdownBody = memo(function MarkdownBody(props: MarkdownBodyProps)
   return <MarkdownRenderer {...props}>{props.isStreaming ? deferredText : props.children}</MarkdownRenderer>;
 });
 
-const MarkdownRenderer = memo(function MarkdownRenderer({ children, className, isStreaming, cwd, onOpenFile }: MarkdownBodyProps) {
+const MarkdownRenderer = memo(function MarkdownRenderer({ children, className, isStreaming, htmlArtifactSourceId, cwd, onOpenFile }: MarkdownBodyProps) {
   const isAssistantMessage = className?.split(/\s+/).includes("markdown-assistant-message") ?? false;
   const answerLinks = useAnswerLinks();
+  const hasHtmlPreview = Boolean(useHtmlPreview());
+  const fallbackSourceId = useId();
+  const sourceId = htmlArtifactSourceId ?? fallbackSourceId;
   const fileReferences = Boolean(onOpenFile) && isAssistantMessage;
   // Stable renderer identities keep stateful blocks mounted across message hover updates.
   const components = useMemo<Components>(() => ({
@@ -89,7 +107,7 @@ const MarkdownRenderer = memo(function MarkdownRenderer({ children, className, i
         </>
       );
     },
-    code({ className, children, ...props }) {
+    code({ className, children, node, ...props }) {
       const lang = className?.replace("language-", "").toLowerCase() ?? "";
       const raw = String(children);
       const isBlock = className?.includes("language-") || raw.includes("\n");
@@ -98,11 +116,19 @@ const MarkdownRenderer = memo(function MarkdownRenderer({ children, className, i
           const code = raw.replace(/\n$/, "");
           return (
             <Suspense fallback={<MermaidPreviewFallback />}>
-              <LazyMermaidBlock code={code} isStreaming={isStreaming} defaultPreview />
+              <StreamingMermaidBlock code={code} />
             </Suspense>
           );
         }
         const code = raw.replace(/\n$/, "");
+        const offset = node?.position?.start.offset;
+        if (isAssistantMessage && hasHtmlPreview && isHtmlCodeLanguage(lang) && offset !== undefined) {
+          return (
+            <Suspense fallback={<CodeBlockFallback code={code} lang={lang} />}>
+              <StreamingHtmlCodeBlock code={code} lang={lang} tabId={buildInlineHtmlTabId(sourceId, offset)} />
+            </Suspense>
+          );
+        }
         return (
           <Suspense fallback={<CodeBlockFallback code={code} lang={lang} />}>
             <LazyCodeBlock code={code} lang={lang} />
@@ -171,14 +197,16 @@ const MarkdownRenderer = memo(function MarkdownRenderer({ children, className, i
         </div>
       );
     },
-  }), [cwd, isStreaming, onOpenFile, isAssistantMessage, answerLinks]);
+  }), [cwd, onOpenFile, isAssistantMessage, answerLinks, hasHtmlPreview, sourceId]);
 
   return (
-    <div className={["markdown-body", className].filter(Boolean).join(" ")}>
-      {isAssistantMessage && children.length >= LONG_REPLY_LENGTH
-        ? <LongMarkdown source={children} fileReferences={fileReferences} components={components} />
-        : <InlineMarkdown source={children} isAssistantMessage={isAssistantMessage} fileReferences={fileReferences} components={components} />}
-    </div>
+    <MarkdownStreamingContext.Provider value={Boolean(isStreaming)}>
+      <div className={["markdown-body", className].filter(Boolean).join(" ")}>
+        {isAssistantMessage && children.length >= LONG_REPLY_LENGTH
+          ? <LongMarkdown source={children} fileReferences={fileReferences} components={components} />
+          : <InlineMarkdown source={children} isAssistantMessage={isAssistantMessage} fileReferences={fileReferences} components={components} />}
+      </div>
+    </MarkdownStreamingContext.Provider>
   );
 });
 

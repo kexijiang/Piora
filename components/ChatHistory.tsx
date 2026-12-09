@@ -75,7 +75,9 @@ const HistoryMessage = memo(function HistoryMessage({ originalMessage, allowActi
       }}><AliIcon name="arrowleft" size={11} />{t("sideChat.insertToMain")}</button> : null}
     {allowActions && onDeleteMessage && (entryId || message.role === "user" && message.clientPromptId) ? <DeleteMessageAction message={originalMessage} entryId={entryId} onDelete={onDeleteMessage} disabled={deleteDisabled} /> : null}
   </>, [onBranch, allowActions, entryId, message, intermediate, actionsDisabled, onInsertIntoMain, onDeleteMessage, originalMessage, deleteDisabled, t]);
-  return <MessageView {...props} messageActions={actions} />;
+  return <MessageView {...props} messageActions={actions} originalAssistantContent={
+    originalMessage.role === "assistant" && originalMessage !== message ? originalMessage.content : undefined
+  } />;
 });
 
 function DeleteMessageAction({ message, entryId, onDelete, disabled }: { message: AgentMessage; entryId?: string; onDelete: NonNullable<Props["onDeleteMessage"]>; disabled: boolean }) {
