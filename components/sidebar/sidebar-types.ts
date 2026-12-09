@@ -25,7 +25,7 @@ declare global {
         readText: () => Promise<string>;
         writeText: (text: string) => Promise<void>;
         readImage: () => Promise<string | null>;
-        writeImage: (data: string) => Promise<void>;
+        writeImage: (data: string | Uint8Array) => Promise<void>;
         copyHarmonyMedia?: (media: { kind: "screenshot" | "recording"; path: string }) => Promise<void>;
       };
       selectDirectory: () => Promise<string | null>;

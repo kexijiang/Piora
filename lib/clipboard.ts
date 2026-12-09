@@ -16,7 +16,7 @@ export async function copyText(text: string): Promise<void> {
   const ta = document.createElement("textarea");
   ta.value = text;
   ta.style.cssText = "position:fixed;opacity:0;inset:0;pointer-events:none";
-  document.body.appendChild(ta);
+  (active?.closest("dialog[open]") ?? document.body).appendChild(ta);
   try {
     ta.select();
     if (!document.execCommand("copy")) throw new Error("Clipboard copy was denied");
@@ -24,6 +24,32 @@ export async function copyText(text: string): Promise<void> {
     ta.remove(); active?.focus({ preventScroll: true });
     selection?.removeAllRanges(); for (const range of ranges) selection?.addRange(range);
   }
+}
+
+/**
+ * Copy a PNG Blob (or Promise<Blob>) to the system clipboard. Passing a Promise
+ * directly into ClipboardItem preserves browser user-gesture activation across
+ * async server rendering.
+ */
+export async function copyPngBlob(blobOrPromise: Blob | Promise<Blob>, signal?: AbortSignal): Promise<void> {
+  const pngPromise = Promise.resolve(blobOrPromise).then((blob) => {
+    signal?.throwIfAborted();
+    if (blob.type !== "image/png" || blob.size === 0) throw new Error("Invalid clipboard PNG");
+    return blob;
+  });
+  // Observe failures even if the clipboard API rejects before it reads the item.
+  void pngPromise.catch(() => {});
+  const desktopClipboard = window.piDesktop?.clipboard;
+  if (desktopClipboard?.writeImage) {
+    const bytes = new Uint8Array(await (await pngPromise).arrayBuffer());
+    signal?.throwIfAborted();
+    await desktopClipboard.writeImage(bytes);
+    return;
+  }
+  if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") {
+    throw new Error("Image clipboard is unavailable");
+  }
+  await navigator.clipboard.write([new ClipboardItem({ "image/png": pngPromise })]);
 }
 
 /** Copy full image pixels, independently of the preview's zoom and pan. */

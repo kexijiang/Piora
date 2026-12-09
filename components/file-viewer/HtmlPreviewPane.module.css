@@ -138,3 +138,7 @@
   display: block;
   background: #ffffff;
 }
+
+.stage[data-resizing="true"] .iframe {
+  pointer-events: none;
+}

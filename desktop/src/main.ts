@@ -14,6 +14,7 @@ import { registerQuickAccessHandlers } from "./quick-access-ipc.js";
 import { recoverBackgroundLogin, cancelBackgroundLogin } from "./background-login.js";
 import { registerVaultHandlers } from "./credential-vault-ipc.js";
 import { ClipboardController, ClipboardDraftFlushError } from "./clipboard-controller.js";
+import { validateClipboardPng } from "./clipboard-png.js";
 import { copyHarmonyMedia } from "./harmony-media-clipboard.js";
 import { HarmonyWindows } from "./harmony-windows.js";
 import { pathToFileURL } from "node:url";
@@ -1381,6 +1382,11 @@ function registerFileShellHandlers(): void {
   });
   ipcMain.handle("pi:clipboard-write", async (event, value: unknown, image: unknown) => {
     if (!isTrustedMainWindowSender(event) && !isTrustedCompanionSurfaceSender(event) && !(image !== true && harmonyWindows?.trustedMirror(event))) throw new Error("Untrusted clipboard request");
+    if (image === true && value instanceof Uint8Array) {
+      validateClipboardPng(value);
+      await clipboard.write([new ClipboardItem({ "image/png": new Blob([Uint8Array.from(value)], { type: "image/png" }) })]);
+      return;
+    }
     if (typeof value !== "string" || value.length > 12 * 1024 * 1024) throw new Error("Invalid clipboard content");
     if (image === true) {
       if (!/^data:image\/(png|jpeg|webp|gif);base64,/.test(value)) throw new Error("Invalid clipboard image");

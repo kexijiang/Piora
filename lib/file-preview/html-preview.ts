@@ -91,17 +91,21 @@ export function buildInlineHtmlTabId(sourceId: string, offset: number): string {
   return `inline-html:${sourceId}:${offset}`;
 }
 
-export function buildHtmlDownloadFileName(title: string): string {
+export function buildHtmlExportFileName(title: string, extension: "html" | "png" | "svg"): string {
   const stem = title
     .replace(DIRECTION_CONTROLS_RE, "")
     .trim()
-    .replace(/\.html?$/i, "")
+    .replace(/\.(?:html?|png|svg)$/i, "")
     .replace(/[<>:"/\\|?*\x00-\x1f\x7f-\x9f]/g, "-")
     .replace(/\s+/g, "-")
     .replace(/-+/g, "-")
     .replace(/^[.-]+|[.-]+$/g, "");
-  const bounded = Array.from(stem).slice(0, 64).join("").replace(/[.-]+$/, "");
-  return `${RESERVED_FILE_NAME_RE.test(bounded) ? `preview-${bounded}` : bounded || "preview"}.html`;
+  const bounded = Array.from(stem).slice(0, 60).join("").replace(/[.-]+$/, "");
+  return `${RESERVED_FILE_NAME_RE.test(bounded) ? `preview-${bounded}` : bounded || "preview"}.${extension}`;
+}
+
+export function buildHtmlDownloadFileName(title: string): string {
+  return buildHtmlExportFileName(title, "html");
 }
 
 /**

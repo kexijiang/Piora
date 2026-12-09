@@ -1,9 +1,9 @@
 "use client";
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
-import { buildHtmlDownloadFileName } from "@/lib/file-preview/html-preview";
 import { AliIcon } from "../AliIcon";
+import { HtmlExportActions } from "./HtmlExportActions";
 import { HtmlPreviewPane } from "./HtmlPreviewPane";
 import { FileSourceView } from "./SourceCodeView";
 import { formatSize, utf8ByteLength } from "./shared";
@@ -25,13 +25,12 @@ export const InlineHtmlViewer = memo(function InlineHtmlViewer({
   const { t } = useI18n();
   const [sourceKey, setSourceKey] = useState<number | null>(null);
   const displayMode = sourceKey === displayModeKey ? "source" : "preview";
+  const [viewport, setViewport] = useState<"full" | "mobile">("full");
   const [wrapLines, setWrapLines] = useState(false);
   const { copy, status } = useHtmlCopy();
   const [renderedHtml, setRenderedHtml] = useState(content);
   const latestHtml = useRef(content);
   const renderTimer = useRef<number | null>(null);
-  const downloadUrl = useRef<string | null>(null);
-  const downloadRevokeTimer = useRef<number | null>(null);
 
   useEffect(() => {
     latestHtml.current = content;
@@ -47,10 +46,6 @@ export const InlineHtmlViewer = memo(function InlineHtmlViewer({
   useEffect(() => () => {
     if (renderTimer.current !== null) window.clearTimeout(renderTimer.current);
     renderTimer.current = null;
-    if (downloadRevokeTimer.current !== null) window.clearTimeout(downloadRevokeTimer.current);
-    downloadRevokeTimer.current = null;
-    if (downloadUrl.current) URL.revokeObjectURL(downloadUrl.current);
-    downloadUrl.current = null;
   }, []);
 
   const lineCount = useMemo(() => (content ? content.split("\n").length : 0), [content]);
@@ -60,28 +55,6 @@ export const InlineHtmlViewer = memo(function InlineHtmlViewer({
   );
 
   const copyLabel = t(status === "copied" ? "i18n.copied" : status === "failed" ? "htmlPreview.copyFailed" : "htmlPreview.copyHtml");
-
-  const handleDownload = useCallback(() => {
-    if (downloadRevokeTimer.current !== null) window.clearTimeout(downloadRevokeTimer.current);
-    if (downloadUrl.current) URL.revokeObjectURL(downloadUrl.current);
-    const blob = new Blob([content], { type: "text/html;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    downloadUrl.current = url;
-    const link = document.createElement("a");
-    try {
-      link.href = url;
-      link.download = buildHtmlDownloadFileName(title);
-      document.body.appendChild(link);
-      link.click();
-    } finally {
-      link.remove();
-      downloadRevokeTimer.current = window.setTimeout(() => {
-        URL.revokeObjectURL(url);
-        if (downloadUrl.current === url) downloadUrl.current = null;
-        downloadRevokeTimer.current = null;
-      }, 1000);
-    }
-  }, [content, title]);
 
   return (
     <div
@@ -149,6 +122,9 @@ export const InlineHtmlViewer = memo(function InlineHtmlViewer({
                 <AliIcon name="enter" size={14} />
               </button>
             ) : null}
+            {active ? (
+              <HtmlExportActions html={content} title={title} viewport={viewport} variant="viewer" includeHtmlDownload />
+            ) : null}
             <button
               type="button"
               onClick={() => { void copy(content); }}
@@ -157,15 +133,6 @@ export const InlineHtmlViewer = memo(function InlineHtmlViewer({
               className="file-viewer-icon-button"
             >
               <AliIcon name={status === "copied" ? "check" : "copy"} size={14} />
-            </button>
-            <button
-              type="button"
-              onClick={handleDownload}
-              title={t("htmlPreview.downloadHtml")}
-              aria-label={t("htmlPreview.downloadHtml")}
-              className="file-viewer-icon-button"
-            >
-              <AliIcon name="download" size={14} />
             </button>
           </div>
         </div>
@@ -181,7 +148,14 @@ export const InlineHtmlViewer = memo(function InlineHtmlViewer({
         }}
       >
         <div hidden={displayMode !== "preview"} style={{ height: "100%" }}>
-          <HtmlPreviewPane html={renderedHtml} title={title} active={active && displayMode === "preview"} />
+          <HtmlPreviewPane
+            html={renderedHtml}
+            title={title}
+            viewport={viewport}
+            onViewportChange={setViewport}
+            showExportActions={false}
+            active={active && displayMode === "preview"}
+          />
         </div>
         {displayMode === "source" && <FileSourceView content={content} language="html" wrapLines={wrapLines} />}
       </div>

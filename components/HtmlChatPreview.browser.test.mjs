@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url);
 const { webpack } = require("next/dist/compiled/webpack/webpack.js");
 const repo = path.resolve(import.meta.dirname, "..");
 
-test("chat HTML artifacts and disk HTML files preview in the right panel while explorer opens stay in edit mode", { timeout: 120000 }, async () => {
+test("chat HTML cards open a Mermaid-style modal dialog while disk HTML links preview in the right panel", { timeout: 120000 }, async () => {
   const root = await mkdtemp(path.join(tmpdir(), "piora-html-chat-preview-"));
   let browser;
   try {
@@ -166,6 +166,8 @@ createRoot(document.getElementById("root")!).render(<I18nProvider><Fixture /></I
       "components/FileCodeEditor.css",
       "components/EditorSearch.css",
       "components/file-viewer/HtmlPreviewPane.module.css",
+      "components/file-viewer/HtmlPreviewDialog.module.css",
+      "components/file-viewer/HtmlExportActions.module.css",
       "components/file-viewer/HtmlCodeBlock.module.css",
     ].map((file) => readFile(path.join(repo, file), "utf8"))))
       .join("\n")
@@ -179,17 +181,59 @@ createRoot(document.getElementById("root")!).render(<I18nProvider><Fixture /></I
     await page.addInitScript(() => {
       if (window === window.top) {
         localStorage.setItem("pi-locale", "zh-CN");
+        const ClipboardItemClass = window.ClipboardItem;
+        window.ClipboardItem = class extends ClipboardItemClass {
+          constructor(items) {
+            super(items);
+            window.__copyUsesPromise = items["image/png"] instanceof Promise;
+          }
+        };
         Object.defineProperty(navigator, "clipboard", {
           configurable: true,
-          value: { writeText: async (text) => { window.__copiedHtml = text; } },
+          value: {
+            writeText: async (text) => { window.__copiedHtml = text; },
+            write: async (items) => {
+              window.__copyHasActivation = navigator.userActivation.isActive;
+              if (window.__rejectClipboard) throw new DOMException("Fixture clipboard denied", "NotAllowedError");
+              const first = items[0];
+              const blob = await first.getType("image/png");
+              window.__copiedPngSize = blob.size;
+              window.__copiedPngType = blob.type;
+            },
+          },
         });
         window.EventSource = class { addEventListener() {} close() {} };
       }
     });
-    await page.route("http://html-chat-preview.test/**", async (route) => {
+    const pngFixture = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0aUAAAAASUVORK5CYII=", "base64");
+    let waitForExport;
+    let respondStatus;
+    await page.route("https://html-chat-preview.test/**", async (route) => {
       const url = new URL(route.request().url());
       if (url.pathname.endsWith(".js")) {
         return route.fulfill({ contentType: "text/javascript", body: await readFile(path.join(root, path.basename(url.pathname))) });
+      }
+      if (url.pathname === "/api/html-preview/export") {
+        const body = JSON.parse(route.request().postData() || "{}");
+        if (waitForExport) await waitForExport;
+        if (respondStatus) return route.fulfill({ status: respondStatus, json: { error: "Fixture export unavailable" } });
+        if (body.format === "png") {
+          return route.fulfill({
+            status: 200,
+            contentType: "image/png",
+            headers: { "X-Piora-Export-Width": String(body.width || 1120) },
+            body: pngFixture,
+          });
+        }
+        return route.fulfill({
+          status: 200,
+          contentType: "image/svg+xml; charset=utf-8",
+          headers: {
+            "X-Piora-Svg-Kind": "foreign-object",
+            "X-Piora-Svg-Warnings": "foreign-object",
+          },
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="390" height="400"><foreignObject width="390" height="400"></foreignObject></svg>',
+        });
       }
       if (url.pathname.startsWith("/api/files/")) {
         return route.fulfill({ json: { content: diskHtml, language: "html", size: diskHtml.length, version: "v1", mtime: "2026-12-09T00:00:00Z" } });
@@ -206,60 +250,180 @@ createRoot(document.getElementById("root")!).render(<I18nProvider><Fixture /></I
       return route.fulfill({ status: 404, body: "" });
     });
 
-    await page.goto("http://html-chat-preview.test/");
+    await page.goto("https://html-chat-preview.test/");
 
-    // 1. Standalone HTML code block renders as a clickable artifact card and previews on single click.
+    // 1. Standalone HTML code block renders as a clickable artifact card and opens a modal dialog on click.
     const artifactTrigger = page.locator('[data-html-preview-trigger="card"]');
     await artifactTrigger.waitFor();
     assert.match(await artifactTrigger.textContent(), /季度看板/);
     await artifactTrigger.click();
 
+    const dialog = page.locator('dialog[open][data-html-preview-dialog="true"]');
+    await dialog.waitFor();
+    assert.equal(await page.locator('[data-inline-html-viewer="true"]').count(), 0, "default click opens the modal without crowding the right panel");
+    const dialogFrame = dialog.locator("iframe");
+    await dialogFrame.waitFor();
+    const dialogSandbox = await dialogFrame.getAttribute("sandbox");
+    assert.equal(dialogSandbox, "allow-scripts");
+    assert.match(await dialogFrame.getAttribute("srcdoc") ?? "", /Revenue 120%/);
+
+    // Dragging an edge handle resizes the centered dialog smoothly even over the iframe without closing it.
+    const beforeResize = await dialog.boundingBox();
+    assert.equal(await dialog.locator("[data-html-resize-handle]").count(), 8);
+    const eastHandle = await dialog.locator('[data-html-resize-handle="e"]').boundingBox();
+    await page.mouse.move(eastHandle.x + eastHandle.width / 2, eastHandle.y + eastHandle.height / 2);
+    await page.mouse.down();
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('dialog[open] iframe')).pointerEvents === "none");
+    await page.mouse.move(eastHandle.x + eastHandle.width / 2 - 40, eastHandle.y + eastHandle.height / 2, { steps: 5 });
+    await page.mouse.up();
+    const afterResize = await dialog.boundingBox();
+    assert.ok(afterResize.width < beforeResize.width - 20, `expected east drag to shrink width (${beforeResize.width} -> ${afterResize.width})`);
+    assert.equal(await dialog.count(), 1, "finishing a resize drag must keep the dialog open");
+    assert.equal(await dialogFrame.evaluate((frame) => getComputedStyle(frame).pointerEvents), "auto");
+    const corner = await dialog.locator('[data-html-resize-handle="se"]').boundingBox();
+    await page.mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(1198, 758, { steps: 6 });
+    await page.mouse.up();
+    assert.equal(await dialog.count(), 1, "releasing a corner resize over the backdrop keeps the dialog open");
+
+    // Maximize/restore, mobile viewport, copy, download, reload, dark mode canvas, and source view work inside the dialog.
+    await dialog.getByRole("button", { name: "最大化预览窗口" }).click();
+    assert.equal(await dialog.getAttribute("data-maximized"), "true");
+    await dialog.getByRole("button", { name: "还原预览窗口" }).click();
+    assert.equal(await dialog.getAttribute("data-maximized"), null);
+
+    await dialog.getByRole("button", { name: "移动端宽度（390px）" }).click();
+    assert.equal(await dialog.locator('[data-viewport="mobile"]').count(), 1);
+    assert.equal(await dialog.locator(".frameWrap").evaluate((element) => element.getBoundingClientRect().width), 390);
+    await dialog.getByRole("button", { name: "复制 HTML" }).click();
+    assert.match(await page.evaluate(() => window.__copiedHtml), /Revenue 120%/);
+
+    // 1-click Copy PNG uses the active 390px viewport width and writes image/png to clipboard.
+    let releasePng;
+    waitForExport = new Promise((resolve) => { releasePng = resolve; });
+    const [copyPngReq] = await Promise.all([
+      page.waitForRequest((req) => req.url().endsWith("/api/html-preview/export") && req.method() === "POST"),
+      dialog.getByRole("button", { name: "复制图片（PNG）" }).click(),
+    ]);
+    assert.deepEqual(JSON.parse(copyPngReq.postData() || "{}").width, 390);
+    assert.deepEqual(await page.evaluate(() => ({
+      usesPromise: window.__copyUsesPromise,
+      hasActivation: window.__copyHasActivation,
+      copied: window.__copiedPngSize,
+    })), { usesPromise: true, hasActivation: true, copied: undefined });
+    releasePng();
+    waitForExport = undefined;
+    await page.waitForFunction(() => (window.__copiedPngSize || 0) > 0);
+    assert.equal(await page.evaluate(() => window.__copiedPngType), "image/png");
+
+    // Export dropdown opens above the Top-Layer dialog and supports PNG, SVG (with notice), and HTML downloads.
+    const exportTrigger = dialog.getByRole("button", { name: "导出预览" });
+    const exportMenu = dialog.locator('[data-html-export-menu="true"]');
+    await exportTrigger.press("ArrowUp");
+    await exportMenu.locator('[data-html-export-item="html"]:focus').waitFor();
+    await page.keyboard.press("Home");
+    await exportMenu.locator('[data-html-export-item="png"]:focus').waitFor();
+    await page.keyboard.press("ArrowDown");
+    await exportMenu.locator('[data-html-export-item="svg"]:focus').waitFor();
+    await page.keyboard.press("Escape");
+    await exportMenu.waitFor({ state: "detached" });
+    assert.equal(await dialog.count(), 1);
+    assert.equal(await exportTrigger.evaluate((button) => button === document.activeElement), true);
+
+    await exportTrigger.click();
+    await exportMenu.waitFor();
+    assert.equal(await exportMenu.evaluate((menu) => menu.parentElement.tagName), "DIALOG");
+    const [pngDownload] = await Promise.all([
+      page.waitForEvent("download"),
+      exportMenu.getByRole("menuitem", { name: "导出 PNG（整页长图）" }).click(),
+    ]);
+    assert.equal(pngDownload.suggestedFilename(), "季度看板.png");
+
+    await dialog.getByRole("button", { name: "导出预览" }).click();
+    await exportMenu.waitFor();
+    const [svgDownload] = await Promise.all([
+      page.waitForEvent("download"),
+      exportMenu.getByRole("menuitem", { name: "导出 SVG（保留 CSS/SMIL 动画）" }).click(),
+    ]);
+    assert.equal(svgDownload.suggestedFilename(), "季度看板.svg");
+    const svgNotice = dialog.getByRole("status").filter({ hasText: "SVG 已导出" });
+    await svgNotice.waitFor();
+    await dialog.locator('[data-in-dialog="true"]').getByRole("button", { name: "关闭" }).click();
+
+    await dialog.getByRole("button", { name: "导出预览" }).click();
+    await exportMenu.waitFor();
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      exportMenu.getByRole("menuitem", { name: "下载 HTML" }).click(),
+    ]);
+    assert.equal(download.suggestedFilename(), "季度看板.html");
+
+    respondStatus = 429;
+    await exportTrigger.click();
+    await exportMenu.locator('[data-html-export-item="png"]').click();
+    const exportFailure = dialog.getByRole("status").filter({ hasText: "已有两项导出正在运行" });
+    await exportFailure.waitFor();
+    await dialog.locator('[data-in-dialog="true"]').getByRole("button", { name: "关闭" }).click();
+    respondStatus = undefined;
+
+    await page.evaluate(() => { window.__rejectClipboard = true; });
+    await dialog.locator('[data-html-export-action="copy-png"]').click();
+    await dialog.getByRole("status").filter({ hasText: "导出失败" }).waitFor();
+    await page.evaluate(() => { window.__rejectClipboard = false; });
+    await dialogFrame.evaluate((frame) => { frame.dataset.reloadCheck = "stale"; });
+    await dialog.getByRole("button", { name: "重新加载预览" }).click();
+    assert.equal(await dialog.locator("iframe").getAttribute("data-reload-check"), null);
+    await page.locator("html").evaluate((element) => element.classList.add("dark"));
+    assert.equal(await dialog.locator("iframe").evaluate((frame) => getComputedStyle(frame).backgroundColor), "rgb(255, 255, 255)");
+    await dialog.getByRole("button", { name: "自适应宽度" }).click();
+    assert.equal(await dialog.locator('[data-viewport="full"]').count(), 1);
+    await dialog.getByRole("button", { name: "源代码", exact: true }).click();
+    await dialog.locator(".file-source-line").first().waitFor();
+    await dialog.getByRole("button", { name: "预览", exact: true }).click();
+    await dialog.locator("iframe").waitFor();
+
+    // Pressing Escape closes the dialog and restores focus to the card trigger.
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-html-preview-trigger")), "card");
+
+    await artifactTrigger.click();
+    await dialog.waitFor();
+    await page.mouse.click(4, 4);
+    await dialog.waitFor({ state: "detached" });
+    assert.equal(await artifactTrigger.evaluate((button) => button === document.activeElement), true);
+
+    // Reopening the dialog and docking into the side panel closes the modal and reuses the right-panel InlineHtmlViewer.
+    await artifactTrigger.click();
+    await dialog.waitFor();
+    await dialog.getByRole("button", { name: "在右侧面板预览" }).click();
+    await dialog.waitFor({ state: "detached" });
+
     const inlineViewer = page.locator('[data-inline-html-viewer="true"]');
     await inlineViewer.waitFor();
     const inlineFrame = inlineViewer.locator("iframe");
     await inlineFrame.waitFor();
-    const inlineSandbox = await inlineFrame.getAttribute("sandbox");
-    assert.match(inlineSandbox ?? "", /\ballow-scripts\b/);
-    assert.doesNotMatch(inlineSandbox ?? "", /\ballow-same-origin\b/);
+    assert.equal(await inlineFrame.getAttribute("sandbox"), "allow-scripts");
+    await inlineViewer.getByRole("button", { name: "导出预览" }).click();
+    const viewerMenu = page.locator('body > [data-html-export-menu="true"]');
+    await viewerMenu.waitFor();
+    await page.keyboard.press("Escape");
+    await viewerMenu.waitFor({ state: "detached" });
     assert.match(await inlineFrame.getAttribute("srcdoc") ?? "", /Revenue 120%/);
-    await artifactTrigger.click();
-    assert.equal(await page.locator('[data-inline-html-viewer="true"]').count(), 1, "repeated clicks reuse the same preview tab");
-
-    // Mobile viewport, copying, downloading, reload, and source view stay available in the memory-only tab.
-    await inlineViewer.getByRole("button", { name: "移动端宽度（390px）" }).click();
-    assert.equal(await inlineViewer.locator('[data-viewport="mobile"]').count(), 1);
-    assert.equal(await inlineViewer.locator(".frameWrap").evaluate((element) => element.getBoundingClientRect().width), 390);
-    await inlineViewer.getByRole("button", { name: "复制 HTML" }).click();
-    assert.match(await page.evaluate(() => window.__copiedHtml), /Revenue 120%/);
-    const [download] = await Promise.all([
-      page.waitForEvent("download"),
-      inlineViewer.getByRole("button", { name: "下载 HTML" }).click(),
-    ]);
-    assert.equal(download.suggestedFilename(), "季度看板.html");
-    await inlineFrame.evaluate((frame) => { frame.dataset.reloadCheck = "stale"; });
-    await inlineViewer.getByRole("button", { name: "重新加载预览" }).click();
-    assert.equal(await inlineViewer.locator("iframe").getAttribute("data-reload-check"), null);
-    await page.locator("html").evaluate((element) => element.classList.add("dark"));
-    assert.equal(await inlineViewer.locator("iframe").evaluate((frame) => getComputedStyle(frame).backgroundColor), "rgb(255, 255, 255)");
-    await inlineViewer.getByRole("button", { name: "自适应宽度" }).click();
-    assert.equal(await inlineViewer.locator('[data-viewport="full"]').count(), 1);
-    await inlineViewer.getByRole("button", { name: "源代码", exact: true }).click();
-    await inlineViewer.locator(".file-source-line").first().waitFor();
-    await inlineViewer.getByRole("button", { name: "预览", exact: true }).click();
-    await inlineFrame.waitFor();
 
     // Expand source inline on the artifact card.
     await page.locator('[data-html-artifact-card="true"]').getByRole("button", { name: "查看源码" }).click();
     assert.equal(await page.locator('[data-html-artifact-card="true"] .markdown-code-block').count(), 1);
 
-    // 2. Short inline HTML snippet stays as a CodeBlock with an inline Preview button.
+    // 2. Short inline HTML snippet stays as a CodeBlock whose Preview button opens the modal dialog.
     const snippetPreview = page.locator('[data-html-preview-trigger="inline"]');
     await snippetPreview.waitFor();
     await snippetPreview.click();
-    await page.waitForFunction(() => {
-      const visible = [...document.querySelectorAll("#right-panel > div")].find((el) => getComputedStyle(el).display !== "none");
-      return visible?.querySelector('[data-inline-html-viewer="true"] iframe')?.getAttribute("srcdoc")?.includes("Inline Snippet");
-    });
+    await dialog.waitFor();
+    assert.match(await dialog.locator("iframe").getAttribute("srcdoc") ?? "", /Inline Snippet/);
+    await dialog.getByRole("button", { name: "关闭" }).click();
+    await dialog.waitFor({ state: "detached" });
 
     // 3. Clicking a bare .html filename in chat opens the disk file directly in preview mode (no editor flash).
     const chatHtmlLink = page.locator("#chat a", { hasText: "report.html" });
@@ -330,7 +494,7 @@ createRoot(document.getElementById("root")!).render(<I18nProvider><Fixture /></I
     assert.equal(freshLineMode.previewCount, 0);
     assert.ok(freshLineMode.lines.includes("1"));
 
-    // 7. Live streaming updates sync to an opened inline HTML preview tab.
+    // 7. Live streaming updates sync into the open HTML preview modal dialog.
     await page.evaluate(() => {
       window.setFixtureCwd(undefined);
       window.setFixtureStreaming(true);
@@ -339,18 +503,58 @@ createRoot(document.getElementById("root")!).render(<I18nProvider><Fixture /></I
     const liveCard = page.locator('[data-html-preview-trigger="card"]');
     await liveCard.waitFor();
     await liveCard.click();
-    await page.waitForFunction(() => {
-      const visible = [...document.querySelectorAll("#right-panel > div")].find((el) => getComputedStyle(el).display !== "none");
-      return visible?.querySelector('[data-inline-html-viewer="true"] iframe')?.getAttribute("srcdoc")?.includes("Step 1");
-    });
+    await dialog.waitFor();
+    await page.waitForFunction(() => (
+      document.querySelector('dialog[open][data-html-preview-dialog="true"] iframe')?.getAttribute("srcdoc")?.includes("Step 1")
+    ));
     await page.evaluate(() => {
       window.setFixtureMarkdown("```html\n<!doctype html><title>Live Deck</title><h1>Step 2 Complete</h1>\n```");
       window.setFixtureStreaming(false);
     });
-    await page.waitForFunction(() => {
-      const visible = [...document.querySelectorAll("#right-panel > div")].find((el) => getComputedStyle(el).display !== "none");
-      return visible?.querySelector('[data-inline-html-viewer="true"] iframe')?.getAttribute("srcdoc")?.includes("Step 2 Complete");
+    await page.waitForFunction(() => (
+      document.querySelector('dialog[open][data-html-preview-dialog="true"] iframe')?.getAttribute("srcdoc")?.includes("Step 2 Complete")
+    ));
+    await dialog.getByRole("button", { name: "关闭" }).click();
+    await dialog.waitFor({ state: "detached" });
+
+    // The Electron renderer path keeps long PNGs binary, fits the toolbar at narrow sizes,
+    // and cancels a pending export when the dialog is dismissed.
+    await page.evaluate(() => {
+      window.piDesktop = { clipboard: { writeImage: async (bytes) => {
+        window.__desktopPng = { typed: bytes instanceof Uint8Array, length: bytes.length, prefix: [...bytes.subarray(0, 4)] };
+      } } };
+      document.documentElement.style.setProperty("--text-xs", "18px");
     });
+    await page.setViewportSize({ width: 320, height: 480 });
+    await liveCard.click();
+    await dialog.waitFor();
+    await dialog.getByRole("button", { name: "最大化预览窗口" }).click();
+    const narrowBounds = await dialog.boundingBox();
+    assert.equal(narrowBounds.y, 36);
+    assert.ok(narrowBounds.y + narrowBounds.height <= 480);
+    const closeButton = dialog.getByRole("button", { name: "关闭", exact: true });
+    const closeBounds = await closeButton.boundingBox();
+    assert.ok(closeBounds.x + closeBounds.width <= 320);
+    await dialog.locator('[data-html-export-action="copy-png"]').click();
+    await page.waitForFunction(() => window.__desktopPng?.typed);
+    assert.deepEqual(await page.evaluate(() => window.__desktopPng), { typed: true, length: pngFixture.length, prefix: [137, 80, 78, 71] });
+    await page.evaluate(() => { window.__desktopPng = null; });
+    let releaseCanceled;
+    waitForExport = new Promise((resolve) => { releaseCanceled = resolve; });
+    const aborted = page.waitForEvent("requestfailed", { predicate: (request) => request.url().endsWith("/api/html-preview/export") });
+    try {
+      await Promise.all([
+        page.waitForRequest((request) => request.url().endsWith("/api/html-preview/export")),
+        dialog.locator('[data-html-export-action="copy-png"]').click(),
+      ]);
+      await closeButton.click();
+      await dialog.waitFor({ state: "detached" });
+      await aborted;
+      assert.equal(await page.evaluate(() => window.__desktopPng), null);
+    } finally {
+      releaseCanceled();
+      waitForExport = undefined;
+    }
 
     assert.deepEqual(errors, []);
   } finally {

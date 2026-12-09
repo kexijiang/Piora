@@ -13,7 +13,6 @@ import { rehypeAssistantEmphasis } from "@/lib/markdown-emphasis";
 import { answerLinkTargetForClick, normalizeAnswerLink } from "@/lib/answer-links";
 import { buildInlineHtmlTabId, isHtmlCodeLanguage } from "@/lib/file-preview/html-preview";
 import { useAnswerLinks } from "./AnswerLinkProvider";
-import { useHtmlPreview } from "./file-viewer/HtmlPreviewProvider";
 import { LongMarkdown } from "./LongMarkdown";
 
 export { preloadMarkdownMathRenderer, preloadMarkdownRawHtmlParser } from "@/hooks/useMarkdownRehypePlugins";
@@ -87,7 +86,6 @@ export const MarkdownBody = memo(function MarkdownBody(props: MarkdownBodyProps)
 const MarkdownRenderer = memo(function MarkdownRenderer({ children, className, isStreaming, htmlArtifactSourceId, cwd, onOpenFile }: MarkdownBodyProps) {
   const isAssistantMessage = className?.split(/\s+/).includes("markdown-assistant-message") ?? false;
   const answerLinks = useAnswerLinks();
-  const hasHtmlPreview = Boolean(useHtmlPreview());
   const fallbackSourceId = useId();
   const sourceId = htmlArtifactSourceId ?? fallbackSourceId;
   const fileReferences = Boolean(onOpenFile) && isAssistantMessage;
@@ -122,7 +120,7 @@ const MarkdownRenderer = memo(function MarkdownRenderer({ children, className, i
         }
         const code = raw.replace(/\n$/, "");
         const offset = node?.position?.start.offset;
-        if (isAssistantMessage && hasHtmlPreview && isHtmlCodeLanguage(lang) && offset !== undefined) {
+        if (isAssistantMessage && isHtmlCodeLanguage(lang) && offset !== undefined) {
           return (
             <Suspense fallback={<CodeBlockFallback code={code} lang={lang} />}>
               <StreamingHtmlCodeBlock code={code} lang={lang} tabId={buildInlineHtmlTabId(sourceId, offset)} />
@@ -197,7 +195,7 @@ const MarkdownRenderer = memo(function MarkdownRenderer({ children, className, i
         </div>
       );
     },
-  }), [cwd, onOpenFile, isAssistantMessage, answerLinks, hasHtmlPreview, sourceId]);
+  }), [cwd, onOpenFile, isAssistantMessage, answerLinks, sourceId]);
 
   return (
     <MarkdownStreamingContext.Provider value={Boolean(isStreaming)}>
