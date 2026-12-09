@@ -24,6 +24,8 @@ test("Mermaid retains geometry across remounts and opens a viewport-fitted, stab
   let browser;
   try {
     await writeFile(path.join(root, "loader.cjs"), `const ts=require(${JSON.stringify(require.resolve("typescript"))});module.exports=s=>ts.transpileModule(s,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText`);
+    // MarkdownBody's lazy HTML block is part of this bundle; its CSS is outside this test's scope.
+    await writeFile(path.join(root, "css-module-loader.cjs"), `module.exports=()=>"module.exports = {};";`);
     // Keep real Mermaid parsing/layout; delay only its completion to exercise races.
     await writeFile(path.join(root, "mermaid.ts"), `import mermaid from ${JSON.stringify(require.resolve("mermaid"))};
       export default {initialize: (...a)=>mermaid.initialize(...a),parse:(...a)=>mermaid.parse(...a),render:async(...a)=>{
@@ -53,7 +55,10 @@ test("Mermaid retains geometry across remounts and opens a viewport-fitted, stab
     const compiler = webpack({ mode: "development", target: "web", devtool: false,
       entry: path.join(root, "entry.tsx"), output: { path: root, filename: "bundle.js", publicPath: "/" },
       resolve: { extensions: [".tsx", ".ts", ".js"], modules: [path.join(repo, "node_modules"), "node_modules"], alias: { "mermaid$": path.join(root, "mermaid.ts"), "@": repo } },
-      module: { rules: [{ test: /\.tsx?$/, exclude: /node_modules/, use: path.join(root, "loader.cjs") }] },
+      module: { rules: [
+        { test: /\.tsx?$/, exclude: /node_modules/, use: path.join(root, "loader.cjs") },
+        { test: /\.module\.css$/, use: path.join(root, "css-module-loader.cjs") },
+      ] },
     });
     await new Promise((resolve, reject) => compiler.run((error, stats) => compiler.close(() => error || stats.hasErrors() ? reject(error || new Error(stats.toString({ all: false, errors: true }))) : resolve())));
     const css = (await readFile(path.join(repo, "app/globals.css"), "utf8")).replace(/^@import.*$/gm, "");
