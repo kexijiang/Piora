@@ -2,9 +2,9 @@
 
 > Deterministically generated from the committed npm lockfile. Do not edit by hand; run `npm run licenses:generate`.
 
-Lockfile SHA-256: `e8094ea786821c7811e9390d9df6d7f952d284ae5fe6b3fa389b27a2ef626699`
+Lockfile SHA-256: `d4d9ff7219fc62bad098bf59c519de43a0796b2697d9c3dba70a9c4f017129af`
 
-Unique locked packages: **1273**. Runtime packages: **769**. Build/development-only packages: **504**.
+Unique locked packages: **1272**. Runtime packages: **768**. Build/development-only packages: **504**.
 
 This source inventory records lockfile package-declared license labels plus exact version-scoped reviewed declarations before reviewed postinstall replacements. The packaged application additionally contains a build-derived SBOM, the final package-copy inventory, every published LICENSE/LICENCE/COPYING/NOTICE file, and version-scoped reviewed upstream fallbacks when a compiled npm package omits its required license text. A runtime package marked `UNDECLARED` fails generation.
 
@@ -275,8 +275,8 @@ Every locked package declares a license.
 | `ansi-styles` | `4.3.0` | MIT | No |
 | `archiver` | `7.0.1` | MIT | No |
 | `archiver-utils` | `5.0.2` | MIT | No |
-| `argparse` | `1.0.10` | MIT | No |
 | `argparse` | `2.0.1` | Python-2.0 | No |
+| `argparse` | `3.0.4` | PSF-2.0 | No |
 | `asn1` | `0.2.6` | MIT | No |
 | `async` | `3.2.6` | MIT | No |
 | `asyncbox` | `3.0.0` | Apache-2.0 | No |
@@ -536,7 +536,7 @@ Every locked package declares a license.
 | `lru-cache` | `10.4.3` | ISC | No |
 | `lru-cache` | `11.4.0` | BlueOak-1.0.0 | No |
 | `lru-cache` | `11.5.3` | BlueOak-1.0.0 | No |
-| `mammoth` | `1.13.0` | BSD-2-Clause | No |
+| `mammoth` | `1.13.1` | BSD-2-Clause | No |
 | `markdown-table` | `3.0.4` | MIT | No |
 | `marked` | `16.4.2` | MIT | No |
 | `marked` | `18.0.11` | MIT | No |
@@ -706,7 +706,6 @@ Every locked package declares a license.
 | `source-map-js` | `1.2.4` | BSD-3-Clause | No |
 | `source-map-support` | `0.5.21` | MIT | No |
 | `space-separated-tokens` | `2.0.2` | MIT | No |
-| `sprintf-js` | `1.0.3` | BSD-3-Clause | No |
 | `ssh2` | `1.17.0` | MIT | No |
 | `standardwebhooks` | `1.1.1` | MIT | No |
 | `statuses` | `2.0.2` | MIT | No |
@@ -722,7 +721,7 @@ Every locked package declares a license.
 | `style-to-object` | `1.0.14` | MIT | No |
 | `styled-jsx` | `5.1.6` | MIT | No |
 | `stylis` | `4.4.0` | MIT | No |
-| `tar` | `8.1.2` | BlueOak-1.0.0 | No |
+| `tar` | `8.1.3` | BlueOak-1.0.0 | No |
 | `tar-stream` | `3.2.1` | MIT | No |
 | `teen_process` | `2.3.3` | Apache-2.0 | No |
 | `teex` | `1.0.1` | MIT | No |
