@@ -2,7 +2,7 @@
 
 > Deterministically generated from the committed npm lockfile. Do not edit by hand; run `npm run licenses:generate`.
 
-Lockfile SHA-256: `d4d9ff7219fc62bad098bf59c519de43a0796b2697d9c3dba70a9c4f017129af`
+Lockfile SHA-256: `aeb8622c686989a95942f0017229468ed92df49b0f76b5242b13b3e8d70ef18d`
 
 Unique locked packages: **1272**. Runtime packages: **768**. Build/development-only packages: **504**.
 
@@ -120,26 +120,26 @@ Every locked package declares a license.
 | `@img/sharp-win32-x64` | `0.35.6` | Apache-2.0 AND LGPL-3.0-or-later | Yes |
 | `@isaacs/nonrecursive-glob-match` | `1.1.0` | BlueOak-1.0.0 | No |
 | `@js-sdsl/ordered-map` | `4.4.2` | MIT | No |
-| `@koromix/koffi-android-arm64` | `3.4.0` | MIT | Yes |
-| `@koromix/koffi-android-x64` | `3.4.0` | MIT | Yes |
-| `@koromix/koffi-darwin-arm64` | `3.4.0` | MIT | Yes |
-| `@koromix/koffi-darwin-x64` | `3.4.0` | MIT | Yes |
-| `@koromix/koffi-freebsd-arm64` | `3.4.0` | MIT | Yes |
-| `@koromix/koffi-freebsd-ia32` | `3.4.0` | MIT | Yes |
-| `@koromix/koffi-freebsd-x64` | `3.4.0` | MIT | Yes |
-| `@koromix/koffi-linux-arm` | `3.4.0` | MIT | Yes |
-| `@koromix/koffi-linux-arm64` | `3.4.0` | MIT | Yes |
-| `@koromix/koffi-linux-ia32` | `3.4.0` | MIT | Yes |
-| `@koromix/koffi-linux-loong64` | `3.4.0` | MIT | Yes |
-| `@koromix/koffi-linux-ppc64` | `3.4.0` | MIT | Yes |
-| `@koromix/koffi-linux-riscv64` | `3.4.0` | MIT | Yes |
-| `@koromix/koffi-linux-x64` | `3.4.0` | MIT | Yes |
-| `@koromix/koffi-openbsd-arm64` | `3.4.0` | MIT | Yes |
-| `@koromix/koffi-openbsd-ia32` | `3.4.0` | MIT | Yes |
-| `@koromix/koffi-openbsd-x64` | `3.4.0` | MIT | Yes |
-| `@koromix/koffi-win32-arm64` | `3.4.0` | MIT | Yes |
-| `@koromix/koffi-win32-ia32` | `3.4.0` | MIT | Yes |
-| `@koromix/koffi-win32-x64` | `3.4.0` | MIT | Yes |
+| `@koromix/koffi-android-arm64` | `3.4.1` | MIT | Yes |
+| `@koromix/koffi-android-x64` | `3.4.1` | MIT | Yes |
+| `@koromix/koffi-darwin-arm64` | `3.4.1` | MIT | Yes |
+| `@koromix/koffi-darwin-x64` | `3.4.1` | MIT | Yes |
+| `@koromix/koffi-freebsd-arm64` | `3.4.1` | MIT | Yes |
+| `@koromix/koffi-freebsd-ia32` | `3.4.1` | MIT | Yes |
+| `@koromix/koffi-freebsd-x64` | `3.4.1` | MIT | Yes |
+| `@koromix/koffi-linux-arm` | `3.4.1` | MIT | Yes |
+| `@koromix/koffi-linux-arm64` | `3.4.1` | MIT | Yes |
+| `@koromix/koffi-linux-ia32` | `3.4.1` | MIT | Yes |
+| `@koromix/koffi-linux-loong64` | `3.4.1` | MIT | Yes |
+| `@koromix/koffi-linux-ppc64` | `3.4.1` | MIT | Yes |
+| `@koromix/koffi-linux-riscv64` | `3.4.1` | MIT | Yes |
+| `@koromix/koffi-linux-x64` | `3.4.1` | MIT | Yes |
+| `@koromix/koffi-openbsd-arm64` | `3.4.1` | MIT | Yes |
+| `@koromix/koffi-openbsd-ia32` | `3.4.1` | MIT | Yes |
+| `@koromix/koffi-openbsd-x64` | `3.4.1` | MIT | Yes |
+| `@koromix/koffi-win32-arm64` | `3.4.1` | MIT | Yes |
+| `@koromix/koffi-win32-ia32` | `3.4.1` | MIT | Yes |
+| `@koromix/koffi-win32-x64` | `3.4.1` | MIT | Yes |
 | `@lezer/common` | `1.5.2` | MIT | No |
 | `@lezer/cpp` | `1.1.6` | MIT | No |
 | `@lezer/css` | `1.3.6` | MIT | No |
@@ -517,7 +517,7 @@ Every locked package declares a license.
 | `jws` | `4.0.1` | MIT | No |
 | `katex` | `0.19.1` | MIT | No |
 | `khroma` | `2.1.0` | MIT | No |
-| `koffi` | `3.4.0` | MIT | No |
+| `koffi` | `3.4.1` | MIT | No |
 | `layout-base` | `1.0.2` | MIT | No |
 | `layout-base` | `2.0.1` | MIT | No |
 | `lazy-val` | `1.0.5` | MIT | No |
@@ -721,7 +721,7 @@ Every locked package declares a license.
 | `style-to-object` | `1.0.14` | MIT | No |
 | `styled-jsx` | `5.1.6` | MIT | No |
 | `stylis` | `4.4.0` | MIT | No |
-| `tar` | `8.1.3` | BlueOak-1.0.0 | No |
+| `tar` | `8.1.4` | BlueOak-1.0.0 | No |
 | `tar-stream` | `3.2.1` | MIT | No |
 | `teen_process` | `2.3.3` | Apache-2.0 | No |
 | `teex` | `1.0.1` | MIT | No |
