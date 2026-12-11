@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, readdirSync, writeFileSync, renameSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { browserDataRoot } from "./browser/import-sources.js";
 import { createHash } from "node:crypto";
@@ -9,24 +9,21 @@ import {
   dialog,
   ipcMain,
   Menu,
-  session,
-  safeStorage,
   shell,
   WebContentsView,
   type IpcMainInvokeEvent,
   type DownloadItem,
   type Event,
   type Rectangle,
-  type Session,
+  type ProxyConfig,
   type WebContents,
   type BrowserWindowConstructorOptions,
   type MenuItemConstructorOptions,
 } from "electron";
-import { BrowserCookieStore } from "./browser-cookie-store.js";
 import { BrowserPreferences, browserFontPreferences, browserOrigin } from "./browser-preferences.js";
 import { BrowserTools } from "./browser/tools.js";
 import type { BrowserTarget } from "./browser/contracts.js";
-import { BrowserPermissions } from "./browser-permissions.js";
+import { BrowserStorageProfile, conversationProfileId, type BrowserProfilePreference } from "./browser/profiles.js";
 import { getCredentialVault } from "./credential-vault-ipc.js";
 import { BROWSER_LOGIN_STATE_SCRIPT, readBrowserLoginState } from "./browser-login.js";
 import { executePrivateLogin } from "./browser-login-executor.js";
@@ -52,7 +49,6 @@ export const BROWSER_AGENT_BACKEND_CHANNEL = "pi:browser-agent-backend";
 export const BROWSER_AGENT_BACKEND_GET_CHANNEL = "pi:browser-get-agent-backend";
 export const BROWSER_PREFERENCES_CHANNEL = "pi:browser-preferences";
 
-export const BROWSER_PARTITION = "persist:piora-browser";
 const MAX_TABS = 20;
 const MANUAL_BROWSER_SESSION_ID = "__piora_browser_manual__";
 
@@ -65,6 +61,7 @@ export interface DesktopBrowserState {
   vaultProtected?: boolean;
   vaultMatches?: number;
   loginNotice?: string;
+  profile?: BrowserProfilePreference;
   sessionId: string;
   activeTabId: string;
   canGoBack: boolean;
@@ -108,7 +105,8 @@ export interface ChromeBookmarkImportResult {
 }
 
 export interface DesktopBrowserAction {
-  action: "back" | "close_tab" | "close_idle_tabs" | "forward" | "navigate" | "new_tab" | "reload" | "set_session" | "switch_tab" | "configure_login" | "show_agent_tab" | "zoom_in" | "zoom_out" | "zoom_reset";
+  action: "back" | "close_tab" | "close_idle_tabs" | "forward" | "navigate" | "new_tab" | "reload" | "set_session" | "set_profile" | "switch_tab" | "configure_login" | "show_agent_tab" | "zoom_in" | "zoom_out" | "zoom_reset";
+  profile?: BrowserProfilePreference;
   sessionId?: string;
   tabId?: string;
   url?: string;
@@ -140,6 +138,7 @@ export interface DesktopBrowserDownload {
 }
 
 type BrowserTab = {
+  profile: BrowserStorageProfile;
   loginEntryUrl?: string;
   loginParentTabId?: string;
   vaultProtected?: boolean;
@@ -298,19 +297,14 @@ export class DesktopBrowserManager {
   private bounds: Rectangle | null = null;
   private requestedVisible = false;
   private nextTabId = 1;
-  private readonly browserSession: Session;
-  private browserPermissions: BrowserPermissions | undefined;
-  private readonly cookieStore: BrowserCookieStore;
-  private readonly storageReady: Promise<void>;
+  private readonly profiles = new Map<string, BrowserStorageProfile>();
+  private proxy: ProxyConfig | undefined;
   private destroyed = false;
   private agentControl: BrowserAgentBinding | null = null;
   private reportedAgentBackend: "desktop" | "playwright" | null = null;
-  private storageFlushTimer: NodeJS.Timeout | undefined;
-  private storageFlushChain: Promise<void> = Promise.resolve();
   private readonly preferences: BrowserPreferences;
   private defaultDownloadDirectory = "";
   private readonly tools: BrowserTools;
-  private readonly handleCookieChanged = (): void => this.scheduleStorageFlush();
   private readonly handleDownload = (event: Event, item: DownloadItem, contents: WebContents): void => {
     if (this.tabs.some(tab => this.liveContents(tab) === contents)) this.tools.transfers.start(event, item);
   };
@@ -319,25 +313,18 @@ export class DesktopBrowserManager {
     private readonly window: BrowserWindow,
     private readonly log: Logger,
     private readonly isTrustedSender: (event: IpcMainInvokeEvent) => boolean,
-    private readonly startup: { agentDirectory?: () => string | undefined; credentialVault?: typeof getCredentialVault } = {},
+    private readonly startup: { agentDirectory?: () => string | undefined; credentialVault?: typeof getCredentialVault; proxy?: ProxyConfig } = {},
   ) {
-    this.browserSession = session.fromPartition(BROWSER_PARTITION, { cache: true });
+    this.proxy = startup.proxy;
     this.preferences = new BrowserPreferences(join(app.getPath("userData"), "browser-preferences.json"));
-    this.cookieStore = new BrowserCookieStore(join(app.getPath("userData"), "browser-session-cookies.enc"), this.browserSession.cookies, safeStorage);
-    this.storageReady = this.cookieStore.restore().catch(() => this.log.warn("Unable to restore browser session cookies"));
+    this.configureDownloads();
     this.tools = new BrowserTools({
-      window, session: this.browserSession, trusted: isTrustedSender,
+      window, profile: () => this.getProfile(this.displayedSessionId), trusted: isTrustedSender,
       locate: target => this.locatePage(target),
       empty: target => Boolean(target && target.sessionId === this.displayedSessionId && target.tabId === "" && !this.activeTab(this.displayedSessionId)),
       zoom: (target, action) => this.changeZoom(this.locatePage(target).tab, action),
       viewportChanged: () => this.updateVisibility(),
-      permissions: () => this.browserPermissions!,
       preferences: () => this.preferences.downloads(this.defaultDownloadDirectory),
-      clearSites: () => this.clearSiteData(),
-      writeSites: operation => this.withStorage(async () => {
-        try { return await operation(); }
-        finally { await this.saveSiteState(); }
-      }),
       vault: () => this.credentialVault(),
       download: row => this.sendDownload({
         filename: row.filename, path: row.path,
@@ -345,7 +332,6 @@ export class DesktopBrowserManager {
         state: row.state === "paused" ? "progressing" : row.state,
       }),
     });
-    this.configureSession();
     this.createTab("about:blank", false, MANUAL_BROWSER_SESSION_ID);
     this.registerIpc();
     this.window.on("hide", () => this.updateVisibility(false));
@@ -394,12 +380,12 @@ export class DesktopBrowserManager {
     void this.agentControl?.idleAll();
     this.agentControl?.destroy();
     this.agentControl = null;
-    if (this.storageFlushTimer) clearTimeout(this.storageFlushTimer);
-    this.storageFlushTimer = undefined;
     void this.flushStorage().catch((error) => this.log.warn("Unable to persist browser state while closing", error));
     this.tools.close();
-    this.browserSession.off("will-download", this.handleDownload);
-    this.browserSession.cookies.off("changed", this.handleCookieChanged);
+    for (const profile of this.profiles.values()) {
+      profile.session.off("will-download", this.handleDownload);
+      profile.close();
+    }
     for (const tab of this.tabs.splice(0)) {
       this.settleNavigation(tab, new Error("Browser tab is closed."));
       // Discarded tabs retain their view record after Electron releases its contents.
@@ -412,28 +398,13 @@ export class DesktopBrowserManager {
     this.removeIpc();
   }
 
-  private withStorage<T>(operation: () => Promise<T>): Promise<T> {
-    const result = this.storageFlushChain.catch(() => undefined).then(() => this.storageReady).then(operation);
-    this.storageFlushChain = result.then(() => undefined, () => undefined);
-    return result;
+  async flushStorage(): Promise<void> {
+    await Promise.all([...this.profiles.values()].map(profile => profile.flush()));
   }
 
-  private async saveSiteState() {
-    await this.browserSession.cookies.flushStore();
-    await this.cookieStore.save();
-  }
-
-  flushStorage(): Promise<void> {
-    this.browserSession.flushStorageData();
-    return this.withStorage(() => this.saveSiteState());
-  }
-
-  private clearSiteData(): Promise<void> {
-    return this.withStorage(async () => {
-      await this.cookieStore.forget();
-      await this.browserSession.clearData({ dataTypes: ["cookies", "localStorage", "indexedDB", "fileSystems", "serviceWorkers", "webSQL", "backgroundFetch"] });
-      await this.saveSiteState();
-    });
+  async applyProxy(config: ProxyConfig): Promise<void> {
+    this.proxy = config;
+    await Promise.all([...this.profiles.values()].map(profile => profile.setProxy(config)));
   }
 
   private locatePage(target: BrowserTarget) {
@@ -452,21 +423,9 @@ export class DesktopBrowserManager {
       } };
   }
 
-  private scheduleStorageFlush(): void {
-    if (this.destroyed) return;
-    if (this.storageFlushTimer) return;
-    this.storageFlushTimer = setTimeout(() => {
-      this.storageFlushTimer = undefined;
-      void this.flushStorage().catch((error) => this.log.warn("Unable to persist browser state", error));
-    }, 600);
-    this.storageFlushTimer.unref?.();
-  }
-
-  private configureSession(): void {
-    this.browserSession.allowNTLMCredentialsForDomains(this.readLoginHosts().join(","));
+  private configureDownloads(): void {
     try {
       this.defaultDownloadDirectory = app.getPath("downloads");
-      this.browserSession.setDownloadPath(this.defaultDownloadDirectory);
     } catch (error) {
       // Headless Windows profiles (including hosted release runners) may not
       // expose a shell Downloads folder. Browser setup is optional startup
@@ -476,20 +435,22 @@ export class DesktopBrowserManager {
         const fallbackDirectory = join(app.getPath("userData"), "Downloads");
         this.defaultDownloadDirectory = fallbackDirectory;
         mkdirSync(fallbackDirectory, { recursive: true });
-        this.browserSession.setDownloadPath(fallbackDirectory);
         this.log.warn("System Downloads folder is unavailable; using Piora Downloads", error);
       } catch (fallbackError) {
         this.log.warn("Unable to configure the browser download directory", fallbackError);
       }
     }
-    const customDirectory = this.preferences.downloads(this.defaultDownloadDirectory).directory;
-    if (customDirectory) {
-      try { mkdirSync(customDirectory, { recursive: true }); this.browserSession.setDownloadPath(customDirectory); }
-      catch (error) { this.log.warn("Custom browser download directory is unavailable", error); }
-    }
-    this.browserPermissions = new BrowserPermissions(join(app.getPath("userData"), "browser-permissions.json"), {
+  }
+
+  private getProfile(sessionId: string): BrowserStorageProfile {
+    const key = conversationProfileId(sessionId);
+    const id = sessionId !== MANUAL_BROWSER_SESSION_ID && this.preferences.profile(key).isolated ? key : "";
+    const existing = this.profiles.get(id);
+    if (existing) return existing;
+    const root = app.getPath("userData");
+    const profile = new BrowserStorageProfile(id ? join(root, "browser-profiles", id) : root, id, {
       page: contents => {
-        const tab = this.tabs.find(candidate => candidate.view.webContents === contents);
+        const tab = this.tabs.find(candidate => this.liveContents(candidate) === contents);
         if (!tab || tab.unloaded || contents.isDestroyed() || this.destroyed || this.window.isDestroyed()) return null;
         return { url: contents.getURL(), documentId: `${tab.id}:${tab.navigationEpoch ?? 0}`,
           visible: tab === this.activeTab() && tab.attached && this.requestedVisible && this.window.isVisible() && !this.window.isMinimized() };
@@ -504,10 +465,22 @@ export class DesktopBrowserManager {
         return { decision: answer.response === 2 ? null : answer.response === 0, remember: answer.checkboxChecked };
       },
       warn: error => this.log.warn("Unable to persist browser permissions", error),
-    });
-    this.browserPermissions.install(this.browserSession);
-    this.browserSession.on("will-download", this.handleDownload);
-    this.browserSession.cookies.on("changed", this.handleCookieChanged);
+    }, (message, error) => this.log.warn(message, error));
+    this.profiles.set(id, profile);
+    if (this.proxy) void profile.setProxy(this.proxy);
+    const directory = this.preferences.downloads(this.defaultDownloadDirectory).effectiveDirectory;
+    try {
+      mkdirSync(directory, { recursive: true });
+      profile.session.setDownloadPath(directory);
+    } catch (error) {
+      this.log.warn("Browser download directory is unavailable", error);
+      if (this.defaultDownloadDirectory) {
+        try { profile.session.setDownloadPath(this.defaultDownloadDirectory); }
+        catch (fallbackError) { this.log.warn("Unable to configure browser downloads", fallbackError); }
+      }
+    }
+    profile.session.on("will-download", this.handleDownload);
+    return profile;
   }
 
   private registerIpc(): void {
@@ -516,7 +489,9 @@ export class DesktopBrowserManager {
     ipcMain.handle(BROWSER_PREFERENCES_CHANNEL, (event, input: unknown) => {
       if (!this.isTrustedSender(event)) throw new Error("Untrusted browser preferences request");
       if (input === undefined) return this.preferences.downloads(this.defaultDownloadDirectory);
-      return this.preferences.updateDownloads(input, this.defaultDownloadDirectory, directory => this.browserSession.setDownloadPath(directory));
+      return this.preferences.updateDownloads(input, this.defaultDownloadDirectory, directory => {
+        for (const profile of this.profiles.values()) profile.session.setDownloadPath(directory);
+      });
     });
     ipcMain.handle(BROWSER_GET_STATE_CHANNEL, (event): DesktopBrowserState | null => {
       if (!this.isTrustedSender(event)) return null;
@@ -581,8 +556,9 @@ export class DesktopBrowserManager {
       throw new Error(`The browser tab limit of ${MAX_TABS} has been reached.`);
     }
     const id = `tab-${this.nextTabId++}`;
-    const view = this.createBrowserView(popupOptions);
-    const tab: BrowserTab = { attached: false, id, loading: false, sessionId, title: "", view };
+    const profile = this.getProfile(sessionId);
+    const view = this.createBrowserView(profile, popupOptions);
+    const tab: BrowserTab = { attached: false, id, loading: false, sessionId, title: "", profile, view };
     this.tools.devices.get(id);
     this.installTabEvents(tab);
     this.tabs.push(tab);
@@ -592,7 +568,7 @@ export class DesktopBrowserManager {
     // Agent opens defer the load so the request can wait for did-stop-loading
     // instead of returning while the tab is still about:blank.
     if (!deferLoad && targetUrl !== "about:blank") {
-      void this.storageReady.then(() => view.webContents.isDestroyed() ? undefined : view.webContents.loadURL(targetUrl)).catch((error) => {
+      void profile.ready().then(() => view.webContents.isDestroyed() ? undefined : view.webContents.loadURL(targetUrl)).catch((error) => {
         this.log.warn("Browser tab failed to load", error);
       });
     }
@@ -627,7 +603,7 @@ export class DesktopBrowserManager {
 
   private async loadTabUrl(tab: BrowserTab, url: string): Promise<void> {
     if (url !== "about:blank") tab.loginEntryUrl = url;
-    await this.storageReady;
+    await tab.profile.ready();
     const contents = tab.view.webContents;
     if (!contents || contents.isDestroyed()) throw new Error("Browser tab is closed.");
     const waited = this.armNavigation(tab);
@@ -786,7 +762,7 @@ export class DesktopBrowserManager {
     contents.on("did-stop-loading", () => {
       tab.loading = false;
       this.settleNavigation(tab);
-      this.scheduleStorageFlush();
+      tab.profile.scheduleFlush();
       this.sendState();
       void this.autoFillCredential(tab).catch(() => this.setLoginNotice(tab, "failed"));
     });
@@ -800,13 +776,13 @@ export class DesktopBrowserManager {
         delete tab.protectedDocumentEpoch;
       }
       this.noteMainFrameNavigation(tab);
-      this.scheduleStorageFlush();
+      tab.profile.scheduleFlush();
       this.updateVisibility();
       this.sendState();
     });
     contents.on("did-navigate-in-page", (_event, _url, isMainFrame) => {
       if (isMainFrame === true) this.noteMainFrameNavigation(tab);
-      this.scheduleStorageFlush();
+      tab.profile.scheduleFlush();
       this.sendState();
     });
     contents.on("did-fail-load", (_event, errorCode, errorDescription, validatedUrl, isMainFrame) => {
@@ -863,6 +839,7 @@ export class DesktopBrowserManager {
     const agent = this.agentControl?.status(sessionId);
     return {
       sessionId,
+      ...(sessionId !== MANUAL_BROWSER_SESSION_ID ? { profile: this.preferences.profile(conversationProfileId(sessionId)) } : {}),
       tabCount: this.tabs.length,
       tabLimit: MAX_TABS,
       idleTabCount: this.agentControl?.idleTabIds().length ?? 0,
@@ -975,6 +952,12 @@ export class DesktopBrowserManager {
       this.sendState();
       return;
     }
+    if (input.action === "set_profile") {
+      if (input.sessionId !== this.displayedSessionId || this.displayedSessionId === MANUAL_BROWSER_SESSION_ID) throw new Error("Browser conversation changed");
+      this.preferences.setProfile(conversationProfileId(input.sessionId), input.profile, this.tabs.some(tab => tab.sessionId === input.sessionId));
+      this.sendState();
+      return;
+    }
     if (input.action === "show_agent_tab") {
       const agentTabId = this.agentControl?.agentTabId(this.displayedSessionId);
       if (agentTabId && this.tabs.some((tab) => tab.id === agentTabId && tab.sessionId === this.displayedSessionId && !tab.unloaded)) {
@@ -1017,7 +1000,7 @@ export class DesktopBrowserManager {
     if (input.action === "configure_login") { this.showLoginMenu(active); return; }
     if (["navigate", "back", "forward", "reload"].includes(input.action)) this.abandonLogin(active);
     if (input.action === "navigate" && typeof input.url === "string") {
-      await this.storageReady;
+      await active.profile.ready();
       active.loginEntryUrl = normalizeAddress(input.url);
       await active.view.webContents.loadURL(normalizeAddress(input.url));
       this.noteTabUsed(active);
@@ -1049,17 +1032,10 @@ export class DesktopBrowserManager {
     } catch (error) { this.log.warn("Unable to persist browser zoom", error); }
   }
 
-  private readLoginHosts(): string[] {
-    try {
-      const value: unknown = JSON.parse(readFileSync(join(app.getPath("userData"), "browser-login-hosts.json"), "utf8"));
-      return Array.isArray(value) ? [...new Set(value.filter((host): host is string => typeof host === "string" && /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i.test(host)).map((host) => host.toLowerCase()))].slice(0, 100) : [];
-    } catch { return []; }
-  }
-
   private showLoginMenu(tab: BrowserTab): void {
     let host = tab.authHost;
     try { const url = new URL(tab.view.webContents.getURL()); if (!host && url.protocol === "https:") host = url.hostname; } catch { /* Blank page. */ }
-    const hosts = this.readLoginHosts();
+    const hosts = tab.profile.loginHosts();
     const targetHost = host;
     const checked = Boolean(targetHost && hosts.includes(targetHost));
     const menu = Menu.buildFromTemplate([
@@ -1070,18 +1046,15 @@ export class DesktopBrowserManager {
         click: () => { void this.fillCredential(candidate.id, tab).catch(() => {}); },
       })),
       { label: "关闭填写页并恢复智能体", enabled: Boolean(tab.vaultProtected), click: () => { void this.releaseCredentials(); } },
-      { label: "重置此站点的网站权限", enabled: Boolean(targetHost), click: () => { this.browserPermissions?.reset(tab.view.webContents.getURL()); } },
+      { label: "重置此站点的网站权限", enabled: Boolean(targetHost), click: () => { tab.profile.permissions.reset(tab.view.webContents.getURL()); } },
       { type: "separator" as const },
       { label: targetHost ?? "请先打开需要登录的网站", enabled: false },
       { label: "允许此站点使用 Windows 免密登录", type: "checkbox", checked, enabled: process.platform === "win32" && Boolean(targetHost), click: () => {
         if (!targetHost || tab.view.webContents.isDestroyed()) return;
-        const latest = this.readLoginHosts();
+        const latest = tab.profile.loginHosts();
         const next = checked ? latest.filter((value) => value !== targetHost) : [...new Set([...latest, targetHost])];
         try {
-          const root = app.getPath("userData"); mkdirSync(root, { recursive: true });
-          const file = join(root, "browser-login-hosts.json");
-          writeFileSync(`${file}.tmp`, JSON.stringify(next), { mode: 0o600 }); renameSync(`${file}.tmp`, file);
-          this.browserSession.allowNTLMCredentialsForDomains(next.join(","));
+          tab.profile.setLoginHosts(next);
           tab.view.webContents.reload();
         } catch (error) { this.log.warn("Unable to configure browser integrated authentication", error); }
       } },
@@ -1121,13 +1094,13 @@ export class DesktopBrowserManager {
     this.sendState();
   }
 
-  private createBrowserView(popupOptions?: BrowserWindowConstructorOptions & { webContents?: WebContents }): WebContentsView {
+  private createBrowserView(profile: BrowserStorageProfile, popupOptions?: BrowserWindowConstructorOptions & { webContents?: WebContents }): WebContentsView {
     const view = new WebContentsView({
       ...(popupOptions?.webContents ? { webContents: popupOptions.webContents } : {}),
       webPreferences: {
         ...popupOptions?.webPreferences,
         ...browserFontPreferences(),
-        partition: BROWSER_PARTITION,
+        partition: profile.partition,
         preload: join(__dirname, "browser-login-preload.js"),
         sandbox: true,
         contextIsolation: true,
@@ -1239,10 +1212,10 @@ export class DesktopBrowserManager {
   }
 
   private readonly rememberedCandidates = new Map<string, { value: { url: string; username: string; password: string; startUrl?: string }; timer: ReturnType<typeof setInterval>; parentTabId?: string }>();
-  private async loginCookieFingerprint(context: LoginEvidence): Promise<string | null> {
+  private async loginCookieFingerprint(tab: BrowserTab, context: LoginEvidence): Promise<string | null> {
     if (context.rule?.evidence !== "cookie" || !context.rule.cookieName || !context.returnUrl) return null;
     try {
-      const cookies = await this.browserSession.cookies.get({ url: context.returnUrl, name: context.rule.cookieName });
+      const cookies = await tab.profile.session.cookies.get({ url: context.returnUrl, name: context.rule.cookieName });
       // Only the explicitly configured cookie is inspected. Values never leave main.
       return cookies.length ? createHash("sha256").update(JSON.stringify(cookies.map(item => [item.domain, item.path, item.value]).sort())).digest("hex") : "";
     } catch { return null; }
@@ -1252,7 +1225,7 @@ export class DesktopBrowserManager {
     if (previous) clearInterval(previous.timer);
     const contents = tab.view.webContents;
     const context = loginEvidence(value.url, tab.loginEntryUrl, this.credentialVault().ssoRules?.() ?? []);
-    const baselineCookie = this.loginCookieFingerprint(context);
+    const baselineCookie = this.loginCookieFingerprint(tab, context);
     const parent = tab.loginParentTabId ? this.findTab(tab.loginParentTabId) : undefined;
     const parentEpoch = parent?.documentEpoch ?? 0;
     const deadline = Date.now() + 120_000;
@@ -1279,7 +1252,7 @@ export class DesktopBrowserManager {
         const state = readBrowserLoginState(raw);
         if (this.rememberedCandidates.get(tab.id)?.timer !== timer) return;
         const beforeCookie = await baselineCookie;
-        const afterCookie = context.rule?.evidence === "cookie" ? await this.loginCookieFingerprint(context) : null;
+        const afterCookie = context.rule?.evidence === "cookie" ? await this.loginCookieFingerprint(tab, context) : null;
         if (this.rememberedCandidates.get(tab.id)?.timer !== timer || observed.isDestroyed() || epoch !== (observed === contents ? tab.documentEpoch : parent?.documentEpoch)) return;
         if (!this.credentialVault().rememberedStatus().enabled || !this.credentialVault().allowedUrl(value.url)
           || (context.rule && !(this.credentialVault().ssoRules?.() ?? []).some(rule => JSON.stringify(rule) === JSON.stringify(context.rule)))) return;
@@ -1377,7 +1350,7 @@ export class DesktopBrowserManager {
       return pending.finally(() => signal.removeEventListener("abort", abort));
     }
     const tab = this.findTab(tabId);
-    if (!tab || !this.liveContents(tab)) return Promise.resolve({ status: "needs-user", tabId });
+    if (!tab || tab.profile.id || !this.liveContents(tab)) return Promise.resolve({ status: "needs-user", tabId });
     const controller = new AbortController();
     const abort = () => controller.abort();
     if (signal.aborted) abort(); else signal.addEventListener("abort", abort, { once: true });
@@ -1433,7 +1406,7 @@ export class DesktopBrowserManager {
     return { status: result.status, tabId };
   }
   private async autoFillCredential(tab: BrowserTab): Promise<void> {
-    if (tab.vaultProtected || !this.liveContents(tab) || this.loginRecoveries.has(tab.id)) return;
+    if (tab.profile.id || tab.vaultProtected || !this.liveContents(tab) || this.loginRecoveries.has(tab.id)) return;
     const contents = tab.view.webContents;
     const state = readBrowserLoginState(await contents.executeJavaScriptInIsolatedWorld(7332, [{ code: BROWSER_LOGIN_STATE_SCRIPT }]).catch(() => null));
     if (!state?.ready || !state.loginVisible || tab.vaultProtected || this.loginRecoveries.has(tab.id)) return;
@@ -1540,7 +1513,7 @@ export class DesktopBrowserManager {
     const tab = this.findTab(tabId);
     if (!tab || !tab.unloaded) return;
     const url = tab.savedUrl && tab.savedUrl !== "about:blank" ? tab.savedUrl : "about:blank";
-    const view = this.createBrowserView();
+    const view = this.createBrowserView(tab.profile);
     tab.view = view;
     tab.unloaded = false;
     tab.discarding = false;

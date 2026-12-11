@@ -44,6 +44,7 @@ import {
   type IpcMainInvokeEvent,
   type MenuItemConstructorOptions,
   type MessageBoxOptions,
+  type ProxyConfig,
   type Session,
 } from "electron";
 import { autoUpdater } from "electron-updater";
@@ -78,7 +79,8 @@ import {
   prepareAgentDataDirectoryChange,
   validateAgentDataDirectory,
 } from "./agent-data-directory.js";
-import { BROWSER_PARTITION, DesktopBrowserManager } from "./browser-manager.js";
+import { DesktopBrowserManager } from "./browser-manager.js";
+import { BROWSER_PARTITION } from "./browser/profiles.js";
 import { createBrowserAgentControl, type BrowserAgentHost } from "./browser-agent-control.js";
 import { BRIDGE_UNAVAILABLE_ERROR } from "./browser-agent-logic.js";
 import { FileLogger, type Logger } from "./logger.js";
@@ -270,6 +272,7 @@ function attachDesktopBrowserManager(window: BrowserWindow, log: Logger): void {
   desktopBrowserManager?.destroy();
   desktopBrowserManager = new DesktopBrowserManager(window, log, isTrustedMainWindowSender, {
     agentDirectory: () => piAgentDirectoryPath,
+    ...(dshPetProxy ? { proxy: desktopBrowserProxy(dshPetProxy) } : {}),
   });
   const host: BrowserAgentHost = desktopBrowserManager.createAgentHost();
   desktopBrowserManager.bindAgentControl(createBrowserAgentControl(host));
@@ -611,24 +614,26 @@ function parseDesktopNetworkProxySettings(input: unknown): {
   return { mode: candidate.mode, proxyUrl: candidate.proxyUrl, bypass: candidate.bypass };
 }
 
+function desktopBrowserProxy(settings: PetProxySettings): ProxyConfig {
+  if (settings.mode !== "manual") return { mode: settings.mode };
+  const bypass = ["localhost", "127.0.0.1", "[::1]", ...settings.bypass.split(/[;,\s]+/).filter(Boolean)].join(",");
+  return { mode: "fixed_servers", proxyRules: settings.proxyUrl, proxyBypassRules: bypass };
+}
+
 async function applyDesktopNetworkProxy(input: unknown): Promise<boolean> {
   const settings = parseDesktopNetworkProxySettings(input);
   if (!settings) return false;
   const targets = new Set([
     electronSession.defaultSession,
     electronSession.fromPartition(DESKTOP_PARTITION, { cache: true }),
-    electronSession.fromPartition(BROWSER_PARTITION, { cache: true }),
     autoUpdater.netSession,
   ]);
   try {
-    for (const target of targets) {
-      if (settings.mode === "manual") {
-        const bypass = ["localhost", "127.0.0.1", "[::1]", ...settings.bypass.split(/[;,\s]+/).filter(Boolean)].join(",");
-        await target.setProxy({ mode: "fixed_servers", proxyRules: settings.proxyUrl, proxyBypassRules: bypass });
-      } else {
-        await target.setProxy({ mode: settings.mode });
-      }
-    }
+    const config = desktopBrowserProxy(settings);
+    await Promise.all([
+      ...[...targets].map(target => target.setProxy(config)),
+      desktopBrowserManager?.applyProxy(config) ?? electronSession.fromPartition(BROWSER_PARTITION, { cache: true }).setProxy(config),
+    ]);
     dshPetProxy = settings;
     // The shell applies these settings while lazy startup chunks and SSE may
     // still be loading. Closing all connections aborts those active requests;

@@ -5,7 +5,6 @@ import {
   safeStorage,
   type BrowserWindow,
   type IpcMainInvokeEvent,
-  type Session,
   type WebContents,
 } from "electron";
 import { BrowserLibrary } from "./library.js";
@@ -21,7 +20,7 @@ import { BrowserMenuPopup } from "./menu-popup.js";
 import { BrowserModal } from "./modal.js";
 import { MAX_BROWSER_ZOOM, MIN_BROWSER_ZOOM, type BrowserDownloadPreferences } from "../browser-preferences.js";
 import type { CredentialVault } from "../credential-vault.js";
-import type { BrowserPermissions } from "../browser-permissions.js";
+import type { BrowserStorageProfile } from "./profiles.js";
 import type {
   BrowserContact,
   BrowserEndpoints,
@@ -44,16 +43,13 @@ export interface LocatedPage {
 }
 interface Host {
   window: BrowserWindow;
-  session: Session;
+  profile(): BrowserStorageProfile;
   trusted(event: IpcMainInvokeEvent): boolean;
   locate(target: BrowserTarget): LocatedPage;
   empty(target: BrowserTarget): boolean;
   zoom(target: BrowserTarget, action: "zoom_in" | "zoom_out" | "zoom_reset"): void;
   viewportChanged(): void;
   preferences(): BrowserDownloadPreferences;
-  permissions(): BrowserPermissions;
-  clearSites(): Promise<void>;
-  writeSites<T>(operation: () => Promise<T>): Promise<T>;
   vault(): CredentialVault;
   download(row: Transfer): void;
 }
@@ -66,8 +62,7 @@ export class BrowserTools {
   readonly popup = new BrowserMenuPopup();
   private readonly modal = new BrowserModal();
   private readonly contacts: BrowserContacts;
-  private readonly imports: BrowserProfileImport;
-  private readonly privacy: BrowserPrivacy;
+  private readonly siteServices = new Map<BrowserStorageProfile, { imports: BrowserProfileImport; privacy: BrowserPrivacy }>();
   private menuOwner: BrowserTarget | undefined;
   private registering = false;
   private closed = false;
@@ -76,26 +71,26 @@ export class BrowserTools {
     this.library = new BrowserLibrary(join(directory, "library.sqlite"));
     this.devices = new BrowserDevices(() => this.library.deviceDefault());
     this.contacts = new BrowserContacts(join(directory, "contacts.enc"), safeStorage);
-    this.imports = new BrowserProfileImport(
-      host.window,
-      host.session,
-      host.vault,
-      host.writeSites,
-      this.library,
-      () => this.changed("history"),
-    );
     this.transfers = new BrowserTransfers(this.library, host.preferences, (row) => {
       host.download(row);
       this.changed("downloads");
     });
     this.pages = new BrowserPageTools((event) => this.notify(event));
-    this.privacy = new BrowserPrivacy(
-      this.library,
-      this.contacts,
-      host.session,
-      host.permissions,
-      host.clearSites,
+  }
+
+  private services(profile: BrowserStorageProfile) {
+    const cached = this.siteServices.get(profile);
+    if (cached) return cached;
+    const imports = new BrowserProfileImport(
+      this.host.window, profile.session, this.host.vault, operation => profile.write(operation),
+      this.library, () => this.changed("history"),
     );
+    const privacy = new BrowserPrivacy(
+      this.library, this.contacts, profile.session, () => profile.permissions, () => profile.clearSites(),
+    );
+    const services = { imports, privacy };
+    this.siteServices.set(profile, services);
+    return services;
   }
   bindTab(contents: WebContents, target: BrowserTarget, host: TabToolHost) {
     bindTabTools(contents, target, host, this.library, this.pages, (event) => this.notify(event));
@@ -123,7 +118,8 @@ export class BrowserTools {
     if (this.registering) ipcMain.removeHandler(channel);
     this.popup.close();
     this.modal.close();
-    this.imports.close();
+    for (const { imports } of this.siteServices.values()) imports.close();
+    this.siteServices.clear();
     this.transfers.close();
     this.library.close();
   }
@@ -131,6 +127,7 @@ export class BrowserTools {
     command: keyof BrowserEndpoints,
     value: unknown,
     owner = this.host.window,
+    profile?: BrowserStorageProfile,
   ): Promise<unknown> {
     const input = (value ?? {}) as Record<string, unknown>;
     const id = () => {
@@ -150,8 +147,9 @@ export class BrowserTools {
         );
       case "modal":
         if (value !== "import" && value !== "privacy") throw new Error("Invalid dialog");
+        profile = this.host.profile();
         return this.modal.show(this.host.window, value, (action, input, dialog) =>
-          this.dispatch(action as keyof BrowserEndpoints, input, dialog),
+          this.dispatch(action as keyof BrowserEndpoints, input, dialog, profile),
         );
       case "menu": {
         const opened = this.host.empty(target) ? undefined : page();
@@ -260,17 +258,23 @@ export class BrowserTools {
         return openImportSource(value);
       case "importSources":
         return importSources();
-      case "importChoose":
-        return this.imports.choose(value as ImportKind | ImportSelection, owner);
+      case "importChoose": {
+        const target = profile ?? this.host.profile();
+        await target.storageReady;
+        return this.services(target).imports.choose(value as ImportKind | ImportSelection, owner);
+      }
       case "importApply":
-        return this.imports.apply(String(input.token), input.replace === true, input.sites as string[]);
+        return this.services(profile ?? this.host.profile()).imports.apply(String(input.token), input.replace === true, input.sites as string[]);
       case "importCancel":
-        this.imports.cancel(String(value));
+        this.services(profile ?? this.host.profile()).imports.cancel(String(value));
         return;
-      case "clearPreview":
-        return this.privacy.preview(value as ClearOptions);
+      case "clearPreview": {
+        const target = profile ?? this.host.profile();
+        await target.storageReady;
+        return this.services(target).privacy.preview(value as ClearOptions);
+      }
       case "clearApply": {
-        const result = await this.privacy.apply(String(value));
+        const result = await this.services(profile ?? this.host.profile()).privacy.apply(String(value));
         for (const key of result.done)
           if (key === "history" || key === "downloads" || key === "contacts") this.changed(key);
         return result;

@@ -1,8 +1,19 @@
 import { accessSync, constants, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join } from "node:path";
+import type { BrowserProfilePreference } from "./browser/profiles.js";
 
 export interface BrowserDownloadPreferences { directory: string; askEachTime: boolean; effectiveDirectory: string }
-type Preferences = { directory: string; askEachTime: boolean; zoom: Record<string, number> };
+type Preferences = { directory: string; askEachTime: boolean; zoom: Record<string, number>; profiles: Record<string, BrowserProfilePreference> };
+const sharedProfile = { isolated: false, label: "" };
+
+function normalizeProfile(input: unknown): BrowserProfilePreference {
+  if (!input || typeof input !== "object") throw new Error("Invalid browser profile");
+  const { isolated, label } = input as Partial<BrowserProfilePreference>;
+  if (typeof isolated !== "boolean" || typeof label !== "string" || label.length > 48 || /[\x00-\x1f\x7f]/.test(label)) {
+    throw new Error("Invalid browser profile");
+  }
+  return { isolated, label: label.trim() };
+}
 export const MIN_BROWSER_ZOOM = -3;
 export const MAX_BROWSER_ZOOM = 5;
 export const clampBrowserZoom = (level: number) => Math.max(MIN_BROWSER_ZOOM, Math.min(MAX_BROWSER_ZOOM, level));
@@ -11,7 +22,7 @@ export function browserOrigin(url: string): string | null {
 }
 
 export class BrowserPreferences {
-  private value: Preferences = { directory: "", askEachTime: false, zoom: {} };
+  private value: Preferences = { directory: "", askEachTime: false, zoom: {}, profiles: {} };
   constructor(private readonly file: string) {
     try {
       const saved = JSON.parse(readFileSync(file, "utf8")) as Partial<Preferences>;
@@ -20,7 +31,23 @@ export class BrowserPreferences {
       if (saved.zoom && typeof saved.zoom === "object") for (const [origin, level] of Object.entries(saved.zoom).slice(-1000)) {
         if (browserOrigin(origin) === origin && typeof level === "number" && Number.isFinite(level)) this.value.zoom[origin] = clampBrowserZoom(level);
       }
+      if (saved.profiles && typeof saved.profiles === "object") for (const [id, profile] of Object.entries(saved.profiles)) {
+        if (!/^[a-f0-9]{64}$/.test(id)) continue;
+        try { this.value.profiles[id] = normalizeProfile(profile); } catch { /* Ignore malformed preferences. */ }
+      }
     } catch { /* A new or malformed profile uses browser defaults. */ }
+  }
+  profile(id: string): BrowserProfilePreference {
+    return this.value.profiles[id] ?? sharedProfile;
+  }
+  setProfile(id: string, input: unknown, hasTabs: boolean): void {
+    const next = normalizeProfile(input);
+    const current = this.profile(id);
+    if (current.isolated !== next.isolated && hasTabs) throw new Error("Close this conversation's browser tabs before changing its profile.");
+    const profiles = { ...this.value.profiles };
+    if (next.isolated || next.label) profiles[id] = next;
+    else delete profiles[id];
+    this.save({ ...this.value, profiles });
   }
   downloads(defaultDirectory: string): BrowserDownloadPreferences {
     return { directory: this.value.directory, askEachTime: this.value.askEachTime, effectiveDirectory: this.value.directory || defaultDirectory };

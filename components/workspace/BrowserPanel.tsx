@@ -25,6 +25,7 @@ import { AliIcon } from "../AliIcon";
 import { BrowserAddress, type BrowserAddressWorkspace } from "./browser/BrowserAddress";
 import { BrowserControls } from "./browser/BrowserControls";
 import { BrowserHome, type BrowserHomeShortcut } from "./browser/BrowserHome";
+import { BrowserProfileControl } from "./browser/BrowserProfileControl";
 import type { ToolsBridge } from "./browser/shared";
 import styles from "./WorkspacePanel.module.css";
 
@@ -399,8 +400,10 @@ function DesktopBrowserPanel({ active, bridge, maximized, sessionId, workspace, 
   const act = useCallback(async (input: DesktopBrowserAction) => {
     try {
       applyState(await bridge.action(input));
+      return true;
     } catch (actionError) {
       setError(actionError instanceof Error ? actionError.message : t("browser.actionFailed"));
+      return false;
     }
   }, [applyState, bridge, t]);
 
@@ -606,6 +609,9 @@ function DesktopBrowserPanel({ active, bridge, maximized, sessionId, workspace, 
       </button>
     </div>
     {state?.tabCount !== undefined && state.tabCount >= (state.tabLimit ?? 20) ? <div className={styles.browserError} role="status">{t("browser.tabLimitReached", { limit: state.tabLimit ?? 20 })}</div> : null}
+    {ready && sessionId && state?.profile && <BrowserProfileControl key={sessionId}
+      profile={state.profile} hasTabs={state.tabs.length > 0}
+      save={profile => act({ action: "set_profile", sessionId, profile })} />}
     <div className={styles.browserToolbar} data-home={showHome ? "true" : undefined}>
       {(!showHome || state?.canGoBack || state?.canGoForward) && <div className={styles.browserNavigation}>
       <button type="button" aria-label={t("browser.back")} disabled={!state?.canGoBack} onClick={() => void act({ action: "back" })}><AliIcon name="arrowleft" size={14} /></button>

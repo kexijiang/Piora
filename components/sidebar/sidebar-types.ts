@@ -152,6 +152,7 @@ export interface DesktopBrowserState {
   vaultProtected?: boolean;
   vaultMatches?: number;
   loginNotice?: string;
+  profile?: DesktopBrowserProfile;
   sessionId: string;
   activeTabId: string;
   canGoBack: boolean;
@@ -178,8 +179,14 @@ export interface DesktopBrowserAgentActivity {
 
 export type DesktopBrowserAgentBackend = "desktop" | "playwright";
 
+export interface DesktopBrowserProfile {
+  isolated: boolean;
+  label: string;
+}
+
 export interface DesktopBrowserAction {
-  action: "back" | "close_tab" | "close_idle_tabs" | "forward" | "navigate" | "new_tab" | "reload" | "set_session" | "switch_tab" | "configure_login" | "show_agent_tab" | "zoom_in" | "zoom_out" | "zoom_reset";
+  action: "back" | "close_tab" | "close_idle_tabs" | "forward" | "navigate" | "new_tab" | "reload" | "set_session" | "set_profile" | "switch_tab" | "configure_login" | "show_agent_tab" | "zoom_in" | "zoom_out" | "zoom_reset";
+  profile?: DesktopBrowserProfile;
   sessionId?: string;
   tabId?: string;
   url?: string;
