@@ -4,7 +4,7 @@ import { useI18n } from "@/hooks/useI18n";
 import type { SkillInfo, SkillInstallScope } from "@/lib/api-types";
 import type { CatalogPage, CatalogSkill, SkillDetail, SkillSource } from "@/lib/skill-sources/types";
 import { AliIcon } from "../AliIcon";
-import { skillsRequest } from "./client";
+import { SkillsRequestError, skillsRequest } from "./client";
 import styles from "./Skills.module.css";
 
 export function SkillDiscovery({ sources, installed, cwd, onInstalled, onConfigureSource }: { sources: SkillSource[]; installed: SkillInfo[]; cwd: string; onInstalled: () => Promise<void>; onConfigureSource: (id: string | null) => void }) {
@@ -13,7 +13,8 @@ export function SkillDiscovery({ sources, installed, cwd, onInstalled, onConfigu
   const [pages, setPages] = useState<Record<string, CatalogPage>>({}), [loading, setLoading] = useState<Set<string>>(new Set());
   const [generation, setGeneration] = useState(0), epoch = useRef(0);
   const refreshedGeneration = useRef(0);
-  const [selection, setSelection] = useState<CatalogSkill | null>(null), [detail, setDetail] = useState<SkillDetail | null>(null), [detailError, setDetailError] = useState("");
+  const [selection, setSelection] = useState<CatalogSkill | null>(null), [detail, setDetail] = useState<SkillDetail | null>(null);
+  const [detailError, setDetailError] = useState<{ message: string; tooLarge?: boolean } | null>(null);
   const [scope, setScope] = useState<SkillInstallScope>("global"), [installing, setInstalling] = useState(false), [notice, setNotice] = useState("");
   useEffect(() => {
     const controller = new AbortController(), current = ++epoch.current;
@@ -31,12 +32,17 @@ export function SkillDiscovery({ sources, installed, cwd, onInstalled, onConfigu
     return () => { controller.abort(); epoch.current = current + 1; };
   }, [sources, sourceId, submitted, generation]);
   useEffect(() => {
-    setDetail(null); setDetailError("");
+    setDetail(null); setDetailError(null);
     if (!selection) return;
     const controller = new AbortController();
     void skillsRequest<{ detail: SkillDetail }>("/detail", { sourceId: selection.sourceId, skillId: selection.id }, "POST", controller.signal)
       .then(data => { if (!controller.signal.aborted) setDetail(data.detail); })
-      .catch(e => { if (!controller.signal.aborted) setDetailError(String(e.message || e)); });
+      .catch(error => {
+        if (!controller.signal.aborted) setDetailError({
+          message: error instanceof Error ? error.message : String(error),
+          tooLarge: error instanceof SkillsRequestError && error.code === "size",
+        });
+      });
     return () => controller.abort();
   }, [selection]);
   async function more(id: string) {
@@ -52,27 +58,40 @@ export function SkillDiscovery({ sources, installed, cwd, onInstalled, onConfigu
   const isInstalled = (item: CatalogSkill, targetScope?: string) => installed.some(s => (!targetScope || s.install?.scope === targetScope) && ((s.install?.sourceId === item.sourceId && s.install.skillId === item.id) || (item.sourceId === "skills-sh" && s.install?.skillsShUrl?.replace(/^https?:\/\//, "") === `skills.sh/${item.id}`)));
   async function install() {
     if (!detail) return;
-    setInstalling(true); setDetailError("");
+    setInstalling(true); setDetailError(null);
     try { await skillsRequest("/install", { sourceId: detail.sourceId, skillId: detail.id, scope, cwd: cwd || undefined, version: detail.version }); await onInstalled(); setNotice(t("skills.reload")); }
-    catch (e) { setDetailError(String(e instanceof Error ? e.message : e)); }
+    catch (e) { setDetailError({ message: e instanceof Error ? e.message : String(e) }); }
     finally { setInstalling(false); }
   }
-  if (selection) return <div className={styles.detail}>
-    <div className={styles.row}><button disabled={installing} onClick={() => { setSelection(null); setNotice(""); }}>{t("skills.discover")}</button><h3>{selection.name}</h3></div>
-    {detailError && <p className={styles.error} role="alert">{detailError}</p>}
-    {!detail && !detailError && <p role="status">{t("skills.loading")}</p>}
-    {detail && <>
-      <div className={styles.row}><span className={styles.badge}>{sources.find(s => s.id === detail.sourceId)?.name}</span>{detail.publisher && <span>{t("skills.publisher")}: {detail.publisher}</span>}{detail.version && <span>{t("skills.version")}: {detail.version}</span>}{detail.pinned && <span>{t("skills.pinned")}</span>}</div>
-      <p>{detail.description}</p>
-      <div className={styles.row}><select aria-label={t("skills.global")} value={scope} disabled={installing} onChange={e => setScope(e.target.value as SkillInstallScope)}><option value="global">{t("skills.global")}</option><option value="project" disabled={!cwd}>{t("skills.project")}</option></select><button className={styles.primary} disabled={installing || isInstalled(detail, scope)} onClick={() => void install()}>{installing ? t("skills.busy") : isInstalled(detail, scope) ? t("skills.installedBadge") : t("skills.install")}</button></div>
-      {!cwd && <span className={styles.muted}>{t("skills.noProject")}</span>}
-      {installed.some(s => s.name === detail.name && s.install?.scope !== scope) && <p className={styles.muted}>{t("skills.shadow")}</p>}
-      {notice && <p role="status">{notice}</p>}{detail.url && /^https?:\/\//.test(detail.url) && <a href={detail.url} target="_blank" rel="noreferrer">{t("skills.original")}</a>}
-      <section><h3>SKILL.md</h3><pre>{detail.readme}</pre></section>
-      {detail.requirements && <section><h3>{t("skills.requirements")}</h3><pre>{detail.requirements}</pre></section>}
-      <section><h3>{t("skills.files")} ({detail.files.length})</h3><ul>{detail.files.map(file => <li key={file}>{file}</li>)}</ul></section>
-    </>}
-  </div>;
+  if (selection) {
+    const source = sources.find(item => item.id === selection.sourceId);
+    const originalUrl = detail?.url || selection.url;
+    const publisher = detail?.publisher || selection.publisher;
+    const version = detail?.version || selection.version;
+    const description = detail?.description || selection.description;
+    return <div className={styles.detail}>
+      <div className={styles.row}><button disabled={installing} onClick={() => { setSelection(null); setNotice(""); }}>{t("skills.discover")}</button><h3>{selection.name}</h3></div>
+      <div className={styles.row}>
+        <span className={styles.badge}>{source?.name}</span>
+        {publisher && <span>{t("skills.publisher")}: {publisher}</span>}
+        {version && <span>{t("skills.version")}: {version}</span>}
+        {detail?.pinned && <span>{t("skills.pinned")}</span>}
+      </div>
+      {description && <p>{description}</p>}
+      {detailError && <p className={styles.error} role="alert">{detailError.tooLarge ? t("skills.descriptionTooLarge") : detailError.message}</p>}
+      {originalUrl && /^https?:\/\//.test(originalUrl) && <a href={originalUrl} target="_blank" rel="noreferrer">{t("skills.original")}</a>}
+      {!detail && !detailError && <p role="status">{t("skills.loading")}</p>}
+      {detail && <>
+        <div className={styles.row}><select aria-label={t("skills.global")} value={scope} disabled={installing} onChange={e => setScope(e.target.value as SkillInstallScope)}><option value="global">{t("skills.global")}</option><option value="project" disabled={!cwd}>{t("skills.project")}</option></select><button className={styles.primary} disabled={installing || isInstalled(detail, scope)} onClick={() => void install()}>{installing ? t("skills.busy") : isInstalled(detail, scope) ? t("skills.installedBadge") : t("skills.install")}</button></div>
+        {!cwd && <span className={styles.muted}>{t("skills.noProject")}</span>}
+        {installed.some(s => s.name === detail.name && s.install?.scope !== scope) && <p className={styles.muted}>{t("skills.shadow")}</p>}
+        {notice && <p role="status">{notice}</p>}
+        <section><h3>SKILL.md</h3><pre>{detail.readme}</pre></section>
+        {detail.requirements && <section><h3>{t("skills.requirements")}</h3><pre>{detail.requirements}</pre></section>}
+        <section><h3>{t("skills.files")} ({detail.files.length})</h3><ul>{detail.files.map(file => <li key={file}>{file}</li>)}</ul></section>
+      </>}
+    </div>;
+  }
   return <>
     <form className={styles.toolbar} onSubmit={e => { e.preventDefault(); setSubmitted(query.trim()); }}>
       <input

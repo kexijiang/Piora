@@ -1,6 +1,7 @@
 export const skillSourcesEn = {
   "skills.discover": "Discover", "skills.installed": "Installed", "skills.sources": "Sources", "skills.search": "Search skills", "skills.clearSearch": "Clear", "skills.allSources": "All sources",
   "skills.loading": "Loading…", "skills.empty": "No skills found", "skills.more": "Load more", "skills.refresh": "Refresh", "skills.source": "Source", "skills.publisher": "Publisher",
+  "skills.descriptionTooLarge": "This skill exceeds the preview size limit. Open its original page or look for it in the source catalog.",
   "skills.version": "Version", "skills.files": "Files", "skills.requirements": "Declared requirements", "skills.original": "Original page", "skills.install": "Install skill",
   "skills.global": "Global", "skills.project": "Current project", "skills.noProject": "Select a project to install project skills.", "skills.reload": "Saved. New chats can load this skill. In an existing idle chat, run /reload to refresh skills.",
   "skills.cached": "Cached results", "skills.updatedAt": "Last refreshed", "skills.ready": "Available", "skills.disabled": "Disabled", "skills.auth-required": "Configure credentials", "skills.error": "Connection failed",
@@ -18,6 +19,7 @@ export const skillSourcesEn = {
 export const skillSourcesZh: Record<keyof typeof skillSourcesEn, string> = {
   "skills.discover": "发现", "skills.installed": "已安装", "skills.sources": "来源管理", "skills.search": "搜索技能", "skills.clearSearch": "清空", "skills.allSources": "全部来源",
   "skills.loading": "加载中…", "skills.empty": "没有找到技能", "skills.more": "加载更多", "skills.refresh": "刷新", "skills.source": "来源", "skills.publisher": "发布者",
+  "skills.descriptionTooLarge": "技能说明超出预览大小限制。你可以打开原始页面，或前往该来源的目录查看。",
   "skills.version": "版本", "skills.files": "文件", "skills.requirements": "声明的运行依赖", "skills.original": "原始页面", "skills.install": "安装技能",
   "skills.global": "全局", "skills.project": "当前项目", "skills.noProject": "选择有效项目后可安装项目技能。", "skills.reload": "已保存。新会话可加载此技能；已有会话请在空闲后执行 /reload 刷新技能。",
   "skills.cached": "缓存结果", "skills.updatedAt": "最近刷新", "skills.ready": "可用", "skills.disabled": "已停用", "skills.auth-required": "需要配置凭据", "skills.error": "连接失败",

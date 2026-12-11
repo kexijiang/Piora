@@ -28,7 +28,7 @@ test("skill settings browse partial sources, ignore old searches, install global
       { id: "clawhub", name: "ClawHub", kind: "clawhub", url: "https://clawhub.ai", builtin: true, enabled: true },
       { id: "skillhub", name: "腾讯 SkillHub", kind: "skillhub", url: "https://api.skillhub.cn", builtin: true, enabled: false },
     ];
-    const skill = { sourceId: "clawhub", id: "@alice/demo", name: "Demo", description: "A reusable skill with complete reference files.", publisher: "alice", version: "1.0.0" };
+    const skill = { sourceId: "clawhub", id: "@alice/demo", name: "Demo", description: "A reusable skill with complete reference files.", publisher: "alice", version: "1.0.0", url: "https://clawhub.ai/alice/demo" };
     let installed = false;
     await page.addInitScript(() => localStorage.setItem("pi-locale", "zh-CN"));
     await page.route("http://skills.test/**", async route => {
@@ -46,7 +46,10 @@ test("skill settings browse partial sources, ignore old searches, install global
         const result = { sourceId: data.sourceId, state: data.sourceId === "skills-sh" ? "error" : data.sourceId === "skillhub" ? "auth-required" : "ready", items, nextCursor: data.cursor ? undefined : "next", fetchedAt: new Date().toISOString(), error: data.sourceId === "skills-sh" ? "offline" : undefined };
         try { await route.fulfill({ json: { pages: [result] } }); } catch { /* aborted old query */ } return;
       }
-      if (url.pathname === "/api/skills/detail") return route.fulfill({ json: { detail: { ...skill, readme: "---\nname: demo\ndescription: Demo\n---\n# Demo\nUse the reference files.", files: ["SKILL.md", "references/a.txt"], requirements: "Python 3" } } });
+      if (url.pathname === "/api/skills/detail") {
+        if (data.skillId === "@alice/second") return route.fulfill({ status: 400, json: { code: "size", error: "Response too large" } });
+        return route.fulfill({ json: { detail: { ...skill, readme: "---\nname: demo\ndescription: Demo\n---\n# Demo\nUse the reference files.", files: ["SKILL.md", "references/a.txt"], requirements: "Python 3" } } });
+      }
       if (url.pathname === "/api/skills/install") { installs.push(data); installed = true; return route.fulfill({ json: { success: true } }); }
       if (url.pathname === "/") return route.fulfill({ contentType: "text/html", body: `<!doctype html><meta charset="utf-8"><style>:root{--bg:#111318;--bg-panel:#191c23;--bg-hover:#252a34;--bg-selected:#233344;--border:#343943;--text:#e7e9ed;--text-muted:#a1a8b4;--accent:#7db6f6;--text-xs:12px;--text-sm:13px;--text-md:15px;--text-lg:21px;--font-mono:monospace}*{box-sizing:border-box}body{margin:0;font:14px system-ui}#root{height:100vh}${css}</style><div id="root"></div><script src="/bundle.js"></script>` });
       return route.fulfill({ json: {} });
@@ -99,6 +102,15 @@ test("skill settings browse partial sources, ignore old searches, install global
     await page.getByRole("button", { name: /new A reusable/ }).waitFor();
     const group = page.getByRole("region", { name: "ClawHub", exact: true });
     await group.getByRole("button", { name: "加载更多" }).click(); await page.waitForFunction(() => document.querySelectorAll('section[aria-label="ClawHub"] strong').length === 2);
+    await page.getByRole("button", { name: /new A reusable/ }).last().click();
+    await page.getByRole("alert").getByText(/技能说明超出预览大小限制/).waitFor();
+    assert.equal(await page.getByText("发布者: alice", { exact: true }).isVisible(), true);
+    assert.equal(await page.getByRole("link", { name: "原始页面" }).getAttribute("href"), skill.url);
+    assert.equal(await page.getByRole("button", { name: "安装技能" }).count(), 0);
+    await page.evaluate(() => window.setLocale("en"));
+    await page.getByRole("alert").getByText(/exceeds the preview size limit/).waitFor();
+    await page.evaluate(() => window.setLocale("zh-CN"));
+    await page.getByRole("button", { name: "发现", exact: true }).click();
     if (process.env.PIORA_SKILLS_SCREENSHOT_DIR) { await mkdir(process.env.PIORA_SKILLS_SCREENSHOT_DIR, { recursive: true }); await page.screenshot({ path: path.join(process.env.PIORA_SKILLS_SCREENSHOT_DIR, "skills-discover.png") }); }
     await page.getByRole("button", { name: /new A reusable/ }).first().click();
     await page.getByRole("button", { name: "安装技能" }).waitFor();

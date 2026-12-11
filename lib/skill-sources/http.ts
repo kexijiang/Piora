@@ -8,7 +8,7 @@ export function apiUrl(source: SkillSource, path: string, query: Record<string, 
   return url.toString();
 }
 export async function readResponse(response: Response, limit = MAX_BYTES): Promise<Buffer> {
-  if (Number(response.headers.get("content-length")) > limit) { await response.body?.cancel(); throw new SkillSourceError("size", "Response too large"); }
+  // Fetch can decode content before presenting the body, so enforce the limit on the bytes we receive.
   const reader = response.body?.getReader();
   if (!reader) return Buffer.alloc(0);
   let size = 0; const chunks: Buffer[] = [];
@@ -19,7 +19,7 @@ export async function readResponse(response: Response, limit = MAX_BYTES): Promi
       if (size > limit) throw new SkillSourceError("size", "Response too large");
       chunks.push(Buffer.from(value));
     }
-  } finally { await reader.cancel(); }
+  } finally { await reader.cancel().catch(() => {}); }
   return Buffer.concat(chunks);
 }
 export async function sourceRequest(source: SkillSource, address: string, credential = sourceCredential(source.id), fetcher: typeof fetch = fetch) {
