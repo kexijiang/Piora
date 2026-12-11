@@ -9,7 +9,7 @@ import {
   resolveTeamExecutionContext,
 } from "./team-execution-secrets";
 import { TeamError } from "./team-errors";
-import { activeDispatch, chooseTaskMember } from "./team/assignment";
+import { activeDispatch, chooseTaskMember, dispatchOccupiesMember } from "./team/assignment";
 import { budgetDispatchSlots, budgetWaitEvent, isBudgetExceeded } from "./team/budget";
 import { dispatchPrompt, nextDispatchAttempt, planningDispatchPrompt } from "./team/dispatch";
 import { integrationTaskId, planIntegration } from "./team/integration";
@@ -19,6 +19,7 @@ import { canReplanInPhase } from "./team/reducer-replan";
 import { advancePendingReplan, detectReplanTrigger, recoverUnqueuedReplan, replanOrFallback, requestReplan } from "./team/replan-coordinator";
 import { applyRunDecision, type TeamRunDecision } from "./team/run-decisions";
 import { deriveReadyTaskIds, isTerminalTeamRun } from "./team-run-reducer";
+import { liveTeamTaskHeartbeat } from "./team-prompt-context";
 import { getTeamRunStore, type CreateTeamRunInput, type TeamRunStore } from "./team-run-store";
 import {
   TEAM_DEFAULTS,
@@ -38,7 +39,8 @@ export type ReconcileReason =
 
 interface CoordinatorOptions {
   store?: TeamRunStore;
-  router?: Pick<SessionMessageRouter, "dispatchSessionMessage" | "cancelCommand" | "subscribeEvents">;
+  router?: Pick<SessionMessageRouter, "dispatchSessionMessage" | "cancelCommand" | "subscribeEvents">
+    & Partial<Pick<SessionMessageRouter, "listEvents">>;
   now?: () => number;
   uuid?: () => string;
 }
@@ -58,6 +60,29 @@ function runKey(roomId: string, runId: string): string {
 
 function hashToken(token: string): string {
   return createHash("sha256").update(token, "utf8").digest("hex");
+}
+
+function planningMember(room: CollaborationRoomV3): RoomMemberV3 | undefined {
+  const id = room.coordination.plannerMemberId ?? room.coordination.coordinatorMemberId;
+  return room.members.find(member => member.memberId === id);
+}
+
+function planningBindingIssue(member: RoomMemberV3 | undefined): string | undefined {
+  if (!member) return "未找到负责规划的智能体。请在群聊设置中指定规划者，再重试运行。";
+  if (member.binding.status === "ready") return undefined;
+  const agent = "规划智能体「" + member.profile.name + "」";
+  return member.binding.status === "needs_restart" && member.binding.managedByPiora
+    ? agent + "需要重启。请在群聊设置的智能体列表点击「应用配置」，再重试运行。"
+    : agent + "的会话绑定不可用。请在群聊设置检查成员状态或重新绑定会话，再重试运行。";
+}
+
+function planningDispatchFailure(room: CollaborationRoomV3, dispatch: TeamDispatchState, code?: string, message?: string): string | undefined {
+  if (dispatch.purpose !== "planning") return undefined;
+  const planner = planningMember(room);
+  return planningBindingIssue(planner)
+    ?? (code === "TEAM_INVALID_CONTEXT" && (planner?.binding.sessionId !== dispatch.sessionId || /binding no longer matches/i.test(message ?? ""))
+      ? "规划智能体的会话绑定已变更。请在群聊设置检查该成员的配置后重试运行。"
+      : undefined);
 }
 
 export class TeamCoordinatorService {
@@ -169,10 +194,14 @@ export class TeamCoordinatorService {
   }
 
   private async requestPlanning(state: TeamRunState, room: CollaborationRoomV3): Promise<TeamRunState> {
-    if (isBudgetExceeded(state, this.now())) return state;
-    const memberId = room.coordination.plannerMemberId ?? room.coordination.coordinatorMemberId;
-    const member = room.members.find((candidate) => candidate.memberId === memberId);
-    if (!member) throw new TeamError("TEAM_MEMBER_NOT_FOUND", "协作空间中没有可负责规划的智能体。");
+    if (state.phase === "interrupted" || isBudgetExceeded(state, this.now())) return state;
+    const member = planningMember(room);
+    const issue = planningBindingIssue(member);
+    if (issue || !member) {
+      return this.store.appendTeamRunEvents(state.roomId, state.id, state.revision, [{
+        type: "run.interrupted", reason: issue ?? "未找到负责规划的智能体。",
+      }]);
+    }
     const attempt = nextDispatchAttempt(state, "planning", "__planning__", member.memberId);
     if (attempt > TEAM_DEFAULTS.maxTaskAttempts) {
       return this.store.appendTeamRunEvents(state.roomId, state.id, state.revision, [{
@@ -184,7 +213,7 @@ export class TeamCoordinatorService {
     await this.queueDispatch(next, context, planningDispatchPrompt(room.coordination.planApproval));
     await this.deliverPendingOutbox(next.roomId, next.id);
     const current = this.store.getTeamRun(next.roomId, next.id);
-    return activeDispatch(current.activeDispatches[dispatch.dispatchId]!) ? current : this.requestPlanning(current, room);
+    return activeDispatch(current.activeDispatches[dispatch.dispatchId]!) ? current : this.requestPlanning(current, getRoom(room.id));
   }
 
   private async dispatchTask(state: TeamRunState, room: CollaborationRoomV3, task: TeamTask): Promise<TeamRunState> {
@@ -285,6 +314,7 @@ export class TeamCoordinatorService {
           continue;
         }
         const context = resolveTeamExecutionContext(ref);
+        this.ensureSessionSubscription(sessionId);
         const receipt = await this.router!.dispatchSessionMessage({
           targetSessionId: sessionId,
           content: prompt,
@@ -303,15 +333,22 @@ export class TeamCoordinatorService {
         }
         await this.store.markTeamOutboxDelivered(roomId, teamRunId, record.id);
         deleteTeamExecutionSecret(ref);
-        this.ensureSessionSubscription(sessionId);
+        // Replay a fast command's events that arrived before its receipt was saved.
+        for (const event of this.router!.listEvents?.(sessionId) ?? []) {
+          if (event.commandId === receipt.commandId) this.observeSessionEvent(event);
+        }
       } catch (error) {
         await this.store.markTeamOutboxFailed(roomId, teamRunId, record.id, (error as { code?: string }).code ?? "DISPATCH_FAILED");
         const state = this.store.getTeamRun(roomId, teamRunId);
         const dispatchId = ref.dispatchId;
-        if (state.activeDispatches[dispatchId] && activeDispatch(state.activeDispatches[dispatchId]!)) {
+        const dispatch = state.activeDispatches[dispatchId];
+        if (dispatch && activeDispatch(dispatch)) {
+          const code = (error as { code?: string }).code;
+          const reason = error instanceof Error ? error.message : "任务分派失败。";
+          const bindingIssue = planningDispatchFailure(getRoom(roomId), dispatch, code, reason);
           await this.store.appendTeamRunEvents(roomId, teamRunId, state.revision, [{
-            type: "dispatch.failed", dispatchId, taskId: ref.taskId, code: (error as { code?: string }).code, reason: error instanceof Error ? error.message : "任务分派失败。",
-          }]);
+            type: "dispatch.failed", dispatchId, taskId: ref.taskId, code, reason: bindingIssue ?? reason,
+          }, ...(bindingIssue ? [{ type: "run.interrupted", reason: bindingIssue } as const] : [])]);
         }
       }
     }
@@ -319,13 +356,27 @@ export class TeamCoordinatorService {
 
   private ensureSessionSubscription(sessionId: string): void {
     if (this.subscriptions.has(sessionId)) return;
-    const unsubscribe = this.router!.subscribeEvents(sessionId, (event) => { void this.onSessionCommandEvent(event); });
+    const unsubscribe = this.router!.subscribeEvents(sessionId, (event) => this.observeSessionEvent(event));
     this.subscriptions.set(sessionId, unsubscribe);
   }
 
-  private async recoverExpiredTasks(state: TeamRunState, now: number): Promise<TeamRunState> {
+  private isDispatchEvent(event: SessionCommandEvent): boolean {
+    return ["prompt_started", "command_completed", "command_failed", "command_interrupted", "command_cancelled", "command_expired", "prompt_error"].includes(event.type);
+  }
+
+  private observeSessionEvent(event: SessionCommandEvent): void {
+    if (!event.commandId || !this.isDispatchEvent(event)) return;
+    void this.onSessionCommandEvent(event).catch(error => console.warn("[rooms] Team command event could not be applied.", error));
+  }
+
+  private async recoverExpiredTasks(state: TeamRunState, now: number, leaseDurationMs: number): Promise<TeamRunState> {
     for (const task of Object.values(state.tasks)) {
       if (task.status !== "running" || !task.lease?.expiresAt || task.lease.expiresAt > now) continue;
+      const heartbeat = liveTeamTaskHeartbeat(state, task, now, leaseDurationMs);
+      if (heartbeat) {
+        state = await this.store.appendTeamRunEvents(state.roomId, state.id, state.revision, [heartbeat]);
+        continue;
+      }
       state = await this.store.appendTeamRunEvents(state.roomId, state.id, state.revision, [
         { type: "task.interrupted", taskId: task.id, dispatchId: task.lease.dispatchId, reason: "任务执行租约已过期。" },
         ...(task.attempt < task.maxAttempts ? [{ type: "task.requeued", taskId: task.id, reason: "Retry after lease expiry." } as const] : []),
@@ -404,7 +455,7 @@ export class TeamCoordinatorService {
   }
 
   private async dispatchReadyTasks(state: TeamRunState, room: CollaborationRoomV3): Promise<TeamRunState> {
-    const activeCount = Object.values(state.activeDispatches).filter(activeDispatch).length;
+    const activeCount = Object.values(state.activeDispatches).filter(dispatch => dispatchOccupiesMember(state, dispatch)).length;
     let capacity = Math.max(0, room.coordination.maxConcurrency - activeCount);
     const readyTasks = Object.values(state.tasks)
       .filter((task) => task.status === "ready")
@@ -429,11 +480,12 @@ export class TeamCoordinatorService {
 
     const activeTaskStatuses = ["dispatching", "queued", "running", "submitted", "reviewing"];
     const stranded = Object.values(state.tasks).filter((task) => task.status === "ready" && !chooseTaskMember(room, state, task));
-    const hasActiveTask = Object.values(state.tasks).some((task) => activeTaskStatuses.includes(task.status));
-    if (stranded.length > 0 && !hasActiveTask) {
+    const hasActiveWork = Object.values(state.tasks).some(task => activeTaskStatuses.includes(task.status))
+      || Object.values(state.activeDispatches).some(dispatch => dispatchOccupiesMember(state, dispatch));
+    if (stranded.length > 0 && !hasActiveWork) {
       return this.store.appendTeamRunEvents(state.roomId, state.id, state.revision, [{
         type: "run.interrupted",
-        reason: `当前没有在线的智能体可执行“${stranded.map((task) => task.title).join("、")}”。系统已保留进度；成员恢复在线后可重试运行。`,
+        reason: `没有可分派的智能体能执行“${stranded.map((task) => task.title).join("、")}”。进度已保存，请检查群聊设置中的成员状态及任务指定的执行者，再重试。`,
       }]);
     }
     return this.dispatchReadyTasks(state, room);
@@ -453,7 +505,7 @@ export class TeamCoordinatorService {
     const activeDispatches = Object.values(state.activeDispatches);
     if (tasks.length > 0
       && tasks.every((task) => task.status === "completed" || task.status === "skipped")
-      && !activeDispatches.some(activeDispatch)) {
+      && !activeDispatches.some(dispatch => dispatchOccupiesMember(state, dispatch))) {
       const integration = planIntegration(state, room, this.now());
       if (integration) return this.store.appendTeamRunEvents(state.roomId, state.id, state.revision, [integration]);
       return this.requestSynthesis(state, room);
@@ -472,7 +524,7 @@ export class TeamCoordinatorService {
     const budgetExceeded = isBudgetExceeded(state, this.now());
     if (reason === "startup") state = await recoverUnqueuedReplan(this, state);
 
-    state = await this.recoverExpiredTasks(state, this.now());
+    state = await this.recoverExpiredTasks(state, this.now(), room.coordination.leaseDurationMs);
     if (!budgetExceeded) state = await this.markReadyTasks(state);
     const promptPhaseResult = await this.reconcilePromptPhase(state, room);
     if (promptPhaseResult) return this.pauseExceededRun(promptPhaseResult, room);
@@ -534,6 +586,10 @@ export class TeamCoordinatorService {
       const other = this.store.listTeamRuns(roomId, { includeTerminal: false, limit: 500 }).find((run) => run.id !== teamRunId && !isTerminalTeamRun(run));
       if (other) throw new TeamError("TEAM_REVISION_CONFLICT", "请先完成或停止当前任务，再恢复历史任务。");
       const state = this.store.getTeamRun(roomId, teamRunId);
+      if (!state.plan && state.phase === "interrupted") {
+        const issue = planningBindingIssue(planningMember(getRoom(roomId)));
+        if (issue) throw new TeamError("TEAM_REVISION_CONFLICT", issue);
+      }
       const correlationId = answerMessageId ? `room-answer:${answerMessageId}` : undefined;
       if (correlationId && this.store.listTeamRunEvents(roomId, teamRunId).some((entry) => entry.event.type === "run.resumed" && entry.correlationId === correlationId)) {
         return this.reconcileUnlocked(roomId, teamRunId, "user_resumed");
@@ -588,7 +644,7 @@ export class TeamCoordinatorService {
   }
 
   async onSessionCommandEvent(event: SessionCommandEvent): Promise<void> {
-    if (!event.commandId) return;
+    if (!event.commandId || !this.isDispatchEvent(event)) return;
     for (const roomId of this.store.listRoomIds()) {
       for (const state of this.store.listTeamRuns(roomId, { limit: 500, includeTerminal: false })) {
         const matched = Object.values(state.activeDispatches).find((candidate) => candidate.commandId === event.commandId);
@@ -600,11 +656,14 @@ export class TeamCoordinatorService {
           if (event.type === "prompt_started" && event.runId && dispatch.status !== "running") {
             current = await this.store.appendTeamRunEvents(current.roomId, current.id, current.revision, [{
               type: "task.prompt_started", taskId: dispatch.taskId, dispatchId: dispatch.dispatchId, promptRunId: event.runId,
+              ...(dispatch.purpose === "task" ? { leaseDurationMs: getRoom(current.roomId).coordination.leaseDurationMs } : {}),
             }]);
           } else if (["command_failed", "command_interrupted", "command_cancelled", "command_expired", "prompt_error"].includes(event.type) && activeDispatch(dispatch)) {
+            const bindingIssue = planningDispatchFailure(getRoom(current.roomId), dispatch, event.errorCode, event.errorMessage);
             current = await this.store.appendTeamRunEvents(current.roomId, current.id, current.revision, [{
-              type: "dispatch.failed", dispatchId: dispatch.dispatchId, taskId: dispatch.taskId, code: event.errorCode, reason: event.errorMessage ?? event.errorCode ?? "会话命令执行失败。",
-            }]);
+              type: "dispatch.failed", dispatchId: dispatch.dispatchId, taskId: dispatch.taskId, code: event.errorCode,
+              reason: bindingIssue ?? event.errorMessage ?? event.errorCode ?? "会话命令执行失败。",
+            }, ...(bindingIssue ? [{ type: "run.interrupted", reason: bindingIssue } as const] : [])]);
           } else if (event.type === "command_completed" && activeDispatch(dispatch)) {
             const task = current.tasks[dispatch.taskId];
             if (dispatch.purpose === "task" && task?.status === "running") {

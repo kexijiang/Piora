@@ -23,6 +23,7 @@ import {
 import { AliIcon } from "../AliIcon";
 import { ModelErrorText } from "../ModelErrorText";
 import { ModelSamplingEditor } from "../ModelSamplingEditor";
+import { ModelLimitsProbe } from "./ModelLimitsProbe";
 import { CompatOverridesEditor, hasDeepseekCompat, setDeepseekCompat, ThinkingLevelMapEditor } from "./CompatEditors";
 import { Check, Field, NumInput, SectionTitle, Select, TextInput } from "./FormFields";
 import { API_OPTIONS, type ModelCatalogState, type ModelEntry, type ModelTestState, type ProviderEntry } from "./types";
@@ -202,6 +203,7 @@ export function ModelLimitFields({
     if (source === "endpoint") return { text: t("models.limits.sourceEndpoint"), tone: "source", source };
     if (source === "default") return { text: t("models.limits.sourceDefault"), tone: "source", source };
     if (source === "models.dev") return { text: t("models.limits.sourceCatalog"), tone: "source", source };
+    if (source === "probe") return { text: t("models.limits.sourceProbe"), tone: "source", source };
     return null;
   };
 
@@ -293,6 +295,21 @@ export function ModelLimitFields({
           <ModelErrorText value={limitsError} />
         </div>
       )}
+      <ModelLimitsProbe providerName={providerName} provider={provider} model={model} onApply={limits => {
+        const current = latestModelRef.current;
+        const meta = { ...current.limitsMeta, unavailable: { ...current.limitsMeta?.unavailable } };
+        if (limits.contextWindow !== undefined) {
+          meta.contextWindow = "probe";
+          delete meta.unavailable.contextWindow;
+        }
+        if (limits.maxTokens !== undefined) {
+          meta.maxTokens = "probe";
+          delete meta.unavailable.maxTokens;
+        }
+        const next = { ...current, ...limits, limitsMeta: compactLimitMeta(meta) };
+        limitsUndoRef.current = captureModelLimitUndo(current, next);
+        onChange(next);
+      }} />
       <p data-model-limits-help style={{ margin: "8px 0 0", color: "var(--text-dim)", fontSize: "var(--text-xs)", lineHeight: 1.5, whiteSpace: "pre-line" }}>
         {t("models.limits.help")}
       </p>

@@ -48,7 +48,7 @@ export function automaticModelLimitSources(): readonly AutomaticModelLimitSource
   return ["endpoint"];
 }
 
-export type ModelLimitSource = "endpoint" | "models.dev" | "default";
+export type ModelLimitSource = "endpoint" | "models.dev" | "default" | "probe";
 export type ModelLimitField = "contextWindow" | "maxTokens";
 
 export interface ModelLimitsMeta {

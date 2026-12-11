@@ -1,15 +1,17 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { PromptRunIdentity, PromptToolIdentity } from "./prompt-run-registry";
-import { registerPromptRunCleanup, requirePromptToolIdentity } from "./prompt-run-registry";
+import { getActivePromptRun, registerPromptRunCleanup, requirePromptToolIdentity } from "./prompt-run-registry";
 import { getRoom } from "./room-store";
 import { getTeamRun } from "./team-run-store";
 import { TeamError } from "./team-errors";
-import type { TeamExecutionContext } from "./team-types";
+import { appendLatestTeamEvents } from "./team/tool-events";
+import type { AppendTeamEventInput, TeamExecutionContext, TeamRunState, TeamTask } from "./team-types";
 
 interface TeamPromptRecord {
   promptRun: PromptRunIdentity;
   context: TeamExecutionContext;
   removeCleanup: () => void;
+  leaseTimer?: ReturnType<typeof setInterval>;
 }
 
 export interface TeamToolIdentity extends PromptToolIdentity {
@@ -61,7 +63,36 @@ export function bindTeamPromptContext(promptRun: PromptRunIdentity, context: Tea
   if (contexts().has(promptRun.sessionId)) throw new TeamError("TEAM_INVALID_CONTEXT", "This Session already has an active Team prompt context.");
   const copy = structuredClone(context);
   const removeCleanup = registerPromptRunCleanup(promptRun, () => finishTeamPromptContext(promptRun));
-  contexts().set(promptRun.sessionId, { promptRun: { ...promptRun }, context: copy, removeCleanup });
+  const record: TeamPromptRecord = { promptRun: { ...promptRun }, context: copy, removeCleanup };
+  contexts().set(promptRun.sessionId, record);
+  if (context.purpose === "task") {
+    const duration = getRoom(context.roomId).coordination.leaseDurationMs;
+    record.leaseTimer = setInterval(() => {
+      void appendLatestTeamEvents(context.roomId, context.teamRunId, state => {
+        const heartbeat = liveTeamTaskHeartbeat(state, state.tasks[context.taskId], Date.now(), duration);
+        return heartbeat ? [heartbeat] : [];
+      }).catch((error: unknown) => {
+        if (contexts().get(promptRun.sessionId) === record) console.warn("[rooms] Could not renew the active team task lease.", error);
+      });
+    }, Math.max(1000, Math.floor(duration / 3)));
+    record.leaseTimer.unref();
+  }
+}
+
+export function liveTeamTaskHeartbeat(
+  state: TeamRunState,
+  task: TeamTask | undefined,
+  now: number,
+  leaseDurationMs: number,
+): AppendTeamEventInput | undefined {
+  const lease = task?.lease;
+  if (state.stopRequested || task?.status !== "running" || !lease || lease.expiresAt - now > leaseDurationMs / 2) return undefined;
+  const record = contexts().get(lease.holderSessionId);
+  const dispatch = state.activeDispatches[lease.dispatchId];
+  if (!record || record.context.dispatchId !== lease.dispatchId || record.context.teamRunId !== state.id
+    || dispatch?.status !== "running" || dispatch.promptRunId !== record.promptRun.runId
+    || getActivePromptRun(lease.holderSessionId)?.runId !== record.promptRun.runId) return undefined;
+  return { event: { type: "task.heartbeat", taskId: task.id, dispatchId: lease.dispatchId, expiresAt: now + leaseDurationMs }, at: now };
 }
 
 export function getActiveTeamPromptContext(sessionId: string): TeamExecutionContext | undefined {
@@ -83,6 +114,7 @@ export function finishTeamPromptContext(promptRun: PromptRunIdentity): void {
   const record = contexts().get(promptRun.sessionId);
   if (!record || record.promptRun.runId !== promptRun.runId) return;
   contexts().delete(promptRun.sessionId);
+  clearInterval(record.leaseTimer);
   record.removeCleanup();
 }
 
@@ -91,6 +123,5 @@ export function activeTeamPromptContextCount(): number {
 }
 
 export function resetTeamPromptContextsForTests(): void {
-  for (const record of contexts().values()) record.removeCleanup();
-  contexts().clear();
+  for (const record of contexts().values()) finishTeamPromptContext(record.promptRun);
 }

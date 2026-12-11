@@ -425,7 +425,7 @@ export type TeamRunEvent =
   | { type: "task.ready"; taskId: string }
   | { type: "task.dispatch_requested"; taskId: string; dispatch: TeamDispatchState; leaseTokenHash: string }
   | { type: "task.dispatch_accepted"; taskId: string; dispatchId: string; commandId: string }
-  | { type: "task.prompt_started"; taskId: string; dispatchId: string; promptRunId: string }
+  | { type: "task.prompt_started"; taskId: string; dispatchId: string; promptRunId: string; leaseDurationMs?: number }
   | { type: "task.heartbeat"; taskId: string; dispatchId: string; expiresAt: number; progress?: string }
   | { type: "task.evidence_added"; taskId: string; evidence: TeamEvidence }
   | { type: "task.artifact_added"; taskId: string; artifact: TeamArtifactReference }

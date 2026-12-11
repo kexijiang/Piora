@@ -600,6 +600,12 @@ export function RoomSettingsDialog({
                     return (
                       <article key={member.memberId} className={styles.agentCard}>
                         <div className={styles.agentIdentity}><span>{(draft.name || "智").slice(0, 1).toLocaleUpperCase()}</span><div><strong>{draft.name || "未命名智能体"}</strong><small>{selected?.worktreeBranch ?? selected?.cwd ?? member.binding.cwd ?? draft.sessionId} · {member.binding.managedByPiora ? `托管/${bindingStatusLabel(member.binding.status)}` : "复用会话"}</small></div></div>
+                        {member.binding.managedByPiora && member.binding.status === "needs_restart" ? (
+                          <div className={styles.cardActions}>
+                            <span role="status">此成员需要重启后才能接收任务。</span>
+                            <button type="button" disabled={Boolean(busy)} onClick={() => { void reconfigureAgent(member); }}>应用配置</button>
+                          </div>
+                        ) : null}
                         <fieldset disabled={Boolean(busy)} className={styles.agentGrid} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
                           <label className={styles.field}><span>显示名称</span><input value={draft.name ?? ""} onChange={(event) => updateDraft(member.memberId, { name: event.target.value })} /></label>
                           <AITextAreaField className={styles.full} label="成员设定（可选）" help="自由定义擅长领域、性格、说话风格或工作方式；留空也能正常交流。" purpose={`${draft.name || "成员"}的自定义设定`} value={draft.roleDescription} onChange={(value) => updateDraft(member.memberId, { roleDescription: value })} cwd={room.projectRoot} rows={3} placeholder="例如：一位善于追问的写作搭档，回答简洁，有不同意见就直说" />
@@ -653,7 +659,7 @@ export function RoomSettingsDialog({
                           </label>
                           </> : null}
                         </fieldset>
-                        <div className={styles.cardActions}><button type="button" disabled={Boolean(busy)} onClick={() => { dirtyMembers.current.delete(member.memberId); setMemberDrafts(current => ({ ...current, [member.memberId]: memberDraft(member) })); setError(null); }}>取消编辑</button><button type="button" disabled={Boolean(busy)} onClick={() => removeAgent(member)}>{removeConfirmId === member.memberId ? "再次点击确认移出" : "移出"}</button>{member.binding.managedByPiora && member.binding.status === "needs_restart" ? <button type="button" disabled={Boolean(busy)} onClick={() => { void reconfigureAgent(member); }}>应用配置</button> : null}<button type="button" className={styles.primary} disabled={Boolean(busy) || !draft.name?.trim()} onClick={() => { void saveMember(member); }}>保存智能体</button></div>
+                        <div className={styles.cardActions}><button type="button" disabled={Boolean(busy)} onClick={() => { dirtyMembers.current.delete(member.memberId); setMemberDrafts(current => ({ ...current, [member.memberId]: memberDraft(member) })); setError(null); }}>取消编辑</button><button type="button" disabled={Boolean(busy)} onClick={() => removeAgent(member)}>{removeConfirmId === member.memberId ? "再次点击确认移出" : "移出"}</button><button type="button" className={styles.primary} disabled={Boolean(busy) || !draft.name?.trim()} onClick={() => { void saveMember(member); }}>保存智能体</button></div>
                       </article>
                     );
                   })}

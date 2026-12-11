@@ -5,8 +5,13 @@ export function activeDispatch(dispatch: TeamDispatchState): boolean {
   return ["requested", "accepted", "queued", "running"].includes(dispatch.status);
 }
 
+export function dispatchOccupiesMember(state: TeamRunState, dispatch: TeamDispatchState): boolean {
+  return activeDispatch(dispatch)
+    && (dispatch.purpose !== "task" || state.tasks[dispatch.taskId]?.lease?.dispatchId === dispatch.dispatchId);
+}
+
 export function memberLoad(state: TeamRunState, memberId: string): number {
-  return Object.values(state.activeDispatches).filter((dispatch) => dispatch.memberId === memberId && activeDispatch(dispatch)).length;
+  return Object.values(state.activeDispatches).filter((dispatch) => dispatch.memberId === memberId && dispatchOccupiesMember(state, dispatch)).length;
 }
 
 function capabilityScore(task: TeamTask, member: RoomMemberV3, state: TeamRunState): number {
@@ -36,7 +41,7 @@ function hasWorkspaceConflict(room: CollaborationRoomV3, state: TeamRunState, ca
   const target = normalizedWorkspace(candidate);
   if (!target) return false;
   for (const dispatch of Object.values(state.activeDispatches)) {
-    if (!activeDispatch(dispatch) || dispatch.purpose !== "task" || dispatch.memberId === candidate.memberId) continue;
+    if (dispatch.purpose !== "task" || !dispatchOccupiesMember(state, dispatch) || dispatch.memberId === candidate.memberId) continue;
     const holder = room.members.find((member) => member.memberId === dispatch.memberId);
     if (holder && holder.profile.workspacePolicy.mode !== "read_only" && normalizedWorkspace(holder) === target) return true;
   }

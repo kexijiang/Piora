@@ -343,14 +343,16 @@ const TEAM_EVENT_HANDLERS: TeamEventHandlers = {
     if (!task.lease || task.lease.dispatchId !== dispatch.dispatchId) throw new TeamError("TEAM_LEASE_INVALID", "Task execution lease is missing.");
     task.lease.startedAt = envelope.at;
     task.lease.heartbeatAt = envelope.at;
-    task.lease.expiresAt = envelope.at + TEAM_DEFAULTS.leaseDurationMs;
+    task.lease.expiresAt = envelope.at + (event.leaseDurationMs ?? TEAM_DEFAULTS.leaseDurationMs);
     task.updatedAt = envelope.at;
   },
   "task.heartbeat": (state, event, envelope) => {
     const task = requireTask(state, event.taskId);
     requireTaskStatus(task, ["running"], event.type);
     requireDispatch(state, event.dispatchId, task.id);
-    if (!task.lease || event.expiresAt <= envelope.at) throw new TeamError("TEAM_LEASE_INVALID", "Heartbeat requires a future lease expiry.");
+    if (!task.lease || task.lease.dispatchId !== event.dispatchId || event.expiresAt <= envelope.at) {
+      throw new TeamError("TEAM_LEASE_INVALID", "Heartbeat requires the current lease and a future expiry.");
+    }
     task.lease.heartbeatAt = envelope.at;
     task.lease.expiresAt = event.expiresAt;
     task.updatedAt = envelope.at;
@@ -388,11 +390,10 @@ const TEAM_EVENT_HANDLERS: TeamEventHandlers = {
     if (!event.submission) throw new TeamError("TEAM_INVALID_INPUT", "Task submission is required.");
     task.submission = structuredClone(event.submission);
     assertTaskCompletionGate({ ...state, reviewDecisions: {} }, { ...task, reviewPolicy: { ...task.reviewPolicy, required: false } });
+    settleTaskDispatch(state, task, task.lease?.dispatchId, envelope.at, "completed");
     task.status = "submitted";
     task.lease = undefined;
     task.updatedAt = envelope.at;
-    const dispatch = Object.values(state.activeDispatches).find((item) => item.taskId === task.id && item.attempt === task.attempt && item.purpose === "task");
-    if (dispatch) updateDispatch(dispatch, envelope.at, { status: "completed" });
     recordTaskAttempt(task, "submitted", event.submission.summary, envelope);
   },
   "task.review_requested": (state, event, envelope) => {

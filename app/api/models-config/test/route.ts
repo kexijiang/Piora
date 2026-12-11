@@ -9,6 +9,7 @@ import { clampThinkingLevel, getSupportedThinkingLevels } from "@earendil-works/
 import { resolveSamplingParams } from "@earendil-works/pi-ai/api/simple-options";
 import { modelSamplingError, samplingParamsError, SAMPLING_APIS, SAMPLING_THINKING_LEVELS, type SamplingThinkingLevel } from "@/lib/model-sampling";
 import { hasJsonContentType, isApiRequestAllowed } from "@/lib/request-security";
+import { probeModelLimits } from "@/lib/models/model-limit-probe";
 import {
   createTrustedModelServices,
   ModelRequestCwdError,
@@ -55,6 +56,7 @@ export async function POST(req: Request) {
       modelId?: unknown;
       cwd?: unknown;
       previewOnly?: boolean;
+      limitProbe?: boolean;
       thinkingLevel?: unknown;
       requestSamplingParams?: unknown;
     };
@@ -104,6 +106,7 @@ export async function POST(req: Request) {
 
     const model = modelRuntime.getModel(providerName, modelId);
     if (!model) return NextResponse.json({ ok: false, error: `Model not found: ${providerName}/${modelId}` });
+    if (body.limitProbe === true) return NextResponse.json(await probeModelLimits(modelRuntime, model, req.signal));
 
     const effectiveThinkingLevel = clampThinkingLevel(model, thinkingLevel as SamplingThinkingLevel);
     const applicable = SAMPLING_APIS.includes(model.api);
