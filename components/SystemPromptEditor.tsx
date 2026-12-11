@@ -13,6 +13,7 @@ import type { SystemPromptApplyMode, SystemPromptCatalog, SystemPromptTemplate }
 import { publishSystemPromptCatalog } from "@/lib/system-prompt-client";
 import { AliIcon } from "./AliIcon";
 import { requestConfirmation } from "./ConfirmDialog";
+import { SystemPromptProjectDefaults } from "./settings/SystemPromptProjectDefaults";
 import styles from "./SystemPromptEditor.module.css";
 
 interface SystemPromptResponse extends SystemPromptCatalog {
@@ -296,6 +297,12 @@ export function SystemPromptEditor({ effectivePrompt, compact = false, onSaved }
           <span aria-hidden="true" />
         </span>
       </label>
+
+      {!compact ? <SystemPromptProjectDefaults catalog={catalog} disabled={loading || saving} onChange={next => {
+        setCatalog(next);
+        publishSystemPromptCatalog(next);
+        window.dispatchEvent(new CustomEvent("piora:system-prompt-changed", { detail: next }));
+      }} /> : null}
 
       <div className={styles.library}>
         <div className={styles.libraryHeader}>

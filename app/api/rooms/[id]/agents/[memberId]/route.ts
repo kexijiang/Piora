@@ -41,7 +41,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
     const target = room.members.find((candidate) => candidate.memberId === memberId);
     if (!target) throw new TeamError("TEAM_MEMBER_NOT_FOUND", "Team Agent was not found.");
     if (body.disposeManaged === true) await disposeManagedTeamAgentSession(room, memberId);
-    const saved = removeRoomMember(id, target.binding.sessionId, requester.binding.sessionId);
+    const saved = await removeRoomMember(id, target.binding.sessionId, requester.binding.sessionId);
     return Response.json({ room: saved });
   } catch (error) { return teamApiError(error); }
 }

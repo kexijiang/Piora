@@ -15,6 +15,7 @@ import {
   copySessionSystemPromptBinding,
   createSessionSystemPromptBinding,
 } from "../../session-system-prompt";
+import { readProjectSystemPromptConfig } from "../../system-prompt-config";
 import { readDefaultToolPermission, writeToolPermission } from "../../tool-permission-store";
 import { parseWorkflowAction, parseWorkflowPromptOptions, parseWorkflowRevision } from "../../workflow-input";
 import { readWorkflowSnapshot, WorkflowError } from "../../workflow-runtime";
@@ -73,7 +74,7 @@ export function handleForkCommand(host: RpcCommandHost, command: SessionRpcComma
     const forkedManager = SessionManager.open(newSessionFile, sessionDir);
     appendSessionCapabilityPolicy(forkedManager, copySessionCapabilityPolicy(host.capabilities.getPolicy()));
     const sourceSystemPromptBinding = host.getSystemPromptBinding()
-      ?? createSessionSystemPromptBinding({ mode: "default" });
+      ?? createSessionSystemPromptBinding({ mode: "default" }, readProjectSystemPromptConfig(host.projectRoot));
     appendSessionSystemPromptBinding(
       forkedManager,
       copySessionSystemPromptBinding(sourceSystemPromptBinding),

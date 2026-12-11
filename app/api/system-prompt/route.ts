@@ -1,11 +1,15 @@
 import { NextResponse } from "next/server";
 
 import { invalidateServicesCache, reloadAllNormalSessionSystemPrompts } from "@/lib/rpc-manager";
+import { ModelRequestCwdError, resolveModelRequestCwd } from "@/lib/model-runtime-context";
+import { resolveProject } from "@/lib/worktree";
+import { systemPromptProjectKey } from "@/lib/system-prompt-types";
 import {
   createSystemPromptTemplate,
   deleteSystemPromptTemplate,
   readSystemPromptConfig,
   setDefaultSystemPromptTemplate,
+  setProjectSystemPromptTemplate,
   setSystemPromptSelectorVisible,
   SYSTEM_PROMPT_MAX_LENGTH,
   SYSTEM_PROMPT_TEMPLATE_NAME_MAX_LENGTH,
@@ -14,18 +18,19 @@ import {
   type SystemPromptConfig,
 } from "@/lib/system-prompt-config";
 
-function response(config: SystemPromptConfig, refresh?: { reloadedSessions: number; deferredSessions: number }) {
+function response(config: SystemPromptConfig, extra?: { reloadedSessions?: number; deferredSessions?: number; projectRoot?: string }) {
   const defaultTemplate = config.templates.find((template) => template.id === config.defaultTemplateId);
   return NextResponse.json({
     templates: config.templates,
     defaultTemplateId: config.defaultTemplateId,
+    projectDefaults: config.projectDefaults ?? {},
     selectorVisible: config.selectorVisible,
     prompt: defaultTemplate?.prompt ?? null,
     updatedAt: config.updatedAt,
     maxLength: SYSTEM_PROMPT_MAX_LENGTH,
     maxPromptLength: SYSTEM_PROMPT_MAX_LENGTH,
     maxNameLength: SYSTEM_PROMPT_TEMPLATE_NAME_MAX_LENGTH,
-    ...refresh,
+    ...extra,
   });
 }
 
@@ -34,8 +39,15 @@ async function finishMutation(config: SystemPromptConfig) {
   return response(config, await reloadAllNormalSessionSystemPrompts());
 }
 
-export async function GET() {
-  return response(readSystemPromptConfig());
+export async function GET(request: Request) {
+  const projectCwd = request?.url ? new URL(request.url).searchParams.get("projectCwd") : null;
+  if (!projectCwd) return response(readSystemPromptConfig());
+  try {
+    const { projectRoot } = await resolveProject(await resolveModelRequestCwd(projectCwd));
+    return response(readSystemPromptConfig(), { projectRoot });
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : String(error) }, { status: error instanceof ModelRequestCwdError ? error.status : 400 });
+  }
 }
 
 /** Backward-compatible global default mutation. */
@@ -71,9 +83,20 @@ export async function PATCH(request: Request) {
       applyMode?: unknown;
       selectorVisible?: unknown;
       defaultTemplateId?: unknown;
+      projectCwd?: unknown;
+      projectDefaultTemplateId?: unknown;
     };
     if (Object.hasOwn(body, "selectorVisible")) {
       return response(setSystemPromptSelectorVisible(body.selectorVisible));
+    }
+    if (Object.hasOwn(body, "projectDefaultTemplateId")) {
+      if (typeof body.projectCwd !== "string" || !body.projectCwd.trim()) throw new Error("A project directory is required.");
+      const projectKey = systemPromptProjectKey(body.projectCwd);
+      if (body.projectDefaultTemplateId === null && Object.hasOwn(readSystemPromptConfig().projectDefaults ?? {}, projectKey)) {
+        return response(setProjectSystemPromptTemplate(projectKey, null), { projectRoot: projectKey });
+      }
+      const { projectRoot } = await resolveProject(await resolveModelRequestCwd(body.projectCwd));
+      return response(setProjectSystemPromptTemplate(projectRoot, body.projectDefaultTemplateId), { projectRoot });
     }
     const config = Object.hasOwn(body, "defaultTemplateId")
       ? setDefaultSystemPromptTemplate(body.defaultTemplateId)

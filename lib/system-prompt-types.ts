@@ -28,7 +28,24 @@ export interface SessionSystemPromptBinding {
 export interface SystemPromptCatalog {
   templates: SystemPromptTemplate[];
   defaultTemplateId: string | null;
+  projectDefaults?: Record<string, string>;
   selectorVisible: boolean;
   maxPromptLength: number;
   maxNameLength: number;
+}
+
+/** Compare canonical project roots across Windows path spelling and drive-letter case. */
+export function systemPromptProjectKey(projectRoot: string): string {
+  if (/^(?:[A-Za-z]:[\\/]|[\\/]{2}[^\\/])/.test(projectRoot)) {
+    const normalized = projectRoot.replaceAll("\\", "/").replace(/\/+$/, "").toLowerCase();
+    return /^[a-z]:$/.test(normalized) ? normalized + "/" : normalized;
+  }
+  return projectRoot.replace(/\/+$/, "") || "/";
+}
+
+export function systemPromptDefaultForProject(
+  catalog: Pick<SystemPromptCatalog, "defaultTemplateId" | "projectDefaults">,
+  projectRoot?: string | null,
+): string | null {
+  return (projectRoot ? catalog.projectDefaults?.[systemPromptProjectKey(projectRoot)] : undefined) ?? catalog.defaultTemplateId;
 }

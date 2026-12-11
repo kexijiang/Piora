@@ -182,6 +182,7 @@ export class AgentSessionWrapper {
     this.systemPromptReloader = new SystemPromptReloader({
       sessionId: this.sessionId,
       runtimeProfile: this.runtimeProfile,
+      projectRoot: this.projectRoot,
       getInner: () => this.inner,
       isAlive: () => this._alive,
       isRunning: () => this.isRunning(),
@@ -1042,6 +1043,7 @@ export class AgentSessionWrapper {
       get inner() { return wrapper.inner; },
       get sessionId() { return wrapper.sessionId; },
       get cwd() { return wrapper.cwd; },
+      get projectRoot() { return wrapper.projectRoot; },
       get runtimeProfile() { return wrapper.runtimeProfile; },
       get uiBridge() { return wrapper.uiBridge; },
       get permissions() { return wrapper.permissions; },

@@ -4,6 +4,7 @@ import { forwardRef, memo, useEffect, useImperativeHandle, useMemo, useState, us
 import { useI18n } from "@/hooks/useI18n";
 import type { SessionInfo } from "@/lib/types";
 import type { SessionFlags } from "@/lib/session-flags";
+import { ROOM_MEMBER_REMOVED_EVENT } from "@/lib/room-session-visibility";
 import {
   buildSessionProjectGroups,
   getProjectLabel,
@@ -88,11 +89,15 @@ export const SessionSidebar = memo(forwardRef<SessionSidebarHandle, Props>(funct
 
   useEffect(() => {
     let cancelled = false;
-    const snapshotVersions = new Map(flagPatchVersionRef.current);
-    fetch("/api/sessions/flags")
-      .then((response) => response.ok ? response.json() : Promise.reject(new Error(`HTTP ${response.status}`)))
-      .then((data: { flags?: SessionFlags }) => {
-        if (cancelled) return;
+    let requestVersion = 0;
+    const refreshFlags = async (refreshCatalog = false) => {
+      const version = ++requestVersion;
+      const snapshotVersions = new Map(flagPatchVersionRef.current);
+      try {
+        const response = await fetch("/api/sessions/flags");
+        if (!response.ok) return;
+        const data = await response.json() as { flags?: SessionFlags };
+        if (cancelled || version !== requestVersion) return;
         setFlagsReady(true);
         const incoming = data.flags ?? {};
         const nextConfirmed: SessionFlags = { ...confirmedSessionFlagsRef.current };
@@ -123,10 +128,17 @@ export const SessionSidebar = memo(forwardRef<SessionSidebarHandle, Props>(funct
           }
           return next;
         });
-      })
-      .catch(() => { /* Flags are optional; the task list remains usable. */ });
-    return () => { cancelled = true; };
-  }, [refreshKey]);
+        if (refreshCatalog) void loadSessions();
+      } catch { /* Flags are optional; the task list remains usable. */ }
+    };
+    const refreshAfterRemoval = () => { void refreshFlags(true); };
+    void refreshFlags();
+    window.addEventListener(ROOM_MEMBER_REMOVED_EVENT, refreshAfterRemoval);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(ROOM_MEMBER_REMOVED_EVENT, refreshAfterRemoval);
+    };
+  }, [loadSessions, refreshKey]);
 
   useEffect(() => {
     if (!archivedSessionToast) return;

@@ -48,7 +48,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   } catch (error) {
     if (provisioned) {
       if (provisioned.memberAdded) {
-        try { removeRoomMember(provisioned.room.id, provisioned.binding.sessionId, provisioned.requesterSessionId); } catch { /* Preserve the original provisioning error. */ }
+        try { await removeRoomMember(provisioned.room.id, provisioned.binding.sessionId, provisioned.requesterSessionId); } catch { /* Preserve the original provisioning error. */ }
       }
       await rollbackProvisionedTeamAgentSession(provisioned.room, provisioned.binding);
     }

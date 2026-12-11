@@ -72,6 +72,17 @@ export async function updateSessionFlag(
   patch: SessionFlagPatch,
   path = getSessionFlagsPath(),
 ): Promise<SessionFlags> {
+  return withSessionFlagsLock((flags, save) => {
+    const updated = applySessionFlagPatch(flags, sessionId, patch);
+    save(updated);
+    return updated;
+  }, path);
+}
+
+export async function withSessionFlagsLock<T>(
+  operation: (flags: SessionFlags, save: (updated: SessionFlags) => void) => T,
+  path = getSessionFlagsPath(),
+): Promise<T> {
   const directory = dirname(path);
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const release = await lockfile.lock(directory, {
@@ -80,9 +91,9 @@ export async function updateSessionFlag(
     retries: { retries: 100, factor: 1.15, minTimeout: 4, maxTimeout: 100 },
   });
   try {
-    const flags = applySessionFlagPatch(readSessionFlags(path), sessionId, patch);
-    writePrivateFileAtomicSync(path, `${JSON.stringify(flags, null, 2)}\n`);
-    return flags;
+    return operation(readSessionFlags(path), updated => {
+      writePrivateFileAtomicSync(path, `${JSON.stringify(updated, null, 2)}\n`);
+    });
   } finally {
     await release();
   }

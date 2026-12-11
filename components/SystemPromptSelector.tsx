@@ -5,6 +5,7 @@ import type { CSSProperties } from "react";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { useI18n } from "@/hooks/useI18n";
+import { systemPromptDefaultForProject } from "@/lib/system-prompt-types";
 import type {
   SessionSystemPromptBinding,
   SystemPromptSelection,
@@ -17,6 +18,7 @@ interface Props {
   selection: SystemPromptSelection;
   binding?: SessionSystemPromptBinding | null;
   sessionId?: string;
+  projectRoot?: string | null;
   disabled?: boolean;
   onChange: (selection: SystemPromptSelection) => void | Promise<void>;
 }
@@ -35,7 +37,7 @@ function selectionValue(selection: SystemPromptSelection): string {
   return selection.mode === "template" ? selection.templateId : DEFAULT_VALUE;
 }
 
-export function SystemPromptSelector({ selection, binding, sessionId, disabled = false, onChange }: Props) {
+export function SystemPromptSelector({ selection, binding, sessionId, projectRoot, disabled = false, onChange }: Props) {
   const { t } = useI18n();
   const popupId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -119,18 +121,22 @@ export function SystemPromptSelector({ selection, binding, sessionId, disabled =
     searchRef.current?.focus();
   }, [open, position]);
 
-  const defaultTemplate = catalog?.templates.find((template) => template.id === catalog.defaultTemplateId);
+  const defaultId = catalog ? systemPromptDefaultForProject(catalog, projectRoot) : null;
+  const defaultTemplate = catalog?.templates.find((template) => template.id === defaultId);
   const defaultName = defaultTemplate?.name ?? t("system.piDefault");
   const defaultSubtitle = defaultTemplate
     ? [t("system.defaultPreset"), t(defaultTemplate.applyMode === "append" ? "system.applyMode.badgeAppend" : "system.applyMode.badgeReplace")].join(" · ")
     : t("system.defaultPreset");
   const selectedTemplateExists = selection.mode === "template"
     && Boolean(catalog?.templates.some((template) => template.id === selection.templateId));
+  const boundDefault = binding?.source === "default" ? binding : null;
+  const displayedDefault = boundDefault ? boundDefault.templateName ?? t("system.piDefault") : defaultName;
+  const hasDefaultTemplate = boundDefault ? Boolean(boundDefault.templateId) : Boolean(defaultTemplate);
   const label = selection.mode === "template"
     ? catalog?.templates.find((template) => template.id === selection.templateId)?.name
       ?? binding?.templateName
       ?? t("system.snapshot")
-    : defaultTemplate ? t("system.defaultOption", { name: defaultName }) : defaultName;
+    : hasDefaultTemplate ? t("system.defaultOption", { name: displayedDefault }) : displayedDefault;
   const selectedValue = selectionValue(selection);
   const defaultRowSelected = selectedValue === DEFAULT_VALUE || selectedValue === defaultTemplate?.id;
   const unavailableSnapshot = selection.mode === "template" && !selectedTemplateExists;

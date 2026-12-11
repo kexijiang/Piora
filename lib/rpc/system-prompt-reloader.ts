@@ -8,13 +8,14 @@ import {
   createSessionSystemPromptBinding,
   readLatestSessionSystemPromptBinding,
 } from "../session-system-prompt";
-import { readSystemPromptConfig } from "../system-prompt-config";
+import { readProjectSystemPromptConfig } from "../system-prompt-config";
 import type { SessionSystemPromptBinding, SystemPromptSelection } from "../system-prompt-types";
 import type { AgentEvent } from "./types";
 
 export interface SystemPromptReloaderHost {
   readonly sessionId: string;
   readonly runtimeProfile: AgentRuntimeProfile;
+  readonly projectRoot: string;
   getInner: () => AgentSessionLike;
   isAlive: () => boolean;
   isRunning: () => boolean;
@@ -67,7 +68,7 @@ export class SystemPromptReloader {
     this.host.assertSessionIdle("change the system prompt");
     if (this.host.runtimeProfile !== "normal") throw new Error("System prompt templates are available only for normal sessions.");
     const previous = this.getBinding();
-    const binding = createSessionSystemPromptBinding(selection, readSystemPromptConfig(), previous);
+    const binding = createSessionSystemPromptBinding(selection, readProjectSystemPromptConfig(this.host.projectRoot), previous);
     appendSessionSystemPromptBinding(this.host.getInner().sessionManager, binding);
     invalidateSessionListCache();
     await this.requestReload();

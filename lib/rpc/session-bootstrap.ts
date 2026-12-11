@@ -56,7 +56,7 @@ import {
 import { bindPromptBudgetTracker, createSessionPromptBudgetTracker } from "../prompt-runtime/session-budget";
 import { listSSHSessionSummariesForAgent, subscribeSSHRegistry } from "../ssh/session-manager";
 import { readRuntimePromptSettings } from "../prompt-runtime/settings";
-import { readSystemPromptConfig } from "../system-prompt-config";
+import { readProjectSystemPromptConfig } from "../system-prompt-config";
 import { buildSideSystemInstructions } from "../side-chat/policy";
 import { readSideChatSettings } from "../side-chat/settings";
 import { isTemporarySideChatExpired, readSideChatMetaFromEntries } from "../side-chat/store";
@@ -172,7 +172,7 @@ export async function startRpcSession(
         sessionManager,
         createSessionSystemPromptBinding(!sessionFile && systemPromptSelection
           ? systemPromptSelection
-          : { mode: "default" }),
+          : { mode: "default" }, readProjectSystemPromptConfig(projectRoot)),
       );
     }
 
@@ -256,12 +256,12 @@ export async function startRpcSession(
                 systemPromptOverride: (base) => resolveSessionSystemPrompt(
                   sessionManager.getEntries(),
                   base,
-                  readSystemPromptConfig(),
+                  readProjectSystemPromptConfig(projectRoot),
                 ),
                 appendSystemPromptOverride: (baseAppend) => buildSessionAppendSystemPrompt(baseAppend, {
                   customInstructions: resolveSessionAppendTemplatePrompt(
                     sessionManager.getEntries(),
-                    readSystemPromptConfig(),
+                    readProjectSystemPromptConfig(projectRoot),
                   ),
                   fileReferenceInstructions: readRuntimePromptSettings().extensions.fileReferences
                     ? FILE_REFERENCE_INSTRUCTIONS

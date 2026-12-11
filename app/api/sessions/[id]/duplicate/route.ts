@@ -8,6 +8,8 @@ import {
   resolveSessionPath,
 } from "@/lib/session-reader";
 import { getAgentRuntimeProfile } from "@/lib/agent-runtime-profile";
+import { readProjectSystemPromptConfig } from "@/lib/system-prompt-config";
+import { resolveProject } from "@/lib/worktree";
 import { runSessionFileOperation } from "@/lib/session-mutation";
 import {
   bindSessionAgentRuntimeProfile,
@@ -49,7 +51,7 @@ export async function POST(
       appendSessionCapabilityPolicy(duplicate, copySessionCapabilityPolicy(sourceCapabilityPolicy));
     }
     const sourceSystemPromptBinding = readLatestSessionSystemPromptBinding(source.getEntries())
-      ?? createSessionSystemPromptBinding({ mode: "default" });
+      ?? createSessionSystemPromptBinding({ mode: "default" }, readProjectSystemPromptConfig((await resolveProject(source.getCwd())).projectRoot));
     appendSessionSystemPromptBinding(
       duplicate,
       copySessionSystemPromptBinding(sourceSystemPromptBinding),

@@ -11,6 +11,8 @@ import { cacheSessionPath, resolveSessionPath } from "../session-reader";
 import { readSessionFlags } from "../session-flags";
 import { appendSessionCapabilityPolicy, copySessionCapabilityPolicy, readLatestSessionCapabilityPolicy } from "../session-capabilities";
 import { appendSessionSystemPromptBinding, copySessionSystemPromptBinding, createSessionSystemPromptBinding, readLatestSessionSystemPromptBinding } from "../session-system-prompt";
+import { readProjectSystemPromptConfig } from "../system-prompt-config";
+import { resolveProject } from "../worktree";
 import { readDefaultToolPermission, readToolPermission, writeToolPermission } from "../tool-permission-store";
 import type { SessionEntry } from "../types";
 import { getRpcSession } from "../rpc-manager";
@@ -270,7 +272,7 @@ export async function createSideChatFromParent(options: CreateSideChatOptions): 
 
   const promptBinding = parentSystemPromptBinding
     ? copySessionSystemPromptBinding(parentSystemPromptBinding)
-    : createSessionSystemPromptBinding({ mode: "default" });
+    : createSessionSystemPromptBinding({ mode: "default" }, readProjectSystemPromptConfig((await resolveProject(cwd)).projectRoot));
   appendSessionSystemPromptBinding(sideSm, promptBinding);
 
   const boundaryEntryId = sideSm.appendCustomMessageEntry(

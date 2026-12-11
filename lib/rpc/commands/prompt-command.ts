@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { omitFailedPromptHistory, omitTrailingAssistantErrorOnly } from "../../failed-prompt-context";
 import { validateAgentImages } from "../../image-attachments";
+import { getFirstPartyExtensionByPath } from "../../first-party-extensions";
 import { applyConfiguredImageInput, modelSupportsImages } from "../../model-capabilities";
 import { extractErrorDetails, ModelImageUnsupportedError } from "../../model-image-error";
 import { runPromptWithModelFallback } from "../../model-fallback";
@@ -22,6 +23,7 @@ import { invalidateSessionListCache } from "../../session-reader";
 import { TeamError } from "../../team-errors";
 import { bindTeamPromptContext, validateTeamExecutionContext } from "../../team-prompt-context";
 import type { TeamExecutionContext } from "../../team-types";
+import { readVisionAgentConfig } from "../../vision-agent";
 import { parseWorkflowAction, parseWorkflowPromptOptions } from "../../workflow-input";
 import { findWorkflowRuntime, getWorkflowRuntime, WorkflowError } from "../../workflow-runtime";
 import { classifyErrorKind, classifyRunOutcome, extractRunMetrics } from "../run-outcome";
@@ -31,6 +33,18 @@ import { configureTeamAgentTools } from "../../team-agent-tools";
 
 function canDescribeRoomImages(command: SessionRpcCommand): boolean {
   return command.source === "room" && Boolean(command.roomContext) && !command.teamExecution && !command.streamingBehavior;
+}
+
+function canUseVisionFallback(host: RpcCommandHost): boolean {
+  const { enabled, provider, modelId } = readVisionAgentConfig();
+  if (!enabled || !provider || !modelId || !host.inner.extensionRunner.hasHandlers?.("context")) return false;
+  const loaded = host.inner.resourceLoader.getExtensions().extensions.some(({ resolvedPath }) =>
+    getFirstPartyExtensionByPath(resolvedPath)?.id === "piora:vision-agent",
+  );
+  if (!loaded) return false;
+  const registry = host.inner.extensionRunner.getModelRegistry?.();
+  const model = registry?.find(provider, modelId);
+  return Boolean(registry && model && modelSupportsImages(model) && registry.hasConfiguredAuth(model));
 }
 
 function validatePromptOrQueueImages(
@@ -52,6 +66,7 @@ function validatePromptOrQueueImages(
         ? host.inner.modelRuntime.getModel(host.inner.model.provider, host.inner.model.id) ?? host.inner.model
         : host.inner.model;
     if (!(isNewTurn ? modelSupportsImages(targetModel) : targetModel?.input?.includes("image"))
+      && !canUseVisionFallback(host)
       && !(isNewTurn && canDescribeRoomImages(command))) {
       throw new ModelImageUnsupportedError({
         provider: targetModel?.provider ?? pending?.provider ?? "",
@@ -279,7 +294,7 @@ export async function handlePromptCommand(
         }
       }
       // Settings or the pending model can change during async admission.
-      if (promptImages?.length && !host.inner.model?.input?.includes("image")) {
+      if (promptImages?.length && !host.inner.model?.input?.includes("image") && !canUseVisionFallback(host)) {
         if (canDescribeRoomImages(command)) {
           promptMessage += `\n\n[随消息附带了 ${promptImages.length} 张图片，当前模型不支持图片输入。]`;
           images = undefined;

@@ -10,18 +10,29 @@ import {
   type VisionAgentConfig,
 } from "@/lib/vision-agent";
 import { ModelRequestCwdError, resolveModelRequestCwd } from "@/lib/model-runtime-context";
+import { getAgentRuntimeProfile } from "@/lib/agent-runtime-profile";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
+  const params = new URL(request.url).searchParams;
+  const availabilityOnly = params.get("availability") === "1";
+  const config = readVisionAgentConfig();
   try {
-    const cwd = await resolveModelRequestCwd(new URL(request.url).searchParams.get("cwd"));
+    if (availabilityOnly && (!config.enabled || getAgentRuntimeProfile() !== "normal")) {
+      return NextResponse.json({ available: false });
+    }
+    const cwd = await resolveModelRequestCwd(params.get("cwd"));
     const { models, error } = await listVisionAgentModels(cwd);
-    return NextResponse.json({ config: readVisionAgentConfig(), models, ...(error ? { error } : {}) });
+    if (availabilityOnly) {
+      return NextResponse.json({
+        available: !error && models.some(({ provider, modelId }) => provider === config.provider && modelId === config.modelId),
+      });
+    }
+    return NextResponse.json({ config, models, ...(error ? { error } : {}) });
   } catch (error) {
     return NextResponse.json({
-      config: readVisionAgentConfig(),
-      models: [],
+      ...(availabilityOnly ? { available: false } : { config, models: [] }),
       error: error instanceof Error ? error.message : String(error),
     }, { status: error instanceof ModelRequestCwdError ? error.status : 500 });
   }

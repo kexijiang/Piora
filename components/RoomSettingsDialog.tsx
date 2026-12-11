@@ -15,6 +15,7 @@ import {
 import type { TeamAgentProfile, TeamPlanApprovalMode, TeamThinkingLevel } from "@/lib/team-types";
 import { defaultTeamBudget } from "@/lib/team/budget";
 import type { SessionInfo } from "@/lib/types";
+import { ROOM_MEMBER_REMOVED_EVENT } from "@/lib/room-session-visibility";
 import { AliIcon } from "./AliIcon";
 import { AITextAreaField } from "./AITextAreaField";
 import { requestConfirmation } from "./ConfirmDialog";
@@ -502,6 +503,7 @@ export function RoomSettingsDialog({
     }
     void postAction({ action: "leave", targetSessionId: getRoomMemberSessionId(member) }, `${getRoomMemberName(member) || "智能体"} 已移出`).then(() => {
       setRemoveConfirmId(null);
+      window.dispatchEvent(new Event(ROOM_MEMBER_REMOVED_EVENT));
     }).catch(() => {});
   };
 

@@ -384,6 +384,7 @@ export function NewSessionProjectPicker({
           toolbarControl={(
             <SystemPromptSelector
               selection={systemPromptSelection}
+              projectRoot={selectedProject?.root}
               onChange={setSystemPromptSelection}
             />
           )}

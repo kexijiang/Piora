@@ -215,7 +215,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       })) });
     }
     if (body.action === "leave") {
-      return NextResponse.json({ room: removeRoomMember(id, body.targetSessionId ?? body.sessionId, body.sessionId) });
+      return NextResponse.json({ room: await removeRoomMember(id, body.targetSessionId ?? body.sessionId, body.sessionId) });
     }
     if (body.action === "update_room") {
       if (!body.title) return NextResponse.json({ error: "title is required" }, { status: 400 });

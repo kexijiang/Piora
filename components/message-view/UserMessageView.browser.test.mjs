@@ -34,9 +34,14 @@ test("user message previews follow the rendered lines and expand in place", { ti
     await rm(directory, { recursive: true, force: true });
   });
   const loader = path.join(directory, "loader.cjs");
+  const cssLoader = path.join(directory, "styles.cjs");
   const entry = path.join(directory, "entry.tsx");
   await writeFile(loader, `const ts=require(${JSON.stringify(require.resolve("typescript"))});
     module.exports=source=>ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;`);
+  await writeFile(cssLoader, `
+    module.exports = source => "export default " + JSON.stringify(
+      Object.fromEntries([...source.matchAll(/\\.([a-zA-Z][\\w-]*)/g)].map(match => [match[1], match[1]])));
+  `);
   await writeFile(entry, `
     import {createRoot} from "react-dom/client";
     import {I18nProvider} from "@/hooks/useI18n";
@@ -53,6 +58,10 @@ test("user message previews follow the rendered lines and expand in place", { ti
           <section id="wrapped"><UserMessageView message={user(${JSON.stringify(wrapped)})}/></section>
           <section id="deferred"><UserMessageView sessionId={session} entryId="old" message={user("历史消息预览", {deferredContent:true})}/></section>
           <section id="saved"><UserMessageView sessionId={session} entryId="saved" message={${JSON.stringify(projected)}}/></section>
+          <section id="failed-image"><UserMessageView message={user("请解释这张图", {
+            sendError: "The selected model is text-only", sendErrorCode: "MODEL_IMAGE_UNSUPPORTED",
+            sendErrorDetails: { provider:"fixture", modelId:"text-only", modelName:"Text model", imageCount:1 }
+          })} onOpenModels={target=>{window.imageModelTarget=target}} onRetryWithoutImages={async()=>{window.removedImages=true}}/></section>
         </main>
       </div>
     </I18nProvider>);
@@ -61,7 +70,10 @@ test("user message previews follow the rendered lines and expand in place", { ti
     mode: "development", target: "web", devtool: false, entry,
     output: { path: directory, filename: "bundle.js" },
     resolve: { extensions: [".tsx", ".ts", ".js"], modules: [path.join(repo, "node_modules")], alias: { "@": repo } },
-    module: { rules: [{ test: /\.tsx?$/, exclude: /node_modules/, use: loader }] },
+    module: { rules: [
+      { test: /\.tsx?$/, exclude: /node_modules/, use: loader },
+      { test: /\.module\.css$/, use: cssLoader },
+    ] },
   });
   await new Promise((resolve, reject) => compiler.run((error, stats) => compiler.close(() => {
     if (error || stats.hasErrors()) reject(error ?? new Error(stats.toString({ all: false, errors: true })));
@@ -69,7 +81,9 @@ test("user message previews follow the rendered lines and expand in place", { ti
   })));
 
   const css = (await readFile(path.join(repo, "node_modules/tailwindcss/preflight.css"), "utf8"))
-    + (await readFile(path.join(repo, "app/globals.css"), "utf8")).replace(/^@import.*$/gm, "");
+    + (await readFile(path.join(repo, "app/globals.css"), "utf8")).replace(/^@import.*$/gm, "")
+    + await readFile(path.join(repo, "components/settings/SettingsPrimitives.module.css"), "utf8")
+    + await readFile(path.join(repo, "components/chat-input/ImageUnsupportedNotice.module.css"), "utf8");
   const bundle = await readFile(path.join(directory, "bundle.js"));
   browser = await chromium.launch({ channel: process.platform === "win32" ? "msedge" : "chromium", headless: true });
   const page = await browser.newPage({ viewport: { width: 1100, height: 880 }, reducedMotion: "reduce" });
@@ -180,5 +194,17 @@ test("user message previews follow the rendered lines and expand in place", { ti
   await showLess(savedRow).waitFor();
   assert.equal(await savedRow.locator(".user-message-text").textContent(), saved.content);
   assert.equal(savedFetches, 1);
+
+  const failedImage = page.locator("#failed-image").getByRole("alert");
+  const openModels = failedImage.getByRole("button", { name: "去模型配置" });
+  const removeImage = failedImage.getByRole("button", { name: "移除图片继续发送" });
+  assert.notEqual(await openModels.evaluate(button => getComputedStyle(button).backgroundColor),
+    await removeImage.evaluate(button => getComputedStyle(button).backgroundColor));
+  await openModels.click();
+  assert.deepEqual(await page.evaluate(() => window.imageModelTarget), {
+    provider: "fixture", modelId: "text-only", focus: "imageInput",
+  });
+  await removeImage.click();
+  assert.equal(await page.evaluate(() => window.removedImages), true);
   assert.deepEqual(errors, []);
 });

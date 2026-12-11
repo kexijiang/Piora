@@ -4,6 +4,7 @@ import { dirname, resolve } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 
 import { writePrivateFileAtomicSync } from "./atomic-file";
+import { systemPromptDefaultForProject, systemPromptProjectKey } from "./system-prompt-types";
 import type {
   SystemPromptApplyMode,
   SystemPromptSelection,
@@ -20,6 +21,7 @@ export interface SystemPromptConfig {
   version: typeof SYSTEM_PROMPT_CONFIG_VERSION;
   templates: SystemPromptTemplate[];
   defaultTemplateId: string | null;
+  projectDefaults?: Record<string, string>;
   selectorVisible: boolean;
   updatedAt: string | null;
 }
@@ -141,6 +143,11 @@ export function readSystemPromptConfig(path = systemPromptConfigPath()): SystemP
       ids.add(template.id);
       templates.push(template);
     }
+    const projectDefaults = Object.fromEntries(
+      Object.entries(current.projectDefaults ?? {})
+        .filter(([project, id]) => isSystemPromptProjectPath(project) && isTemplateId(id) && ids.has(id))
+        .map(([project, id]) => [systemPromptProjectKey(project), id]),
+    );
     return {
       version: SYSTEM_PROMPT_CONFIG_VERSION,
       templates,
@@ -148,11 +155,21 @@ export function readSystemPromptConfig(path = systemPromptConfigPath()): SystemP
         ? current.defaultTemplateId
         : null,
       selectorVisible: current.selectorVisible !== false,
+      ...(Object.keys(projectDefaults).length ? { projectDefaults } : {}),
       updatedAt: typeof current.updatedAt === "string" ? current.updatedAt : null,
     };
   } catch {
     return emptyConfig();
   }
+}
+
+function isSystemPromptProjectPath(path: unknown): path is string {
+  return typeof path === "string" && !path.includes("\0") && /^(?:[\\/]|[A-Za-z]:[\\/])/.test(path);
+}
+
+export function readProjectSystemPromptConfig(projectRoot: string, path = systemPromptConfigPath()): SystemPromptConfig {
+  const config = readSystemPromptConfig(path);
+  return { ...config, defaultTemplateId: systemPromptDefaultForProject(config, projectRoot) };
 }
 
 function persistSystemPromptConfig(config: SystemPromptConfig, path = systemPromptConfigPath()): SystemPromptConfig {
@@ -233,7 +250,22 @@ export function deleteSystemPromptTemplate(id: unknown, path = systemPromptConfi
   return persistSystemPromptConfig(withTimestamp(config, {
     templates: config.templates.filter((template) => template.id !== id),
     defaultTemplateId: config.defaultTemplateId === id ? null : config.defaultTemplateId,
+    ...(config.projectDefaults ? {
+      projectDefaults: Object.fromEntries(Object.entries(config.projectDefaults).filter(([, templateId]) => templateId !== id)),
+    } : {}),
   }), path);
+}
+
+export function setProjectSystemPromptTemplate(projectRoot: string, id: unknown, path = systemPromptConfigPath()): SystemPromptConfig {
+  if (!isSystemPromptProjectPath(projectRoot)) throw new Error("Invalid project directory.");
+  if (id !== null && !isTemplateId(id)) throw new Error("Invalid project system prompt template id.");
+  const config = readSystemPromptConfig(path);
+  if (id !== null && !config.templates.some(template => template.id === id)) throw new Error("System prompt template not found.");
+  const projectDefaults = { ...config.projectDefaults };
+  const key = systemPromptProjectKey(projectRoot);
+  if (id === null) delete projectDefaults[key];
+  else projectDefaults[key] = id;
+  return persistSystemPromptConfig(withTimestamp(config, { projectDefaults }), path);
 }
 
 export function setDefaultSystemPromptTemplate(id: unknown, path = systemPromptConfigPath()): SystemPromptConfig {

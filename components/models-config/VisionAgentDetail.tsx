@@ -63,6 +63,7 @@ export function VisionAgentDetail({ cwd }: { cwd?: string }) {
       const body = await response.json() as { config?: VisionAgentConfigState; error?: string };
       if (!response.ok || body.error || !body.config) throw new Error(body.error ?? `HTTP ${response.status}`);
       setConfig(body.config);
+      window.dispatchEvent(new Event("piora:vision-agent-changed"));
       setSaved(true);
       setTimeout(() => setSaved(false), 2_000);
     } catch (saveError) {

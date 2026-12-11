@@ -669,6 +669,7 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
 
   const messageCwd = session?.cwd ?? newSessionCwd ?? undefined;
   const isProjectlessChat = session?.projectless === true || isProjectlessChatCwd(messageCwd);
+  const promptProjectRoot = isProjectlessChat ? null : session?.projectRoot ?? messageCwd;
   const newSessionProjectLabel = isProjectlessChat
     ? t("sidebar.chats")
     : messageCwd ? getProjectLabel(messageCwd) : t("projectMenu.noProject");
@@ -722,9 +723,9 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
     ? <NewSessionContextChip label={newSessionProjectLabel} title={isProjectlessChat ? undefined : messageCwd} />
     : null, [isEmptyNew, newSessionProjectLabel, isProjectlessChat, messageCwd]);
   const composerToolbarControl = useMemo(() => (
-    <SystemPromptSelector selection={systemPromptSelection} binding={systemPromptBinding} sessionId={session?.id}
+    <SystemPromptSelector selection={systemPromptSelection} binding={systemPromptBinding} sessionId={session?.id} projectRoot={promptProjectRoot}
       disabled={sessionBusy || sessionReadOnly || systemPromptSaving} onChange={handleSystemPromptSelection} />
-  ), [systemPromptSelection, systemPromptBinding, session?.id, sessionBusy, sessionReadOnly, systemPromptSaving, handleSystemPromptSelection]);
+  ), [systemPromptSelection, systemPromptBinding, session?.id, promptProjectRoot, sessionBusy, sessionReadOnly, systemPromptSaving, handleSystemPromptSelection]);
 
   const canOpenSideChat = Boolean(sideChatEnabled && session?.id && !sessionReadOnly && (messages.length > 0 || sessionBusy));
   useEffect(() => {

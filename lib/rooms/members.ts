@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { APP_DISPLAY_NAME } from "../branding";
 import type { CollaborationRoom, RoomMember, RoomMemberRole } from "../room-types";
 import { ROOM_SCHEMA_VERSION } from "../room-types";
+import { applySessionFlagPatch, withSessionFlagsLock } from "../session-flags";
 import { createTeamAgentProfile, validateTeamAgentProfile } from "../team-agent-templates";
 import { defaultTeamBudget, isTeamBudgetLimits } from "../team/budget";
 import { TEAM_DEFAULTS, type TeamAgentBinding, type TeamAgentProfile } from "../team-types";
@@ -296,42 +297,53 @@ export function addManagedRoomMember(roomId: string, input: {
   return getRoom(roomId);
 }
 
-export function removeRoomMember(roomId: string, sessionId: string, requestedBy?: string): CollaborationRoom {
-  const room = getRoom(roomId);
-  if (requestedBy) {
-    const requester = requireMember(room, requestedBy);
-    if (requestedBy !== sessionId && requester.role !== "coordinator" && room.coordination.coordinatorSessionId !== requestedBy) {
-      throw new Error("只有协调者可以移出其他智能体。");
+export async function removeRoomMember(roomId: string, sessionId: string, requestedBy?: string): Promise<CollaborationRoom> {
+  const { room, member, archive } = await withSessionFlagsLock((flags, saveFlags) => withRoomLockSync(roomId, () => {
+    const room = getRoom(roomId);
+    if (requestedBy) {
+      const requester = requireMember(room, requestedBy);
+      if (requestedBy !== sessionId && requester.role !== "coordinator" && room.coordination.coordinatorSessionId !== requestedBy) {
+        throw new Error("只有协调者可以移出其他智能体。");
+      }
     }
-  }
-  const member = room.members.find((item) => item.sessionId === sessionId);
+    const member = room.members.find((item) => item.sessionId === sessionId);
+    if (!member) return { room, member, archive: false };
+    if (room.members.length === 1) throw new Error("协作空间至少需要保留一个智能体。");
+    const tasks = listRoomTasks(roomId).filter(task => task.assignedTo === sessionId);
+    if (tasks.some(task => task.status === "leased" || task.status === "running")) {
+      throw new Error("请先完成或释放该智能体的运行中任务，再将其移出。");
+    }
+    const archive = member.binding.managedByPiora && !hasSharedRoomHistory(roomId, sessionId);
+    const flagChanged = archive && flags[sessionId]?.archived !== true;
+    if (flagChanged) saveFlags(applySessionFlagPatch(flags, sessionId, { archived: true }));
+    try {
+      for (const task of tasks.filter(task => task.status === "pending")) {
+        writeTask({ ...task, assignedTo: undefined, updatedAt: Date.now() });
+      }
+      const coordinatorRemoved = member.role === "coordinator" || room.coordination.coordinatorSessionId === sessionId;
+      room.members = room.members.filter((item) => item.sessionId !== sessionId);
+      room.coordination.defaultReviewerMemberIds = room.members.filter((candidate) => candidate.role === "reviewer").map((candidate) => candidate.memberId);
+      if (coordinatorRemoved) {
+        const replacement = room.members[0];
+        replacement.role = "coordinator";
+        room.coordination.coordinatorMemberId = replacement.memberId;
+      }
+      room.updatedAt = Date.now();
+      writeRoom(room);
+    } catch (error) {
+      if (flagChanged) saveFlags(flags);
+      throw error;
+    }
+    return { room, member, archive };
+  }));
   if (!member) return room;
-  if (room.members.length === 1) throw new Error("协作空间至少需要保留一个智能体。");
-  const activeTask = listRoomTasks(roomId).find((task) => task.assignedTo === sessionId && (task.status === "leased" || task.status === "running"));
-  if (activeTask) throw new Error("请先完成或释放该智能体的运行中任务，再将其移出。");
-  for (const task of listRoomTasks(roomId)) {
-    if (task.assignedTo === sessionId && task.status === "pending") {
-      task.assignedTo = undefined;
-      task.updatedAt = Date.now();
-      writeTask(task);
-    }
-  }
-  room.members = room.members.filter((item) => item.sessionId !== sessionId);
-  room.coordination.defaultReviewerMemberIds = room.members.filter((candidate) => candidate.role === "reviewer").map((candidate) => candidate.memberId);
-  if (room.coordination.coordinatorSessionId === sessionId || member.role === "coordinator") {
-    const replacement = room.members[0];
-    replacement.role = "coordinator";
-    room.coordination.coordinatorMemberId = replacement.memberId;
-  }
-  room.updatedAt = Date.now();
-  writeRoom(room);
   appendRoomAudit(roomId, requestedBy ?? sessionId, "member.removed", `将智能体「${member.name || member.sessionId}」移出协作空间。`);
   emitRoomEvent({ type: "room", roomId: room.id, room });
   appendRoomMessage(roomId, {
     authorKind: "system",
     authorId: "piora",
     authorName: `${APP_DISPLAY_NAME}`,
-    content: `${member.name || member.sessionId} 已离开协作空间。`,
+    content: `${member.name || member.sessionId} 已离开协作空间。${archive ? "该成员的会话已归档，可在归档列表恢复。" : "原会话及历史已保留。"}`,
   });
   return getRoom(roomId);
 }

@@ -12,7 +12,9 @@ import {
 } from "@/lib/session-system-prompt";
 import { invalidateSessionListCache, resolveSessionPath } from "@/lib/session-reader";
 import { readSessionPromptBinding } from "@/lib/session-read-repository";
+import { readProjectSystemPromptConfig } from "@/lib/system-prompt-config";
 import type { SystemPromptSelection } from "@/lib/system-prompt-types";
+import { resolveProject } from "@/lib/worktree";
 
 function parseSelection(value: unknown): SystemPromptSelection {
   if (!value || typeof value !== "object") throw new Error("Invalid system prompt selection.");
@@ -75,7 +77,8 @@ export async function PUT(
     await resolveSessionAgentRuntimeProfile(id, runtimeProfile);
     const manager = SessionManager.open(filePath);
     const previous = readLatestSessionSystemPromptBinding(manager.getEntries());
-    const binding = createSessionSystemPromptBinding(selection, undefined, previous);
+    const { projectRoot } = await resolveProject(manager.getCwd());
+    const binding = createSessionSystemPromptBinding(selection, readProjectSystemPromptConfig(projectRoot), previous);
     appendSessionSystemPromptBinding(manager, binding);
     invalidateSessionListCache();
     return NextResponse.json({ binding, selection: selectionForSessionSystemPromptBinding(binding) });

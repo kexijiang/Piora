@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import {
   parseModelImageUnsupportedDetails,
@@ -13,6 +13,7 @@ import controls from "../settings/SettingsPrimitives.module.css";
 import styles from "./ImageUnsupportedNotice.module.css";
 
 interface ComposerWarningProps {
+  cwd?: string | null;
   currentModel: ModelOption;
   modelOptions: ModelOption[];
   disabled?: boolean;
@@ -22,6 +23,7 @@ interface ComposerWarningProps {
 }
 
 export function ImageUnsupportedComposerWarning({
+  cwd,
   currentModel,
   modelOptions,
   disabled,
@@ -31,11 +33,35 @@ export function ImageUnsupportedComposerWarning({
 }: ComposerWarningProps) {
   const { t } = useI18n();
   const [switching, setSwitching] = useState(false);
+  const [fallback, setFallback] = useState<{ cwd: string | null | undefined; available: boolean }>();
   const visionModels = useMemo(
     () => modelOptions.filter((option) => option.supportsImages === true),
     [modelOptions],
   );
   const modelLabel = currentModel.name || currentModel.modelId;
+
+  useEffect(() => {
+    let request: AbortController | undefined;
+    const check = () => {
+      request?.abort();
+      const controller = new AbortController();
+      request = controller;
+      const params = new URLSearchParams({ availability: "1" });
+      if (cwd) params.set("cwd", cwd);
+      void fetch("/api/vision-agent?" + params, { signal: controller.signal, cache: "no-store" })
+        .then(async response => response.ok && (await response.json()).available === true)
+        .then(available => { if (!controller.signal.aborted) setFallback({ cwd, available }); })
+        .catch(() => { if (!controller.signal.aborted) setFallback({ cwd, available: false }); });
+    };
+    check();
+    window.addEventListener("piora:vision-agent-changed", check);
+    return () => {
+      request?.abort();
+      window.removeEventListener("piora:vision-agent-changed", check);
+    };
+  }, [cwd]);
+
+  if (fallback?.cwd === cwd && fallback?.available) return null;
 
   return (
     <div

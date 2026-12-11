@@ -1644,6 +1644,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
         {isProcessingFiles && <div role="status" style={{ marginBottom: 6, color: "var(--text-muted)", fontSize: "var(--text-xs)" }}>{t("chat.processingFiles")}</div>}
         {attachedImages.length > 0 && activeModelOption && activeModelOption.supportsImages === false && (
           <ImageUnsupportedComposerWarning
+            cwd={cwd}
             currentModel={activeModelOption}
             modelOptions={modelOptions}
             disabled={isStreaming}

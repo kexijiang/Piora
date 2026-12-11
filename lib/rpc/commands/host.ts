@@ -21,6 +21,7 @@ export interface RpcCommandHost {
   readonly inner: AgentSessionLike;
   readonly sessionId: string;
   readonly cwd: string;
+  readonly projectRoot: string;
   readonly runtimeProfile: AgentRuntimeProfile;
   readonly uiBridge: ExtensionUiBridge;
   readonly permissions: ToolPermissionBridge;
