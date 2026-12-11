@@ -65,5 +65,5 @@ test("converged cards, segmented controls, theme looks, and desktop extension lo
 
   const desktopExtensions = readFileSync(path.join(componentsDir, "DesktopExtensionsSettings.module.css"), "utf8");
   assert.match(desktopExtensions, /\.extensionCard\s*\{[^}]*background:\s*var\(--bg-panel\)/);
-  assert.match(desktopExtensions, /\.log\s*\{[^}]*white-space:\s*pre-wrap[^}]*word-break:\s*break-all/);
+  assert.match(desktopExtensions, /\.log\s*\{[^}]*white-space:\s*pre-wrap[^}]*overflow-wrap:\s*anywhere/);
 });

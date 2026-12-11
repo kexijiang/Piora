@@ -57,8 +57,9 @@ export class DesktopExtensionRegistry {
   list(): DesktopExtensionEntry[] {
     return manifests.map(manifest => {
       const adapter = this.adapters.get(manifest.id);
+      const state = adapter?.status() ?? null;
       const log = adapter?.log?.();
-      return { manifest, state: adapter ? { ...adapter.status(), ...(log ? { log } : {}) } : null };
+      return { manifest, state: state && log ? { ...state, log } : state };
     });
   }
 

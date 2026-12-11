@@ -32,7 +32,8 @@ export function CharacterBackgroundMotion({
       const reportFailure = (error: unknown) => {
         if (controller.signal.aborted) return;
         setCharacterMotionFailure(id);
-      console.warn(`[piora] Failed to load character motion (${id}):`, error);
+        const action = isPuppet ? "load character puppet wallpaper" : "mount dynamic character wallpaper";
+        console.warn(`[piora] Failed to ${action} (${id}):`, error);
       };
 
       if (isPuppet) {
