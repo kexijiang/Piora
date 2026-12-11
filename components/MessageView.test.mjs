@@ -10,6 +10,8 @@ const jiti = createJiti(import.meta.url, {
   jsx: { runtime: "automatic" },
   tsconfigPaths: true,
   alias: {
+    "../settings/SettingsPrimitives.module.css": fileURLToPath(new URL("../lib/css-module-test-stub.mjs", import.meta.url)),
+    "./ImageUnsupportedNotice.module.css": fileURLToPath(new URL("../lib/css-module-test-stub.mjs", import.meta.url)),
     "./SubagentTaskCard.module.css": fileURLToPath(new URL("../lib/css-module-test-stub.mjs", import.meta.url)),
     "../SubagentTaskCard.module.css": fileURLToPath(new URL("../lib/css-module-test-stub.mjs", import.meta.url)),
     "./ChatContentContextMenu.module.css": fileURLToPath(new URL("../lib/css-module-test-stub.mjs", import.meta.url)),

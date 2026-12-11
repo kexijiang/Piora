@@ -19,13 +19,15 @@ test("native MCP configuration shows live ownership, explicit connection actions
   await new Promise((resolve, reject) => compiler.run((error, stats) => compiler.close(() => error || stats.hasErrors() ? reject(error || Error(stats.toString({ all: false, errors: true }))) : resolve())));
   browser = await chromium.launch({ channel: process.platform === "win32" ? "msedge" : "chromium", headless: true, ...(process.env.PIORA_TEST_BROWSER_EXECUTABLE ? { executablePath: process.env.PIORA_TEST_BROWSER_EXECUTABLE } : {}) });
   const page = await browser.newPage({ viewport: { width: 1100, height: 900 } }), errors = [], mutations = [];
+  const css = (await readFile(path.join(repo, "components/settings/SettingsPrimitives.module.css"), "utf8"))
+    + (await readFile(path.join(repo, "components/PluginsConfig.module.css"), "utf8"));
   let pendingPut, releasePut;
   t.after(() => releasePut?.());
   page.on("pageerror", error => errors.push(error.message)); await page.addInitScript(() => { window.commands = []; });
   const state = { enabled: false, projectTrusted: false, owner: "native", live: true, reloadRequired: false, diagnostics: [], servers: [{ name: "fixture-http", source: "/fixture-agent/mcp.json", scope: "global", enabled: true, exposure: "codemode", transport: "http", endpoint: "https://fixture.invalid", state: "needs-auth", tools: [], resources: false }] };
   await page.route("http://fixture.local/**", async route => {
     const url = new URL(route.request().url());
-    if (url.pathname === "/") { await route.fulfill({ contentType: "text/html", body: '<meta charset="utf-8"><div id="root"></div><script src="/bundle.js"></script>' }); return; }
+    if (url.pathname === "/") { await route.fulfill({ contentType: "text/html", body: '<meta charset="utf-8"><style>*{box-sizing:border-box}' + css + '</style><div id="root"></div><script src="/bundle.js"></script>' }); return; }
     if (url.pathname === "/bundle.js") { await route.fulfill({ contentType: "application/javascript", body: await readFile(path.join(root, "bundle.js"), "utf8") }); return; }
     if (url.pathname === "/fixture-reloaded") { state.reloadRequired = false; state.servers[0].configurationCurrent = true; await route.fulfill({ json: {} }); return; }
     if (url.pathname === "/api/mcp") {
@@ -40,27 +42,42 @@ test("native MCP configuration shows live ownership, explicit connection actions
     await route.fulfill({ status: 404, body: "fixture" });
   });
   await page.goto("http://fixture.local/");
+  const panel = page.locator("[data-native-mcp-settings]");
+  const exposure = page.getByRole("group", { name: "fixture-http Tool exposure" });
+  const editScope = page.getByRole("group", { name: "fixture-http Apply changes to" });
+  const discoverOnDemand = exposure.getByRole("button", { name: "Discover on demand", exact: true });
   await page.evaluate(() => { window.onFixtureCommand = async command => { if (command.type === "reload") await fetch("/fixture-reloaded"); }; }); await page.getByText("Sign-in required", { exact: true }).waitFor();
+  const scopeRowAlignment = await editScope.evaluate(group => {
+    const { children: [copy, controls] } = group.closest(".row");
+    return Math.abs(copy.getBoundingClientRect().top - controls.getBoundingClientRect().top);
+  });
+  assert.ok(scopeRowAlignment <= 1, "settings copy and the controls share a top edge");
+  const switchRowAlignment = await page.getByRole("switch", { name: "fixture-http Server enabled" }).evaluate(button => {
+    const { children: [copy, controls] } = button.closest(".row");
+    const center = element => element.getBoundingClientRect().top + element.getBoundingClientRect().height / 2;
+    return Math.abs(center(copy) - center(controls));
+  });
+  assert.ok(switchRowAlignment <= 1, "a standalone switch and its single-line label stay centered");
   assert.equal(await page.getByRole("button", { name: "Sign in", exact: true }).isDisabled(), true);
-  await page.getByLabel("Enable native MCP connections", { exact: true }).click();
-  await page.waitForFunction(() => document.querySelector("input[type=checkbox]").checked);
+  await page.getByRole("switch", { name: "Enable native MCP connections", exact: true }).click();
+  await page.getByRole("switch", { name: "Enable native MCP connections", checked: true, exact: true }).waitFor();
   await page.getByRole("button", { name: "Reload task", exact: true }).click();
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.getByRole("button", { name: "Reconnect", exact: true }).click();
   assert.deepEqual((await page.evaluate(() => window.commands)).map(c => c.command), [{ type: "reload" }, { type: "prompt", message: "/mcp login fixture-http" }, { type: "prompt", message: "/mcp reconnect fixture-http" }]);
-  await page.getByRole("combobox", { name: "fixture-http Tool exposure" }).selectOption("deferred");
+  await discoverOnDemand.click();
   state.servers[0].configurationCurrent = false;
   await page.getByRole("button", { name: "Refresh status", exact: true }).click();
   await page.getByText("Saved configuration differs from the live connection. Calls are revoked until reload.", { exact: true }).waitFor();
   await page.evaluate(() => window.setFixtureOpen(false));
-  await page.locator("section").waitFor({ state: "detached" });
+  await panel.waitFor({ state: "detached" });
   await page.evaluate(() => window.setFixtureOpen(true));
   await page.getByRole("button", { name: "Reload task", exact: true }).waitFor();
-  assert.equal(await page.getByRole("combobox", { name: "fixture-http Tool exposure" }).inputValue(), "deferred");
+  assert.equal(await discoverOnDemand.getAttribute("aria-pressed"), "true");
   await page.getByRole("button", { name: "Reload task", exact: true }).click();
   await page.getByRole("button", { name: "Reload task", exact: true }).waitFor({ state: "detached" });
   await page.evaluate(() => window.setFixtureOpen(false));
-  await page.locator("section").waitFor({ state: "detached" });
+  await panel.waitFor({ state: "detached" });
   await page.evaluate(() => window.setFixtureOpen(true));
   await page.getByRole("button", { name: "Refresh status", exact: true }).waitFor();
   assert.equal(await page.getByRole("button", { name: "Reload task", exact: true }).count(), 0);
@@ -68,7 +85,7 @@ test("native MCP configuration shows live ownership, explicit connection actions
   await page.getByLabel("Server name", { exact: true }).fill("fixture-private");
   const editor = page.getByLabel("Server definition (strict JSON)", { exact: true });
   await editor.fill('{"url":"https://fixture.invalid/mcp","headers":{"Authorization":"FIXTURE_PRIVATE_HEADER"},"enabled":false}');
-  assert.notEqual(await page.locator('form option[value="project"]').getAttribute("disabled"), null);
+  assert.equal(await page.locator("form").getByRole("group", { name: "Scope", exact: true }).getByRole("button", { name: "Project", exact: true }).isDisabled(), true);
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.waitForFunction(() => document.querySelector("textarea").value === "");
   assert.ok(mutations.some(m => m.config?.headers?.Authorization === "FIXTURE_PRIVATE_HEADER" && m.scope === "global"));
@@ -94,7 +111,7 @@ test("native MCP configuration shows live ownership, explicit connection actions
   await page.waitForFunction(count => window.commands.length === count + 1, commandsBefore);
   assert.equal((await page.evaluate(() => window.commands)).length, commandsBefore + 1);
   await page.evaluate(() => window.setFixtureOpen(false));
-  await page.locator("section").waitFor({ state: "detached" });
+  await panel.waitFor({ state: "detached" });
   await page.evaluate(() => window.setFixtureOpen(true));
   await page.getByRole("button", { name: "Reload task", exact: true }).waitFor();
   await page.evaluate(() => window.releaseFixtureCommand());
@@ -108,7 +125,7 @@ test("native MCP configuration shows live ownership, explicit connection actions
   await page.waitForFunction(() => document.querySelector('button[type="submit"]').disabled);
   await page.getByRole("button", { name: "Refresh status", exact: true }).waitFor();
   await page.evaluate(() => window.setFixtureOpen(false));
-  await page.locator("section").waitFor({ state: "detached" });
+  await panel.waitFor({ state: "detached" });
   await page.evaluate(() => window.setFixtureOpen(true));
   await page.getByRole("button", { name: "Refresh status", exact: true }).waitFor();
   await page.getByLabel("Server name", { exact: true }).fill("fresh-name");
@@ -126,12 +143,12 @@ test("native MCP configuration shows live ownership, explicit connection actions
   await page.getByRole("button", { name: "Refresh status", exact: true }).click();
   await page.getByRole("button", { name: "Create project override", exact: true }).click();
   await page.getByRole("button", { name: "Restore global inheritance", exact: true }).waitFor();
-  assert.equal(await page.getByRole("combobox", { name: "fixture-http Apply changes to" }).inputValue(), "project");
-  await page.getByRole("combobox", { name: "fixture-http Tool exposure" }).selectOption("hidden");
+  assert.equal(await editScope.getByRole("button", { name: "Only this project" }).getAttribute("aria-pressed"), "true");
+  await exposure.getByRole("button", { name: "Hidden", exact: true }).click();
   await page.getByText("Effective in this project: Enabled · Hidden · Source: Project", { exact: true }).waitFor();
   assert.deepEqual(mutations.at(-1), { cwd: "/fixture-workspace", sessionId: "fixture-session", action: "server", scope: "project", name: "fixture-http", exposure: "hidden" });
-  await page.getByRole("combobox", { name: "fixture-http Apply changes to" }).selectOption("global");
-  assert.equal(await page.getByRole("combobox", { name: "fixture-http Tool exposure" }).inputValue(), "deferred");
+  await editScope.getByRole("button", { name: "Global defaults (all projects)", exact: true }).click();
+  assert.equal(await discoverOnDemand.getAttribute("aria-pressed"), "true");
   await page.getByRole("button", { name: "Restore global inheritance", exact: true }).click();
   await page.getByRole("button", { name: "Create project override", exact: true }).waitFor();
   assert.equal(mutations.at(-1).restoreInheritance, true);

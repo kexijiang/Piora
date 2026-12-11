@@ -9,6 +9,8 @@ import {
 import type { UserMessage } from "@/lib/types";
 import { AliIcon } from "../AliIcon";
 import type { ModelOption } from "./shared";
+import controls from "../settings/SettingsPrimitives.module.css";
+import styles from "./ImageUnsupportedNotice.module.css";
 
 interface ComposerWarningProps {
   currentModel: ModelOption;
@@ -171,30 +173,20 @@ export function ImageUnsupportedFailureCard({
     <div
       role="alert"
       data-image-unsupported-card="true"
-      style={{
-        marginTop: -6,
-        marginBottom: 10,
-        padding: "8px 10px",
-        maxWidth: "85%",
-        border: "1px solid rgba(239, 68, 68, 0.32)",
-        borderRadius: "var(--radius-control)",
-        background: "rgba(239, 68, 68, 0.06)",
-        color: "var(--text)",
-        fontSize: "var(--text-xs)",
-        lineHeight: 1.5,
-      }}
+      className={styles.card}
     >
-      <div style={{ fontWeight: 600, color: "var(--status-failed, #dc2626)", marginBottom: 4 }}>
+      <div className={styles.heading}>
+        <AliIcon name="picture" size={15} />
         {t("chat.imageUnsupported.title")}
       </div>
-      <div style={{ overflowWrap: "anywhere", color: "var(--text-muted)" }}>
+      <p className={styles.body}>
         {t("chat.imageUnsupported.body", { model: modelLabel, count: imageCount })}
-      </div>
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: 8 }}>
+      </p>
+      <div className={styles.actions}>
         {onOpenModels && (
           <button
             type="button"
-            className="message-delete-button"
+            className={controls.buttonPrimary}
             data-image-action="open-models"
             disabled={disabled || busy}
             onClick={() => onOpenModels(details?.provider && details?.modelId
@@ -226,15 +218,7 @@ export function ImageUnsupportedFailureCard({
                   .finally(() => setBusy(false));
                 event.target.value = "";
               }}
-              style={{
-                height: 24,
-                padding: "0 6px",
-                borderRadius: "var(--radius-control)",
-                border: "1px solid var(--border)",
-                background: "var(--bg-panel)",
-                color: "var(--text)",
-                fontSize: "var(--text-xs)",
-              }}
+              className={controls.select + " " + styles.select}
             >
               <option value="">{t("chat.imageUnsupported.switchModel")}</option>
               {visionModels.map((item) => (
@@ -244,13 +228,13 @@ export function ImageUnsupportedFailureCard({
               ))}
             </select>
           ) : (
-            <span style={{ color: "var(--text-dim)" }}>{t("chat.imageUnsupported.noVisionModels")}</span>
+            <span className={styles.muted}>{t("chat.imageUnsupported.noVisionModels")}</span>
           )
         )}
         {hasRemainingContent && onRetryWithoutImages && (
           <button
             type="button"
-            className="message-delete-button"
+            className={controls.button}
             data-image-action="remove-and-send"
             disabled={disabled || busy}
             onClick={() => {
@@ -267,7 +251,7 @@ export function ImageUnsupportedFailureCard({
         )}
       </div>
       {actionError && (
-        <div role="alert" style={{ marginTop: 6, color: "var(--status-failed, #dc2626)" }}>
+        <div role="alert" className={styles.actionError}>
           {actionError}
         </div>
       )}

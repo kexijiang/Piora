@@ -80,11 +80,15 @@
 
 .row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
   min-height: var(--settings-row-height, 57px);
   padding: 10px 0;
+}
+
+.row:has(> .rowCopy > .rowTitleLine:only-child):has(> .rowControl > :is(.switch, .select):only-child) {
+  align-items: center;
 }
 
 .rowCopy {

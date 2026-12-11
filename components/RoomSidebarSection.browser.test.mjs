@@ -30,7 +30,8 @@ createRoot(document.getElementById('root')).render(<App/>);`);
   });
   await new Promise((resolve, reject) => compiler.run((error, stats) => compiler.close(() => error || stats.hasErrors() ? reject(error || new Error(stats.toString({ all: false, errors: true }))) : resolve())));
   css = (await readFile(path.join(repo, "app/globals.css"), "utf8")).replace(/^@import.*$/gm, "")
-    + await readFile(path.join(repo, "components/RoomSidebarSection.module.css"), "utf8");
+    + await readFile(path.join(repo, "components/RoomSidebarSection.module.css"), "utf8")
+    + await readFile(path.join(repo, "components/SessionSidebar.module.css"), "utf8");
   browser = await chromium.launch({ channel: process.platform === "win32" ? "msedge" : "chromium", headless: true });
 });
 test.after(async () => { await browser?.close(); if (directory) await rm(directory, { recursive: true, force: true }); });
@@ -58,6 +59,7 @@ async function fixture(locale = "en", initialMode = "network") {
       if (state.mode === "http") return route.fulfill({ status: 503, json: { error: "Internal fixture diagnostic" } });
       if (state.mode === "json") return route.fulfill({ contentType: "application/json", body: "not-json" });
       if (state.mode === "shape") return route.fulfill({ json: { rooms: {} } });
+      if (state.mode === "empty") return route.fulfill({ json: { rooms: [] } });
       if (state.mode === "hold") {
         state.held.push(route);
         if (heldWaiters.length) heldWaiters.shift()(route.request());
@@ -77,6 +79,28 @@ async function fixture(locale = "en", initialMode = "network") {
   const refresh = () => page.getByRole("button", { name: "Refresh fixture", exact: true }).click();
   return { page, state, section, alert, retry, refresh };
 }
+
+test("empty group text and add icon align with the group heading", async () => {
+  const { page, section } = await fixture("zh-CN", "empty");
+  try {
+    const header = section.getByRole("button", { name: "群聊", exact: true });
+    const empty = section.getByRole("button", { name: "组建团队，一起完成工作", exact: true });
+    await empty.waitFor();
+    const textLeft = locator => locator.evaluate(button => {
+      const range = document.createRange();
+      range.selectNodeContents(button.firstChild);
+      return range.getBoundingClientRect().left;
+    });
+    assert.ok(Math.abs(await textLeft(header) - await textLeft(empty)) <= 1);
+    const headerIcon = await section.getByRole("button", { name: "新建群聊", exact: true }).locator("svg").boundingBox();
+    const emptyIcon = await empty.locator("svg").boundingBox();
+    assert.ok(Math.abs((headerIcon.x + headerIcon.width / 2) - (emptyIcon.x + emptyIcon.width / 2)) <= 1);
+    await empty.click();
+    await page.getByRole("dialog").waitFor();
+  } finally {
+    await page.close();
+  }
+});
 
 for (const locale of ["en", "zh-CN"]) {
   test(`group sidebar recovers from failures and isolates creation errors (${locale})`, { timeout: 90000 }, async () => {

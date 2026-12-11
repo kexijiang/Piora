@@ -1,4 +1,6 @@
 export const nativeMcpEn = {
+  "nativeMcp.connectionsSection": "Connection settings",
+  "nativeMcp.serversSection": "Servers",
   "nativeMcp.extension": "Extension",
   "nativeMcp.editScope": "Apply changes to",
   "nativeMcp.allProjects": "Global defaults (all projects)",
@@ -31,6 +33,8 @@ export const nativeMcpEn = {
   "nativeMcp.exposure.direct": "Direct", "nativeMcp.exposure.deferred": "Discover on demand", "nativeMcp.exposure.codemode": "Codemode", "nativeMcp.exposure.hidden": "Hidden",
 };
 export const nativeMcpZh = {
+  "nativeMcp.connectionsSection": "连接设置",
+  "nativeMcp.serversSection": "服务器",
   "nativeMcp.extension": "扩展",
   "nativeMcp.editScope": "修改范围",
   "nativeMcp.allProjects": "全局默认（所有项目）",

@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { sendAgentCommand } from "@/lib/agent-client";
 import { useI18n } from "@/hooks/useI18n";
 import styles from "./PluginsConfig.module.css";
+import { SettingsDisclosure, SettingsPage, SettingsRow, SettingsSection, SettingsSegmented, SettingsSwitch } from "./settings/SettingsPrimitives";
+import controls from "./settings/SettingsPrimitives.module.css";
 
 interface Server {
   name: string; source: string; scope: "global" | "project" | "extension"; override?: string; globalSettings?: { enabled: boolean; exposure: string };
@@ -65,65 +67,132 @@ export function NativeMcpConfig({ cwd, sessionId, onReloaded, onOpenProjectTools
     catch (error) { if (mounted.current && lifetime.current === generation) setError(error instanceof Error ? error.message : "Session reload failed"); }
     finally { if (mounted.current && lifetime.current === generation) { busyRef.current = false; setBusy(false); } }
   };
-  return <section className={styles.nativePanel} aria-labelledby="native-mcp-title" style={{ display: "grid", gap: 14, minWidth: 0 }}>
-    <h3 id="native-mcp-title">{t("nativeMcp.title")}</h3>
-    <p>{t("nativeMcp.description")}</p>
-    {error ? <p role="alert">{error}</p> : null}
-    {!data ? <p>{t("i18n.loading")}</p> : <>
-      <label><input type="checkbox" checked={data.enabled} disabled={busy} onChange={event => { void mutate({ action: "integration", enabled: event.target.checked }); }} /> {t("nativeMcp.enable")}</label>
-      <p>{t("nativeMcp.permissions")}</p>
-      <p>{t("nativeMcp.owner", { owner: data.owner === "native" ? t("nativeMcp.native") : data.owner === "replacement" ? t("nativeMcp.replacement") : t("nativeMcp.notStarted") })}</p>
-      {!data.live ? <p>{t("nativeMcp.noLiveSession")}</p> : null}
-      {data.reloadRequired ? <p>{t("nativeMcp.reloadHint")} <button type="button" disabled={busy || !sessionId} onClick={() => { void reload(); }}>{t("i18n.reloadSession")}</button></p> : null}
-      <button type="button" disabled={busy} onClick={() => { if (!busyRef.current) void load(); }}>{t("nativeMcp.refresh")}</button>
-      {data.servers.length === 0 ? <p>{t("nativeMcp.empty")}</p> : data.servers.map(server => {
-        const editScope = server.scope === "global" ? editScopes[server.name] ?? (server.override ? "project" : "global") : "project";
-        const editing = editScope === "global" ? server.globalSettings ?? server : server;
-        return <details key={`${server.scope}:${server.name}`} className={styles.serverCard} open>
-        <summary className={styles.serverSummary}><strong>{server.name}</strong><span>{server.transport}</span><span>{t(`nativeMcp.state.${server.state}`)}</span></summary>
-        <div className={styles.serverBody}>
-          <p>{server.endpoint}</p>
-          {server.configurationCurrent === false ? <p>{t("nativeMcp.pendingConfiguration")} {server.liveEndpoint ? t("nativeMcp.liveEndpoint", { endpoint: server.liveEndpoint }) : ""}</p> : null}
-          <p>{t("nativeMcp.source", { source: server.source })}</p>
-          {server.override ? <p>{t("nativeMcp.override", { path: server.override })}</p> : null}
-          <p>{t("nativeMcp.effective", { enabled: t(server.enabled !== false ? "nativeMcp.on" : "nativeMcp.off"), exposure: t(`nativeMcp.exposure.${server.exposure}`), scope: t(server.scope === "extension" ? "nativeMcp.extension" : server.override || server.scope === "project" ? "nativeMcp.project" : "nativeMcp.global") })}</p>
-          {server.scope === "extension" ? <button type="button" disabled={busy || !sessionId} onClick={() => { void mutate({ action: "approve-registered", name: server.name, enabled: server.approvalRequired ?? server.state === "approval-required" }); }}>{(server.approvalRequired ?? server.state === "approval-required") ? t("nativeMcp.approve") : t("nativeMcp.revoke")}</button> : <>
-            {server.scope === "global" ? <>
-              <label>{t("nativeMcp.editScope")} <select aria-label={`${server.name} ${t("nativeMcp.editScope")}`} value={editScope} disabled={busy} onChange={event => setEditScopes(current => ({ ...current, [server.name]: event.target.value as "global" | "project" }))}>
-                <option value="global">{t("nativeMcp.allProjects")}</option><option value="project" disabled={!data.projectTrusted}>{t("nativeMcp.onlyProject")}</option>
-              </select></label>
-              <p>{t(editScope === "project" ? "nativeMcp.projectEditHint" : "nativeMcp.globalEditHint")}</p>
-              {!server.override ? <button type="button" disabled={busy || !data.projectTrusted} onClick={() => { void mutate({ action: "server", scope: "project", name: server.name, enabled: server.enabled !== false, exposure: server.exposure }).then(ok => { if (ok) setEditScopes(current => ({ ...current, [server.name]: "project" })); }); }}>{t("nativeMcp.createOverride")}</button> : <button type="button" disabled={busy || !data.projectTrusted} onClick={() => { void mutate({ action: "server", scope: "project", name: server.name, restoreInheritance: true }); }}>{t("nativeMcp.restoreInheritance")}</button>}
-            </> : <p>{t("nativeMcp.fullProjectDefinition")}</p>}
-            <label><input type="checkbox" checked={editing.enabled !== false} disabled={busy} onChange={event => { void mutate({ action: "server", scope: editScope, name: server.name, enabled: event.target.checked }); }} /> {t("nativeMcp.serverEnabled")}</label>
-            <label>{t("nativeMcp.exposure")} <select aria-label={`${server.name} ${t("nativeMcp.exposure")}`} value={editing.exposure} disabled={busy} onChange={event => { void mutate({ action: "server", scope: editScope, name: server.name, exposure: event.target.value }); }}>{exposures.map(exposure => <option key={exposure} value={exposure}>{t(`nativeMcp.exposure.${exposure}`)}</option>)}</select></label>
-          </>}
-          <p>{t("nativeMcp.discoveryHint")}</p>
-          {onOpenProjectTools ? <button type="button" onClick={() => onOpenProjectTools({ name: server.name, toolNames: server.tools.map(tool => tool.name) })}>{t("nativeMcp.openProjectTools")}</button> : null}
-          <p>{t("nativeMcp.liveTools", { count: server.tools.filter(tool => tool.exposure !== "hidden").length })}</p>
-          {server.tools.length ? <ul>{server.tools.map(tool => <li key={tool.name}><code>{tool.name}</code> · {tool.exposure}</li>)}</ul> : null}
-          {server.resources ? <p>{t("nativeMcp.resources")}</p> : null}
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            <button type="button" disabled={busy || !sessionId || !data.enabled || data.owner !== "native" || server.enabled === false || server.configurationCurrent === false || server.connectionAuthorized === false || server.approvalRequired || ["disabled", "approval-required", "closed"].includes(server.state)} onClick={() => { void command(`/mcp reconnect ${server.name}`); }}>{t("nativeMcp.reconnect")}</button>
-            {server.transport === "http" ? <button type="button" disabled={busy || !sessionId || !data.enabled || data.owner !== "native" || server.enabled === false || server.configurationCurrent === false || server.connectionAuthorized === false || server.approvalRequired || ["disabled", "approval-required", "closed"].includes(server.state)} onClick={() => { void command(`/mcp login ${server.name}`); }}>{t("nativeMcp.login")}</button> : null}
-          </div>
-        </div>
-      </details>; })}
-      {data.diagnostics.length ? <ul role="status">{data.diagnostics.map((diagnostic, index) => <li key={index}>{diagnostic}</li>)}</ul> : null}
-      <form style={{ display: "grid", gap: 8 }} onSubmit={event => {
-        event.preventDefault();
-        let config: unknown;
-        try { config = JSON.parse(definition); } catch { setError(t("nativeMcp.invalidJson")); return; }
-        void mutate({ action: "server", name, scope, config }).then(ok => { if (ok) { setDefinition(""); setName(""); } });
-      }}>
-        <h4>{t("nativeMcp.add")}</h4>
-        <label style={{ display: "grid", gap: 6 }}>{t("nativeMcp.name")} <input style={{ width: "100%", minWidth: 0 }} value={name} required maxLength={100} disabled={busy} onChange={event => setName(event.target.value)} /></label>
-        <label style={{ display: "grid", gap: 6 }}>{t("nativeMcp.scope")} <select value={scope} disabled={busy} onChange={event => setScope(event.target.value as "global" | "project")}><option value="global">{t("nativeMcp.global")}</option><option value="project" disabled={!data.projectTrusted}>{t("nativeMcp.project")}</option></select></label>
-        <label>{t("nativeMcp.definition")}<textarea aria-label={t("nativeMcp.definition")} value={definition} required spellCheck={false} disabled={busy} rows={6} onChange={event => setDefinition(event.target.value)} placeholder={'{"command":"node","args":["/path/to/server.mjs"],"enabled":false,"exposure":"codemode"}'} style={{ display: "block", width: "100%", fontFamily: "var(--font-mono)" }} /></label>
-        <p>{t("nativeMcp.privateConfig")}</p>
-        {!data.projectTrusted ? <p>{t("nativeMcp.projectTrust")}</p> : null}
-        <button type="submit" disabled={busy || !name.trim() || !definition.trim()}>{t("i18n.save")}</button>
-      </form>
-    </>}
-  </section>;
+  return (
+    <div className={styles.nativePanel} data-native-mcp-settings>
+      <SettingsPage title={t("nativeMcp.title")} description={t("nativeMcp.description")} actions={data && (
+        <button type="button" className={controls.button} disabled={busy} onClick={() => { if (!busyRef.current) void load(); }}>
+          {t("nativeMcp.refresh")}
+        </button>
+      )}>
+        {error && <p role="alert">{error}</p>}
+        {!data ? <p>{t("i18n.loading")}</p> : <>
+          <SettingsSection title={t("nativeMcp.connectionsSection")}>
+            <SettingsRow title={t("nativeMcp.enable")} description={t("nativeMcp.permissions")}>
+              <SettingsSwitch checked={data.enabled} label={t("nativeMcp.enable")} disabled={busy}
+                onToggle={() => { void mutate({ action: "integration", enabled: !data.enabled }); }} />
+            </SettingsRow>
+            <SettingsRow
+              title={t("nativeMcp.owner", { owner: t(data.owner === "native" ? "nativeMcp.native" : data.owner === "replacement" ? "nativeMcp.replacement" : "nativeMcp.notStarted") })}
+              description={!data.live ? t("nativeMcp.noLiveSession") : undefined}
+            />
+            {data.reloadRequired && <SettingsRow title={t("nativeMcp.reloadHint")}>
+              <button type="button" className={controls.button} disabled={busy || !sessionId} onClick={() => { void reload(); }}>{t("i18n.reloadSession")}</button>
+            </SettingsRow>}
+          </SettingsSection>
+
+          <SettingsSection title={t("nativeMcp.serversSection")}>
+            <div className={styles.nativeServerList}>
+              {data.servers.length === 0 ? <p>{t("nativeMcp.empty")}</p> : data.servers.map(server => {
+                const editScope = server.scope === "global" ? editScopes[server.name] ?? (server.override ? "project" : "global") : "project";
+                const editing = editScope === "global" ? server.globalSettings ?? server : server;
+                const exposedToolCount = server.tools.filter(tool => tool.exposure !== "hidden").length;
+                const approvalRequired = server.approvalRequired ?? server.state === "approval-required";
+                const connectionDisabled = busy || !sessionId || !data.enabled || data.owner !== "native"
+                  || server.enabled === false || server.configurationCurrent === false || server.connectionAuthorized === false
+                  || server.approvalRequired || ["disabled", "approval-required", "closed"].includes(server.state);
+                return (
+                  <SettingsDisclosure key={server.scope + ":" + server.name} defaultOpen summary={server.name} meta={
+                    <span className={styles.nativeMeta}>
+                      <span>{server.transport}</span>
+                      <span className={styles.statusBadge}>{t("nativeMcp.state." + server.state)}</span>
+                      <span className={controls.rowBadge}>{t("nativeMcp.liveTools", { count: exposedToolCount })}</span>
+                    </span>
+                  }>
+                    <div className={styles.nativeServerDetails}>
+                      <p>{server.endpoint}</p>
+                      {server.configurationCurrent === false && <p>{t("nativeMcp.pendingConfiguration")} {server.liveEndpoint ? t("nativeMcp.liveEndpoint", { endpoint: server.liveEndpoint }) : ""}</p>}
+                      <p>{t("nativeMcp.source", { source: server.source })}</p>
+                      {server.override && <p>{t("nativeMcp.override", { path: server.override })}</p>}
+                      <p>{t("nativeMcp.effective", {
+                        enabled: t(server.enabled !== false ? "nativeMcp.on" : "nativeMcp.off"),
+                        exposure: t("nativeMcp.exposure." + server.exposure),
+                        scope: t(server.scope === "extension" ? "nativeMcp.extension" : server.override || server.scope === "project" ? "nativeMcp.project" : "nativeMcp.global"),
+                      })}</p>
+                    </div>
+                    {server.scope === "extension" ? <div className={styles.nativeActions}>
+                      <button type="button" className={controls.button} disabled={busy || !sessionId}
+                        onClick={() => { void mutate({ action: "approve-registered", name: server.name, enabled: approvalRequired }); }}>
+                        {t(approvalRequired ? "nativeMcp.approve" : "nativeMcp.revoke")}
+                      </button>
+                    </div> : <>
+                      {server.scope === "global" ? <SettingsRow title={t("nativeMcp.editScope")} description={t(editScope === "project" ? "nativeMcp.projectEditHint" : "nativeMcp.globalEditHint")}>
+                        <SettingsSegmented
+                          value={editScope} disabled={busy} ariaLabel={server.name + " " + t("nativeMcp.editScope")}
+                          options={[
+                            { value: "global", label: t("nativeMcp.allProjects") },
+                            { value: "project", label: t("nativeMcp.onlyProject"), disabled: !data.projectTrusted },
+                          ]}
+                          onChange={value => setEditScopes(current => ({ ...current, [server.name]: value }))}
+                        />
+                        {server.override
+                          ? <button type="button" className={controls.button} disabled={busy || !data.projectTrusted} onClick={() => { void mutate({ action: "server", scope: "project", name: server.name, restoreInheritance: true }); }}>{t("nativeMcp.restoreInheritance")}</button>
+                          : <button type="button" className={controls.button} disabled={busy || !data.projectTrusted} onClick={() => { void mutate({ action: "server", scope: "project", name: server.name, enabled: server.enabled !== false, exposure: server.exposure }).then(ok => { if (ok) setEditScopes(current => ({ ...current, [server.name]: "project" })); }); }}>{t("nativeMcp.createOverride")}</button>}
+                      </SettingsRow> : <p>{t("nativeMcp.fullProjectDefinition")}</p>}
+                      <SettingsRow title={t("nativeMcp.serverEnabled")}>
+                        <SettingsSwitch checked={editing.enabled !== false} label={server.name + " " + t("nativeMcp.serverEnabled")} disabled={busy}
+                          onToggle={() => { void mutate({ action: "server", scope: editScope, name: server.name, enabled: editing.enabled === false }); }} />
+                      </SettingsRow>
+                      <SettingsRow title={t("nativeMcp.exposure")} description={t("nativeMcp.discoveryHint")}>
+                        <SettingsSegmented
+                          value={editing.exposure} disabled={busy} ariaLabel={server.name + " " + t("nativeMcp.exposure")}
+                          options={exposures.map(exposure => ({ value: exposure, label: t("nativeMcp.exposure." + exposure) }))}
+                          onChange={exposure => { void mutate({ action: "server", scope: editScope, name: server.name, exposure }); }}
+                        />
+                      </SettingsRow>
+                    </>}
+                    {server.tools.length ? <ul className={styles.toolList}>{server.tools.map(tool => <li key={tool.name}><code>{tool.name}</code> · {tool.exposure}</li>)}</ul> : null}
+                    {server.resources && <p>{t("nativeMcp.resources")}</p>}
+                    <div className={styles.nativeActions}>
+                      <button type="button" className={controls.button} disabled={connectionDisabled} onClick={() => { void command("/mcp reconnect " + server.name); }}>{t("nativeMcp.reconnect")}</button>
+                      {server.transport === "http" && <button type="button" className={controls.button} disabled={connectionDisabled} onClick={() => { void command("/mcp login " + server.name); }}>{t("nativeMcp.login")}</button>}
+                      {onOpenProjectTools && <button type="button" className={controls.button} onClick={() => onOpenProjectTools({ name: server.name, toolNames: server.tools.map(tool => tool.name) })}>{t("nativeMcp.openProjectTools")}</button>}
+                    </div>
+                  </SettingsDisclosure>
+                );
+              })}
+            </div>
+          </SettingsSection>
+          {data.diagnostics.length ? <ul role="status">{data.diagnostics.map((diagnostic, index) => <li key={index}>{diagnostic}</li>)}</ul> : null}
+
+          <form onSubmit={event => {
+            event.preventDefault();
+            let config: unknown;
+            try { config = JSON.parse(definition); } catch { setError(t("nativeMcp.invalidJson")); return; }
+            void mutate({ action: "server", name, scope, config }).then(ok => { if (ok) { setDefinition(""); setName(""); } });
+          }}>
+            <SettingsSection title={t("nativeMcp.add")}>
+              <SettingsRow title={t("nativeMcp.name")}>
+                <input className={controls.input} aria-label={t("nativeMcp.name")} value={name} required maxLength={100} disabled={busy} onChange={event => setName(event.target.value)} />
+              </SettingsRow>
+              <SettingsRow title={t("nativeMcp.scope")} description={!data.projectTrusted ? t("nativeMcp.projectTrust") : undefined}>
+                <SettingsSegmented
+                  ariaLabel={t("nativeMcp.scope")} value={scope} disabled={busy}
+                  options={[{ value: "global", label: t("nativeMcp.global") }, { value: "project", label: t("nativeMcp.project"), disabled: !data.projectTrusted }]}
+                  onChange={setScope}
+                />
+              </SettingsRow>
+              <label className={styles.nativeDefinition}>
+                <span>{t("nativeMcp.definition")}</span>
+                <textarea className={controls.input} aria-label={t("nativeMcp.definition")} value={definition} required spellCheck={false} disabled={busy} rows={6}
+                  onChange={event => setDefinition(event.target.value)} placeholder={'{"command":"node","args":["/path/to/server.mjs"],"enabled":false,"exposure":"codemode"}'} />
+              </label>
+              <SettingsRow title={t("nativeMcp.privateConfig")}>
+                <button type="submit" className={controls.buttonPrimary} disabled={busy || !name.trim() || !definition.trim()}>{t("i18n.save")}</button>
+              </SettingsRow>
+            </SettingsSection>
+          </form>
+        </>}
+      </SettingsPage>
+    </div>
+  );
 }

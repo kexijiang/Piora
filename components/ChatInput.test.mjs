@@ -10,6 +10,8 @@ const jiti = createJiti(import.meta.url, {
   jsx: { runtime: "automatic" },
   tsconfigPaths: true,
   alias: {
+    "../settings/SettingsPrimitives.module.css": fileURLToPath(new URL("../lib/css-module-test-stub.mjs", import.meta.url)),
+    "./ImageUnsupportedNotice.module.css": fileURLToPath(new URL("../lib/css-module-test-stub.mjs", import.meta.url)),
     "./ToolPermissionControl.module.css": fileURLToPath(new URL("../lib/css-module-test-stub.mjs", import.meta.url)),
     "./MemePicker.module.css": fileURLToPath(new URL("../lib/css-module-test-stub.mjs", import.meta.url)),
     "./ChatCommandCard.module.css": fileURLToPath(new URL("../lib/css-module-test-stub.mjs", import.meta.url)),
@@ -138,22 +140,18 @@ test("uses one composer chip for model and reasoning without a speed setting", (
 
   assert.match(html, /class="model-settings-trigger-label">GPT-5/);
   assert.match(html, /class="model-settings-trigger-reasoning">高/);
-  const modelTrigger = chatInputSource.slice(chatInputSource.indexOf('className={`model-settings-trigger'), chatInputSource.indexOf('{modelDropdownOpen && modelDropdownRect'));
+  const modelTrigger = chatInputSource.slice(chatInputSource.indexOf('className={`model-settings-trigger'), chatInputSource.indexOf('{dropdownOpen && dropdownRect'));
   assert.doesNotMatch(modelTrigger, /name="arrowdown"/);
+  assert.match(modelTrigger, /title=\{dropdownOpen \? undefined/);
   assert.match(chatInputSource, /createPortal\(/);
-  assert.match(chatInputSource, /model-settings-row-value/);
-  assert.match(chatInputSource, /desktopPanelLeft/);
-  assert.match(chatInputSource, /submenuOpensRight/);
-  assert.match(chatInputSource, /width: submenuWidth/);
-  assert.match(chatInputSource, /className="model-settings-row-label"/);
+  assert.match(chatInputSource, /Math\.min\(320, viewportWidth - 16\)/);
+  assert.match(chatInputSource, /className="model-settings-tabs"/);
   assert.match(chatInputSource, /className="model-settings-choice-icon"/);
   assert.match(chatInputSource, /className="model-settings-choice-label"/);
-  assert.match(globalCss, /\.model-settings-row-label\s*\{[^}]*flex:\s*0 0 auto;[^}]*white-space:\s*nowrap;/s);
-  assert.match(globalCss, /\.model-settings-row-value\s*\{[^}]*flex:\s*1 1 auto;[^}]*text-overflow:\s*ellipsis;[^}]*white-space:\s*nowrap;/s);
+  assert.match(globalCss, /\.model-settings-subview\s*\{[^}]*overflow-y:\s*auto;/s);
   assert.doesNotMatch(globalCss, /\.model-settings-choice\s*>\s*span:not/);
   assert.doesNotMatch(chatInputSource, /chat\.speed|model-settings-speed/);
-  const modelRoot = chatInputSource.slice(chatInputSource.indexOf('className="model-settings-root"'), chatInputSource.indexOf('{!isStreaming && onCompact'));
-  assert.doesNotMatch(modelRoot, /name="arrowright"/);
+  assert.doesNotMatch(chatInputSource, /model-settings-submenu|submenuOpensRight/);
 });
 
 test("filters model options by name, id, provider and channel name", () => {

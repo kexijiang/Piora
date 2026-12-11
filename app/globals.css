@@ -1941,6 +1941,8 @@ select:focus:enabled {
 
 .model-settings-popover {
   z-index: 620;
+  display: flex;
+  flex-direction: column;
   border: 1px solid var(--border-soft);
   border-radius: var(--radius-surface);
   background: var(--surface-raised);
@@ -1949,15 +1951,57 @@ select:focus:enabled {
   animation: composer-action-menu-in 120ms ease-out;
 }
 
-.model-settings-root,
-.model-settings-subview {
-  position: relative;
+.model-settings-root {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
   padding: 5px;
 }
 
+.model-settings-subview {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.model-settings-subview .model-settings-list {
+  max-height: none;
+  overflow: visible;
+}
+
+.model-settings-tabs {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 3px;
+  padding: 3px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.model-settings-tabs > button {
+  min-width: 0;
+  flex: 1;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.model-settings-tabs > button:is(:hover, [aria-pressed="true"]) {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.model-settings-tabs > button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 .model-settings-row,
-.model-settings-choice,
-.model-settings-back {
+.model-settings-choice {
   display: flex;
   width: 100%;
   min-width: 0;
@@ -1977,41 +2021,22 @@ select:focus:enabled {
   font-size: var(--text-sm);
 }
 
-.model-settings-row-label {
-  flex: 0 0 auto;
-  white-space: nowrap;
-}
-
 .model-settings-row:hover,
 .model-settings-row:focus-visible,
-.model-settings-row.is-active,
 .model-settings-choice:hover,
-.model-settings-choice:focus-visible,
-.model-settings-back:hover,
-.model-settings-back:focus-visible {
+.model-settings-choice:focus-visible {
   outline: none;
   background: var(--bg-hover);
   color: var(--text);
 }
 
-.model-settings-row-value {
-  overflow: hidden;
-  min-width: 0;
-  flex: 1 1 auto;
-  margin-left: auto;
-  color: var(--text-dim);
-  text-align: right;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .model-settings-row > svg,
-.model-settings-choice > svg,
-.model-settings-back > svg {
+.model-settings-choice > svg {
   flex: 0 0 auto;
 }
 
 .model-settings-footer {
+  flex: 0 0 auto;
   margin-top: 4px;
   padding-top: 4px;
   border-top: 1px solid var(--border-soft);
@@ -2268,30 +2293,6 @@ select:focus:enabled {
   }
 }
 
-.model-settings-submenu {
-  position: absolute;
-  right: calc(100% + 7px);
-  bottom: -1px;
-  display: flex;
-  width: min(292px, calc(100vw - 270px));
-  min-width: 240px;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius-surface);
-  background: var(--surface-raised);
-  box-shadow: var(--shadow-popover);
-  animation: composer-action-menu-in 100ms ease-out;
-}
-
-.model-settings-submenu-title {
-  flex: 0 0 auto;
-  padding: 9px 11px 6px;
-  color: var(--text-dim);
-  font-size: var(--text-xs);
-  font-weight: 620;
-}
-
 .model-settings-list {
   min-height: 0;
   max-height: min(390px, calc(100dvh - 150px));
@@ -2419,16 +2420,6 @@ select:focus:enabled {
   padding: 12px 9px;
   color: var(--text-dim);
   font-size: var(--text-sm);
-}
-
-.model-settings-back {
-  gap: 8px;
-  min-height: 34px;
-  margin-bottom: 3px;
-  padding: 7px 8px;
-  color: var(--text);
-  font-size: var(--text-sm);
-  font-weight: 620;
 }
 
 @media (max-width: 700px) {
@@ -5996,8 +5987,7 @@ span.linenumber {
   box-shadow: var(--floating-shadow);
 }
 
-.model-settings-popover,
-.model-settings-submenu {
+.model-settings-popover {
   background: var(--selection-background);
   border-color: var(--selection-border);
   -webkit-backdrop-filter: var(--selection-filter);

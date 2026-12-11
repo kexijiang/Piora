@@ -76,8 +76,9 @@ export function ModelSettingsMenu({
 }: ModelSettingsMenuProps) {
   const { t } = useI18n();
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const modelsRowRef = useRef<HTMLButtonElement>(null);
-  const focusAfterRender = useRef<"root" | "models" | null>(null);
+  const focusOnOpen = useRef(false);
+  const canChangeReasoning = Boolean(onThinkingLevelChange && !isAutoModelSelection);
+  const section = canChangeReasoning && menuSection === "reasoning" ? "reasoning" : "models";
   const focusModelChoices = useCallback(() => {
     const panel = panelRef.current;
     const first = panel?.querySelector<HTMLInputElement>(".model-settings-search input")
@@ -86,20 +87,10 @@ export function ModelSettingsMenu({
   }, [panelRef]);
 
   useLayoutEffect(() => {
-    const target = focusAfterRender.current;
-    focusAfterRender.current = null;
-    if (target === "root") modelsRowRef.current?.focus();
-    if (target === "models") focusModelChoices();
-  }, [dropdownOpen, focusModelChoices, menuSection]);
-
-  const openModelChoices = (fromKeyboard: boolean) => {
-    if (fromKeyboard && menuSection === "models") {
-      focusModelChoices();
-      return;
-    }
-    if (fromKeyboard) focusAfterRender.current = "models";
-    onSelectSection("models");
-  };
+    if (!dropdownOpen || !focusOnOpen.current) return;
+    focusOnOpen.current = false;
+    focusModelChoices();
+  }, [dropdownOpen, focusModelChoices]);
 
   return (
     <div ref={dropdownRef} className="model-settings-control">
@@ -108,7 +99,7 @@ export function ModelSettingsMenu({
         type="button"
         className={`model-settings-trigger${dropdownOpen ? " is-open" : ""}`}
         onClick={(event) => {
-          if (!dropdownOpen && event.detail === 0) focusAfterRender.current = "root";
+          focusOnOpen.current = !dropdownOpen && event.detail === 0;
           const rect = event.currentTarget.getBoundingClientRect();
           onToggleDropdown({ top: rect.top, left: rect.left, width: rect.width });
         }}
@@ -116,7 +107,7 @@ export function ModelSettingsMenu({
         aria-haspopup="menu"
         aria-expanded={dropdownOpen}
         aria-label={currentName ? t("chat.selectCurrentModel", { model: currentName }) : t("chat.selectModel")}
-        title={currentName ?? (modelOptions.length > 0 ? t("chat.selectModel") : t("chat.noModels"))}
+        title={dropdownOpen ? undefined : currentName ?? (modelOptions.length > 0 ? t("chat.selectModel") : t("chat.noModels"))}
       >
         <ModelProviderIcon
           provider={isAutoModelSelection ? undefined : model?.provider}
@@ -136,22 +127,14 @@ export function ModelSettingsMenu({
         const viewportWidth = window.visualViewport?.width ?? window.innerWidth;
         const bottom = viewportHeight - dropdownRect.top + 7;
         const maxH = Math.max(160, Math.min(dropdownRect.top - 12, viewportHeight * 0.68));
-        const desktopPanelWidth = 230;
+        const desktopPanelWidth = Math.min(320, viewportWidth - 16);
         const desktopPanelLeft = Math.min(
           Math.max(8, dropdownRect.left),
           Math.max(8, viewportWidth - desktopPanelWidth - 8),
         );
-        const submenuLeftSpace = desktopPanelLeft - 8;
-        const submenuRightSpace = viewportWidth - desktopPanelLeft - desktopPanelWidth - 8;
-        const submenuOpensRight = submenuRightSpace >= submenuLeftSpace;
-        const submenuWidth = Math.min(
-          292,
-          Math.max(160, (submenuOpensRight ? submenuRightSpace : submenuLeftSpace) - 7),
-        );
         const panelPos: React.CSSProperties = isMobile
           ? { left: 8, right: 8, maxWidth: "calc(100vw - 16px)" }
           : { left: desktopPanelLeft, right: "auto", width: desktopPanelWidth };
-        const visibleSection = isMobile ? menuSection : null;
         const selectableThinkingLevels = THINKING_LEVELS.filter((level) => (
           !availableThinkingLevels || level === "auto" || availableThinkingLevels.includes(level)
         ));
@@ -205,105 +188,55 @@ export function ModelSettingsMenu({
             onKeyDown={(event) => {
               if (event.key !== "Escape") return;
               event.stopPropagation();
-              if (menuSection) {
-                if (menuSection === "models") focusAfterRender.current = "root";
-                onSelectSection(null);
-              } else {
-                onCloseDropdown();
-                triggerRef.current?.focus();
-              }
+              onCloseDropdown();
+              triggerRef.current?.focus();
             }}
           >
-            {visibleSection ? (
-              <div className="model-settings-subview" role="menu">
-                <button type="button" className="model-settings-back" onClick={() => { onSelectSection(null); onModelFilterChange(""); }}>
-                  <AliIcon name="arrowleft" size={13} />
-                  <span>{visibleSection === "models" ? t("i18n.model") : t("chat.reasoningEffort")}</span>
+            <div className="model-settings-root">
+              {canChangeReasoning && <div className="model-settings-tabs" role="group" aria-label={t("chat.selectModel")}>
+                <button type="button" aria-pressed={section === "models"} onClick={() => onSelectSection("models")}>
+                  {t("i18n.model")}
                 </button>
-                {visibleSection === "models" ? renderModelChoices() : renderReasoningChoices()}
+                <button type="button" aria-pressed={section === "reasoning"} onClick={() => onSelectSection("reasoning")}>
+                  {t("chat.reasoningEffort")}
+                </button>
+              </div>}
+              <div className="model-settings-subview" role="menu" aria-label={section === "models" ? t("i18n.model") : t("chat.reasoningEffort")}>
+                {section === "models" ? renderModelChoices() : renderReasoningChoices()}
               </div>
-            ) : (
-              <div className="model-settings-root" role="menu">
-                <button
-                  ref={modelsRowRef}
-                  type="button"
-                  className={`model-settings-row${menuSection === "models" ? " is-active" : ""}`}
-                  onMouseEnter={() => { if (!isMobile) onSelectSection("models"); }}
-                  onClick={event => openModelChoices(event.detail === 0)}
-                  onKeyDown={event => {
-                    if (event.key !== "ArrowRight" || event.altKey || event.ctrlKey || event.metaKey) return;
-                    event.preventDefault();
-                    openModelChoices(true);
-                  }}
-                  role="menuitem"
-                >
-                  <span className="model-settings-row-label">{t("i18n.model")}</span>
-                  <span className="model-settings-row-value">{currentName ?? t("chat.selectModel")}</span>
-                </button>
-                {onThinkingLevelChange && !isAutoModelSelection ? (
-                  <button
-                    type="button"
-                    className={`model-settings-row${menuSection === "reasoning" ? " is-active" : ""}`}
-                    onMouseEnter={() => { if (!isMobile) onSelectSection("reasoning"); }}
-                    onClick={() => onSelectSection("reasoning")}
-                    role="menuitem"
-                  >
-                    <span className="model-settings-row-label">{t("chat.reasoningEffort")}</span>
-                    <span className="model-settings-row-value">{thinkingLevelLabel}</span>
-                  </button>
-                ) : null}
-                {!isStreaming && onCompact ? (
-                  <div className="model-settings-footer">
-                    {isCompacting ? (
-                      <div className="model-settings-compaction" role="status" aria-live="polite">
-                        <span className="model-settings-compaction-spinner" aria-hidden="true" />
-                        <span className="model-settings-compaction-label">{t("chat.compacting")}</span>
-                        <button
-                          type="button"
-                          className="model-settings-compaction-stop"
-                          onClick={onAbortCompaction}
-                          title={t("chat.stopCompaction")}
-                          aria-label={t("chat.stopCompaction")}
-                        >
-                          <AliIcon name="stop" size={10} />
-                        </button>
-                      </div>
-                    ) : (
+              {!isStreaming && onCompact ? (
+                <div className="model-settings-footer">
+                  {isCompacting ? (
+                    <div className="model-settings-compaction" role="status" aria-live="polite">
+                      <span className="model-settings-compaction-spinner" aria-hidden="true" />
+                      <span className="model-settings-compaction-label">{t("chat.compacting")}</span>
                       <button
                         type="button"
-                        className="model-settings-row"
-                        onClick={() => {
-                          onCloseDropdown();
-                          onCompact();
-                        }}
-                        title={t("chat.compactContext")}
+                        className="model-settings-compaction-stop"
+                        onClick={onAbortCompaction}
+                        title={t("chat.stopCompaction")}
+                        aria-label={t("chat.stopCompaction")}
                       >
-                        <span>{t("chat.compactContext")}</span>
-                        <AliIcon name="shrink" size={12} />
+                        <AliIcon name="stop" size={10} />
                       </button>
-                    )}
-                  </div>
-                ) : null}
-                {!isMobile && menuSection ? (
-                  <div
-                    className="model-settings-submenu"
-                    role="menu"
-                    style={{
-                      maxHeight: maxH,
-                      width: submenuWidth,
-                      ...(submenuOpensRight
-                        ? { left: "calc(100% + 7px)", right: "auto" }
-                        : { right: "calc(100% + 7px)", left: "auto" }),
-                    }}
-                  >
-                    <div className="model-settings-submenu-title">
-                      {menuSection === "models" ? t("i18n.model") : t("chat.reasoningEffort")}
                     </div>
-                    {menuSection === "models" ? renderModelChoices() : renderReasoningChoices()}
-                  </div>
-                ) : null}
-              </div>
-            )}
+                  ) : (
+                    <button
+                      type="button"
+                      className="model-settings-row"
+                      onClick={() => {
+                        onCloseDropdown();
+                        onCompact();
+                      }}
+                      title={t("chat.compactContext")}
+                    >
+                      <span>{t("chat.compactContext")}</span>
+                      <AliIcon name="shrink" size={12} />
+                    </button>
+                  )}
+                </div>
+              ) : null}
+            </div>
           </div>,
           document.body,
         );

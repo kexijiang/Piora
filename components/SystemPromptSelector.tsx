@@ -120,14 +120,19 @@ export function SystemPromptSelector({ selection, binding, sessionId, disabled =
   }, [open, position]);
 
   const defaultTemplate = catalog?.templates.find((template) => template.id === catalog.defaultTemplateId);
+  const defaultName = defaultTemplate?.name ?? t("system.piDefault");
+  const defaultSubtitle = defaultTemplate
+    ? [t("system.defaultPreset"), t(defaultTemplate.applyMode === "append" ? "system.applyMode.badgeAppend" : "system.applyMode.badgeReplace")].join(" · ")
+    : t("system.defaultPreset");
   const selectedTemplateExists = selection.mode === "template"
     && Boolean(catalog?.templates.some((template) => template.id === selection.templateId));
   const label = selection.mode === "template"
     ? catalog?.templates.find((template) => template.id === selection.templateId)?.name
       ?? binding?.templateName
       ?? t("system.snapshot")
-    : defaultTemplate?.name ?? t("system.piDefault");
+    : defaultTemplate ? t("system.defaultOption", { name: defaultName }) : defaultName;
   const selectedValue = selectionValue(selection);
+  const defaultRowSelected = selectedValue === DEFAULT_VALUE || selectedValue === defaultTemplate?.id;
   const unavailableSnapshot = selection.mode === "template" && !selectedTemplateExists;
   const snapshotKey = sessionId && binding?.promptDeferred ? sessionId + ":" + binding.revision : null;
   const bindingRevision = binding?.revision;
@@ -154,8 +159,8 @@ export function SystemPromptSelector({ selection, binding, sessionId, disabled =
     : t("system.emptyTemplate"));
   const isDisabled = disabled || loading;
   const matches = (name: string, prompt: string) => `${name} ${prompt}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
-  const templates = catalog?.templates.filter(template => matches(template.name, template.prompt)) ?? [];
-  const showDefault = matches(defaultTemplate?.name ?? t("system.piDefault"), t("system.defaultPreset"));
+  const templates = catalog?.templates.filter(template => template.id !== defaultTemplate?.id && matches(template.name, template.prompt)) ?? [];
+  const showDefault = matches(defaultName, [defaultSubtitle, defaultTemplate?.prompt ?? ""].join(" "));
   const previewTemplate = catalog?.templates.find(template => template.id === previewId);
   const previewName = previewId === DEFAULT_VALUE ? defaultTemplate?.name ?? t("system.piDefault") : previewTemplate?.name ?? binding?.templateName ?? t("system.snapshot");
   const previewText = previewId === DEFAULT_VALUE ? defaultTemplate?.prompt || t("system.piDefaultDescription") : previewTemplate?.prompt || snapshotDisplay;
@@ -223,16 +228,16 @@ export function SystemPromptSelector({ selection, binding, sessionId, disabled =
         {showDefault ? <button
           type="button"
           role="option"
-          aria-selected={selectedValue === DEFAULT_VALUE}
+          aria-selected={defaultRowSelected}
           onClick={() => select({ mode: "default" })}
           onFocus={() => setPreviewId(DEFAULT_VALUE)} onMouseEnter={() => setPreviewId(DEFAULT_VALUE)}
         >
           <span className={styles.optionIcon}><AliIcon name="setting" size={15} /></span>
           <span className={styles.optionCopy}>
-            <strong>{defaultTemplate?.name ?? t("system.piDefault")}</strong>
-            <small>{t("system.defaultPreset")}</small>
+            <strong>{defaultName}</strong>
+            <small>{defaultSubtitle}</small>
           </span>
-          {selectedValue === DEFAULT_VALUE ? <AliIcon name="check" size={15} /> : null}
+          {defaultRowSelected ? <AliIcon name="check" size={15} /> : null}
         </button> : null}
         {templates.map((template) => (
           <button

@@ -133,7 +133,7 @@ export function SettingsSegmented<T extends string>({
   onChange,
 }: {
   value: T;
-  options: readonly { value: T; label: string }[];
+  options: readonly { value: T; label: string; disabled?: boolean }[];
   ariaLabel?: string;
   ariaLabelledBy?: string;
   ariaDescribedBy?: string;
@@ -154,7 +154,7 @@ export function SettingsSegmented<T extends string>({
           type="button"
           className={styles.segmentedButton}
           aria-pressed={value === option.value}
-          disabled={disabled}
+          disabled={disabled || option.disabled}
           onClick={() => onChange(option.value)}
         >
           {option.label}

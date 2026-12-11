@@ -45,6 +45,8 @@ test("new and existing conversations can select an isolated prompt snapshot", ()
   assert.match(chatWindow, /toolbarControl=\{composerToolbarControl\}/);
   assert.match(selector, /system\.searchTemplates/);
   assert.match(selector, /system\.previewTemplate/);
+  assert.match(selector, /template\.id !== defaultTemplate\?\.id/);
+  assert.match(selector, /system\.defaultOption/);
   assert.match(sessionRoute, /createSessionSystemPromptBinding/);
   assert.match(manager, /resolveSessionSystemPrompt/);
   assert.match(manager, /resolveSessionAppendTemplatePrompt/);

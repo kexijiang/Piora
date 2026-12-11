@@ -1,0 +1,26 @@
+.card {
+  display: grid;
+  gap: 8px;
+  max-inline-size: min(100%, 44em);
+  margin: 0 0 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--bg-panel);
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+}
+
+.heading svg { flex: 0 0 auto; color: var(--text-muted); }
+.body { margin: 0; color: var(--text-muted); line-height: 1.5; overflow-wrap: anywhere; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.select { max-inline-size: 100%; }
+.muted { color: var(--text-dim); }
+.actionError { color: var(--status-failed, #dc2626); }

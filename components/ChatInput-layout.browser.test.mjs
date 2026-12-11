@@ -12,7 +12,8 @@ const repo = path.resolve(import.meta.dirname, "..");
 
 async function verifyModelProviderChoices(page, trigger, locale) {
   const panel = page.locator(".model-settings-popover");
-  const modelsRow = panel.getByRole("menuitem", { name: locale === "zh-CN" ? /^模型/ : /^Model/ });
+  const modelTab = panel.getByRole("button", { name: locale === "zh-CN" ? "模型" : "Model", exact: true });
+  const reasoningTab = panel.getByRole("button", { name: locale === "zh-CN" ? "推理强度" : "Reasoning effort", exact: true });
   const group = provider => panel.getByRole("menuitem", { name: provider, exact: true });
   const deepseek = group("deepseek");
   const alpha = group("alpha-channel");
@@ -20,6 +21,15 @@ async function verifyModelProviderChoices(page, trigger, locale) {
   const choices = panel.getByRole("menuitemradio");
   const search = panel.locator(".model-settings-search input");
   const focused = locator => locator.evaluate(element => document.activeElement === element);
+
+  assert.equal(await trigger.getAttribute("title"), null, "the open picker suppresses the trigger tooltip");
+  assert.equal(await modelTab.getAttribute("aria-pressed"), "true");
+  await reasoningTab.hover();
+  assert.equal(await modelTab.getAttribute("aria-pressed"), "true", "hover keeps the model list open");
+  await reasoningTab.click();
+  assert.equal(await reasoningTab.getAttribute("aria-pressed"), "true");
+  await panel.locator(".model-settings-reasoning-choice").first().waitFor();
+  await modelTab.click();
 
   assert.equal(await deepseek.count(), 1, "each provider has an interactive heading");
   assert.equal(await deepseek.getAttribute("aria-expanded"), "false");
@@ -64,14 +74,9 @@ async function verifyModelProviderChoices(page, trigger, locale) {
   assert.equal(await choices.count(), 16, "clearing search restores the browsing state");
 
   await page.keyboard.press("Escape");
-  assert.equal(await focused(modelsRow), true);
-  await page.keyboard.press("Escape");
   await panel.waitFor({ state: "hidden" });
   assert.equal(await focused(trigger), true);
   await page.keyboard.press("Enter");
-  await modelsRow.waitFor();
-  assert.equal(await focused(modelsRow), true);
-  await page.keyboard.press("ArrowRight");
   await search.waitFor();
   assert.equal(await focused(search), true);
   assert.equal(await alpha.getAttribute("aria-expanded"), "true");
@@ -262,7 +267,6 @@ createRoot(document.getElementById("root")).render(<App/>);`);
       const modelTrigger = conversation.locator(".model-settings-trigger:not([data-permission-trigger])");
       await modelTrigger.click();
       await page.locator(".model-settings-popover").waitFor();
-      await page.getByRole("menuitem", { name: locale === "zh-CN" ? /^模型/ : /^Model/ }).click();
       await page.locator(".model-settings-provider").first().waitFor();
       await verifyModelProviderChoices(page, modelTrigger, locale);
       await page.setViewportSize({ width: 390, height: 800 });
@@ -270,7 +274,6 @@ createRoot(document.getElementById("root")).render(<App/>);`);
       await conversation.evaluate(section => { section.style.width = "342px"; });
       const mobileModels = page.locator(".model-settings-popover");
       await modelTrigger.click();
-      await mobileModels.getByRole("menuitem", { name: locale === "zh-CN" ? /^模型/ : /^Model/ }).click();
       const betaProvider = mobileModels.getByRole("menuitem", { name: "beta-channel", exact: true });
       assert.equal(await betaProvider.getAttribute("aria-current"), "true");
       assert.equal(await betaProvider.getAttribute("aria-expanded"), "false");
@@ -279,7 +282,6 @@ createRoot(document.getElementById("root")).render(<App/>);`);
       const modelBounds = await mobileModels.boundingBox();
       assert.ok(modelBounds.x >= 7 && modelBounds.x + modelBounds.width <= 383, "mobile model groups fit inside the viewport");
       await betaProvider.click();
-      await page.keyboard.press("Escape");
       await page.keyboard.press("Escape");
       await mobileModels.waitFor({ state: "hidden" });
       await conversation.evaluate((section, width) => { section.style.width = width; }, desktopConversationWidth);
