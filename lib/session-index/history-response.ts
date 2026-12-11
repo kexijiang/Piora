@@ -171,7 +171,7 @@ async function readDiskHistory(
   const baseSignature = [fileVersion, pendingModel?.revision, commandStat && fileRevision(commandStat)];
   const signature = [...baseSignature, includeWorkflow ? readInlineWorkflowSignature(id) : ""].join(":");
   const projection = transcript ? "transcript-v2:" + JSON.stringify(transcriptOptions)
-    : "paged-v4:" + JSON.stringify([page?.cursor, page?.direction, page?.leafId, page?.around, page?.includeCompacted, page?.deferMedia, page?.deferPayloads]);
+    : "paged-v5:" + JSON.stringify([page?.cursor, page?.direction, page?.leafId, page?.around, page?.includeCompacted, page?.deferMedia, page?.deferPayloads]);
   const etag = sessionResponseEtag(id, signature, projection);
   if (matchesEtag(ifNoneMatch ?? null, etag)) return { notModified: true, etag };
 
