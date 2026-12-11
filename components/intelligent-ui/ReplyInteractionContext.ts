@@ -9,11 +9,13 @@ interface ReplyInteraction {
 
 export const ReplyInteractionContext = createContext<ReplyInteraction | null>(null);
 
-export function useReplyInteraction(enabled: boolean, busy: boolean, insertFollowUp?: ReplyInteraction["insertFollowUp"]): ReplyInteraction {
+export function useReplyInteraction(enabled: boolean | undefined, busy: boolean, insertFollowUp?: ReplyInteraction["insertFollowUp"]): ReplyInteraction {
   const idleValue = useRef(enabled);
   useEffect(() => {
-    if (!busy) idleValue.current = enabled;
+    // A restored stream can be busy before the preferences request resolves.
+    // Adopt its first known setting, then keep it for the rest of this turn.
+    if (!busy || idleValue.current === undefined) idleValue.current = enabled;
   }, [busy, enabled]);
-  const active = busy ? idleValue.current : enabled;
+  const active = (busy ? idleValue.current ?? enabled : enabled) === true;
   return useMemo(() => ({ enabled: active, insertFollowUp }), [active, insertFollowUp]);
 }

@@ -267,7 +267,7 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
   const sessionBusy = agentRunning || bashRunning;
   const sessionReadOnly = loading || sessionHydrating || Boolean(error) || Boolean(session?.id && !toolPermission);
   const insertReplyFollowUp = useCallback((text: string) => chatInputRef?.current?.insertQuotedText(text), [chatInputRef]);
-  const replyInteraction = useReplyInteraction(laboratory.intelligentUiEnabled, sessionBusy,
+  const replyInteraction = useReplyInteraction(laboratory.ready ? laboratory.intelligentUiEnabled : undefined, sessionBusy,
     sessionReadOnly || !chatInputRef ? undefined : insertReplyFollowUp);
   const workflow = useWorkflow(session?.id ?? sessionIdRef.current, visible, sessionBusy, handleWorkflowAction, liveWorkflowSnapshot, sessionHydrating, liveWorkflowCorrupt, Boolean(sessionBundle));
   const [replaceGoalRequest, setReplaceGoalRequest] = useState<{ inlineObjective?: string } | null>(null);

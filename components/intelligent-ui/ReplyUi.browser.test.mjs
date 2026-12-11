@@ -49,10 +49,11 @@ test("assistant cards stream, recalculate locally, and retain parameters across 
       const [streaming, setStreaming] = useState(false);
       const [session, setSession] = useState("original");
       const [followUp, setFollowUp] = useState("");
+      const [settingsReady, setSettingsReady] = useState(!new URLSearchParams(location.search).has("cold"));
       const settings = useLaboratorySettings();
-      const interaction = useReplyInteraction(settings.intelligentUiEnabled, streaming, setFollowUp);
+      const interaction = useReplyInteraction(settings.ready && settingsReady ? settings.intelligentUiEnabled : undefined, streaming, setFollowUp);
       const {setLocale} = useI18n();
-      window.replyFixture = { setText, setSession, setStreaming, setLocale };
+      window.replyFixture = { setText, setSession, setStreaming, setLocale, setSettingsReady };
       return <><LaboratorySettings/>
         <main data-streaming={streaming}>
           <ReplyInteractionContext.Provider value={interaction}>
@@ -153,10 +154,16 @@ test("assistant cards stream, recalculate locally, and retain parameters across 
   assert.equal(requests.filter(path => path.startsWith("/api/agent/")).length, beforeEdits);
   assert.ok(await buy.evaluate(element => element.scrollWidth <= element.clientWidth));
 
-  await page.reload();
+  await page.evaluate(() => history.replaceState(null, "", "?cold"));
+  await page.reload({ waitUntil: "domcontentloaded" });
   await page.getByText("普通回复", { exact: true }).waitFor();
-  await show(reply, false);
+  await show(reply, true);
   await water.getByText("15 瓶", { exact: true }).waitFor();
+  assert.equal(await slider.count(), 0);
+  await page.evaluate(() => window.replyFixture.setSettingsReady(true));
+  await slider.waitFor();
+  assert.equal(await slider.inputValue(), "5");
+  await show(reply, false);
   await page.evaluate(() => window.replyFixture.setSession("other"));
   await water.getByText("8 瓶", { exact: true }).waitFor();
   await page.evaluate(() => window.replyFixture.setSession("original"));
