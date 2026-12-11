@@ -1,60 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { hasPendingApplicationRestore } from "@/lib/app-backup-state";
-import {
-  isApiRequestAllowed,
-  isApiRequestHostAllowed,
-} from "@/lib/request-security";
-import {
-  isDesktopTokenEnabled,
-  isValidDesktopToken,
-  isValidBasicAuthorization,
-  isWebPasswordEnabled,
-  PI_DESKTOP_TOKEN_HEADER,
-} from "@/lib/web-auth";
+import { guardAppRequest } from "@/lib/http/guard-app-request";
 
 export function proxy(request: NextRequest) {
-  const isApiRequest = request.nextUrl.pathname === "/api"
-    || request.nextUrl.pathname.startsWith("/api/");
-  const isTrustedRequest = isApiRequest
-    ? isApiRequestAllowed(request)
-    : isApiRequestHostAllowed(request);
-
-  if (!isTrustedRequest) {
-    if (!isApiRequest) {
-      return new NextResponse("Untrusted request", { status: 403 });
-    }
-    return NextResponse.json({ error: "Untrusted API request" }, { status: 403 });
-  }
-
-  const desktopToken = process.env.PI_DESKTOP_TOKEN;
-  if (
-    isDesktopTokenEnabled(desktopToken)
-    && !isValidDesktopToken(request.headers.get(PI_DESKTOP_TOKEN_HEADER), desktopToken)
-  ) {
-    if (isApiRequest) {
-      return NextResponse.json({ error: "Desktop authentication required" }, { status: 403 });
-    }
-    return new NextResponse("Desktop authentication required", { status: 403 });
-  }
-
-  const password = process.env.PI_WEB_PASSWORD;
-  if (
-    isWebPasswordEnabled(password)
-    && !isValidBasicAuthorization(request.headers.get("authorization"), password)
-  ) {
-    return new NextResponse("Authentication required", {
-      status: 401,
-      headers: {
-        "Cache-Control": "no-store",
-        "WWW-Authenticate": 'Basic realm="Pi Web", charset="UTF-8"',
-      },
-    });
-  }
-
-  if (isApiRequest && !["GET", "HEAD", "OPTIONS"].includes(request.method) && !request.nextUrl.pathname.startsWith("/api/settings/backup") && hasPendingApplicationRestore()) {
-    return NextResponse.json({ error: "Piora data import is ready. Restart the application to continue.", code: "backup_pending" }, { status: 503 });
-  }
-  return NextResponse.next();
+  return guardAppRequest(request, request.nextUrl.pathname) ?? NextResponse.next();
 }
 
-export const config = { matcher: ["/", "/api/:path*"] };
+// Manual speech imports use the same guard in the route and consume the upload
+// stream directly. Proxy would clone the body and truncate large models.
+export const config = { matcher: ["/", "/api", "/api/((?!speech/manual$).*)"] };

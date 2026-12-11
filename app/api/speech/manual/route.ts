@@ -5,7 +5,7 @@ import {
   storeManualSpeechPackSource,
   waitForSpeechPackInstall,
 } from "@/lib/speech-pack-manager";
-import { isApiRequestAllowed } from "@/lib/request-security";
+import { guardAppRequest } from "@/lib/http/guard-app-request";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,12 +14,14 @@ function json(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: { "cache-control": "no-store" } });
 }
 export async function GET(request: Request) {
-  if (!isApiRequestAllowed(request)) return json({ error: "Untrusted API request" }, 403);
+  const rejection = guardAppRequest(request);
+  if (rejection) return rejection;
   return json(await getManualSpeechPackState());
 }
 
 export async function PUT(request: Request) {
-  if (!isApiRequestAllowed(request)) return json({ error: "Untrusted API request" }, 403);
+  const rejection = guardAppRequest(request);
+  if (rejection) return rejection;
   const name = new URL(request.url).searchParams.get("name") ?? "";
   const contentLength = request.headers.get("content-length");
   try {
