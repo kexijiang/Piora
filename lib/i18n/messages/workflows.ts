@@ -1,6 +1,6 @@
 export const workflowsEn = {
   "laboratory.title": "Laboratory",
-  "laboratory.description": "These experimental features are enabled by default and can be turned off here at any time.",
+  "laboratory.description": "Manage experimental features for your conversations.",
   "laboratory.planGoal": "Plan and Goal modes",
   "laboratory.enable": "Enable",
   "laboratory.disable": "Disable",
@@ -157,7 +157,7 @@ export const workflowsEn = {
 
 export const workflowsZh: Record<keyof typeof workflowsEn, string> = {
   "laboratory.title": "实验室",
-  "laboratory.description": "以下实验功能默认开启，如遇问题或不需要可在此手动关闭。",
+  "laboratory.description": "管理对话中的实验功能。",
   "laboratory.planGoal": "Plan / Goal 模式",
   "laboratory.enable": "开启",
   "laboratory.disable": "关闭",

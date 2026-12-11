@@ -16,6 +16,7 @@ import { modelSamplingEn } from "./model-sampling";
 import { skillSourcesEn } from "./skill-sources";
 import { quickAccessEn } from "./quick-access";
 import { SIDE_CHAT_MESSAGES_EN } from "./side-chat";
+import { intelligentUiEn } from "./intelligent-ui";
 
 /** Pi Web 内置英语语言包。 */
 export const enLocale: LocalePlugin = {
@@ -23,6 +24,7 @@ export const enLocale: LocalePlugin = {
   label: "English",
   messages: {
     ...workflowsEn,
+    ...intelligentUiEn,
     ...subagentsEn,
     ...characterThemesEn,
     ...flagshipThemesEn,

@@ -14,6 +14,7 @@ export function LaboratorySettings({ cwd }: { cwd?: string }) {
   const sideChat = useSideChatSettings();
   const descriptionId = useId();
   const sideChatDescriptionId = useId();
+  const intelligentUiDescriptionId = useId();
 
   return (
     <SettingsPage title={t("laboratory.title")}>
@@ -49,6 +50,21 @@ export function LaboratorySettings({ cwd }: { cwd?: string }) {
             testId="laboratory-side-chat-toggle"
             disabled={sideChat.loading || sideChat.saving}
             onToggle={() => { void sideChat.setEnabled(!sideChat.enabled); }}
+          />
+        </SettingsRow>
+        <SettingsRow
+          title="Intelligent UI"
+          description={t("intelligentUi.settingDescription")}
+          settingsId="laboratory.intelligentUi"
+          descriptionId={intelligentUiDescriptionId}
+        >
+          <SettingsSwitch
+            checked={settings.intelligentUiEnabled}
+            label="Intelligent UI"
+            describedBy={intelligentUiDescriptionId}
+            busy={settings.saving}
+            disabled={settings.loading || settings.saving}
+            onToggle={() => { void settings.setIntelligentUiEnabled(!settings.intelligentUiEnabled); }}
           />
         </SettingsRow>
       </SettingsSection>

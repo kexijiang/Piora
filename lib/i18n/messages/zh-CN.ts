@@ -16,6 +16,7 @@ import { smartShellZh } from "./smart-shell";
 import { sshZh } from "./ssh";
 import { quickAccessZh } from "./quick-access";
 import { SIDE_CHAT_MESSAGES_ZH } from "./side-chat";
+import { intelligentUiZh } from "./intelligent-ui";
 
 /** Pi Web 内置简体中文语言包。 */
 export const zhCNLocale: LocalePlugin = {
@@ -23,6 +24,7 @@ export const zhCNLocale: LocalePlugin = {
   label: "简体中文",
   messages: {
     ...workflowsZh,
+    ...intelligentUiZh,
     ...subagentsZh,
     ...characterThemesZh,
     ...flagshipThemesZh,

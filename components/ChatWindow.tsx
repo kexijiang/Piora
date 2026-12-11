@@ -13,6 +13,7 @@ import type { Base64ImageAttachment } from "@/lib/image-attachments";
 import { messageFingerprint } from "@/lib/chat-history";
 import { CompactProcessContext } from "./CompactProcessContext";
 import { ChatHistory, type ChatHistoryHandle } from "./ChatHistory";
+import { ReplyInteractionContext, useReplyInteraction } from "./intelligent-ui/ReplyInteractionContext";
 import { usePagedChatHistory } from "@/hooks/session/usePagedChatHistory";
 import { MessageView } from "./MessageView";
 import { RenderErrorBoundary } from "./RenderErrorBoundary";
@@ -265,6 +266,9 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
   });
   const sessionBusy = agentRunning || bashRunning;
   const sessionReadOnly = loading || sessionHydrating || Boolean(error) || Boolean(session?.id && !toolPermission);
+  const insertReplyFollowUp = useCallback((text: string) => chatInputRef?.current?.insertQuotedText(text), [chatInputRef]);
+  const replyInteraction = useReplyInteraction(laboratory.intelligentUiEnabled, sessionBusy,
+    sessionReadOnly || !chatInputRef ? undefined : insertReplyFollowUp);
   const workflow = useWorkflow(session?.id ?? sessionIdRef.current, visible, sessionBusy, handleWorkflowAction, liveWorkflowSnapshot, sessionHydrating, liveWorkflowCorrupt, Boolean(sessionBundle));
   const [replaceGoalRequest, setReplaceGoalRequest] = useState<{ inlineObjective?: string } | null>(null);
   const [pausedGoalSubmission, setPausedGoalSubmission] = useState<PausedGoalPendingSubmission | null>(null);
@@ -1032,7 +1036,7 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
               ) : null}
               <ExtensionWidgets widgets={aboveEditorWidgets} />
 
-            {messages.length > 0 || !loading && !error ? <ChatHistory
+            {messages.length > 0 || !loading && !error ? <ReplyInteractionContext.Provider value={replyInteraction}><ChatHistory
               visible={visible}
               key={session?.id ?? sessionIdRef.current ?? "new"}
               operations={chatCommands.records} commandActions={commandActions}
@@ -1053,7 +1057,7 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
               completedGoal={workflow.snapshot?.completedGoal ?? null}
               runInterruption={runInterruption}
               onContinueInterrupted={sessionBusy || sessionReadOnly ? undefined : handleResumeInterrupted}
-            /> : null}
+            /></ReplyInteractionContext.Provider> : null}
 
             {!sessionBusy && !streamState.isStreaming && runInterruption && shouldShowTailInterruptionBanner(messages, runInterruption) && (
               <InterruptionNotice

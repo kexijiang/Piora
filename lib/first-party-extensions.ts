@@ -16,6 +16,11 @@ export interface FirstPartyExtensionDescriptor {
 
 export const FIRST_PARTY_EXTENSIONS: readonly FirstPartyExtensionDescriptor[] = [
   {
+    id: "piora:intelligent-ui", fileName: "piora-intelligent-ui.ts", name: `${APP_DISPLAY_NAME} Intelligent UI`,
+    description: "Optional declarative calculators and comparison cards controlled by Laboratory settings.",
+    profiles: ["normal"], required: true,
+  },
+  {
     id: "piora:subagent", fileName: "piora-subagent.ts", name: `${APP_DISPLAY_NAME} Subagents`,
     description: "Independent delegated tasks, parallel execution, background results and follow-up messages. Controlled by the Subagents switch in Laboratory settings.",
     profiles: ["normal"], required: true,

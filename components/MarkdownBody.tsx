@@ -33,7 +33,13 @@ function loadMarkdownCodeTools() {
 const LazyMermaidBlock = lazy(() => loadMarkdownCodeTools().then((module) => ({ default: module.MermaidBlock })));
 const LazyCodeBlock = lazy(() => loadMarkdownCodeTools().then((module) => ({ default: module.CodeBlock })));
 const LazyHtmlCodeBlock = lazy(() => import("./file-viewer/HtmlCodeBlock").then((module) => ({ default: module.HtmlCodeBlock })));
+const LazyReplyCardBlock = lazy(() => import("./intelligent-ui/ReplyCardBlock").then(module => ({ default: module.ReplyCardBlock })));
 const MarkdownStreamingContext = createContext(false);
+
+function StreamingReplyCardBlock({ source, id }: { source: string; id?: string }) {
+  const streaming = useContext(MarkdownStreamingContext);
+  return <LazyReplyCardBlock source={source} id={id} streaming={streaming} />;
+}
 
 function StreamingMermaidBlock({ code }: { code: string }) {
   const isStreaming = useContext(MarkdownStreamingContext);
@@ -120,6 +126,10 @@ const MarkdownRenderer = memo(function MarkdownRenderer({ children, className, i
         }
         const code = raw.replace(/\n$/, "");
         const offset = node?.position?.start.offset;
+        if (isAssistantMessage && lang === "piora-ui") {
+          const id = htmlArtifactSourceId && offset !== undefined ? `${htmlArtifactSourceId}:${offset}` : undefined;
+          return <Suspense fallback={null}><StreamingReplyCardBlock source={code} id={id} /></Suspense>;
+        }
         if (isAssistantMessage && isHtmlCodeLanguage(lang) && offset !== undefined) {
           return (
             <Suspense fallback={<CodeBlockFallback code={code} lang={lang} />}>
@@ -195,7 +205,7 @@ const MarkdownRenderer = memo(function MarkdownRenderer({ children, className, i
         </div>
       );
     },
-  }), [cwd, onOpenFile, isAssistantMessage, answerLinks, sourceId]);
+  }), [cwd, onOpenFile, isAssistantMessage, answerLinks, sourceId, htmlArtifactSourceId]);
 
   return (
     <MarkdownStreamingContext.Provider value={Boolean(isStreaming)}>

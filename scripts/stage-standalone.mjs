@@ -67,6 +67,7 @@ const assets = [
     ["Piora Harmony device extension", "extensions/piora-harmony.ts"],
     ["Optional Piora computer-control extension", "extensions/piora-computer.ts"],
     ["Piora visual-agent extension", "extensions/piora-vision-agent.ts"],
+    ["Piora Intelligent UI extension", "extensions/piora-intelligent-ui.ts"],
     ["Piora scheduled-task extension", "extensions/piora-automations.ts"],
     ["Piora Plan and Goal workflows", "extensions/piora-workflows.ts"],
     ["Piora user-input extension", "extensions/piora-user-input.ts"],

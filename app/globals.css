@@ -4483,6 +4483,42 @@ pre, code {
   contain-intrinsic-block-size: auto 640px;
 }
 
+.reply-card {
+  display: grid;
+  gap: 8px;
+  max-width: 660px;
+  margin-block: 10px;
+  padding: 13px 15px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--bg-panel);
+  overflow-wrap: anywhere;
+}
+.reply-card h3, .reply-card p, .reply-card dl { margin: 0; }
+.reply-card .reply-card-form { display: grid; gap: 12px; min-width: 0; }
+.reply-card-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); gap: 10px 14px; }
+.reply-card-fields label { display: grid; gap: 3px; min-width: 0; }
+.reply-card-fields label > span { display: flex; justify-content: space-between; gap: 8px; }
+.reply-card-fields .reply-card-toggle { display: flex; align-items: center; gap: 7px; }
+.reply-card-fields :is(input, select), .reply-card-actions button { color: var(--text); font: inherit; accent-color: var(--accent); }
+.reply-card-fields :is(input[type="number"], select), .reply-card-actions button {
+  min-width: 0;
+  padding: 4px 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+}
+.reply-card-fields input:invalid { border-color: var(--status-error); }
+.reply-card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.reply-card-actions button:hover { background: var(--bg-hover); }
+.reply-card-inputs { display: flex; flex-wrap: wrap; gap: 5px 16px; color: var(--text-muted); }
+.reply-card-inputs > div { display: flex; gap: 5px; }
+.reply-card-inputs dd { margin: 0; }
+.markdown-body .reply-card table { width: 100%; table-layout: fixed; }
+.markdown-body .reply-card :is(td, th) { white-space: normal; overflow-wrap: anywhere; }
+.reply-card meter { display: block; width: 100%; height: 10px; accent-color: var(--accent); }
+.reply-card-status { color: var(--text-muted); }
+
 .markdown-table-wrap {
   width: 100%;
   max-width: 100%;
