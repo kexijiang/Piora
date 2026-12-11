@@ -3,11 +3,12 @@ import { useEffect, useState, useRef } from "react";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { createPortal } from "react-dom";
 import { useI18n } from "@/hooks/useI18n";
+import { modelProviderDisplayName, type ModelCatalogEntry } from "@/lib/model-catalog-client";
 import { ModelErrorText } from "./ModelErrorText";
 
 export function ProjectModelDialog({ projectRoot, name, onClose }: { projectRoot: string; name: string; onClose: () => void }) {
   const { locale } = useI18n(); const zh = locale === "zh-CN";
-  const [models, setModels] = useState<Array<{ provider: string; id: string; name: string }>>([]);
+  const [models, setModels] = useState<ModelCatalogEntry[]>([]);
   const [selected, setSelected] = useState(""); const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ updated: number; running: number } | null>(null); const [error, setError] = useState("");
   const [directoryError, setDirectoryError] = useState("");
@@ -48,7 +49,13 @@ export function ProjectModelDialog({ projectRoot, name, onClose }: { projectRoot
     <section ref={dialog} role="dialog" aria-modal="true" aria-labelledby="project-model-title" style={{ width: "min(480px,100%)", borderRadius: 12, padding: 24, background: "var(--bg-panel)", border: "1px solid var(--border)", color: "var(--text)" }}>
       <h3 id="project-model-title" style={{ marginTop: 0 }}>{zh ? "切换项目内所有会话的模型" : "Change model for all project sessions"}</h3><p style={{ overflowWrap: "anywhere" }}>{name}</p>
       <p style={{ fontSize: "var(--text-sm)", color: "var(--text-muted)", lineHeight: 1.7 }}>{zh ? "包含归档会话与工作树中的会话。正在运行的任务继续完成当前轮次，新模型从下一次发送开始使用。" : "Includes archived sessions and worktrees. Active tasks finish their current turn; the new model applies on the next send."}</p>
-      <select autoFocus aria-label={zh ? "项目模型" : "Project model"} disabled={loading || busy} value={selected} onChange={(event) => { setSelected(event.target.value); setResult(null); }} style={{ width: "100%", padding: 10, color: "var(--text)", background: "var(--bg)", border: "1px solid var(--border)", borderRadius: 6 }}><option value="">{loading ? zh ? "正在加载…" : "Loading…" : zh ? "选择已启用且可用的模型" : "Select an enabled, available model"}</option>{models.map((model) => <option key={JSON.stringify([model.provider, model.id])} value={JSON.stringify([model.provider, model.id])}>{model.name} · {model.provider}/{model.id}</option>)}</select>
+      <select autoFocus aria-label={zh ? "项目模型" : "Project model"} disabled={loading || busy} value={selected} onChange={(event) => { setSelected(event.target.value); setResult(null); }} style={{ width: "100%", padding: 10, color: "var(--text)", background: "var(--bg)", border: "1px solid var(--border)", borderRadius: 6 }}>
+        <option value="">{loading ? zh ? "正在加载…" : "Loading…" : zh ? "选择已启用且可用的模型" : "Select an enabled, available model"}</option>
+        {models.map((model) => {
+          const value = JSON.stringify([model.provider, model.id]);
+          return <option key={value} value={value}>{model.name} · {modelProviderDisplayName(model)}/{model.id}</option>;
+        })}
+      </select>
       {error ? <p role="alert"><ModelErrorText value={error} /></p> : null}
       {directoryError ? <p role="alert">{zh ? "项目目录：" : "Project folder: "}{directoryError}</p> : null}
       {!loading && !error && !directoryError && models.length === 0 ? <p role="status">{zh ? "暂无可用模型，请在设置 → 模型中添加或启用模型，然后刷新列表。" : "No available models. Add or enable a model in Settings → Models, then refresh."}</p> : null}

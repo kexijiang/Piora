@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
+import { modelProviderDisplayName, type ModelCatalogEntry } from "@/lib/model-catalog-client";
 import {
   parseModelImageUnsupportedDetails,
   type ModelSettingsFocusTarget,
@@ -128,7 +129,7 @@ export function ImageUnsupportedComposerWarning({
                 <option value="">{t("chat.imageUnsupported.switchModel")}</option>
                 {visionModels.map((item) => (
                   <option key={`${item.provider}:${item.modelId}`} value={`${item.provider}:${item.modelId}`}>
-                    {item.name} ({item.provider})
+                    {item.name} ({modelProviderDisplayName(item)})
                   </option>
                 ))}
               </select>
@@ -151,7 +152,7 @@ export function ImageUnsupportedComposerWarning({
 
 interface FailureCardProps {
   message: UserMessage;
-  modelList?: { id: string; name: string; provider: string; supportsImages?: boolean }[];
+  modelList?: ModelCatalogEntry[];
   disabled?: boolean;
   onOpenModels?: (target?: ModelSettingsFocusTarget) => void;
   onSelectModel?: (provider: string, modelId: string) => Promise<boolean>;
@@ -183,7 +184,7 @@ export function ImageUnsupportedFailureCard({
       : message.recoveryDraft?.images?.length ?? 1);
   const modelLabel = details
     ? (details.provider && details.modelName && details.modelName !== details.provider
-        ? `${details.modelName} (${details.provider})`
+        ? `${details.modelName} (${modelProviderDisplayName({ provider: details.provider }, modelList)})`
         : details.modelName || details.modelId)
     : t("common.models");
 
@@ -249,7 +250,7 @@ export function ImageUnsupportedFailureCard({
               <option value="">{t("chat.imageUnsupported.switchModel")}</option>
               {visionModels.map((item) => (
                 <option key={`${item.provider}:${item.id}`} value={`${item.provider}:${item.id}`}>
-                  {item.name} ({item.provider})
+                  {item.name} ({modelProviderDisplayName(item)})
                 </option>
               ))}
             </select>

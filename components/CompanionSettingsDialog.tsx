@@ -11,6 +11,7 @@ import {
 import type { CompanionPet, CompanionPetSourceKind, CompanionPetsResponse } from "@/lib/companion-pets";
 import { BUNDLED_COMPANION_PET_IDS, type CompanionPreferences } from "@/lib/companion-store";
 import type { ModelsData } from "@/lib/models-cache";
+import { modelProviderDisplayName } from "@/lib/model-catalog-client";
 import { AliIcon } from "./AliIcon";
 import { BuiltinPet, SpritePet } from "./CompanionPet";
 import { CompanionDataManager } from "./CompanionDataManager";
@@ -325,11 +326,11 @@ export function CompanionSettingsDialog({
                 >
                   <option value="">{modelsLoading ? t("companion.model.loading") : t("companion.model.select")}</option>
                   {preferences.interactionModel && !modelsData?.modelList.some((model) => model.provider === preferences.interactionModel?.provider && model.id === preferences.interactionModel?.modelId) ? (
-                    <option value={JSON.stringify(preferences.interactionModel)}>{preferences.interactionModel.provider} · {preferences.interactionModel.modelId} ({t("companion.model.unavailable")})</option>
+                    <option value={JSON.stringify(preferences.interactionModel)}>{modelProviderDisplayName(preferences.interactionModel, modelsData?.modelList)} · {preferences.interactionModel.modelId} ({t("companion.model.unavailable")})</option>
                   ) : null}
                   {modelsData?.modelList.map((model) => (
                     <option key={`${model.provider}:${model.id}`} value={JSON.stringify({ provider: model.provider, modelId: model.id })}>
-                      {model.provider} · {model.name || model.id}
+                      {modelProviderDisplayName(model)} · {model.name || model.id}
                     </option>
                   ))}
                 </select>

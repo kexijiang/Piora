@@ -1,4 +1,5 @@
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
+import { readProviderNamesForDisplay } from "@/lib/models/provider-names";
 
 import { noStoreJson, requireHarmonyAccess } from "../_shared";
 
@@ -14,9 +15,12 @@ export async function GET(request: Request) {
   try {
     const runtime = await (globalThis.__pioraHarmonyVisionModelRuntime ??= ModelRuntime.create());
     const error = runtime.getError();
+    const providerNames = readProviderNamesForDisplay();
     const models = runtime.getModels()
       .filter((model) => model.input.includes("image") && runtime.hasConfiguredAuth(model.provider))
-      .map((model) => ({ provider: model.provider, modelId: model.id, name: model.name }));
+      .map((model) => ({
+        provider: model.provider, modelId: model.id, name: model.name, providerName: providerNames.get(model.provider),
+      }));
     return noStoreJson({ models, ...(error ? { error } : {}) });
   } catch (error) {
     return noStoreJson({ models: [], error: error instanceof Error ? error.message : String(error) }, { status: 500 });

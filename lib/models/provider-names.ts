@@ -21,6 +21,14 @@ export function readProviderNames(root = getAgentDir()): Map<string, string> {
   }
 }
 
+export function readProviderNamesForDisplay(): Map<string, string> {
+  try {
+    return readProviderNames();
+  } catch {
+    return new Map();
+  }
+}
+
 /** Display names belong to the provider ID used by the runtime and stored model references. */
 export function saveProviderName(provider: string, name: string, root = getAgentDir()): void {
   const file = pathFor(root);

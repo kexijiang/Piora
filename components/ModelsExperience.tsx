@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
+import { clearModelCatalogCache, MODEL_PROVIDER_NAMES_CHANGED } from "@/lib/model-catalog-client";
 import { createDiscoveryAbort, requestDiscoveredModels, type DiscoveredModel } from "@/lib/model-discovery";
 import { applyEndpointLimits, modelLimitProblem, parseModelLimitDraft, stripModelLimitUiMeta, validateCustomModelLimits } from "@/lib/model-limits";
 import { ModelProviderIcon } from "./ModelProviderIcon";
@@ -153,6 +154,8 @@ export function ModelsExperience({
           method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: id, name }),
         });
         providerNamesRevision.current += 1;
+        clearModelCatalogCache();
+        window.dispatchEvent(new Event(MODEL_PROVIDER_NAMES_CHANGED));
         setProviderNames((current) => ({ ...current, [id]: saved.name }));
         onModelsChanged?.();
         return true;

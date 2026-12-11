@@ -7,7 +7,7 @@ import {
   defaultPredictionSettings, MAX_PREDICTION_CHARACTERS, MAX_PREDICTION_PROMPT_LENGTH,
   readPredictionSettings, readPredictionUnavailableReason, savePredictionSettings, subscribePredictionAvailability,
 } from "@/lib/input-prediction";
-import { fetchModelCatalog, type ModelCatalogEntry } from "@/lib/model-catalog-client";
+import { fetchModelCatalog, modelProviderDisplayName, type ModelCatalogEntry } from "@/lib/model-catalog-client";
 import { SettingsModal, SettingsRow, SettingsSwitch } from "./SettingsPrimitives";
 import styles from "./SettingsPrimitives.module.css";
 
@@ -26,19 +26,21 @@ export function InputPredictionSettings({ cwd }: { cwd?: string }) {
   const [catalogFailed, setCatalogFailed] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const scope = project ? cwd : undefined;
+  const catalogScope = open ? scope : cwd;
+  const needsCatalog = open || (saved.enabled && Boolean(saved.model));
 
   useEffect(() => {
-    if (!open) return;
+    if (!needsCatalog) return;
     const controller = new AbortController();
     setModels([]);
     setCatalogFailed(false);
-    void fetchModelCatalog({ cwd: scope, signal: controller.signal }).then(catalog => {
+    void fetchModelCatalog({ cwd: catalogScope, signal: controller.signal }).then(catalog => {
       if (!controller.signal.aborted) setModels(catalog.modelList ?? []);
     }).catch(() => {
       if (!controller.signal.aborted) setCatalogFailed(true);
     });
     return () => controller.abort();
-  }, [open, scope]);
+  }, [catalogScope, needsCatalog]);
 
   function editScope(nextProject: boolean) {
     setProject(nextProject);
@@ -67,7 +69,7 @@ export function InputPredictionSettings({ cwd }: { cwd?: string }) {
         title={title}
         description={description}
         badge={!saved.enabled ? t("settings.portability.disabled") : saved.model
-          ? `${saved.model.provider}/${saved.model.modelId}` : t("prediction.followSession")}
+          ? `${modelProviderDisplayName(saved.model, models)}/${saved.model.modelId}` : t("prediction.followSession")}
         settingsId="conversation.inputPrediction"
       >
         <button type="button" className={styles.button} onClick={() => { editScope(false); setOpen(true); }}>
@@ -112,11 +114,11 @@ export function InputPredictionSettings({ cwd }: { cwd?: string }) {
           }}>
             <option value="session">{t("prediction.followSession")}</option>
             {draft.model && !models.some(model => model.provider === draft.model?.provider && model.id === draft.model?.modelId) && (
-              <option value={selected}>{draft.model.provider} / {draft.model.modelId}</option>
+              <option value={selected}>{modelProviderDisplayName(draft.model, models)} / {draft.model.modelId}</option>
             )}
             {models.map(model => {
               const value = modelValue({ provider: model.provider, modelId: model.id });
-              return <option key={value} value={value}>{model.provider} / {model.name}</option>;
+              return <option key={value} value={value}>{modelProviderDisplayName(model)} / {model.name}</option>;
             })}
           </select>
         </label>

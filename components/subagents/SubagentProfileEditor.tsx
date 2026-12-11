@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { useI18n } from "@/hooks/useI18n";
-import type { ModelCatalogEntry } from "@/lib/model-catalog-client";
+import { modelProviderDisplayName, type ModelCatalogEntry } from "@/lib/model-catalog-client";
 import type { SubagentProfile } from "@/lib/subagent-types";
 import {
   COMMON_SUBAGENT_TOOLS,
@@ -188,7 +188,7 @@ export function SubagentProfileEditor({
     });
   };
 
-  const providers = [...new Set(models.map(item => item.provider))];
+  const providerLabels = new Map(models.map(item => [item.provider, modelProviderDisplayName(item)]));
 
   return createPortal(
     <div
@@ -383,11 +383,11 @@ export function SubagentProfileEditor({
                   {model && !models.some(item => `${item.provider}/${item.id}` === model) && (
                     <option value={model}>{model}</option>
                   )}
-                  {providers.map(provider => (
-                    <optgroup key={provider} label={provider}>
+                  {[...providerLabels].map(([provider, name]) => (
+                    <optgroup key={provider} label={name}>
                       {models.filter(item => item.provider === provider).map(item => (
                         <option key={item.id} value={`${provider}/${item.id}`}>
-                          {(item.name || item.id)} · {provider}
+                          {(item.name || item.id)} · {name}
                         </option>
                       ))}
                     </optgroup>

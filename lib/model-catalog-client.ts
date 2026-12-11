@@ -1,8 +1,11 @@
-export interface ModelCatalogEntry {
-  id: string;
-  name: string;
+export interface ModelProviderDisplay {
   provider: string;
   providerName?: string;
+}
+
+export interface ModelCatalogEntry extends ModelProviderDisplay {
+  id: string;
+  name: string;
   contextWindow?: number;
   isDefault?: boolean;
   supportsImages?: boolean;
@@ -38,6 +41,17 @@ const MODEL_CATALOG_CACHE_TTL_MS = 30_000;
 const catalogCache = new Map<string, { data: ModelCatalogResponse; expiresAt: number }>();
 const inflightCatalog = new Map<string, Promise<ModelCatalogResponse>>();
 const seenSettingsRevisions = new Map<string, number>();
+
+export const MODEL_PROVIDER_NAMES_CHANGED = "piora:model-provider-names-changed";
+
+export function modelProviderDisplayName(
+  model: ModelProviderDisplay,
+  catalog?: readonly ModelProviderDisplay[],
+): string {
+  return model.providerName
+    ?? catalog?.find((candidate) => candidate.provider === model.provider)?.providerName
+    ?? model.provider;
+}
 
 export function clearModelCatalogCache(): void {
   catalogCache.clear();

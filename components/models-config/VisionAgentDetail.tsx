@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useI18n } from "@/hooks/useI18n";
+import { modelProviderDisplayName } from "@/lib/model-catalog-client";
 import { ModelErrorText } from "../ModelErrorText";
 import { SettingsRow, SettingsSection, SettingsSwitch } from "../settings/SettingsPrimitives";
 import styles from "../settings/SettingsPrimitives.module.css";
@@ -118,11 +119,11 @@ export function VisionAgentDetail({ cwd }: { cwd?: string }) {
           >
             <option value="">{t("models.visualModelSelect")}</option>
             {staleSelected && (
-              <option value={visualModelValue(staleSelected)}>{staleSelected.provider} · {staleSelected.modelId} ({staleSelected.name})</option>
+              <option value={visualModelValue(staleSelected)}>{modelProviderDisplayName(staleSelected, models)} · {staleSelected.modelId} ({staleSelected.name})</option>
             )}
             {models.map((model) => (
               <option key={visualModelValue(model)} value={visualModelValue(model)}>
-                {model.provider} · {model.name || model.modelId} ({model.modelId})
+                {modelProviderDisplayName(model)} · {model.name || model.modelId} ({model.modelId})
               </option>
             ))}
           </select>

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { useI18n } from "@/hooks/useI18n";
+import { modelProviderDisplayName, type ModelCatalogEntry } from "@/lib/model-catalog-client";
 import {
   readPromptOptimizerModel,
   readPromptOptimizerSystemPrompt,
@@ -37,7 +38,7 @@ const EMPTY_CATALOG: SystemPromptCatalog = {
 const PI_DEFAULT_SELECTION_ID = "__pi_default__";
 
 interface ModelsPayload {
-  modelList?: Array<{ provider: string; id: string; name?: string }>;
+  modelList?: ModelCatalogEntry[];
   defaultModel?: { provider: string; modelId: string } | null;
   error?: string;
 }
@@ -77,6 +78,9 @@ export function SystemPromptEditor({ effectivePrompt, compact = false, onSaved }
   const [modelsLoading, setModelsLoading] = useState(true);
   const [modelsError, setModelsError] = useState<string | null>(null);
   const modelChoice = optimizerModel ?? optimizerModels?.defaultModel;
+  const defaultOptimizerModel = optimizerModels?.defaultModel;
+  const optimizerModelLabel = (model: PromptOptimizerModelPreference) =>
+    `${modelProviderDisplayName(model, optimizerModels?.modelList)}/${model.modelId}`;
   const resolvedOptimizerModel = modelChoice && optimizerModels?.modelList?.some((candidate) => (
     candidate.provider === modelChoice.provider && candidate.id === modelChoice.modelId
   )) ? modelChoice : null;
@@ -439,18 +443,18 @@ export function SystemPromptEditor({ effectivePrompt, compact = false, onSaved }
                     } catch (cause) { setError(String(cause)); }
                   }}
                 >
-                  <option value="">{t("system.optimizerDefaultModel")}{optimizerModels?.defaultModel ? ` · ${optimizerModels.defaultModel.provider}/${optimizerModels.defaultModel.modelId}` : ""}</option>
-                  {optimizerModel && !resolvedOptimizerModel ? <option value={JSON.stringify(optimizerModel)} disabled>{optimizerModel.provider}/{optimizerModel.modelId} · {t("system.optimizerUnavailable")}</option> : null}
+                  <option value="">{t("system.optimizerDefaultModel")}{defaultOptimizerModel ? ` · ${optimizerModelLabel(defaultOptimizerModel)}` : ""}</option>
+                  {optimizerModel && !resolvedOptimizerModel ? <option value={JSON.stringify(optimizerModel)} disabled>{optimizerModelLabel(optimizerModel)} · {t("system.optimizerUnavailable")}</option> : null}
                   {optimizerModels?.modelList?.map((candidate) => (
                     <option key={`${candidate.provider}/${candidate.id}`} value={JSON.stringify({ provider: candidate.provider, modelId: candidate.id })}>
-                      {candidate.name || candidate.id} · {candidate.provider}/{candidate.id}
+                      {candidate.name || candidate.id} · {modelProviderDisplayName(candidate)}/{candidate.id}
                     </option>
                   ))}
                 </select>
               </label>
               <span className={styles.optimizerModelInfo} role="status">
                 {modelsLoading ? t("system.optimizerModelsLoading") : resolvedOptimizerModel
-                  ? t("system.optimizerUsingModel", { model: `${resolvedOptimizerModel.provider}/${resolvedOptimizerModel.modelId}` })
+                  ? t("system.optimizerUsingModel", { model: optimizerModelLabel(resolvedOptimizerModel) })
                   : t("system.optimizeNoModel")}
               </span>
               {modelsError ? <span className={styles.fieldDescription} role="alert">{modelsError}</span> : null}

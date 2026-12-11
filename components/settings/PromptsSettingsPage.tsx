@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
+import { modelProviderDisplayName, type ModelCatalogEntry } from "@/lib/model-catalog-client";
 import { PROMPT_OPTIMIZER_MAX_SYSTEM_PROMPT_LENGTH, PROMPT_OPTIMIZER_SYSTEM_PROMPT } from "@/lib/prompt-optimizer";
 import {
   readPromptOptimizerModel,
@@ -31,12 +32,6 @@ import {
 } from "./SettingsPrimitives";
 import primitiveStyles from "./SettingsPrimitives.module.css";
 
-interface ModelOption {
-  id: string;
-  name: string;
-  provider: string;
-}
-
 interface Props {
   open: boolean;
   modelCwd?: string;
@@ -50,7 +45,7 @@ function modelPreferenceValue(model: SessionTitleModelPreference): string {
 
 export function PromptsSettingsPage({ open, modelCwd, systemPrompt, onSystemPromptSaved }: Props) {
   const { t } = useI18n();
-  const [models, setModels] = useState<ModelOption[]>([]);
+  const [models, setModels] = useState<ModelCatalogEntry[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
   const [modelsError, setModelsError] = useState<string | null>(null);
 
@@ -94,7 +89,7 @@ export function PromptsSettingsPage({ open, modelCwd, systemPrompt, onSystemProm
     const query = modelCwd ? `?cwd=${encodeURIComponent(modelCwd)}` : "";
     void fetch(`/api/models${query}`, { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
-        const body = await response.json() as { modelList?: ModelOption[]; error?: string };
+        const body = await response.json() as { modelList?: ModelCatalogEntry[]; error?: string };
         if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`);
         if (!controller.signal.aborted) setModels(body.modelList ?? []);
       })
@@ -218,7 +213,7 @@ export function PromptsSettingsPage({ open, modelCwd, systemPrompt, onSystemProm
             <option value="">{t("settings.promptOptimizerModelDefault")}</option>
             {models.map((candidate) => {
               const value = JSON.stringify({ provider: candidate.provider, modelId: candidate.id });
-              return <option key={`${candidate.provider}/${candidate.id}`} value={value}>{candidate.name} · {candidate.provider}</option>;
+              return <option key={`${candidate.provider}/${candidate.id}`} value={value}>{candidate.name} · {modelProviderDisplayName(candidate)}</option>;
             })}
           </select>
           <button type="button" className={primitiveStyles.button} onClick={() => setOptimizerModalOpen(true)}>
@@ -247,12 +242,12 @@ export function PromptsSettingsPage({ open, modelCwd, systemPrompt, onSystemProm
             <option value="">{t("settings.sessionTitleModelCurrent")}</option>
             {titleModelUnavailable && titleModel ? (
               <option value={selectedTitleValue} disabled>
-                {t("settings.sessionTitleModelUnavailable", { model: `${titleModel.provider}/${titleModel.modelId}` })}
+                {t("settings.sessionTitleModelUnavailable", { model: `${modelProviderDisplayName(titleModel, models)}/${titleModel.modelId}` })}
               </option>
             ) : null}
             {models.map((candidate) => {
               const value = modelPreferenceValue({ provider: candidate.provider, modelId: candidate.id });
-              return <option key={`${candidate.provider}/${candidate.id}`} value={value}>{candidate.name} · {candidate.provider}</option>;
+              return <option key={`${candidate.provider}/${candidate.id}`} value={value}>{candidate.name} · {modelProviderDisplayName(candidate)}</option>;
             })}
           </select>
           <button type="button" className={primitiveStyles.button} onClick={() => setTitleModalOpen(true)}>

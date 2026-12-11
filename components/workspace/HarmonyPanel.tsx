@@ -1,6 +1,8 @@
 "use client";
 
 import { brandText } from "@/lib/branding";
+import { MODEL_PROVIDER_NAMES_CHANGED, modelProviderDisplayName } from "@/lib/model-catalog-client";
+import type { VisionAgentModelOption } from "@/lib/vision-agent";
 
 import { Component, useCallback, useEffect, useId, useMemo, useRef, useState, type ErrorInfo, type ReactNode } from "react";
 import { useI18n } from "@/hooks/useI18n";
@@ -51,7 +53,6 @@ type HarmonyState = {
   snapshots: Array<{ serial: string; generation: number; revision: number; capturedAt: string; hasTree: boolean; hasScreenshot: boolean }>;
 };
 type RuntimeCandidate = { hdcPath: string; sdkPath: string; source: "selection" | "environment" | "config" | "deveco" | "path" | "bundled" };
-type VisionModel = { provider: string; modelId: string; name: string };
 function recordOf(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value)
     ? value as Record<string, unknown>
@@ -155,14 +156,15 @@ function normalizeRuntimeCandidates(value: unknown): RuntimeCandidate[] {
   });
 }
 
-function normalizeVisionModels(value: unknown): VisionModel[] {
+function normalizeVisionModels(value: unknown): VisionAgentModelOption[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((item) => {
     const source = recordOf(item);
     const provider = optionalString(source?.provider);
     const modelId = optionalString(source?.modelId);
     if (!source || !provider || !modelId) return [];
-    return [{ provider, modelId, name: optionalString(source.name) ?? modelId }];
+    const providerName = optionalString(source.providerName);
+    return [{ provider, providerName, modelId, name: optionalString(source.name) ?? modelId }];
   });
 }
 
@@ -214,7 +216,7 @@ export function HarmonyPanel({ active, maximized = false, onMaximizedChange, cwd
   const [selectedSerial, setSelectedSerial] = useState("");
   const [sdkPath, setSdkPath] = useState("");
   const [runtimeCandidates, setRuntimeCandidates] = useState<RuntimeCandidate[]>([]);
-  const [visionModels, setVisionModels] = useState<VisionModel[]>([]);
+  const [visionModels, setVisionModels] = useState<VisionAgentModelOption[]>([]);
   const [visionEnabled, setVisionEnabled] = useState(false);
   const [visionModelKey, setVisionModelKey] = useState("");
   const [shareScreenshot, setShareScreenshot] = useState(false);
@@ -372,18 +374,12 @@ export function HarmonyPanel({ active, maximized = false, onMaximizedChange, cwd
   const loadConfig = useCallback(async () => {
     if (!desktopAvailable) return;
     try {
-      const [payloadValue, modelPayloadValue] = await Promise.all([
-        jsonRequest<unknown>("/api/harmony/config"),
-        jsonRequest<unknown>("/api/harmony/vision-models"),
-      ]);
-      const payload = recordOf(payloadValue);
-      const modelPayload = recordOf(modelPayloadValue);
+      const payload = recordOf(await jsonRequest<unknown>("/api/harmony/config"));
       const config = recordOf(payload?.config);
       const diagnostics = normalizeHarmonyState(payload?.diagnostics);
       const candidates = normalizeRuntimeCandidates(payload?.candidates);
       setRuntimeCandidates(candidates);
       setSdkPath(optionalString(config?.hdcPath) ?? diagnostics.runtime.hdcPath ?? candidates[0]?.hdcPath ?? "");
-      setVisionModels(normalizeVisionModels(modelPayload?.models));
       const vision = recordOf(config?.vision);
       const provider = optionalString(vision?.provider);
       const modelId = optionalString(vision?.modelId);
@@ -395,6 +391,29 @@ export function HarmonyPanel({ active, maximized = false, onMaximizedChange, cwd
       setError(messageOf(configError, copy("无法读取 SDK 配置", "Unable to read SDK configuration"), chinese));
     }
   }, [copy, desktopAvailable, chinese]);
+
+  useEffect(() => {
+    if (!active || !desktopAvailable) return;
+    let request: AbortController | undefined;
+    const loadVisionModels = () => {
+      request?.abort();
+      const controller = new AbortController();
+      request = controller;
+      void jsonRequest<{ models?: unknown }>("/api/harmony/vision-models", { signal: controller.signal })
+        .then((payload) => {
+          if (!controller.signal.aborted) setVisionModels(normalizeVisionModels(payload.models));
+        })
+        .catch((error) => {
+          if (!controller.signal.aborted) setError(messageOf(error, copy("无法读取视觉模型", "Unable to read vision models"), chinese));
+        });
+    };
+    loadVisionModels();
+    window.addEventListener(MODEL_PROVIDER_NAMES_CHANGED, loadVisionModels);
+    return () => {
+      request?.abort();
+      window.removeEventListener(MODEL_PROVIDER_NAMES_CHANGED, loadVisionModels);
+    };
+  }, [active, desktopAvailable, copy, chinese]);
 
   useEffect(() => {
     if (!active || !desktopAvailable) return;
@@ -642,7 +661,7 @@ export function HarmonyPanel({ active, maximized = false, onMaximizedChange, cwd
             {visionModelKey && !visionModels.some((model) => `${model.provider}\u0000${model.modelId}` === visionModelKey)
               ? <option value={visionModelKey}>{copy("当前不可用", "Currently unavailable")} · {visionModelKey.replace("\u0000", "/")}</option>
               : null}
-            {visionModels.map((model) => <option key={`${model.provider}\u0000${model.modelId}`} value={`${model.provider}\u0000${model.modelId}`}>{model.name} · {model.provider}</option>)}
+            {visionModels.map((model) => <option key={`${model.provider}\u0000${model.modelId}`} value={`${model.provider}\u0000${model.modelId}`}>{model.name} · {modelProviderDisplayName(model)}</option>)}
           </select>
           <p className={styles.modelFlow}>{copy(`视觉模型看屏幕${visionModel ? `（${visionModel.name}）` : ""}，当前对话模型负责操作。`, `The vision model reads the screen${visionModel ? ` (${visionModel.name})` : ""}; the current chat model takes action.`)}</p>
           <label className={styles.compactCheck}><input type="checkbox" checked={shareScreenshot} onChange={(event) => setShareScreenshot(event.target.checked)} />{copy("也让对话模型查看原图", "Let the chat model see the raw image too")}</label>

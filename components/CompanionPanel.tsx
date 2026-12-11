@@ -21,6 +21,7 @@ import {
   saveCompanionRuntimeState,
 } from "@/lib/companion-runtime-client";
 import type { ModelsData } from "@/lib/models-cache";
+import { modelProviderDisplayName } from "@/lib/model-catalog-client";
 import type { CompanionFocusTimerPhase, CompanionRuntimeState } from "@/lib/companion-runtime";
 import {
   type CompanionInteractionModel,
@@ -199,7 +200,7 @@ export function CompanionPanel() {
   }, [applyState, refresh]);
 
   useEffect(() => {
-    if (tab !== "mind" || models) return;
+    if (tab !== "mind") return;
     const controller = new AbortController();
     void fetch("/api/models", { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
@@ -207,6 +208,7 @@ export function CompanionPanel() {
         return response.json() as Promise<ModelsData>;
       })
       .then((data) => {
+        if (controller.signal.aborted) return;
         setModels(data);
         setModelsError(data.modelError ?? "");
       })
@@ -214,7 +216,7 @@ export function CompanionPanel() {
         if (!controller.signal.aborted) setModelsError(cause instanceof Error ? cause.message : String(cause));
       });
     return () => controller.abort();
-  }, [models, tab]);
+  }, [tab]);
 
   const mutate = useCallback(async (update: (current: CompanionRuntimeState) => CompanionRuntimeState) => {
     if (mutationPendingRef.current) return false;
@@ -430,10 +432,10 @@ export function CompanionPanel() {
                   let selected: CompanionInteractionModel | null = null;
                   try { selected = parseModelValue(modelDraft); } catch { /* invalid drafts are reported when saved */ }
                   return selected && !models?.modelList.some((model) => model.provider === selected?.provider && model.id === selected?.modelId)
-                    ? <option value={modelDraft}>{selected.provider} · {selected.modelId}（当前范围不可用）</option>
+                    ? <option value={modelDraft}>{modelProviderDisplayName(selected, models?.modelList)} · {selected.modelId}（当前范围不可用）</option>
                     : null;
                 })()}
-                {models?.modelList.map((model) => <option key={`${model.provider}:${model.id}`} value={JSON.stringify({ provider: model.provider, modelId: model.id })}>{model.provider} · {model.name || model.id}</option>)}
+                {models?.modelList.map((model) => <option key={`${model.provider}:${model.id}`} value={JSON.stringify({ provider: model.provider, modelId: model.id })}>{modelProviderDisplayName(model)} · {model.name || model.id}</option>)}
               </select>
               <button
                 type="button"

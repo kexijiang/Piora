@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import { useReplyDraft } from "@/hooks/useReplyDraft";
+import { modelProviderDisplayName, type ModelCatalogEntry } from "@/lib/model-catalog-client";
 import { AliIcon } from "./AliIcon";
 import { defaultReplySettings, REPLY_DEFAULT_PROMPT, REPLY_MAX_PROMPT, unicodeLength, type ReplyResult } from "@/lib/reply-suggestions";
 import { readReplySettings, saveReplySettings } from "@/lib/reply-suggestions-settings";
@@ -11,11 +12,10 @@ import primitiveStyles from "./settings/SettingsPrimitives.module.css";
 import styles from "./ReplySuggestionBar.module.css";
 import settingsStyles from "./SettingsDialog.module.css";
 
-type Model = { id: string; provider: string; name: string };
 export function ReplySuggestionsSettings({ cwd, compact = false }: { cwd?: string; compact?: boolean }) {
   const { t, locale } = useI18n();
   const [config, setConfig] = useState(defaultReplySettings);
-  const [models, setModels] = useState<Model[]>([]), [filter, setFilter] = useState("");
+  const [models, setModels] = useState<ModelCatalogEntry[]>([]), [filter, setFilter] = useState("");
   const [modelsError, setModelsError] = useState(false), [catalogAttempt, setCatalogAttempt] = useState(0);
   const [status, setStatus] = useState("");
   const [sample, setSample] = useState(() => t("reply.sampleText"));
@@ -25,6 +25,9 @@ export function ReplySuggestionsSettings({ cwd, compact = false }: { cwd?: strin
   const abort = useRef<AbortController | null>(null);
   const draft = useReplyDraft(() => ({ value: "", spans: [] }));
   const modelValue = config.model ? JSON.stringify(config.model) : "session";
+  const selectedModelLabel = config.model
+    ? `${modelProviderDisplayName(config.model, models)}/${config.model.modelId}`
+    : t("reply.followSession");
   const available = models.some((m) => m.id === config.model?.modelId && m.provider === config.model.provider);
   const previewHelp = t(config.model ? "reply.previewHelp" : "reply.previewChooseModel");
   const validPrompt = !!config.systemPrompt.trim() && unicodeLength(config.systemPrompt) <= REPLY_MAX_PROMPT;
@@ -50,9 +53,9 @@ export function ReplySuggestionsSettings({ cwd, compact = false }: { cwd?: strin
     } catch { if (!controller.signal.aborted) setPreview({ key: testKey, error: "network_error" }); }
     finally { if (abort.current === controller) setTesting(false); }
   };
-  const candidates = models.filter((m) => `${m.provider} ${m.name} ${m.id}`.toLowerCase().includes(filter.toLowerCase()));
+  const candidates = models.filter((m) => `${m.provider} ${m.providerName ?? ""} ${m.name} ${m.id}`.toLowerCase().includes(filter.toLowerCase()));
   const providers = [...new Set(candidates.map((m) => m.provider))];
-  const allProviders = [...new Set(models.map((m) => m.provider))];
+  const providerLabels = new Map(models.map((model) => [model.provider, modelProviderDisplayName(model)]));
   if (compact) {
     const canSaveCompact = validPrompt;
     const toggleCompact = () => {
@@ -66,7 +69,7 @@ export function ReplySuggestionsSettings({ cwd, compact = false }: { cwd?: strin
         <SettingsRow
           title={t("reply.title")}
           description={t("reply.description")}
-          badge={config.enabled ? config.model ? `${config.model.provider}/${config.model.modelId}` : t("reply.followSession") : undefined}
+          badge={config.enabled ? selectedModelLabel : undefined}
           settingsId="conversation.replySuggestions"
           descriptionId="reply-compact-desc"
         >
@@ -83,9 +86,9 @@ export function ReplySuggestionsSettings({ cwd, compact = false }: { cwd?: strin
             }}
           >
             <option value="session">{t("reply.followSession")}</option>
-            {config.model && !available && <option value={modelValue}>{config.model.provider}/{config.model.modelId}{` — ${t("reply.unavailable")}`}</option>}
-            {allProviders.map((provider) => (
-              <optgroup key={provider} label={provider}>
+            {config.model && !available && <option value={modelValue}>{selectedModelLabel}{` — ${t("reply.unavailable")}`}</option>}
+            {[...providerLabels.keys()].map((provider) => (
+              <optgroup key={provider} label={providerLabels.get(provider)}>
                 {models.filter((m) => m.provider === provider).map((m) => (
                   <option key={m.id} value={JSON.stringify({ provider, modelId: m.id })}>{m.name}</option>
                 ))}
@@ -135,8 +138,8 @@ export function ReplySuggestionsSettings({ cwd, compact = false }: { cwd?: strin
               <input id="reply-model-filter" type="search" value={filter} placeholder={t("reply.searchModels")} aria-label={t("reply.searchModels")} onChange={(e) => setFilter(e.target.value)} />
               <select aria-label={t("reply.model")} value={modelValue} onChange={(e) => { setConfig({ ...config, model: e.target.value === "session" ? null : JSON.parse(e.target.value) }); setStatus(""); }}>
                 <option value="session">{t("reply.followSession")}</option>
-                {config.model && !candidates.some((m) => m.id === config.model?.modelId && m.provider === config.model.provider) && <option value={modelValue}>{config.model.provider}/{config.model.modelId}{!available ? ` — ${t("reply.unavailable")}` : ""}</option>}
-                {providers.map((provider) => <optgroup key={provider} label={provider}>{candidates.filter((m) => m.provider === provider).map((m) => <option key={m.id} value={JSON.stringify({ provider, modelId: m.id })}>{m.name} · {m.id}</option>)}</optgroup>)}
+                {config.model && !candidates.some((m) => m.id === config.model?.modelId && m.provider === config.model.provider) && <option value={modelValue}>{selectedModelLabel}{!available ? ` — ${t("reply.unavailable")}` : ""}</option>}
+                {providers.map((provider) => <optgroup key={provider} label={providerLabels.get(provider)}>{candidates.filter((m) => m.provider === provider).map((m) => <option key={m.id} value={JSON.stringify({ provider, modelId: m.id })}>{m.name} · {m.id}</option>)}</optgroup>)}
               </select>
               {(modelsError || (config.model && !available)) && <small>{t("reply.unavailable")} <button type="button" className={styles.action} onClick={() => setCatalogAttempt((n) => n + 1)}>{t("reply.retry")}</button></small>}
             </div>
@@ -173,8 +176,8 @@ export function ReplySuggestionsSettings({ cwd, compact = false }: { cwd?: strin
         <input id="reply-model-filter" type="search" value={filter} placeholder={t("reply.searchModels")} aria-label={t("reply.searchModels")} onChange={(e) => setFilter(e.target.value)} />
         <select aria-label={t("reply.model")} value={modelValue} onChange={(e) => { setConfig({ ...config, model: e.target.value === "session" ? null : JSON.parse(e.target.value) }); setStatus(""); }}>
           <option value="session">{t("reply.followSession")}</option>
-          {config.model && !candidates.some((m) => m.id === config.model?.modelId && m.provider === config.model.provider) && <option value={modelValue}>{config.model.provider}/{config.model.modelId}{!available ? ` — ${t("reply.unavailable")}` : ""}</option>}
-          {providers.map((provider) => <optgroup key={provider} label={provider}>{candidates.filter((m) => m.provider === provider).map((m) => <option key={m.id} value={JSON.stringify({ provider, modelId: m.id })}>{m.name} · {m.id}</option>)}</optgroup>)}
+          {config.model && !candidates.some((m) => m.id === config.model?.modelId && m.provider === config.model.provider) && <option value={modelValue}>{selectedModelLabel}{!available ? ` — ${t("reply.unavailable")}` : ""}</option>}
+          {providers.map((provider) => <optgroup key={provider} label={providerLabels.get(provider)}>{candidates.filter((m) => m.provider === provider).map((m) => <option key={m.id} value={JSON.stringify({ provider, modelId: m.id })}>{m.name} · {m.id}</option>)}</optgroup>)}
         </select>
         {(modelsError || (config.model && !available)) && <small>{t("reply.unavailable")} <button type="button" className={styles.action} onClick={() => setCatalogAttempt((n) => n + 1)}>{t("reply.retry")}</button></small>}
       </div>

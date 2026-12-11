@@ -2,6 +2,9 @@ import type { ModelCatalogRecommendation } from "@/lib/model-catalog";
 import type { DiscoveredModel } from "@/lib/model-discovery";
 import type { ModelLimitsMeta } from "@/lib/model-limits";
 import type { ModelSamplingConfig } from "@/lib/model-sampling";
+import type { VisionAgentModelOption } from "@/lib/vision-agent";
+
+export type { VisionAgentModelOption } from "@/lib/vision-agent";
 
 export interface OAuthProvider {
   id: string;
@@ -108,12 +111,6 @@ export interface VisionAgentConfigState {
   enabled: boolean;
   provider: string | null;
   modelId: string | null;
-}
-
-export interface VisionAgentModelOption {
-  provider: string;
-  modelId: string;
-  name: string;
 }
 
 export interface VisionAgentResponse {

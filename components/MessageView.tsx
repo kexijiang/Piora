@@ -4,6 +4,7 @@ import { memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode 
 import dynamic from "next/dynamic";
 import { useI18n } from "@/hooks/useI18n";
 import { copyText } from "@/lib/clipboard";
+import type { ModelCatalogEntry } from "@/lib/model-catalog-client";
 import type { CommandExecutionData } from "@/lib/command-execution";
 import type { CompletedGoalBadge } from "@/lib/workflow-types";
 import { WORKFLOW_INCOMPLETE_RESUME_CUSTOM_TYPE } from "@/lib/workflow/goal-continuation";
@@ -86,7 +87,7 @@ interface Props {
   onRetryWithoutImages?: (message: UserMessage, entryId?: string) => Promise<void>;
   retryPrompt?: { message: UserMessage; entryId?: string };
   retryDisabled?: boolean;
-  modelList?: { id: string; name: string; provider: string; supportsImages?: boolean }[];
+  modelList?: ModelCatalogEntry[];
   onSelectModel?: (provider: string, modelId: string) => Promise<boolean>;
   onOpenModels?: (target?: ModelSettingsFocusTarget) => void;
   showTimestamp?: boolean;

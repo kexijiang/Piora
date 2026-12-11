@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
-import { fetchModelCatalog, type ModelCatalogEntry } from "@/lib/model-catalog-client";
+import { fetchModelCatalog, modelProviderDisplayName, type ModelCatalogEntry } from "@/lib/model-catalog-client";
 import {
   isSubagentProfileDisabled,
   resolveSubagentModelOverride,
@@ -169,7 +169,7 @@ export function SubagentSettings({ cwd }: { cwd?: string }) {
   const enabledCount = settings
     ? profiles.filter(profile => !isSubagentProfileDisabled(settings, profile)).length
     : 0;
-  const providers = [...new Set(models.map(model => model.provider))];
+  const providerLabels = new Map(models.map(model => [model.provider, modelProviderDisplayName(model)]));
 
   const activePresetId = settings
     ? LIMIT_PRESETS.find(preset => (
@@ -291,7 +291,7 @@ export function SubagentSettings({ cwd }: { cwd?: string }) {
                   const modelValue = resolveSubagentModelOverride(settings, profile);
                   const modelLabel = (value: string) => {
                     const found = models.find(item => `${item.provider}/${item.id}` === value);
-                    return found ? `${found.name || found.id} · ${found.provider}` : value;
+                    return found ? `${found.name || found.id} · ${modelProviderDisplayName(found)}` : value;
                   };
                   const effectiveModel = modelValue || profile.model;
                   const unavailable = !modelsLoading && !!effectiveModel && !models.some(item => `${item.provider}/${item.id}` === effectiveModel);
@@ -383,8 +383,8 @@ export function SubagentSettings({ cwd }: { cwd?: string }) {
                           {modelValue && !models.some(item => `${item.provider}/${item.id}` === modelValue) && (
                             <option value={modelValue} disabled>{modelValue}</option>
                           )}
-                          {providers.map(provider => (
-                            <optgroup key={provider} label={provider}>
+                          {[...providerLabels].map(([provider, name]) => (
+                            <optgroup key={provider} label={name}>
                               {models.filter(item => item.provider === provider).map(item => (
                                 <option key={item.id} value={`${provider}/${item.id}`}>
                                   {modelLabel(`${provider}/${item.id}`)}

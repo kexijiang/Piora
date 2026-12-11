@@ -3,6 +3,7 @@
 import { useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import { copyText } from "@/lib/clipboard";
+import type { ModelCatalogEntry } from "@/lib/model-catalog-client";
 import { getMessageImageSource, messageImageUrl } from "@/lib/message-images";
 import type { Base64ImageAttachment } from "@/lib/image-attachments";
 import { readProjectedUserText, restoreProjectedUserMessage } from "@/lib/session-index/restore-user-content";
@@ -58,7 +59,7 @@ export function UserMessageView({
   onRetryWithoutImages?: (message: UserMessage, entryId?: string) => Promise<void>;
   retryDisabled?: boolean;
   sessionId?: string;
-  modelList?: { id: string; name: string; provider: string; supportsImages?: boolean }[];
+  modelList?: ModelCatalogEntry[];
   onSelectModel?: (provider: string, modelId: string) => Promise<boolean>;
   onOpenModels?: (target?: ModelSettingsFocusTarget) => void;
 }) {
