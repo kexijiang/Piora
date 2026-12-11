@@ -837,7 +837,7 @@ async function stopChild(child) {
 
 export async function verifyPackagedBundledDependencies(runtimeWebRoot) {
   const patchedBundledDependencies = [
-    { name: "brace-expansion", version: "5.1.2" },
+    { name: "brace-expansion", version: "5.1.4" },
     { name: "undici", version: "8.14.1" },
   ];
   for (const expected of patchedBundledDependencies) {
