@@ -101,6 +101,13 @@ export const DEFAULT_BACKGROUND_PREFERENCE: Readonly<BackgroundPreference> = Obj
   filePanelOverlay: 42,
 });
 
+export function isCharacterPerformanceEnabled(preference: BackgroundPreference): boolean {
+  return preference.source === "builtin"
+    && preference.presetId === TIDE_PERFORMANCE_BACKGROUND_ID
+    && preference.motionEnabled !== false
+    && preference.live2dEnabled !== false;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

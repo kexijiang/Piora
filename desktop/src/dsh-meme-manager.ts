@@ -7,6 +7,7 @@ import { installMeme, memeNetwork, DSH_MEME_VERSION, prepareMemeRuntime } from "
 import { petEnvironment, removePetDirectory } from "./dsh-pet-install.js";
 import { preparePetNetwork, type PetNetwork } from "./dsh-pet-network.js";
 import type { DshPetProgress, DshPetStatus } from "./dsh-pet-types.js";
+import { ExtensionHostLog } from "./extension-host-log.js";
 export interface MemeStatus { version: string; installed: boolean; phase: DshPetStatus["phase"]; autoStart: boolean; error: string | null; progress: DshPetProgress | null }
 export class DshMemeManager {
   private child: ChildProcess | undefined;
@@ -19,6 +20,7 @@ export class DshMemeManager {
   private operation: Promise<void> | undefined;
   private controller: AbortController | undefined;
   private disposed = false;
+  private readonly hostLog = new ExtensionHostLog();
   constructor(private options: { root: string; host: string; network?: () => PetNetwork; model: (input: unknown) => Promise<unknown>; openPanel: (url: string, token: string) => Promise<void>; closePanel: () => void }) {
     mkdirSync(options.root, { recursive: true });
     try { this.autoStart = JSON.parse(readFileSync(join(options.root, "preferences.json"), "utf8")).autoStart === true; } catch {}
@@ -28,6 +30,7 @@ export class DshMemeManager {
     try { const m = JSON.parse(readFileSync(join(this.options.root, "installed", "piora-adapter.json"), "utf8")); installed = m.version === DSH_MEME_VERSION && m.adapter === 1 && existsSync(join(this.options.root, "installed", "node_modules", "dsh-meme", "index.js")); } catch {}
     return { version: DSH_MEME_VERSION, installed, phase: !installed && this.phase === "stopped" ? "absent" : this.phase, error: this.error, progress: this.progress, autoStart: this.autoStart };
   }
+  log(): string { return this.hostLog.snapshot(this.token); }
   restore() { if (this.autoStart && this.status().installed) this.action("start"); }
   setAutoStart(value: boolean) {
     this.autoStart = value;
@@ -61,13 +64,16 @@ export class DshMemeManager {
   }
   private async start(signal: AbortSignal) {
     this.phase = "starting";
+    this.hostLog.clear();
     const network = await preparePetNetwork(this.options.root, this.options.network?.() || memeNetwork()); signal.throwIfAborted();
     await prepareMemeRuntime(this.options.root);
     this.token = randomBytes(32).toString("hex");
     const env = petEnvironment(this.options.root, process.env, network);
     env.DSH_MEME_HOME = join(this.options.root, "home");
-    const child = this.child = spawn(process.execPath, [this.options.host], { cwd: this.options.root, env, windowsHide: true, stdio: ["ignore", "ignore", "pipe", "ipc"] });
-    child.stderr?.resume();
+    const child = this.child = spawn(process.execPath, [this.options.host], { cwd: this.options.root, env, windowsHide: true, stdio: ["ignore", "pipe", "pipe", "ipc"] });
+    const collect = (data: string) => { if (this.child === child) this.hostLog.append(data); };
+    child.stdout?.setEncoding("utf8").on("data", collect);
+    child.stderr?.setEncoding("utf8").on("data", collect);
     child.on("message", (value: unknown) => {
       const message = value as { type?: string; id?: string; payload?: unknown };
       if (message.type === "model" && typeof message.id === "string") {

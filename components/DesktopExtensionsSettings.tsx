@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import type { DshPetAction } from "@/desktop/src/dsh-pet-types";
 import type { DesktopExtensionEntry, DesktopExtensionId, DesktopExtensionPreferences, DesktopExtensionState } from "@/desktop/src/desktop-extension-registry";
@@ -8,6 +8,28 @@ import { AliIcon } from "./AliIcon";
 import { SettingsDisclosure, SettingsPage, SettingsRow, SettingsSection, SettingsSwitch } from "./settings/SettingsPrimitives";
 import styles from "./DesktopExtensionsSettings.module.css";
 import controls from "./settings/SettingsPrimitives.module.css";
+
+const PREVIEW_LOG_LINE_LENGTH = 500;
+
+function ExtensionLog({ text }: { text: string }) {
+  const { t } = useI18n();
+  const [expanded, setExpanded] = useState(false);
+  const id = useId();
+  const lines = text.split(/\r?\n/);
+  const hasLongLine = lines.some(line => line.length > PREVIEW_LOG_LINE_LENGTH);
+  return <div className={styles.logSection}>
+    <div className={styles.logHeading}>
+      <span>{t("desktopExtensions.hostLog")}</span>
+      {hasLongLine && <button type="button" className={controls.button}
+        aria-controls={id} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+        {t(expanded ? "desktopExtensions.collapseLog" : "desktopExtensions.expandLog")}
+      </button>}
+    </div>
+    <pre id={id} className={styles.log} tabIndex={0} aria-label={t("desktopExtensions.hostLog")}>
+      {expanded ? text : lines.map(line => line.length > PREVIEW_LOG_LINE_LENGTH ? line.slice(0, PREVIEW_LOG_LINE_LENGTH) + "…" : line).join("\n")}
+    </pre>
+  </div>;
+}
 
 function ExtensionCard({ entry, update }: {
   entry: DesktopExtensionEntry;
@@ -60,6 +82,7 @@ function ExtensionCard({ entry, update }: {
     {state?.progress && <p role="status" className={styles.state}>{t(`desktopExtensions.progress.${state.progress.stage}`)}
       {state.progress.total ? ` ${Math.floor(state.progress.received / state.progress.total * 100)}%` : ""}</p>}
     {(error || state?.error) && <p className={controls.statusError} role="alert">{error || state?.error}</p>}
+    {state?.log && <ExtensionLog text={state.log} />}
     <SettingsDisclosure summary={t("desktopExtensions.detailAction")}>
       {options.map(key => {
         const label = t(`desktopExtensions.${key}`);
@@ -91,7 +114,7 @@ export function DesktopExtensionsSettings() {
   const viewVersion = useRef(0);
   const update = useCallback((id: DesktopExtensionId, state: DesktopExtensionState) => {
     viewVersion.current++;
-    setEntries(current => current?.map(entry => entry.manifest.id === id ? { ...entry, state } : entry));
+    setEntries(current => current?.map(entry => entry.manifest.id === id ? { ...entry, state: { log: entry.state?.log, ...state } } : entry));
   }, []);
 
   useEffect(() => {

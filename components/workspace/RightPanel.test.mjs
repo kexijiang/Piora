@@ -9,6 +9,28 @@ const changeList = fs.readFileSync(new URL("./ChangeList.tsx", import.meta.url),
 const shell = fs.readFileSync(new URL("../AppShell.tsx", import.meta.url), "utf8");
 const panelLayout = fs.readFileSync(new URL("../../hooks/useRightPanelLayout.ts", import.meta.url), "utf8");
 const sidebar = fs.readFileSync(new URL("../SessionSidebar.tsx", import.meta.url), "utf8");
+const designPanel = fs.readFileSync(new URL("./design-to-harmony/DesignToHarmonyPanel.tsx", import.meta.url), "utf8");
+
+test("workspace actions require their real file and composer handlers", () => {
+  const panelProps = rightPanel.match(/interface Props \{([\s\S]*?)\n\}/)?.[1];
+  const mounted = shell.match(/<RightPanel\s([\s\S]*?)\/><\/div>/)?.[1];
+  assert.ok(mounted);
+  assert.ok(panelProps);
+  for (const [prop, handler] of [
+    ["onOpenFile", "handleOpenFile"],
+    ["onMention", "handleAtMention"],
+    ["onMentions", "handleAtMentions"],
+    ["onMentionLines", "handleFileLineMention"],
+    ["onGuideAgent", "handleGuideAgent"],
+  ]) {
+    assert.ok(panelProps.includes(prop + ":"), prop + " is required");
+    assert.ok(mounted.includes(prop + "={" + handler + "}"), prop + " uses " + handler);
+  }
+  assert.match(shell, /const handleGuideAgent[\s\S]*?setRightPanelMaximized\(false\)[\s\S]*?roomWorkspaceRef\.current\?\.guideMember[\s\S]*?chatInputRef\.current\?\.prependText\(prompt\)[\s\S]*?chatInputRef\.current\?\.focus\(\)/);
+  assert.match(rightPanel, /<FileExplorer[^>]*onAtMentions=\{props\.onMentions\}/);
+  assert.match(rightPanel, /<DesignToHarmonyPanel[\s\S]*?onGuideAgent=\{props\.onGuideAgent\}/);
+  assert.match(designPanel, /onClick=\{\(\) => onGuideAgent\(analysisRun/);
+});
 
 test("moves files and review into a Codex-style launcher and tool-tab workspace", () => {
   assert.match(rightPanel, /role="tablist"/);

@@ -31,7 +31,7 @@ import styles from "./DesignToHarmonyPanel.module.css";
 type PanelProps = {
   cwd: string | null;
   active: boolean;
-  onGuideAgent?: ((prompt?: string) => void) | undefined;
+  onGuideAgent: (prompt?: string) => void;
   onOpenFile?: ((path: string, name: string) => void) | undefined;
   onOpenReview?: (() => void) | undefined;
   onProjectChanged?: (() => void) | undefined;
@@ -1258,7 +1258,7 @@ export function DesignToHarmonyPanel({ cwd, active, onGuideAgent, onOpenFile, on
         <button
           className={styles.guideButton}
           type="button"
-          onClick={() => onGuideAgent?.(analysisRun && plan ? buildCodexRunContext(analysisRun, plan, preview, locale) : undefined)}
+          onClick={() => onGuideAgent(analysisRun && plan ? buildCodexRunContext(analysisRun, plan, preview, locale) : undefined)}
         >
           <AliIcon name="message" size={14} />
           {analysisRun && plan ? copy("把当前运行交给 Codex", "Send this run to Codex") : copy("让 Codex 帮我选择范围", "Ask Codex to choose a scope")}

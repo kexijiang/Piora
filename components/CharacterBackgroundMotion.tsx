@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import type { BackgroundPreset } from "@/lib/backgrounds";
 import { CLAUDE_PUPPET_PRESET_IDS, isThreeCharacterWallpaper } from "@/lib/three-wallpaper/presets";
+import { setCharacterMotionFailure } from "@/lib/character-wallpaper/motion-status";
 
 export function CharacterBackgroundMotion({
   preset,
@@ -23,10 +24,16 @@ export function CharacterBackgroundMotion({
     function updateMotion() {
       stop?.();
       stop = undefined;
+      setCharacterMotionFailure(null);
       if (!motion.matches) return;
 
       const controller = new AbortController();
       stop = () => controller.abort();
+      const reportFailure = (error: unknown) => {
+        if (controller.signal.aborted) return;
+        setCharacterMotionFailure(id);
+      console.warn(`[piora] Failed to load character motion (${id}):`, error);
+      };
 
       if (isPuppet) {
         void import("@/lib/character-wallpaper/puppet-wallpaper")
@@ -40,11 +47,7 @@ export function CharacterBackgroundMotion({
               );
             }
           })
-          .catch((error) => {
-            if (!controller.signal.aborted) {
-              console.warn(`[piora] Failed to load character puppet wallpaper (${id}):`, error);
-            }
-          });
+          .catch(reportFailure);
         return;
       }
 
@@ -55,14 +58,11 @@ export function CharacterBackgroundMotion({
               preset: { id, asset },
               live2dEnabled,
               signal: controller.signal,
+              onFailure: reportFailure,
             });
           }
         })
-        .catch((error) => {
-          if (!controller.signal.aborted) {
-            console.warn(`[piora] Failed to mount dynamic character wallpaper (${id}):`, error);
-          }
-        });
+        .catch(reportFailure);
     }
 
     motion.addEventListener("change", updateMotion);

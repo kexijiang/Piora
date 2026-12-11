@@ -24,6 +24,7 @@ export interface DesktopExtensionState {
   syncTasks?: boolean;
   error: string | null;
   progress: DshPetProgress | null;
+  log?: string;
 }
 export interface DesktopExtensionEntry { manifest: DesktopExtensionManifest; state: DesktopExtensionState | null }
 export interface DesktopExtensionPreferences { autoStart?: boolean; syncTasks?: boolean }
@@ -35,6 +36,7 @@ export interface DesktopExtensionsBridge {
 
 interface DesktopExtensionAdapter {
   status: () => DesktopExtensionState;
+  log?: () => string;
   action: (action: DshPetAction) => DesktopExtensionState | Promise<DesktopExtensionState>;
   preferences: (value: DesktopExtensionPreferences) => DesktopExtensionState;
   restore: () => void;
@@ -53,7 +55,11 @@ export class DesktopExtensionRegistry {
   }
 
   list(): DesktopExtensionEntry[] {
-    return manifests.map(manifest => ({ manifest, state: this.adapters.get(manifest.id)?.status() ?? null }));
+    return manifests.map(manifest => {
+      const adapter = this.adapters.get(manifest.id);
+      const log = adapter?.log?.();
+      return { manifest, state: adapter ? { ...adapter.status(), ...(log ? { log } : {}) } : null };
+    });
   }
 
   status(id: DesktopExtensionId): DesktopExtensionState { return this.adapter(id).status(); }

@@ -1200,6 +1200,7 @@ function initializeDshMeme(): void {
   });
   desktopExtensions.register("dsh-meme", {
     status: () => manager.status(), action: action => manager.action(action),
+    log: () => manager.log(),
     preferences: value => typeof value.autoStart === "boolean" ? manager.setAutoStart(value.autoStart) : manager.status(),
     restore: () => manager.restore(), dispose: () => manager.dispose(),
   });
@@ -1241,6 +1242,7 @@ function initializeDshPet(): void {
   });
   desktopExtensions.register("dsh-pet", {
     status: () => manager.status(), action: action => manager.action(action), preferences: value => manager.setPreferences(value),
+    log: () => manager.log(),
     restore: () => manager.restore(), dispose: () => manager.dispose(),
   });
   desktopExtensions.restore("dsh-pet");

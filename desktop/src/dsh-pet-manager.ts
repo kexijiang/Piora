@@ -5,6 +5,7 @@ import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { installPet, petEnvironment, removePetDirectory, preparePetRuntime } from "./dsh-pet-install.js";
 import { DSH_PET_VERSION, PetTaskProjection, type DshPetAction, type DshPetStatus, type DshPetProgress, type PetTaskSnapshot } from "./dsh-pet-types.js";
+import { ExtensionHostLog } from "./extension-host-log.js";
 
 import { petNetwork, preparePetNetwork, type PetNetwork } from "./dsh-pet-network.js";
 
@@ -33,7 +34,8 @@ export class DshPetManager {
   private disposed = false;
   private projection = new PetTaskProjection();
   private lastWork: string | undefined;
-  private stdout = "";
+  private readonly hostLog = new ExtensionHostLog();
+  private hostLogSecret: string | undefined;
 
   constructor(private readonly options: Options) {
     mkdirSync(options.root, { recursive: true });
@@ -48,6 +50,8 @@ export class DshPetManager {
     return { version: DSH_PET_VERSION, installed, phase: !installed && this.phase === "stopped" ? "absent" : this.phase,
       ...this.preferences, error: this.error, progress: this.progress };
   }
+
+  log(): string { return this.hostLog.snapshot(this.hostLogSecret); }
 
   private installed(): boolean {
     try {
@@ -115,7 +119,8 @@ export class DshPetManager {
       if (this.child) return;
       if (!this.installed()) throw new Error("Install DSH Pet first");
       this.phase = "starting";
-      this.stdout = "";
+      this.hostLog.clear();
+      this.hostLogSecret = undefined;
       await preparePetRuntime(join(this.options.root, "installed", "node_modules", "dsh-pet"));
       mkdirSync(join(this.options.root, "home", "electron-profile"), { recursive: true });
       const port = await reservePort();
@@ -130,9 +135,9 @@ export class DshPetManager {
         cwd: this.options.root, env: petEnvironment(this.options.root, process.env, network), windowsHide: true, stdio: ["pipe", "pipe", "pipe", "ipc"],
       });
       this.child = child;
-      const collect = (data: Buffer) => { this.stdout = (this.stdout + data.toString()).slice(-3000); };
-      child.stdout?.on("data", collect);
-      child.stderr?.on("data", collect);
+      const collect = (data: string) => { if (this.child === child) this.hostLog.append(data); };
+      child.stdout?.setEncoding("utf8").on("data", collect);
+      child.stderr?.setEncoding("utf8").on("data", collect);
       child.once("error", error => { this.error = error.message; if (this.child === child) this.child = undefined; });
       child.once("exit", code => {
         if (this.child !== child) return;
@@ -142,7 +147,7 @@ export class DshPetManager {
         if (this.timer) clearInterval(this.timer);
         if (!this.stopping && !this.disposed) {
           this.phase = "error";
-          this.error = `DSH Pet exited (${code ?? "signal"}). ${this.stdout.replace(/(?:token[=:])[A-Za-z0-9_-]+/gi, "token=[redacted]")}`;
+          this.error = `DSH Pet exited (${code ?? "signal"}).`;
         }
       });
       try {
@@ -152,6 +157,7 @@ export class DshPetManager {
           try {
             const manifest = JSON.parse(readFileSync(join(this.options.root, "home", "dsh-pet", "standalone-runtime.json"), "utf8")) as Runtime;
             if (manifest.pid === child.pid && Number.isInteger(manifest.port) && manifest.port > 0 && manifest.port < 65536 && /^[A-Za-z0-9_-]{43}$/.test(manifest.token)) {
+              this.hostLogSecret = manifest.token;
               const response = await fetch(`http://127.0.0.1:${manifest.port}/health`, { signal: AbortSignal.timeout(1500) });
               if (response.ok) { this.runtime = manifest; break; }
             }

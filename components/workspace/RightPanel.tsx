@@ -85,7 +85,7 @@ interface Props {
   sessionId: string | null;
   sessionName?: string;
   sessionRunning?: boolean;
-  onGuideAgent?: ((prompt?: string) => void) | undefined;
+  onGuideAgent: (prompt?: string) => void;
   onOpenShellSettings?: () => void;
   onSelectAutomation?: (id: string | null) => void;
   onAutomationChanged?: () => void;

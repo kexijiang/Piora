@@ -59,6 +59,7 @@ export interface MountThreeWallpaperOptions {
   readonly preset: Pick<BackgroundPreset, "id" | "asset">;
   readonly live2dEnabled: boolean;
   readonly signal: AbortSignal;
+  readonly onFailure?: (error: unknown) => void;
   readonly stagePresetOverride?: ThreeWallpaperStagePreset;
 }
 
@@ -68,7 +69,7 @@ export interface MountThreeWallpaperOptions {
  * reduced-motion compliance, and optional whale-tide video handoff.
  */
 export async function mountThreeCharacterWallpaper(options: MountThreeWallpaperOptions): Promise<void> {
-  const { preset, live2dEnabled, signal } = options;
+  const { preset, live2dEnabled, signal, onFailure } = options;
   const stagePreset = options.stagePresetOverride ?? resolveThreeWallpaperPreset(preset.id);
   if (!stagePreset || signal.aborted) return;
 
@@ -96,7 +97,10 @@ export async function mountThreeCharacterWallpaper(options: MountThreeWallpaperO
   const clip = live2dEnabled && preset.id === TIDE_PERFORMANCE_BACKGROUND_ID
     ? TIDE_PERFORMANCE
     : undefined;
-  if (!stage && !clip) return;
+  if (!stage && !clip) {
+    onFailure?.(new Error("WebGL is unavailable for this wallpaper."));
+    return;
+  }
 
   const clock = createWallpaperFrameClock(clip ? 60 : 30);
   const moodController = createThreeMoodController(stagePreset.accentColor, stagePreset.secondaryColor);
@@ -125,6 +129,7 @@ export async function mountThreeCharacterWallpaper(options: MountThreeWallpaperO
   let performing = false;
   let playRequest = 0;
   let stageReady = false;
+  let performanceFailed = false;
   const film = clip ? document.createElement("video") : null;
   if (film && clip) {
     film.className = "character-background-performance";
@@ -132,7 +137,7 @@ export async function mountThreeCharacterWallpaper(options: MountThreeWallpaperO
     film.muted = true;
     film.playsInline = true;
     film.disablePictureInPicture = true;
-    film.preload = "auto";
+    film.preload = "metadata";
     const position = `${stagePreset.focusX * 100}% 50%`;
     film.style.objectPosition = position;
     film.style.backgroundPosition = position;
@@ -140,10 +145,11 @@ export async function mountThreeCharacterWallpaper(options: MountThreeWallpaperO
     const stageImg = new Image();
     stageImg.src = clip.stage;
     void stageImg.decode().then(() => {
+      if (signal.aborted || performanceFailed) return;
       film.style.backgroundImage = `url("${clip.stage}")`;
       nextPerformance = Math.max(nextPerformance, activeSeconds + 0.55);
       stageReady = true;
-    }, () => { /* Static / Three.js stage remains visible if the clip stage cannot load. */ });
+    }, failPerformance);
   }
 
   function finishPerformance() {
@@ -156,11 +162,19 @@ export async function mountThreeCharacterWallpaper(options: MountThreeWallpaperO
     drawFrame(0);
   }
 
+  function failPerformance(error?: unknown) {
+    if (performanceFailed || signal.aborted) return;
+    performanceFailed = true;
+    stageReady = false;
+    finishPerformance();
+    onFailure?.(error instanceof Error ? error : new Error(film?.error?.message || "Character performance media could not be loaded."));
+  }
+
   function playFilm() {
     if (!film || !performing || !film.paused) return;
     const request = ++playRequest;
-    void film.play().catch(() => {
-      if (request === playRequest) finishPerformance();
+    void film.play().catch(error => {
+      if (request === playRequest) failPerformance(error);
     });
   }
 
@@ -360,7 +374,7 @@ export async function mountThreeCharacterWallpaper(options: MountThreeWallpaperO
   canvas.addEventListener("webglcontextrestored", onContextRestored);
   film?.addEventListener("playing", showFilm);
   film?.addEventListener("ended", finishPerformance);
-  film?.addEventListener("error", finishPerformance);
+  film?.addEventListener("error", failPerformance);
   document.addEventListener("visibilitychange", updatePlayback);
   window.addEventListener("focus", updatePlayback);
   window.addEventListener("blur", updatePlayback);
@@ -380,7 +394,7 @@ export async function mountThreeCharacterWallpaper(options: MountThreeWallpaperO
     canvas.removeEventListener("webglcontextrestored", onContextRestored);
     film?.removeEventListener("playing", showFilm);
     film?.removeEventListener("ended", finishPerformance);
-    film?.removeEventListener("error", finishPerformance);
+    film?.removeEventListener("error", failPerformance);
     document.removeEventListener("visibilitychange", updatePlayback);
     window.removeEventListener("focus", updatePlayback);
     window.removeEventListener("blur", updatePlayback);

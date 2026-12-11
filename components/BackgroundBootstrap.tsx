@@ -3,7 +3,7 @@
 import { useBackground } from "@/hooks/useBackground";
 import { useInterfaceTransparency } from "@/hooks/useInterfaceTransparency";
 import { FLAGSHIP_THEMES_ENABLED, getFlagshipTheme } from "@/lib/appearance/flagship-themes";
-import { getBackgroundMotionKind, getBackgroundPreset } from "@/lib/backgrounds";
+import { getBackgroundMotionKind, getBackgroundPreset, isCharacterPerformanceEnabled } from "@/lib/backgrounds";
 import { BackgroundMotion } from "./BackgroundMotion";
 import { CharacterBackgroundMotion } from "./CharacterBackgroundMotion";
 import { FlagshipBackgroundMotion } from "./FlagshipBackgroundMotion";
@@ -37,7 +37,7 @@ export function BackgroundBootstrap() {
         <CharacterBackgroundMotion
           key={character.id}
           preset={character}
-          live2dEnabled={preference.live2dEnabled === true}
+          live2dEnabled={isCharacterPerformanceEnabled(preference)}
         />
       ) : null;
     }
