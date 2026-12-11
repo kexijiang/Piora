@@ -1,0 +1,1 @@
+- 更新 brace-expansion、Next.js、tar 与 Next.js ESLint 配置，同步安装和打包的版本校验及第三方许可证清单。
