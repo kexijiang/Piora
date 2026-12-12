@@ -57,6 +57,7 @@ export async function POST(req: Request) {
       cwd?: unknown;
       previewOnly?: boolean;
       limitProbe?: boolean;
+      capabilityProbe?: boolean;
       thinkingLevel?: unknown;
       requestSamplingParams?: unknown;
     };
@@ -106,7 +107,7 @@ export async function POST(req: Request) {
 
     const model = modelRuntime.getModel(providerName, modelId);
     if (!model) return NextResponse.json({ ok: false, error: `Model not found: ${providerName}/${modelId}` });
-    if (body.limitProbe === true) return NextResponse.json(await probeModelLimits(modelRuntime, model, req.signal));
+    if (body.limitProbe === true) return NextResponse.json(await probeModelLimits(modelRuntime, model, req.signal, body.capabilityProbe === true));
 
     const effectiveThinkingLevel = clampThinkingLevel(model, thinkingLevel as SamplingThinkingLevel);
     const applicable = SAMPLING_APIS.includes(model.api);

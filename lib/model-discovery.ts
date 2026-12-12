@@ -3,8 +3,13 @@ import { positiveTokenCount } from "./model-limits";
 export interface DiscoveredModel {
   id: string;
   name?: string;
+  input?: string[];
   contextWindow?: number;
   maxTokens?: number;
+}
+
+export function newModelInput(discovered?: DiscoveredModel): string[] {
+  return discovered?.input?.length && !discovered.input.includes("image") ? ["text"] : ["text", "image"];
 }
 
 export interface ParseDiscoveredModelsOptions {
@@ -116,6 +121,10 @@ function modelFromValue(value: unknown, api: string | undefined): DiscoveredMode
     maxTokens = undefined;
   }
   const model: DiscoveredModel = { id };
+  const modalities = isRecord(value.modalities) ? value.modalities.input : value.input_modalities;
+  if (Array.isArray(modalities) && (modalities.includes("text") || modalities.includes("image"))) {
+    model.input = modalities.includes("image") ? ["text", "image"] : ["text"];
+  }
   if (name && name !== id) model.name = name;
   if (contextWindow !== undefined) model.contextWindow = contextWindow;
   if (maxTokens !== undefined) model.maxTokens = maxTokens;

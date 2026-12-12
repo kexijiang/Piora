@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useI18n } from "@/hooks/useI18n";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
-import { createDiscoveryAbort, requestDiscoveredModels, type DiscoveredModel } from "@/lib/model-discovery";
+import { createDiscoveryAbort, newModelInput, requestDiscoveredModels, type DiscoveredModel } from "@/lib/model-discovery";
 import {
   applyDiscoveredLimits,
   applyEndpointLimits,
@@ -287,7 +287,7 @@ export function ModelsConfig({
     const index = config.providers?.[providerName]?.models?.length ?? 0;
     setConfig((prev) => {
       const provider = prev.providers?.[providerName] ?? {};
-      const models = [...(provider.models ?? []), { id: "" }];
+      const models = [...(provider.models ?? []), { id: "", input: newModelInput() }];
       return { ...prev, providers: { ...(prev.providers ?? {}), [providerName]: { ...provider, models } } };
     });
     setSelection({ type: "model", providerName, index });
@@ -301,7 +301,7 @@ export function ModelsConfig({
       for (const discoveredModel of discovered) {
         if (existingIds.has(discoveredModel.id)) continue;
         existingIds.add(discoveredModel.id);
-        const draft: ModelEntry = { id: discoveredModel.id };
+        const draft: ModelEntry = { id: discoveredModel.id, input: newModelInput(discoveredModel) };
         if (discoveredModel.name) draft.name = discoveredModel.name;
         models.push(applyEndpointLimits(draft, discoveredModel).model);
       }

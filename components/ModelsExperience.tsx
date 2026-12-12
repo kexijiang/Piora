@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { clearModelCatalogCache, MODEL_PROVIDER_NAMES_CHANGED } from "@/lib/model-catalog-client";
-import { createDiscoveryAbort, requestDiscoveredModels, type DiscoveredModel } from "@/lib/model-discovery";
+import { createDiscoveryAbort, newModelInput, requestDiscoveredModels, type DiscoveredModel } from "@/lib/model-discovery";
 import { applyEndpointLimits, clearLimitMetaField, modelLimitProblem, parseModelLimitDraft, stripModelLimitUiMeta, validateCustomModelLimits } from "@/lib/model-limits";
 import { ModelLimitsProbe } from "./models-config/ModelLimitsProbe";
 import { ModelProviderIcon } from "./ModelProviderIcon";
@@ -479,7 +479,7 @@ function ProviderPanel({ c, embedded, existingNames, initialName, initial, displ
       <div className={styles.actions}>
         <button className={styles.button} disabled={locked} onClick={() => void discover()}><Glyph name="refresh" />{discovering ? c.fetching : c.fetch}</button>
         <button className={styles.button} disabled={locked} onClick={() => {
-          if (valid()) setEditing({ id: "", input: ["text", "image"], reasoning: true });
+          if (valid()) setEditing({ id: "", input: newModelInput(), reasoning: true });
         }}><Glyph name="plus" />{c.addModel}</button>
       </div>
     </div>
@@ -678,7 +678,7 @@ function ImportDialog({ c, providerName, onProviderNameChange, incoming, existin
   c: Text; providerName: string; onProviderNameChange?: (name: string) => void; incoming: DiscoveredModel[]; existingIds: string[]; busy: boolean; saveError: string | null; onClose: () => void; onSave: (models: ModelEntry[]) => Promise<void>;
 }) {
   const [models, setModels] = useState<ModelEntry[]>(() => incoming.filter(m => !existingIds.includes(m.id))
-    .map(m => applyEndpointLimits({ id: m.id, name: m.name }, m).model));
+    .map(m => applyEndpointLimits({ id: m.id, name: m.name, input: newModelInput(m) }, m).model));
   // Keep fields mounted after the last missing value is entered so focus and
   // edits survive validation, selection changes and search round trips.
   const [editableIds] = useState(() => new Set(incoming.filter(modelLimitProblem).map(m => m.id)));
@@ -731,6 +731,7 @@ function ImportDialog({ c, providerName, onProviderNameChange, incoming, existin
           const checked = selected.has(model.id);
           const problem = modelLimitProblem(model);
           return <div className={styles.importRow} key={model.id} data-selected={checked}>
+            <div className={styles.importModel}>
             <label className={styles.importChoice}>
               <input type="checkbox" checked={checked} onChange={e => select([model.id], e.target.checked)} />
               <span className={styles.importIdentity} title={model.name ? `${model.name}\n${model.id}` : model.id}>
@@ -738,6 +739,16 @@ function ImportDialog({ c, providerName, onProviderNameChange, incoming, existin
                 {model.name && model.name !== model.id && <small>{model.id}</small>}
               </span>
             </label>
+            <label className={styles.importImage}>
+              <input type="checkbox" role="switch" aria-label={`${c.image} ${model.id}`} disabled={!checked}
+                checked={model.input?.includes("image") ?? false}
+                onChange={event => {
+                  const input = event.target.checked ? ["text", "image"] : ["text"];
+                  setModels(current => current.map(m => m.id === model.id ? { ...m, input } : m));
+                }} />
+              {c.image}
+            </label>
+            </div>
             {(["contextWindow", "maxTokens"] as const).map(field => {
               const label = field === "contextWindow" ? c.context : c.output;
               const value = model[field];

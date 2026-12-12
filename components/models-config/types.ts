@@ -43,6 +43,8 @@ export interface ModelEntry extends ModelSamplingConfig {
   api?: string;
   baseUrl?: string;
   reasoning?: boolean;
+  /** Endpoint capability note. This never grants or changes tool permissions. */
+  toolCalling?: boolean;
   thinkingLevelMap?: Record<string, string | null>;
   input?: string[];
   contextWindow?: number;

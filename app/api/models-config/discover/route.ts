@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { resolveModelDiscoveryAuth } from "@/lib/model-discovery-auth";
 import { buildModelsListUrl, MODEL_DISCOVERY_TIMEOUT_MS, parseDiscoveredModels } from "@/lib/model-discovery";
+import { withDiscoveryInput } from "@/lib/models/discovery-input";
 
 export const dynamic = "force-dynamic";
 
@@ -77,7 +78,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "No models found in the upstream response" }, { status: 502 });
     }
 
-    return NextResponse.json({ models, endpoint: endpoint.toString() });
+    return NextResponse.json({ models: withDiscoveryInput(models, providerName, baseUrl), endpoint: endpoint.toString() });
   } catch (error) {
     const timedOut = error instanceof DOMException && error.name === "TimeoutError";
     if (timedOut) return NextResponse.json({ error: "The model list request timed out" }, { status: 504 });

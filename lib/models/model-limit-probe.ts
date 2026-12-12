@@ -1,6 +1,7 @@
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import type { ModelLimitField } from "../model-limits";
+import { probeFeatures, type ProbeFeatures } from "./model-feature-probe";
 
 const MAX_PROBE_OUTPUT = 1_048_576;
 const PROBE_TIMEOUT_MS = 12_000;
@@ -93,10 +94,17 @@ export async function probeModelLimits(
   runtime: Pick<ModelRuntime, "streamSimple">,
   model: Model<Api>,
   clientSignal: AbortSignal,
-): Promise<Attempt> {
+  includeFeatures = false,
+): Promise<Attempt & { features?: ProbeFeatures }> {
   if (!supportsModelLimitProbe(model.api)) return { limits: {}, problem: "unsupported" };
   const signal = AbortSignal.any([clientSignal, AbortSignal.timeout(PROBE_TIMEOUT_MS)]);
   const first = await attempt(runtime, model, MAX_PROBE_OUTPUT, signal);
+  // The combined check has a four-request budget. Only the dedicated limits
+  // check retries the output cap when the server reports just context length.
+  if (includeFeatures) {
+    if (first.problem === "authentication" || clientSignal.aborted) return first;
+    return { ...first, features: await probeFeatures(runtime, model, clientSignal) };
+  }
   const context = first.limits.contextWindow;
   // A gateway that rejected the context size may report its independent output limit
   // on the next request. Leave room for the tiny prompt and the provider's framing.
