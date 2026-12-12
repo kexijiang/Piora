@@ -147,6 +147,12 @@ test("pick a starter, create inline, filter and retry one group; return to a pri
     assert.equal(await choose(/阿码/).count(), 0);
     await page.setViewportSize({ width: 355, height: 575 });
     assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().bottom <= innerHeight));
+    const before = await search.evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+    await page.evaluate(() => document.documentElement.style.setProperty("--ui-font-size", "20px"));
+    assert.equal(await search.evaluate(el => parseFloat(getComputedStyle(el).fontSize)), 20);
+    assert.ok(before < 20);
+    assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().bottom <= innerHeight));
+    await page.evaluate(() => document.documentElement.style.removeProperty("--ui-font-size"));
     state.offline = true;
     await choose("发起群聊").click();
     await dialog.getByRole("alert").waitFor();

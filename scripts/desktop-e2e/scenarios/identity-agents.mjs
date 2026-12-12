@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, readdir } from 'node:fs/promises';
+import { mkdir, readFile, readdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { prepareSubagentModel } from '../subagent-model-fixture.mjs';
@@ -16,7 +16,7 @@ async function trayWindow(port, action, handle = '0') {
     $listener = @(Get-NetTCPConnection -State Listen -LocalPort ${port})
     if ($listener.Count -ne 1) { throw 'Expected one debug listener' }
     $owner = Get-Process -Id $listener[0].OwningProcess
-    if ($owner.ProcessName -ne 'electron') { throw 'Expected test Electron process' }
+    if (!$env:PIORA_IDENTITY_TEST_WINDOW_EXE -or $owner.Path -ne $env:PIORA_IDENTITY_TEST_WINDOW_EXE) { throw 'Unexpected test window executable' }
     if ('${action}' -eq 'find') { if (!$owner.MainWindowHandle) { throw 'Missing main window' };Write-Output $owner.MainWindowHandle.ToInt64();exit }
     Add-Type -TypeDefinition @'
     using System;
@@ -43,11 +43,11 @@ async function trayWindow(port, action, handle = '0') {
       }
     }`;
   const result = await promisify(execFile)('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script],
-    { windowsHide: true, timeout: 25_000 });
+    { env: { ...process.env, PIORA_IDENTITY_TEST_WINDOW_EXE: windowExecutable }, windowsHide: true, timeout: 25_000 });
   return result.stdout.trim();
 }
 
-let fixture, release, reopen;
+let fixture, release, reopen, windowExecutable;
 const summary = '已完成两项复核。建议保留撤销入口，再检查小屏布局与键盘焦点。';
 const initial = '我会先列出风险，再给出具体建议。';
 const task = '请找同伴一起审查这份界面设计';
@@ -72,14 +72,21 @@ async function prepare(context) {
   await mkdir(join(context.directory, 'Example'));
   const { paths } = context;
   assert.equal(context.env.PIORA_DESKTOP_DEV_USER_DATA, paths.profile);
+  const packaged = context.report.application === 'packaged';
+  if (packaged) {
+    assert.equal(context.env.PIORA_COMPANION_UI_TEST, '1');
+    assert.equal(context.env.PIORA_COMPANION_UI_TEST_USER_DATA, paths.profile);
+    assert.ok(context.report.executable);
+  }
+  windowExecutable = await realpath(packaged ? context.report.executable
+    : join(paths.electronDist ?? join(process.cwd(), 'node_modules/electron/dist'), 'electron.exe'));
   // Relaunch into the same isolated single-instance profile, so Electron
   // itself restores both the window and its render surface. The second
   // process has no access to the first process's authenticated dev server.
-  reopen = async () => promisify(execFile)(join(paths.electronDist ?? join(process.cwd(), 'node_modules/electron/dist'), 'electron.exe'),
-    [join(process.cwd(), 'desktop')], {
-      env: { ...context.env, PI_DESKTOP_DEV_SERVER_URL: `http://127.0.0.1:${paths.port}/`, PI_DESKTOP_TOKEN: randomUUID() },
-      windowsHide: true, timeout: 30_000,
-    });
+  reopen = async () => promisify(execFile)(windowExecutable, packaged ? [] : [join(process.cwd(), 'desktop')], {
+    env: packaged ? context.env : { ...context.env, PI_DESKTOP_DEV_SERVER_URL: `http://127.0.0.1:${paths.port}/`, PI_DESKTOP_TOKEN: randomUUID() },
+    windowsHide: true, timeout: 30_000,
+  });
   fixture = await prepareSubagentModel(context);
   const gate = new Promise(resolve => { release = resolve; });
   context.registerCleanup(release);
@@ -110,11 +117,11 @@ async function prepare(context) {
 
 export const identityAgents = {
   id: 'identity-agents', mode: 'local-model-fixture',
-  scope: 'Windows Electron development UI with isolated agent, rooms and two local model IDs.',
+  scope: 'Windows Electron UI with isolated agent, rooms and two local model IDs.',
   coverage: ['identity directory, workspace selection and inline profile', 'private and room identities', 'private drafts after reload', 'learning from a correction',
     'native close to tray with two collaborators', 'collaboration card and reload', 'edit and remove a private note',
     'session schedule retry after response loss and pause', 'room-specific name', 'member usage and reusable specialist'],
-  limits: ['Scripted loopback provider, no hosted models or real billing.', 'Simulated response loss after a real local schedule POST.', 'Restore by opening Piora again, no tray menu click or machine sleep.', 'No installed app or external accounts.'],
+  limits: ['Scripted loopback provider, no hosted models or real billing.', 'Simulated response loss after a real local schedule POST.', 'Restore by opening Piora again, no tray menu click or machine sleep.', 'Installer execution requires separate verification.'],
   prepare,
   async run({ page, paths, directory, step, waitUntil, reload }) {
     assert.equal(process.platform, 'win32');
@@ -140,6 +147,9 @@ export const identityAgents = {
       await click('发送');
     }
     await step('directory-and-inline-create', async () => {
+      // Keep fixture labels deterministic on English-language Windows runners.
+      await page.evaluate(() => localStorage.setItem('pi-locale', 'zh-CN'));
+      await reload();
       await page.locator('[data-app-hydrated]').waitFor();
       await click('智能体');
       await dialog.getByRole('searchbox').waitFor();

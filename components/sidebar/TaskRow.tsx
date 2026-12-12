@@ -125,9 +125,10 @@ export const TaskRow = memo(function TaskRow({
     fallbackRuntime: isRunning ? "running" : "idle",
   });
   const taskStatusPresentationKey = getTaskStatusPresentationKey(taskStatus);
+  const title = session.name || session.firstMessage || t("sidebar.newConversation");
   const topic = session.identity && session.messageCount > 0 && session.name === session.identity.name
     ? session.firstMessage.trim().split("\n")[0] : "";
-  const title = topic ? session.name + " · " + topic : session.name || session.firstMessage || t("sidebar.newConversation");
+  const displayTitle = topic ? title + " · " + topic : title;
 
   useEffect(() => {
     const viewport = titleViewportRef.current;
@@ -165,7 +166,7 @@ export const TaskRow = memo(function TaskRow({
       animation?.cancel();
       delete viewport.dataset.scrolling;
     };
-  }, [isSelected, title]);
+  }, [isSelected, displayTitle]);
 
   useEffect(() => () => {
     if (prefetchTimerRef.current) clearTimeout(prefetchTimerRef.current);
@@ -177,7 +178,7 @@ export const TaskRow = memo(function TaskRow({
     setDeleting(true);
     setDeleteError(null);
     try {
-      const expectedIds = await confirmSessionDeletion(session.id, title, t);
+      const expectedIds = await confirmSessionDeletion(session.id, displayTitle, t);
       if (!expectedIds) return;
       const result = await requestSessionDeletion(session.id, expectedIds);
       onDeleted?.(session, result.sessionIds);
@@ -186,7 +187,7 @@ export const TaskRow = memo(function TaskRow({
     } finally {
       setDeleting(false);
     }
-  }, [deleting, onDeleted, session, t, title]);
+  }, [deleting, displayTitle, onDeleted, session, t]);
 
   const handleDeleteClick = useCallback((event: React.MouseEvent) => {
     event.stopPropagation();
@@ -258,10 +259,10 @@ export const TaskRow = memo(function TaskRow({
         <div style={{ flex: 1, minWidth: 0 }}>
           <div
             style={{ display: "flex", alignItems: "center", gap: 5, minWidth: 0, marginRight: actionsVisible ? actionWidth : 0, fontSize: "var(--text-sm)", fontWeight: isSelected ? 500 : 400, lineHeight: 1.4, color: "var(--text)" }}
-            title={title}
+            title={displayTitle}
           >
             <span ref={titleViewportRef} className={styles.titleViewport}>
-              <span ref={titleTextRef} className={styles.titleText}>{title}</span>
+              <span ref={titleTextRef} className={styles.titleText}>{displayTitle}</span>
             </span>
           </div>
         </div>
@@ -368,7 +369,7 @@ export const TaskRow = memo(function TaskRow({
           onClose={onCloseMenu}
         />
       )}
-      {renaming && <TaskRenameDialog sessionId={session.id} title={session.name || title} onRenamed={onRenamed} onClose={() => setRenaming(false)} />}
+      {renaming && <TaskRenameDialog sessionId={session.id} title={title} onRenamed={onRenamed} onClose={() => setRenaming(false)} />}
     </>
   );
 });
