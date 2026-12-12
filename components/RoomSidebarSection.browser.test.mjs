@@ -146,13 +146,24 @@ test("pick a starter, create inline, filter and retry one group; return to a pri
     await choose(/小审/).waitFor();
     assert.equal(await choose(/阿码/).count(), 0);
     await page.setViewportSize({ width: 355, height: 575 });
-    assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().bottom <= innerHeight));
-    const before = await search.evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+    const expectScale = async size => {
+      // Reduced motion still uses a 0.01ms CSS transition. An immediate read
+      // can see the previous frame even though --ui-font-size is already set.
+      await page.waitForFunction(px => getComputedStyle(document.documentElement).fontSize === px
+        && !document.getAnimations().some(a => a instanceof CSSTransition && a.transitionProperty === "font-size"),
+      size + "px", { timeout: 5000 });
+      assert.equal(await search.evaluate(el => parseFloat(getComputedStyle(el).fontSize)), size);
+      assert.ok(await dialog.evaluate(el => {
+        const rect = el.getBoundingClientRect();
+        return el.scrollWidth <= el.clientWidth && rect.left >= 0 && rect.right <= innerWidth
+          && rect.top >= 0 && rect.bottom <= innerHeight;
+      }), "group picker stays inside the narrow viewport at " + size + "px");
+    };
+    await expectScale(14);
     await page.evaluate(() => document.documentElement.style.setProperty("--ui-font-size", "20px"));
-    assert.equal(await search.evaluate(el => parseFloat(getComputedStyle(el).fontSize)), 20);
-    assert.ok(before < 20);
-    assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().bottom <= innerHeight));
+    await expectScale(20);
     await page.evaluate(() => document.documentElement.style.removeProperty("--ui-font-size"));
+    await expectScale(14);
     state.offline = true;
     await choose("发起群聊").click();
     await dialog.getByRole("alert").waitFor();

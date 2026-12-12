@@ -34,7 +34,8 @@ test("always confirms session deletion and offers undo (no Shift+click bypass)",
   // Task T-01: Shift+click no longer skips the confirmation — every delete
   // goes through the confirm state first, and deletion stays reversible.
   assert.doesNotMatch(sidebarSource, /e\.shiftKey/);
-  assert.match(taskRowSource, /await confirmSessionDeletion\(session\.id, title, t\)/);
+  assert.match(taskRowSource, /className=\{styles\.titleText\}>\{displayTitle\}<\/span>/);
+  assert.match(taskRowSource, /const expectedIds = await confirmSessionDeletion\(session\.id, displayTitle, t\)/);
   assert.match(taskRowSource, /if \(!expectedIds\) return/);
   assert.match(taskRowSource, /await requestSessionDeletion\(session\.id, expectedIds\)/);
   assert.match(source, /const handleUndoDelete[\s\S]*?\/restore/);
