@@ -40,6 +40,7 @@ test("assistant cards stream, recalculate locally, and retain parameters across 
   await writeFile(entry, `import { useState } from "react";
     import { createRoot } from "react-dom/client";
     import { MarkdownBody } from "@/components/MarkdownBody";
+    import { RenderErrorBoundary as MessageBoundary } from "@/components/RenderErrorBoundary";
     import { LaboratorySettings } from "@/components/LaboratorySettings";
     import { ReplyInteractionContext, useReplyInteraction } from "@/components/intelligent-ui/ReplyInteractionContext";
     import { useLaboratorySettings } from "@/hooks/useLaboratorySettings";
@@ -57,7 +58,9 @@ test("assistant cards stream, recalculate locally, and retain parameters across 
       return <><LaboratorySettings/>
         <main data-streaming={streaming}>
           <ReplyInteractionContext.Provider value={interaction}>
-            <MarkdownBody className="markdown-assistant-message" isStreaming={streaming} htmlArtifactSourceId={session + ":100:0"}>{text}</MarkdownBody>
+            <MessageBoundary resetKey={text} fallbackLabel="Whole message failed">
+              <MarkdownBody className="markdown-assistant-message" isStreaming={streaming} htmlArtifactSourceId={session + ":100:0"}>{text}</MarkdownBody>
+            </MessageBoundary>
           </ReplyInteractionContext.Provider>
           <textarea aria-label="Follow-up draft" value={followUp} readOnly/>
         </main>
@@ -75,6 +78,7 @@ test("assistant cards stream, recalculate locally, and retain parameters across 
   browser = await chromium.launch({ channel: process.platform === "win32" ? "msedge" : "chromium", headless: true });
   const page = await browser.newPage({ viewport: { width: 375, height: 870 } });
   const errors = [], requests = [];
+  let failedChunk;
   page.on("pageerror", error => errors.push(error.message));
   let settings = { planGoalEnabled: true, intelligentUiEnabled: false };
   const fullCss = await readFile(join(repo, "app/globals.css"), "utf8");
@@ -83,6 +87,7 @@ test("assistant cards stream, recalculate locally, and retain parameters across 
   await page.route("http://reply-cards.test/**", async route => {
     const url = new URL(route.request().url());
     requests.push(url.pathname);
+    if (failedChunk && url.pathname.includes(failedChunk)) return route.abort("failed");
     if (url.pathname === "/api/settings/laboratory") {
       if (route.request().method() === "PUT") settings = { ...settings, ...route.request().postDataJSON() };
       return route.fulfill({ json: settings });
@@ -177,4 +182,27 @@ test("assistant cards stream, recalculate locally, and retain parameters across 
   await page.getByText("Read this next paragraph.").waitFor();
   assert.deepEqual(errors, []);
   t.diagnostic(`Fixture timings in milliseconds: first card ${Math.round(firstCard - started)}, controls ${Math.round(controlReady - started)}, reply completion ${Math.round(completed - started)}, three local edits ${Math.round(edited - localStart)}`);
+
+  // Simulate independent failures of the controls and the outer card loader.
+  settings.intelligentUiEnabled = true;
+  for (failedChunk of ["InteractiveReplyCard", "ReplyCardBlock"]) {
+    await page.goto("http://reply-cards.test/");
+    await page.waitForFunction(() => document.querySelector('[role="switch"][aria-label="Intelligent UI"]')?.getAttribute("aria-checked") === "true");
+    const caught = page.waitForEvent("console", {
+      predicate: message => message.text().includes("Piora could not render an isolated surface"),
+      timeout: 10_000,
+    });
+    await show(reply + "\n\nThe rest of this answer stays readable.", false);
+    await caught;
+    assert.equal(await page.getByText("Whole message failed").count(), 0);
+    await page.getByText("按四人估算，每人两瓶。").waitFor();
+    await page.getByText("The rest of this answer stays readable.").waitFor();
+    if (failedChunk === "InteractiveReplyCard") {
+      await water.getByText("15 瓶", { exact: true }).waitFor();
+      assert.equal(await buy.getByRole("slider").count(), 0);
+    } else {
+      assert.equal(await page.locator("main pre code").textContent(), JSON.stringify(card));
+    }
+  }
+  assert.deepEqual(errors, []);
 });

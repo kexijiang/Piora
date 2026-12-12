@@ -5,7 +5,8 @@ import { useI18n } from "@/hooks/useI18n";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { clearModelCatalogCache, MODEL_PROVIDER_NAMES_CHANGED } from "@/lib/model-catalog-client";
 import { createDiscoveryAbort, requestDiscoveredModels, type DiscoveredModel } from "@/lib/model-discovery";
-import { applyEndpointLimits, modelLimitProblem, parseModelLimitDraft, stripModelLimitUiMeta, validateCustomModelLimits } from "@/lib/model-limits";
+import { applyEndpointLimits, clearLimitMetaField, modelLimitProblem, parseModelLimitDraft, stripModelLimitUiMeta, validateCustomModelLimits } from "@/lib/model-limits";
+import { ModelLimitsProbe } from "./models-config/ModelLimitsProbe";
 import { ModelProviderIcon } from "./ModelProviderIcon";
 import { AliIcon, type AliIconName } from "./AliIcon";
 import { ModelSamplingEditor } from "./ModelSamplingEditor";
@@ -568,7 +569,18 @@ function Modal({ title, children, onClose, busy, c, className = "" }: { title: s
   return <div className={styles.backdrop}><div className={`${styles.dialog} ${className}`} ref={ref} role="dialog" aria-modal="true" aria-label={title}><div className={styles.dialogTitle}><h3>{title}</h3><IconButton label={c.close} icon="close" disabled={busy} onClick={onClose} /></div>{children}</div></div>;
 }
 function LimitInputs({ model, c, onChange }: { model: ModelEntry; c: Text; onChange: (patch: Partial<ModelEntry>) => void }) {
-  return <><label className={styles.field}><span>{c.context}</span><input type="number" min="1" value={model.contextWindow ?? ""} onChange={e => onChange({ contextWindow: parseModelLimitDraft(e.target.value) })} /></label><label className={styles.field}><span>{c.output}</span><input type="number" min="1" value={model.maxTokens ?? ""} onChange={e => onChange({ maxTokens: parseModelLimitDraft(e.target.value) })} /></label></>;
+  const { t } = useI18n();
+  return (["contextWindow", "maxTokens"] as const).map(field => {
+    const label = field === "contextWindow" ? c.context : c.output;
+    const source = model.limitsMeta?.[field];
+    return <label className={styles.field} key={field}>
+      <span>{label} {source === "probe" ? <small>{t("models.limits.sourceProbe")}</small>
+        : source === "endpoint" ? <small>{t("models.limits.sourceEndpoint")}</small> : null}</span>
+      <input type="number" min="1" aria-label={label} value={model[field] ?? ""} onChange={e => onChange({
+        [field]: parseModelLimitDraft(e.target.value), limitsMeta: clearLimitMetaField(model.limitsMeta, field),
+      })} />
+    </label>;
+  });
 }
 function ModelDialog({ c, model, provider, providerName, existingIds, busy, onClose, onSave, saveError, autoFocusImage }: {
   c: Text; model: ModelEntry; provider: ProviderEntry; providerName: string; existingIds: string[]; busy: boolean; onClose: () => void; onSave: (next: ModelEntry) => Promise<void>;
@@ -576,6 +588,7 @@ function ModelDialog({ c, model, provider, providerName, existingIds, busy, onCl
   autoFocusImage?: boolean;
 }) {
   const [draft, setDraft] = useState<ModelEntry>({ ...model });
+  const [probeReset, setProbeReset] = useState(0);
   const imageInputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!autoFocusImage) return;
@@ -611,7 +624,10 @@ function ModelDialog({ c, model, provider, providerName, existingIds, busy, onCl
     setDraft(current => {
       const next = { ...current };
       for (const field of ["contextWindow", "maxTokens"] as const) {
-        if (!touched.current.has(field) && current[field] === undefined) next[field] = endpoint[field];
+        if (!touched.current.has(field) && current[field] === undefined && endpoint[field] !== undefined) {
+          next[field] = endpoint[field];
+          next.limitsMeta = { ...next.limitsMeta, [field]: "endpoint" };
+        }
       }
       return next;
     });
@@ -645,6 +661,7 @@ function ModelDialog({ c, model, provider, providerName, existingIds, busy, onCl
     <div className={styles.dialogBody}><fieldset className={styles.dialogFields} disabled={busy}>
       <label className={styles.field}><span>{c.manualId}</span><input value={draft.id} placeholder={c.manualId} readOnly={!!model.id} onChange={e => changeId(e.target.value)} /></label>
       <LimitInputs model={draft} c={c} onChange={change} />
+      <ModelLimitsProbe key={probeReset} providerName={providerName} provider={provider} model={draft} onApply={change} />
       {fetching && <p className={styles.hint} role="status">{c.fetching}</p>}
       {discovered && !fetching && modelLimitProblem(draft) && <p className={styles.hint}>{c.limitsHint}</p>}
       <label className={styles.check}><input ref={imageInputRef} data-focus-target="imageInput" type="checkbox" checked={draft.input?.includes("image") ?? false} onChange={e => change({ input: e.target.checked ? ["text", "image"] : ["text"] })} />{c.image}</label>
@@ -652,7 +669,9 @@ function ModelDialog({ c, model, provider, providerName, existingIds, busy, onCl
       <details className={styles.advanced}><summary>{c.advanced}</summary><label className={styles.field}><span>{c.nameLabel}</span><input value={draft.name ?? ""} onChange={e => change({ name: e.target.value || undefined })} /></label><ModelSamplingEditor providerName={providerName} provider={provider} model={draft} onChange={change} /></details>
       {(error || saveError) && <div className={styles.error} role="alert"><ModelErrorText value={error || saveError || ""} /></div>}
     </fieldset></div>
-    <div className={styles.dialogFooter}><button className={styles.link} disabled={busy} onClick={() => { touched.current.clear(); setDraft({ ...model }); setError(null); dirty.current = false; }}>{c.reset}</button><button className={styles.quiet} disabled={busy} onClick={() => void close()}>{c.cancel}</button><button className={styles.primary} disabled={busy || fetching} onClick={() => void save()}>{busy ? c.saving : c.save}</button></div>
+    <div className={styles.dialogFooter}><button className={styles.link} disabled={busy} onClick={() => {
+      touched.current.clear(); setDraft({ ...model }); setProbeReset(value => value + 1); setError(null); dirty.current = false;
+    }}>{c.reset}</button><button className={styles.quiet} disabled={busy} onClick={() => void close()}>{c.cancel}</button><button className={styles.primary} disabled={busy || fetching} onClick={() => void save()}>{busy ? c.saving : c.save}</button></div>
   </Modal>;
 }
 function ImportDialog({ c, providerName, onProviderNameChange, incoming, existingIds, busy, onClose, onSave, saveError }: {

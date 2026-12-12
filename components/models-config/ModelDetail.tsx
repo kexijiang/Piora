@@ -297,16 +297,7 @@ export function ModelLimitFields({
       )}
       <ModelLimitsProbe providerName={providerName} provider={provider} model={model} onApply={limits => {
         const current = latestModelRef.current;
-        const meta = { ...current.limitsMeta, unavailable: { ...current.limitsMeta?.unavailable } };
-        if (limits.contextWindow !== undefined) {
-          meta.contextWindow = "probe";
-          delete meta.unavailable.contextWindow;
-        }
-        if (limits.maxTokens !== undefined) {
-          meta.maxTokens = "probe";
-          delete meta.unavailable.maxTokens;
-        }
-        const next = { ...current, ...limits, limitsMeta: compactLimitMeta(meta) };
+        const next = { ...current, ...limits };
         limitsUndoRef.current = captureModelLimitUndo(current, next);
         onChange(next);
       }} />

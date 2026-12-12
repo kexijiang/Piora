@@ -8,14 +8,25 @@ type Limits = Partial<Record<ModelLimitField, number>>;
 type Problem = "unsupported" | "authentication" | "timeout" | "network" | "unknown";
 
 export function readModelProbeLimits(message: string): Limits {
-  const text = message.slice(0, 8_192);
+  // A truncated suffix (e.g. "8" cut from "8K") must not look like the end
+  // of a valid count. Only accept whole numbers, with optional thousands groups.
+  const text = message.length > 8_192 ? message.slice(0, 8_192) + "…" : message;
   function read(pattern: RegExp): number | undefined {
-    const value = Number(pattern.exec(text)?.[1]?.replaceAll(",", ""));
+    const prefix = pattern.exec(text);
+    if (!prefix) return undefined;
+    const tail = text.slice(prefix.index + prefix[0].length);
+    const count = /^(?:\d{1,3}(?:,\d{3})+|\d+)/.exec(tail)?.[0];
+    if (!count) return undefined;
+    // Bare limits are common in SDK errors. Require a delimiter or an
+    // explicit token unit so a decimal or a character count cannot slip in.
+    const suffix = tail.slice(count.length).trimStart();
+    if (suffix && !/^tokens?\b/i.test(suffix) && !/^[.,;:]?(?:["'}\])]|$)|^[.,;:]\s/.test(suffix)) return undefined;
+    const value = Number(count.replaceAll(",", ""));
     return Number.isSafeInteger(value) && value > 0 ? value : undefined;
   }
-  const contextWindow = read(/(?:maximum context length|context window(?: size)?|context length limit)\s*(?:is|of|[:=])?\s*([\d,]+)(?=\s*tokens?\b|[\s.,}]|$)/i);
-  const maxTokens = read(/(?:maximum output(?: length)?|(?:output|completion) (?:token )?limit)\s*(?:is|of|[:=])?\s*([\d,]+)/i)
-    ?? read(/\b(?:max_tokens|max_completion_tokens|max_output_tokens)\b["']?\s*(?:must be less than or equal to|must be at most|cannot exceed|must not exceed|<=|maximum(?: is)?)\s*([\d,]+)/i);
+  const contextWindow = read(/\b(?:maximum context length|context window(?: size)?|context length limit)\s*(?:(?:is|of|[:=])\s*)?(?=\d)/i);
+  const maxTokens = read(/\b(?:maximum output(?: length)?|(?:output|completion) (?:token )?limit)\s*(?:(?:is|of|[:=])\s*)?(?=\d)/i)
+    ?? read(/\b(?:max_tokens|max_completion_tokens|max_output_tokens)\b["']?\s*(?:must be less than or equal to|must be at most|cannot exceed|must not exceed|<=|maximum(?: is)?)\s*(?=\d)/i);
   return {
     ...(contextWindow === undefined ? {} : { contextWindow }),
     ...(maxTokens === undefined || (contextWindow !== undefined && maxTokens > contextWindow) ? {} : { maxTokens }),

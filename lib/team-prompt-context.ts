@@ -5,6 +5,7 @@ import { getRoom } from "./room-store";
 import { getTeamRun } from "./team-run-store";
 import { TeamError } from "./team-errors";
 import { appendLatestTeamEvents } from "./team/tool-events";
+import { isCurrentDispatch } from "./team/reducer-dispatch";
 import type { AppendTeamEventInput, TeamExecutionContext, TeamRunState, TeamTask } from "./team-types";
 
 interface TeamPromptRecord {
@@ -49,7 +50,7 @@ export function validateTeamExecutionContext(context: TeamExecutionContext, targ
   const dispatch = state.activeDispatches[context.dispatchId];
   if (!dispatch || dispatch.taskId !== context.taskId || dispatch.memberId !== context.memberId
     || dispatch.sessionId !== targetSessionId || dispatch.attempt !== context.attempt || dispatch.purpose !== context.purpose
-    || !["requested", "accepted", "queued", "running"].includes(dispatch.status)) {
+    || !isCurrentDispatch(state, dispatch)) {
     throw new TeamError("TEAM_INVALID_CONTEXT", "Team dispatch is no longer active or does not match this command.");
   }
   if (!safeHashEqual(tokenHash(context.leaseToken), dispatch.leaseTokenHash)) {

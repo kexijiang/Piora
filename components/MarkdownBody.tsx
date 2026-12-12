@@ -14,6 +14,7 @@ import { answerLinkTargetForClick, normalizeAnswerLink } from "@/lib/answer-link
 import { buildInlineHtmlTabId, isHtmlCodeLanguage } from "@/lib/file-preview/html-preview";
 import { useAnswerLinks } from "./AnswerLinkProvider";
 import { LongMarkdown } from "./LongMarkdown";
+import { RenderErrorBoundary } from "./RenderErrorBoundary";
 
 export { preloadMarkdownMathRenderer, preloadMarkdownRawHtmlParser } from "@/hooks/useMarkdownRehypePlugins";
 
@@ -128,7 +129,9 @@ const MarkdownRenderer = memo(function MarkdownRenderer({ children, className, i
         const offset = node?.position?.start.offset;
         if (isAssistantMessage && lang === "piora-ui") {
           const id = htmlArtifactSourceId && offset !== undefined ? `${htmlArtifactSourceId}:${offset}` : undefined;
-          return <Suspense fallback={null}><StreamingReplyCardBlock source={code} id={id} /></Suspense>;
+          return <RenderErrorBoundary resetKey={id ?? code} fallback={<CodeBlockFallback code={code} lang={lang} />}>
+            <Suspense fallback={null}><StreamingReplyCardBlock source={code} id={id} /></Suspense>
+          </RenderErrorBoundary>;
         }
         if (isAssistantMessage && isHtmlCodeLanguage(lang) && offset !== undefined) {
           return (

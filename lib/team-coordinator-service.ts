@@ -9,7 +9,8 @@ import {
   resolveTeamExecutionContext,
 } from "./team-execution-secrets";
 import { TeamError } from "./team-errors";
-import { activeDispatch, chooseTaskMember, dispatchOccupiesMember } from "./team/assignment";
+import { activeDispatch, chooseTaskMember } from "./team/assignment";
+import { isCurrentDispatch } from "./team/reducer-dispatch";
 import { budgetDispatchSlots, budgetWaitEvent, isBudgetExceeded } from "./team/budget";
 import { dispatchPrompt, nextDispatchAttempt, planningDispatchPrompt } from "./team/dispatch";
 import { integrationTaskId, planIntegration } from "./team/integration";
@@ -237,7 +238,7 @@ export class TeamCoordinatorService {
       .filter((decision) => decision.taskId === task.id && decision.round === task.reviewRound);
     const decidedMembers = new Set(decisions.map((decision) => decision.reviewerMemberId));
     const activeMembers = new Set(Object.values(state.activeDispatches)
-      .filter((dispatch) => dispatch.purpose === "review" && dispatch.taskId === task.id && activeDispatch(dispatch))
+      .filter((dispatch) => dispatch.purpose === "review" && dispatch.taskId === task.id && isCurrentDispatch(state, dispatch))
       .map((dispatch) => dispatch.memberId));
     const approvalsNeeded = Math.max(0, task.reviewPolicy.minimumApprovals
       - new Set(decisions.filter((decision) => decision.verdict === "approved").map((decision) => decision.reviewerMemberId)).size);
@@ -308,7 +309,9 @@ export class TeamCoordinatorService {
         continue;
       }
       try {
-        if (ref.purpose === "replan" && this.store.getTeamRun(roomId, teamRunId).replan?.active?.dispatchId !== ref.dispatchId) {
+        const pending = this.store.getTeamRun(roomId, teamRunId);
+        const requested = pending.activeDispatches[ref.dispatchId];
+        if (!requested || !isCurrentDispatch(pending, requested)) {
           await this.store.markTeamOutboxFailed(roomId, teamRunId, record.id, "TEAM_INVALID_CONTEXT");
           deleteTeamExecutionSecret(ref);
           continue;
@@ -326,7 +329,7 @@ export class TeamCoordinatorService {
         });
         let state = this.store.getTeamRun(roomId, teamRunId);
         const dispatch = state.activeDispatches[context.dispatchId];
-        if (dispatch && !dispatch.commandId) {
+        if (dispatch && isCurrentDispatch(state, dispatch) && !dispatch.commandId) {
           state = await this.store.appendTeamRunEvents(roomId, teamRunId, state.revision, [{
             type: "task.dispatch_accepted", taskId: context.taskId, dispatchId: context.dispatchId, commandId: receipt.commandId,
           }]);
@@ -342,7 +345,7 @@ export class TeamCoordinatorService {
         const state = this.store.getTeamRun(roomId, teamRunId);
         const dispatchId = ref.dispatchId;
         const dispatch = state.activeDispatches[dispatchId];
-        if (dispatch && activeDispatch(dispatch)) {
+        if (dispatch && isCurrentDispatch(state, dispatch)) {
           const code = (error as { code?: string }).code;
           const reason = error instanceof Error ? error.message : "任务分派失败。";
           const bindingIssue = planningDispatchFailure(getRoom(roomId), dispatch, code, reason);
@@ -448,14 +451,14 @@ export class TeamCoordinatorService {
         continue;
       }
       const reviewActive = Object.values(state.activeDispatches)
-        .some((dispatch) => dispatch.purpose === "review" && dispatch.taskId === task.id && activeDispatch(dispatch));
+        .some((dispatch) => dispatch.purpose === "review" && dispatch.taskId === task.id && isCurrentDispatch(state, dispatch));
       if (!reviewActive) state = await this.requestReview(state, room, task);
     }
     return state;
   }
 
   private async dispatchReadyTasks(state: TeamRunState, room: CollaborationRoomV3): Promise<TeamRunState> {
-    const activeCount = Object.values(state.activeDispatches).filter(dispatch => dispatchOccupiesMember(state, dispatch)).length;
+    const activeCount = Object.values(state.activeDispatches).filter(dispatch => isCurrentDispatch(state, dispatch)).length;
     let capacity = Math.max(0, room.coordination.maxConcurrency - activeCount);
     const readyTasks = Object.values(state.tasks)
       .filter((task) => task.status === "ready")
@@ -481,7 +484,7 @@ export class TeamCoordinatorService {
     const activeTaskStatuses = ["dispatching", "queued", "running", "submitted", "reviewing"];
     const stranded = Object.values(state.tasks).filter((task) => task.status === "ready" && !chooseTaskMember(room, state, task));
     const hasActiveWork = Object.values(state.tasks).some(task => activeTaskStatuses.includes(task.status))
-      || Object.values(state.activeDispatches).some(dispatch => dispatchOccupiesMember(state, dispatch));
+      || Object.values(state.activeDispatches).some(dispatch => isCurrentDispatch(state, dispatch));
     if (stranded.length > 0 && !hasActiveWork) {
       return this.store.appendTeamRunEvents(state.roomId, state.id, state.revision, [{
         type: "run.interrupted",
@@ -505,7 +508,7 @@ export class TeamCoordinatorService {
     const activeDispatches = Object.values(state.activeDispatches);
     if (tasks.length > 0
       && tasks.every((task) => task.status === "completed" || task.status === "skipped")
-      && !activeDispatches.some(dispatch => dispatchOccupiesMember(state, dispatch))) {
+      && !activeDispatches.some(dispatch => isCurrentDispatch(state, dispatch))) {
       const integration = planIntegration(state, room, this.now());
       if (integration) return this.store.appendTeamRunEvents(state.roomId, state.id, state.revision, [integration]);
       return this.requestSynthesis(state, room);
@@ -632,7 +635,7 @@ export class TeamCoordinatorService {
         catch (error) { console.error("[rooms] stop recovery requires retry", error); }
         continue;
       }
-      for (const dispatch of Object.values(state.activeDispatches)) if (activeDispatch(dispatch)) this.ensureSessionSubscription(dispatch.sessionId);
+      for (const dispatch of Object.values(state.activeDispatches)) if (isCurrentDispatch(state, dispatch)) this.ensureSessionSubscription(dispatch.sessionId);
       await this.reconcile(state.roomId, state.id, "startup");
     }
     for (const roomId of this.store.listRoomIds()) {
@@ -652,19 +655,19 @@ export class TeamCoordinatorService {
         await this.serialize(state.roomId, state.id, async () => {
           let current = this.store.getTeamRun(state.roomId, state.id);
           const dispatch = current.activeDispatches[matched.dispatchId];
-          if (current.stopRequested || !dispatch || !activeDispatch(dispatch) || isTerminalTeamRun(current)) return;
+          if (current.stopRequested || !dispatch || !isCurrentDispatch(current, dispatch) || isTerminalTeamRun(current)) return;
           if (event.type === "prompt_started" && event.runId && dispatch.status !== "running") {
             current = await this.store.appendTeamRunEvents(current.roomId, current.id, current.revision, [{
               type: "task.prompt_started", taskId: dispatch.taskId, dispatchId: dispatch.dispatchId, promptRunId: event.runId,
               ...(dispatch.purpose === "task" ? { leaseDurationMs: getRoom(current.roomId).coordination.leaseDurationMs } : {}),
             }]);
-          } else if (["command_failed", "command_interrupted", "command_cancelled", "command_expired", "prompt_error"].includes(event.type) && activeDispatch(dispatch)) {
+          } else if (["command_failed", "command_interrupted", "command_cancelled", "command_expired", "prompt_error"].includes(event.type)) {
             const bindingIssue = planningDispatchFailure(getRoom(current.roomId), dispatch, event.errorCode, event.errorMessage);
             current = await this.store.appendTeamRunEvents(current.roomId, current.id, current.revision, [{
               type: "dispatch.failed", dispatchId: dispatch.dispatchId, taskId: dispatch.taskId, code: event.errorCode,
               reason: bindingIssue ?? event.errorMessage ?? event.errorCode ?? "会话命令执行失败。",
             }, ...(bindingIssue ? [{ type: "run.interrupted", reason: bindingIssue } as const] : [])]);
-          } else if (event.type === "command_completed" && activeDispatch(dispatch)) {
+          } else if (event.type === "command_completed") {
             const task = current.tasks[dispatch.taskId];
             if (dispatch.purpose === "task" && task?.status === "running") {
               current = await this.store.appendTeamRunEvents(current.roomId, current.id, current.revision, [

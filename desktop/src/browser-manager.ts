@@ -639,13 +639,16 @@ export class DesktopBrowserManager {
     });
     contents.on("ipc-message-sync", (event, channel, value: unknown) => {
       if (channel !== "piora:credential-policy") return;
-      event.returnValue = { allowed: false };
-      if (event.senderFrame !== contents.mainFrame || tab.view.webContents !== contents) return;
+      // Electron sends the response on the first returnValue assignment.
+      // Decide first so an initial denial cannot swallow the actual policy.
+      const policy = { allowed: false, isolated: Boolean(tab.profile.id) };
       const url = (value as { url?: unknown } | null)?.url;
-      if (typeof url !== "string") return;
-      try {
-        if (new URL(url).origin === new URL(event.senderFrame.url).origin) event.returnValue = { allowed: this.credentialVault().allowedUrl(url) };
-      } catch { /* Invalid renderer input stays denied. */ }
+      if (!policy.isolated && event.senderFrame === contents.mainFrame && tab.view.webContents === contents && typeof url === "string") {
+        try {
+          if (new URL(url).origin === new URL(event.senderFrame.url).origin) policy.allowed = this.credentialVault().allowedUrl(url);
+        } catch { /* Invalid renderer input stays denied. */ }
+      }
+      event.returnValue = policy;
     });
     const noteWaitInput = () => {
       if (tab.view.webContents === contents) this.agentControl?.noteUserInteraction(tab.sessionId, tab.id);
@@ -662,7 +665,16 @@ export class DesktopBrowserManager {
       this.changeZoom(tab, key === "0" ? "zoom_reset" : key === "-" ? "zoom_out" : "zoom_in");
     });
     contents.on("ipc-message", (event, channel, value: unknown) => {
-      if (event.senderFrame !== contents.mainFrame) return;
+      if (event.senderFrame !== contents.mainFrame || tab.view.webContents !== contents) return;
+      if (tab.profile.id) {
+        // Never stage or persist credentials from an isolated tab, including
+        // popups and older preloads. Keep the submitted document private.
+        if (channel === "piora:private-login-submitted" || channel === "piora:remember-login-candidate") {
+          this.protectCredentialTab(tab);
+          this.watchProtectedLogin(tab);
+        }
+        return;
+      }
       if (channel === "piora:login-capture-rejected") {
         const url = (value as { url?: unknown } | null)?.url;
         const reason = (value as { reason?: unknown } | null)?.reason;
@@ -1221,6 +1233,7 @@ export class DesktopBrowserManager {
     } catch { return null; }
   }
   private observeRememberedLogin(tab: BrowserTab, value: { url: string; username: string; password: string; startUrl?: string }): void {
+    if (tab.profile.id) return;
     const previous = this.rememberedCandidates.get(tab.id);
     if (previous) clearInterval(previous.timer);
     const contents = tab.view.webContents;

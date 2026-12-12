@@ -5,6 +5,7 @@ import { useI18n } from "@/hooks/useI18n";
 import { cardValues, parseReplyCard, type CardValues, type ReplyCard } from "@/lib/intelligent-ui/card";
 import { ReplyInteractionContext } from "./ReplyInteractionContext";
 import { ReplyCardSnapshot } from "./ReplyCardSnapshot";
+import { RenderErrorBoundary } from "../RenderErrorBoundary";
 
 const InteractiveReplyCard = lazy(() => import("./InteractiveReplyCard").then(module => ({ default: module.InteractiveReplyCard })));
 
@@ -28,9 +29,11 @@ function ValidCard({ card, source, storageKey }: { card: ReplyCard; source: stri
   return <section className="reply-card" aria-label={card.title}>
     <h3>{card.title}</h3>
     <p>{card.summary}</p>
-    {settings?.enabled ? <Suspense fallback={snapshot}>
-      <InteractiveReplyCard card={card} values={values} update={update} insertFollowUp={settings.insertFollowUp} />
-    </Suspense> : snapshot}
+    {settings?.enabled ? <RenderErrorBoundary resetKey={source} fallback={snapshot}>
+      <Suspense fallback={snapshot}>
+        <InteractiveReplyCard card={card} values={values} update={update} insertFollowUp={settings.insertFollowUp} />
+      </Suspense>
+    </RenderErrorBoundary> : snapshot}
   </section>;
 }
 

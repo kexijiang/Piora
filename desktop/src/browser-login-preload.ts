@@ -55,18 +55,21 @@ if (process.isMainFrame) {
       }
       return;
     }
-    // Query the native authority at the moment of user submission. No values are
-    // read or sent for HTTP unless the current exact origin is still allowed.
-    if (doc.location.protocol === "http:") {
-      let allowed = false;
-      try { allowed = ipcRenderer.sendSync("piora:credential-policy", { url: match.url })?.allowed === true; } catch { /* Unavailable policy denies HTTP. */ }
-      if (!allowed) {
-        ipcRenderer.send("piora:login-capture-rejected", { url: match.url, reason: "http-blocked" });
-        return;
-      }
-    }
     const previous = captured.get(match.scope);
     if (previous?.stage === match.stage && Date.now() - previous.at < 250) return;
+    // Resolve the profile and origin in main before reading either field. A
+    // private submission needs tab protection, never a shared account candidate.
+    let policy: { allowed?: boolean; isolated?: boolean } | undefined;
+    try { policy = ipcRenderer.sendSync("piora:credential-policy", { url: match.url }); } catch { return; }
+    if (policy?.isolated) {
+      if (match.password) ipcRenderer.send("piora:private-login-submitted");
+      captured.set(match.scope, { at: Date.now(), stage: match.stage });
+      return;
+    }
+    if (policy?.allowed !== true) {
+      if (doc.location.protocol === "http:") ipcRenderer.send("piora:login-capture-rejected", { url: match.url, reason: "http-blocked" });
+      return;
+    }
     const username = match.user?.value || "", password = match.password?.value || "";
     if (username.length > 500 || password.length > 4096) return;
     if (!match.password) {

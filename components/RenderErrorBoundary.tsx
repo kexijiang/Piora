@@ -3,13 +3,12 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { AliIcon } from "./AliIcon";
 
-interface RenderErrorBoundaryProps {
+type RenderErrorBoundaryProps = {
   children: ReactNode;
   /** Changes whenever the wrapped content changes shape (e.g. each streaming fragment or panel refresh). */
   resetKey: string;
-  fallbackLabel: string;
   errorTitle?: string;
-}
+} & ({ fallbackLabel: string; fallback?: never } | { fallback: ReactNode; fallbackLabel?: never });
 
 interface RenderErrorBoundaryState {
   hasError: boolean;
@@ -53,6 +52,7 @@ export class RenderErrorBoundary extends Component<RenderErrorBoundaryProps, Ren
 
   render(): ReactNode {
     if (!this.state.hasError) return this.props.children;
+    if ("fallback" in this.props) return this.props.fallback;
     return (
       <div
         role="alert"

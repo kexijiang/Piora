@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
-import { modelLimitProblem, positiveTokenCount, type ModelLimitField } from "@/lib/model-limits";
+import { compactLimitMeta, modelLimitProblem, positiveTokenCount, type ModelLimitField } from "@/lib/model-limits";
 import styles from "../settings/SettingsPrimitives.module.css";
 import type { ModelEntry, ProviderEntry } from "./types";
 
@@ -18,7 +18,7 @@ export function ModelLimitsProbe({ providerName, provider, model, onApply }: {
   providerName: string;
   provider: ProviderEntry;
   model: ModelEntry;
-  onApply: (limits: ProbeLimits) => void;
+  onApply: (limits: ProbeLimits & Pick<ModelEntry, "limitsMeta">) => void;
 }) {
   const { t } = useI18n();
   const [confirming, setConfirming] = useState(false);
@@ -101,7 +101,14 @@ export function ModelLimitsProbe({ providerName, provider, model, onApply }: {
         </ul>
         {conflict ? <p>{t("models.limits.probeConflict")}</p> : null}
         <button type="button" className={styles.buttonPrimary} disabled={Boolean(conflict)} onClick={() => {
-          onApply(Object.fromEntries(changes.map(({ field, next }) => [field, next])));
+          const patch: ProbeLimits = {};
+          const meta = { ...model.limitsMeta, unavailable: { ...model.limitsMeta?.unavailable } };
+          for (const { field, next } of changes) {
+            patch[field] = next;
+            meta[field] = "probe";
+            delete meta.unavailable[field];
+          }
+          onApply({ ...patch, limitsMeta: compactLimitMeta(meta) });
           setResult(null);
         }}>{t("models.limits.applyProbe")}</button>
       </div>

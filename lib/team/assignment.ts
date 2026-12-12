@@ -1,14 +1,12 @@
 import { resolve } from "node:path";
+import { activeDispatchStatus, isCurrentDispatch } from "./reducer-dispatch";
 import type { CollaborationRoomV3, RoomMemberV3, TeamDispatchState, TeamRunState, TeamTask } from "../team-types";
 
 export function activeDispatch(dispatch: TeamDispatchState): boolean {
-  return ["requested", "accepted", "queued", "running"].includes(dispatch.status);
+  return activeDispatchStatus(dispatch.status);
 }
 
-export function dispatchOccupiesMember(state: TeamRunState, dispatch: TeamDispatchState): boolean {
-  return activeDispatch(dispatch)
-    && (dispatch.purpose !== "task" || state.tasks[dispatch.taskId]?.lease?.dispatchId === dispatch.dispatchId);
-}
+export const dispatchOccupiesMember = isCurrentDispatch;
 
 export function memberLoad(state: TeamRunState, memberId: string): number {
   return Object.values(state.activeDispatches).filter((dispatch) => dispatch.memberId === memberId && dispatchOccupiesMember(state, dispatch)).length;

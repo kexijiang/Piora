@@ -9,6 +9,24 @@ export function activeDispatchStatus(status: TeamDispatchState["status"]): boole
   return ["requested", "accepted", "queued", "running"].includes(status);
 }
 
+/** Older journals can have a still-running command after its task has moved on. */
+export function isCurrentDispatch(state: TeamRunState, dispatch: TeamDispatchState): boolean {
+  if (!activeDispatchStatus(dispatch.status)) return false;
+  const task = state.tasks[dispatch.taskId];
+  if (dispatch.purpose === "task") return task?.lease?.dispatchId === dispatch.dispatchId;
+  if (dispatch.purpose === "review") return task?.status === "reviewing";
+  if (dispatch.purpose === "replan") return state.replan?.active?.dispatchId === dispatch.dispatchId;
+  return true;
+}
+
+export function interruptPendingReviews(state: TeamRunState, taskId: string, at: number): void {
+  for (const dispatch of Object.values(state.activeDispatches)) {
+    if (dispatch.purpose === "review" && dispatch.taskId === taskId && activeDispatchStatus(dispatch.status)) {
+      updateDispatch(dispatch, at, { status: "interrupted", errorCode: "TEAM_REVIEW_SUPERSEDED" });
+    }
+  }
+}
+
 export function settleTaskDispatch(
   state: TeamRunState, task: TeamTask, dispatchId: string | undefined, at: number, status: "completed" | "failed" | "interrupted", reason?: string,
 ): void {

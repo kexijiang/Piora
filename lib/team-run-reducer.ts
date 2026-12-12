@@ -2,7 +2,7 @@ import type { TaskRunPhase, TaskRunState } from "./task-run";
 import { TeamError } from "./team-errors";
 import { initializeTeamRunBudget, recordBudgetDispatch } from "./team/budget";
 import { assertIntegrationDelivery } from "./team/integration";
-import { activeDispatchStatus, settleTaskDispatch, updateDispatch } from "./team/reducer-dispatch";
+import { activeDispatchStatus, interruptPendingReviews, isCurrentDispatch, settleTaskDispatch, updateDispatch } from "./team/reducer-dispatch";
 import { recordTaskAttempt, recordTaskProgress } from "./team/reducer-history";
 import { validatePlanGraphWithoutRoom, validateTaskShape } from "./team/plan-validation";
 import { clearActiveReplan, rememberFailedReplan, REPLAN_EVENT_HANDLERS, resumeReplan } from "./team/reducer-replan";
@@ -319,6 +319,7 @@ const TEAM_EVENT_HANDLERS: TeamEventHandlers = {
   "task.dispatch_accepted": (state, event, envelope) => {
     const task = state.tasks[event.taskId];
     const dispatch = requireDispatch(state, event.dispatchId, event.taskId);
+    if (!isCurrentDispatch(state, dispatch)) return;
     if ((!task && event.taskId.startsWith("__")) || dispatch.purpose !== "task") {
       updateDispatch(dispatch, envelope.at, { status: "accepted", commandId: event.commandId });
       return;
@@ -332,6 +333,7 @@ const TEAM_EVENT_HANDLERS: TeamEventHandlers = {
   "task.prompt_started": (state, event, envelope) => {
     const task = state.tasks[event.taskId];
     const dispatch = requireDispatch(state, event.dispatchId, event.taskId);
+    if (!isCurrentDispatch(state, dispatch)) return;
     if ((!task && event.taskId.startsWith("__")) || dispatch.purpose !== "task") {
       updateDispatch(dispatch, envelope.at, { status: "running", promptRunId: event.promptRunId });
       return;
@@ -400,6 +402,8 @@ const TEAM_EVENT_HANDLERS: TeamEventHandlers = {
     const task = requireTask(state, event.taskId);
     requireTaskStatus(task, ["submitted", "reviewing"], event.type);
     if (!task.reviewPolicy.required || event.dispatches.length === 0) fail(`Task ${task.id} does not require review dispatches.`);
+    // An older snapshot may still have open reviews from before rework.
+    if (task.status === "submitted") interruptPendingReviews(state, task.id, envelope.at);
     for (const dispatch of event.dispatches) {
       if (dispatch.taskId !== task.id || dispatch.purpose !== "review" || dispatch.memberId === task.assignedMemberId) {
         throw new TeamError("TEAM_INVALID_CONTEXT", "Review dispatch must target an independent reviewer.");
@@ -433,6 +437,7 @@ const TEAM_EVENT_HANDLERS: TeamEventHandlers = {
     if (!decisions.some((decision) => decision.verdict === "changes_requested")) {
       throw new TeamError("TEAM_REVIEW_REQUIRED", "Changes requested requires a matching reviewer decision.");
     }
+    interruptPendingReviews(state, task.id, envelope.at);
     task.status = "changes_requested";
     task.reviewRound += 1;
     task.updatedAt = envelope.at;
@@ -502,14 +507,19 @@ const TEAM_EVENT_HANDLERS: TeamEventHandlers = {
   "dispatch.failed": (state, event, envelope) => {
     const task = state.tasks[event.taskId];
     const dispatch = requireDispatch(state, event.dispatchId, event.taskId);
+    // A pre-upgrade journal can still contain the other reviewer's late failure.
+    if (dispatch.status === "interrupted" && dispatch.errorCode === "TEAM_REVIEW_SUPERSEDED") return;
     if (["completed", "failed", "interrupted"].includes(dispatch.status)) fail(`Dispatch ${dispatch.dispatchId} is already terminal.`);
     updateDispatch(dispatch, envelope.at, { status: "failed", errorCode: event.code, errorMessage: requireText(event.reason, "Dispatch failure reason", 8_000) });
     if (dispatch.purpose === "replan") {
       rememberFailedReplan(state, dispatch.dispatchId);
       return;
     }
-    if (task && dispatch.purpose === "task") recordTaskAttempt(task, "dispatch_failed", event.reason, envelope, dispatch);
-    if (task && ["dispatching", "queued", "running"].includes(task.status)) {
+    // A dispatch can settle itself, but only the owner of the current lease
+    // can fail an attempt, clear its progress or make it eligible for retry.
+    if (dispatch.purpose !== "task" || task?.lease?.dispatchId !== dispatch.dispatchId) return;
+    if (["dispatching", "queued", "running"].includes(task.status)) {
+      recordTaskAttempt(task, "dispatch_failed", event.reason, envelope, dispatch);
       task.status = task.attempt < task.maxAttempts ? "ready" : "failed";
       task.lease = undefined;
       task.updatedAt = envelope.at;
