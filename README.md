@@ -16,7 +16,7 @@ Piora 是本地优先、开源的 AI 桌面应用。选一个项目，描述要�
 
 基于 [Pi](https://github.com/earendil-works/pi)，由 [pi-web](https://github.com/agegr/pi-web) 演进而来，保留 Pi 的会话、模型和扩展机制。项目由社区独立维护，不隶属于 Pi、pi-web、OpenAI 或 Codex。Piora 不提供统一模型订阅或内置 API Key；使用自己的模型服务账号，费用与额度由服务商管理。
 
-**稳定版：[`0.7.0`](https://github.com/kexijiang/Piora/releases/tag/v0.7.0) · Beta：[`0.7.1-beta.2`](https://github.com/kexijiang/Piora/releases/tag/v0.7.1-beta.2)** · [更新记录](CHANGELOG.md)
+**稳定版：[`0.7.0`](https://github.com/kexijiang/Piora/releases/tag/v0.7.0) · Beta：[`0.7.1-beta.3`](https://github.com/kexijiang/Piora/releases/tag/v0.7.1-beta.3)** · [更新记录](CHANGELOG.md)
 
 [下载安装](#下载与安装) · [首次使用](#第一次完成任务) · [功能导览](#功能导览) · [版本更新](#版本更新) · [开发贡献](#开发与贡献) · [中文手册](docs/user-manual.zh-CN.md)
 
@@ -30,7 +30,7 @@ Piora 是本地优先、开源的 AI 桌面应用。选一个项目，描述要�
 | 版本 | 安装包 | 校验与说明 |
 | --- | --- | --- |
 | 稳定版 `0.7.0` | [下载 setup.exe](https://github.com/kexijiang/Piora/releases/download/v0.7.0/Piora-0.7.0-win-x64-setup.exe) | [SHA256SUMS.txt](https://github.com/kexijiang/Piora/releases/download/v0.7.0/SHA256SUMS.txt) · [发布说明](https://github.com/kexijiang/Piora/releases/tag/v0.7.0) |
-| Beta `0.7.1-beta.2` | [下载 setup.exe](https://github.com/kexijiang/Piora/releases/download/v0.7.1-beta.2/Piora-0.7.1-beta.2-win-x64-setup.exe) | [SHA256SUMS.txt](https://github.com/kexijiang/Piora/releases/download/v0.7.1-beta.2/SHA256SUMS.txt) · [发布说明](https://github.com/kexijiang/Piora/releases/tag/v0.7.1-beta.2) |
+| Beta `0.7.1-beta.3` | [下载 setup.exe](https://github.com/kexijiang/Piora/releases/download/v0.7.1-beta.3/Piora-0.7.1-beta.3-win-x64-setup.exe) | [SHA256SUMS.txt](https://github.com/kexijiang/Piora/releases/download/v0.7.1-beta.3/SHA256SUMS.txt) · [发布说明](https://github.com/kexijiang/Piora/releases/tag/v0.7.1-beta.3) |
 
 下载后运行安装器，选择安装目录并启动。安装包暂未签名，Windows 可能显示信誉提示。其他版本见[历史发布](https://github.com/kexijiang/Piora/releases)。
 
@@ -154,10 +154,12 @@ Piora 中的“项目”就是你选中的**本地文件夹**。它不会自动�
 
 ### 多 Agent 协作与定时任务
 
-**群聊工作台**为同一项目配置成员、角色、职责、协调者与并发，通过 `@` 选择成员，查看实际响应模型、任务分派和共享产物。成员使用独立会话，群聊内可以处理各成员的运行状态和提问；发送状态持久保存，成果可以直接下载。详见[多 Agent 协作](docs/multi-agent-collaboration.md)。
+从 `0.7.1-beta.3` 开始，在侧栏点**「智能体」**就能找一位助手私聊。想让几个人一起做，点「新建群聊」，选好成员后点「发起群聊」。群名、角色和模型都可以留给 Piora 处理。需要固定分工或复用已有会话时，打开「高级建群」。
+
+试着告诉助手“以后审查先列风险”，再从「记忆已更新」查看它记住了什么。遇到复杂任务，助手可以邀请同伴一起做。展开协作卡片可以看分工与结果，群聊里也能用 `@` 指定回复人。见[智能体使用说明](docs/user-manual.zh-CN.md#多-agent-协作)。
 
 <!-- SCREENSHOT: 06-rooms -->
-![新建群聊：项目、成员与职责](docs/images/readme/06-rooms.png)
+![新建群聊时选择小满、阿码和小审](docs/images/readme/06-rooms.png)
 
 **定时任务**可以在当前聊天周期跟进，或每次为项目创建独立会话；支持执行记录、暂停、恢复和手动运行。调度依赖 Piora 在本机持续运行，电脑关机、休眠或完全退出应用后不会继续执行。
 
