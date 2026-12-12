@@ -18,6 +18,7 @@ import menuStyles from "./SidebarMenu.module.css";
 
 export function ProjectSessionGroup({
   group,
+  today,
   isSelectedProject,
   isCollapsed,
   selectedSessionId,
@@ -50,6 +51,7 @@ export function ProjectSessionGroup({
   onReorderSessions,
 }: {
   group: SessionProjectGroupData;
+  today: Date;
   isSelectedProject: boolean;
   isCollapsed: boolean;
   selectedSessionId: string | null;
@@ -165,6 +167,7 @@ export function ProjectSessionGroup({
         )}
         <TaskList
           nodes={visibleRoots}
+          groupByDay={today}
           pageSize={5}
           reorderable={projectOpen}
           selectedSessionId={selectedSessionId}

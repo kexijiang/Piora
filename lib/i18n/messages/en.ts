@@ -2046,6 +2046,7 @@ export const enLocale: LocalePlugin = {
     "sidebar.showMoreSessions": "Show {count} more",
     "sidebar.showAllSessions": "Show all ({count})",
     "sidebar.showFewerSessions": "Show fewer",
+    "sidebar.sameDayDragOnly": "Drag within the same group",
     "sidebar.sessionsCount": "{count} sessions",
     "sidebar.noSessionsInProject": "No conversations yet",
     "sidebar.filterProjects": "Filter projects…",

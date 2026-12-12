@@ -24,6 +24,8 @@ interface Props {
   keys: readonly string[];
   renderItem: (key: string, index: number) => ReactNode;
   estimate: number | ((key: string) => number);
+  /** Measured window including overscan, excluding separately pinned rows. */
+  onWindowChange?: (range: { start: number; end: number }) => void;
   scrollContainer?: RefObject<HTMLElement | null>;
   handleRef?: Ref<VirtualListHandle>;
   initialTail?: boolean;
@@ -59,7 +61,7 @@ const MeasuredRow = memo(function MeasuredRow({ rowKey, measure, children }: { r
 const INITIAL_WINDOW_ROWS = 10;
 
 /** Variable-height windowing with retained measurements and a stable scroll anchor. */
-export function VirtualList({ keys, renderItem, estimate, scrollContainer, handleRef, initialTail = false, pinnedKeys = [], keepBottomOnContentResize = true }: Props) {
+export function VirtualList({ keys, renderItem, estimate, scrollContainer, handleRef, initialTail = false, pinnedKeys = [], keepBottomOnContentResize = true, onWindowChange }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const parent = useRef<HTMLElement | null>(null);
   const heights = useRef(new Map<string, number>());
@@ -76,6 +78,7 @@ export function VirtualList({ keys, renderItem, estimate, scrollContainer, handl
     start: initialTail ? Math.max(0, keys.length - INITIAL_WINDOW_ROWS) : 0,
     end: initialTail ? keys.length : Math.min(INITIAL_WINDOW_ROWS, keys.length),
   }));
+  useEffect(() => { onWindowChange?.(range); }, [onWindowChange, range]);
   const anchor = useRef<{ key: string; inset: number } | null>(null);
   const navigation = useRef<{ key: string } | null>(null);
   const [navigationKey, setNavigationKey] = useState<string | null>(null);

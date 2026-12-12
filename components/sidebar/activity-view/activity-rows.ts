@@ -34,8 +34,13 @@ function getStatus(snapshot: TaskRuntimeSnapshot | undefined, running: boolean, 
   if (unread) return { state: "unread", tier: 2 };
 }
 
-function activityTime(session: SessionInfo): number {
-  return Date.parse(session.modified) || Date.parse(session.created) || 0;
+export function activityTime(session: SessionInfo): number {
+  const modified = Date.parse(session.modified);
+  return Number.isFinite(modified) ? modified : Date.parse(session.created) || 0;
+}
+
+export function activityDay(session: SessionInfo): number {
+  return new Date(activityTime(session)).setHours(0, 0, 0, 0);
 }
 
 interface ActivityRowInput {
@@ -84,7 +89,7 @@ export function buildActivityRows({ sessions, flags, snapshots, running, unread,
   if (pinned.length) rows.push({ kind: "heading", key: "heading:pinned", label: "pinned" }, ...pinned);
   let previousDay: number | undefined;
   for (const row of dated) {
-    const day = new Date(activityTime(row.session)).setHours(0, 0, 0, 0);
+    const day = activityDay(row.session);
     if (day !== previousDay) {
       rows.push({ kind: "heading", key: "heading:" + day, label: "date", date: day });
       previousDay = day;

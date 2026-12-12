@@ -2,16 +2,18 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
+import { formatRelativeTime } from "@/lib/i18n/format";
 import { refreshRunningTaskSnapshots } from "@/hooks/useTaskStatus";
 import type { SessionFlags } from "@/lib/session-flags";
 import { getProjectLabel } from "@/lib/session-project-groups";
 import type { TaskRuntimeSnapshot } from "@/lib/task-status";
 import type { SessionInfo } from "@/lib/types";
 import { AliIcon } from "../../AliIcon";
+import { useSidebarClock } from "../useSidebarClock";
 import { VirtualList, type VirtualListHandle } from "../../VirtualList";
 import { ActivityOptionsMenu } from "./ActivityOptionsMenu";
 import {
-  ACTIVITY_OPTIONS_KEY, activityDateLabel, activityDefaults, buildActivityRows,
+  ACTIVITY_OPTIONS_KEY, activityDateLabel, activityDefaults, activityTime, buildActivityRows,
   type ActivityOptions, type ActivityState,
 } from "./activity-rows";
 import { useActivityPreviews, useActivitySessions } from "./useActivitySessions";
@@ -22,7 +24,7 @@ const statusLabels = {
   running: "activity.running", retry: "activity.retry", compacting: "activity.compacting",
   stopping: "activity.stopping", subagents: "activity.subagents", unread: "activity.unread",
 } as const satisfies Record<ActivityState, string>;
-const estimateRow = (key: string) => key.startsWith("heading:") ? 44 : 68;
+const estimateRow = (key: string) => key.startsWith("heading:") ? 44 : 48;
 const emptyRows: SessionInfo[] = [];
 
 function loadOptions(): ActivityOptions {
@@ -64,8 +66,8 @@ export function SidebarActivityArea({
   const [options, setOptions] = useState(loadOptions);
   const [menuOpen, setMenuOpen] = useState(false);
   const [openFailed, setOpenFailed] = useState(false);
-  const [viewport, setViewport] = useState({ top: 0, height: 600 });
-  const [today, setToday] = useState(() => new Date());
+  const [range, setRange] = useState({ start: 0, end: 0 });
+  const today = useSidebarClock(active, true);
   const [focusedKey, setFocusedKey] = useState<string>();
   const menuAnchor = useRef<HTMLButtonElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -80,45 +82,22 @@ export function SidebarActivityArea({
   const canMarkRead = flagsReady && catalogComplete && [...unread].some(id => eligible.has(id));
 
   useEffect(() => {
-    if (!active) { setMenuOpen(false); return; }
-    const updateDate = () => {
-      const now = new Date();
-      setToday(previous => previous.toDateString() === now.toDateString() ? previous : now);
-    };
-    updateDate();
-    const timer = window.setInterval(updateDate, 30_000);
-    window.addEventListener("focus", updateDate);
-    return () => { window.clearInterval(timer); window.removeEventListener("focus", updateDate); };
+    if (!active) setMenuOpen(false);
   }, [active]);
 
   useLayoutEffect(() => {
     const element = scrollRef.current;
     if (!active || !element) return;
     element.scrollTop = savedScroll.current;
-    const setRange = () => {
-      const { scrollTop: top, clientHeight: height } = element;
-      if (!height) return;
-      savedScroll.current = top;
-      setViewport(previous => previous.top === top && previous.height === height ? previous : { top, height });
-    };
-    setRange();
-    const observer = new ResizeObserver(setRange);
-    observer.observe(element);
-    element.addEventListener("scroll", setRange, { passive: true });
-    return () => { observer.disconnect(); element.removeEventListener("scroll", setRange); };
+    const save = () => { if (element.clientHeight) savedScroll.current = element.scrollTop; };
+    element.addEventListener("scroll", save, { passive: true });
+    return () => element.removeEventListener("scroll", save);
   }, [active]);
 
   const visibleSessions = useMemo(() => {
     if (!active) return emptyRows;
-    const visible: SessionInfo[] = [];
-    let top = 0;
-    for (const row of rows) {
-      if (top > viewport.top + viewport.height + 68) break;
-      top += estimateRow(row.key);
-      if (row.kind === "session" && top > viewport.top - 68) visible.push(row.session);
-    }
-    return visible;
-  }, [active, rows, viewport]);
+    return rows.slice(range.start, range.end).flatMap(row => row.kind === "session" ? [row.session] : []);
+  }, [active, rows, range]);
   const previews = useActivityPreviews(active, visibleSessions);
 
   const closeMenu = useCallback((restoreFocus: boolean) => {
@@ -181,6 +160,7 @@ export function SidebarActivityArea({
           scrollContainer={scrollRef}
           handleRef={virtualList}
           estimate={estimateRow}
+          onWindowChange={setRange}
           pinnedKeys={focusedKey && rowIndex.has(focusedKey) ? [focusedKey] : undefined}
           renderItem={key => {
             const { row, index } = rowIndex.get(key)!;
@@ -196,6 +176,7 @@ export function SidebarActivityArea({
             const statusLabel = status?.sideId ? t("activity.sideChatStatus", { status: label }) : label;
             const chatTitle = session.name || session.firstMessage || t("sidebar.newConversation");
             const preview = previews.get(session.id)?.text;
+            const modified = activityTime(session);
             return (
               <button type="button" className={styles.row} data-activity-session={session.id}
                 aria-current={session.id === selectedId ? "true" : undefined}
@@ -214,6 +195,7 @@ export function SidebarActivityArea({
                   <span className={styles.meta}>
                     <span className={styles.project}>{project}</span>
                     {statusLabel && <span className={styles.status} data-tier={status?.tier}>· {statusLabel}</span>}
+                    {modified !== 0 && <time dateTime={new Date(modified).toISOString()}>· {formatRelativeTime(new Date(modified), locale, today)}</time>}
                   </span>
                   {preview && <span className={styles.preview}>{preview}</span>}
                 </span>

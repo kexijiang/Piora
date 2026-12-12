@@ -431,6 +431,17 @@
   padding: 1px 0 2px 23px;
 }
 
+.sessionTreeBlock { position: relative; }
+.sessionDayDragNotice {
+  pointer-events: none;
+  position: absolute;
+  inset: 0 0 auto;
+  padding: 6px 10px;
+  background: var(--bg-panel);
+  color: var(--text);
+  font-size: var(--text-xs);
+}
+
 .sessionShowMore {
   display: flex;
   align-items: center;

@@ -5,6 +5,8 @@ import { createJiti } from "jiti";
 
 const jiti = createJiti(import.meta.url, { alias: { "@": fileURLToPath(new URL("../../../", import.meta.url)) } });
 const { buildActivityRows, activityDateLabel, activityDefaults } = await jiti.import("./activity-rows.ts");
+const { groupProjectRows, projectTreeDays, taskWindowItems } = await jiti.import("../useProjectSessionDays.ts");
+const { indexTaskTree, flattenTaskWindow } = await jiti.import("../../../lib/sidebar-tree-window.ts");
 const session = (id, options) => ({ id, name: id, modified: "2026-12-03T12:00:00.000Z", ...options });
 const runtime = (id, options) => ({ id, runtime: "idle", lastPromptFailed: false, pendingApproval: false, ...options });
 
@@ -39,4 +41,35 @@ test("activity dates compare local calendar days across daylight saving and year
   assert.equal(activityDateLabel(+new Date(2026, 10, 3), ref, "en", "Today", "Yesterday"), "Yesterday");
   assert.equal(activityDateLabel(+new Date(2026, 10, 1), ref, "en", "Today", "Yesterday"), "Sunday");
   assert.match(activityDateLabel(+new Date(2025, 11, 31), ref, "en", "Today", "Yesterday"), /2025/);
+});
+
+test("project days keep pinned roots, local midnight, manual sibling order and entire forks stable", () => {
+  const yesterday = new Date(2026, 11, 11, 23, 59).toISOString();
+  const today = new Date(2026, 11, 12, 0, 1).toISOString();
+  const node = (id, modified, children = []) => ({ session: session(id, { modified, created: yesterday }), children });
+  const flags = { pin: { pinned: true }, child: { pinned: true }, archive: { archived: true } };
+  const index = indexTaskTree([
+    node("a", today), node("b", today), node("pin", yesterday),
+    node("fallback", "invalid"), node("root", yesterday, [node("child", today)]),
+    node("old", yesterday, [node("archive", today)]),
+  ], flags, ["old", "b", "fallback", "root", "a"]);
+  const days = projectTreeDays(index.children);
+  const grouped = expanded => groupProjectRows(flattenTaskWindow(index, new Set(expanded)), flags, days)
+    .map(group => [group.date, group.rows.map(row => row.session.id)]);
+  const expected = [[undefined, ["pin"]], [+new Date(2026, 11, 12), ["b", "root", "a"]],
+    [+new Date(2026, 11, 11), ["old", "fallback"]]];
+  assert.deepEqual(grouped([]), expected);
+  expected[1][1].splice(2, 0, "child");
+  assert.deepEqual(grouped(["root"]), expected);
+});
+
+test("trailing folded groups remain reachable after a full five-session batch", () => {
+  const group = (key, ids) => ({ key, rows: ids.map(id => ({ session: session(id) })) });
+  const groups = [group("today", ["a", "b", "c", "d", "e"]), group("yesterday", ["f"]), group("older", ["g"])];
+  const keys = (folded, size = 5) => taskWindowItems(groups, new Set(folded), size).map(item => item.key);
+  const first = ["today", "a", "b", "c", "d", "e"];
+  assert.deepEqual(keys(["yesterday", "older"]), [...first, "yesterday", "older"]);
+  assert.deepEqual(keys([]), first);
+  assert.deepEqual(keys([], 10), [...first, "yesterday", "f", "older", "g"]);
+  assert.deepEqual(keys(["today"]), ["today", "yesterday", "f", "older", "g"]);
 });

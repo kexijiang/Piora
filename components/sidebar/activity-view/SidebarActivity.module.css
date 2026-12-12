@@ -60,6 +60,29 @@
   padding: 14px 9px 7px;
 }
 
+.heading.projectHeading {
+  height: auto;
+  min-height: 28px;
+  padding: 0 8px;
+  align-items: stretch;
+}
+
+.projectHeading button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  padding: 3px 0;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.projectHeading button::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+.projectHeading button:hover { color: var(--text); }
+.projectHeading button:focus-visible { outline: 2px solid var(--focus-ring); }
+
 .row {
   position: relative;
   display: grid;
@@ -67,8 +90,10 @@
   align-items: center;
   gap: 7px;
   width: 100%;
-  height: 68px;
-  padding: 6px 8px 6px 10px;
+  box-sizing: border-box;
+  min-height: 48px;
+  padding: 4px 8px 4px 10px;
+  contain: layout;
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
@@ -87,7 +112,7 @@
 
 .row[aria-current="true"]::before {
   position: absolute;
-  inset-block: 5px;
+  inset-block: 4px;
   inset-inline-start: 0;
   width: 2px;
   border-radius: 2px;
@@ -100,7 +125,7 @@
   outline-offset: -2px;
 }
 
-.copy { display: grid; min-width: 0; gap: 2px; }
+.copy { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 2px; }
 .title, .project, .preview {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -109,12 +134,17 @@
 
 .title { font-size: var(--text-sm); font-weight: 600; }
 .meta, .preview { color: var(--text-muted); font-size: var(--text-xs); }
-.meta { display: flex; gap: 4px; }
-.status { flex: none; white-space: nowrap; }
+.meta { display: flex; gap: 4px; min-width: 0; overflow: hidden; }
+.status, .meta time { flex: none; white-space: nowrap; }
+.meta time { flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; }
+.preview { display: none; }
+.row:is(:hover, :focus-visible, [aria-current="true"]):has(.preview) { min-height: 68px; }
+.row:is(:hover, :focus-visible, [aria-current="true"]) .preview { display: block; }
 .status[data-tier="0"], .marker[data-tier="0"] { color: var(--status-attention); }
 
 .marker {
   display: grid;
+  align-self: center;
   place-items: center;
   width: 16px;
   height: 16px;

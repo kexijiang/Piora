@@ -2046,6 +2046,7 @@ export const zhCNLocale: LocalePlugin = {
     "sidebar.showMoreSessions": "显示更多（{count} 个会话）",
     "sidebar.showAllSessions": "查看全部（{count}）",
     "sidebar.showFewerSessions": "收起会话",
+    "sidebar.sameDayDragOnly": "只能在同一分组内排序",
     "sidebar.sessionsCount": "{count} 个会话",
     "sidebar.noSessionsInProject": "还没有会话",
     "sidebar.filterProjects": "筛选项目…",

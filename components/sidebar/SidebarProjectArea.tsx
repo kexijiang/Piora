@@ -11,6 +11,7 @@ import { ProjectSessionGroup } from "./ProjectList";
 import type { SessionMoveTarget } from "./TaskContextMenu";
 import { isProjectNotificationMuted } from "@/lib/project-notification-preferences";
 import { useSectionDisclosure } from "./useSectionDisclosure";
+import { useSidebarClock } from "./useSidebarClock";
 
 interface Props {
   loading: boolean; error: string | null;
@@ -45,6 +46,7 @@ interface ProjectDragState {
 
 export function SidebarProjectArea(props: Props) {
   const { t } = useI18n();
+  const today = useSidebarClock(true);
   const { loading, error, handleDefaultCwd, handleCustomPathClick, projectGroups, selectedProject, collapsedProjectKeys, setCollapsedProjectKeys, selectedSessionId, runningSessionIds, unreadSessionIds, moveTargets, setSelectedCwd, handleSelectSessionFromList, handleNewSessionInProject, loadSessions, handleSessionDeletedWithUndo, sessionFlags, patchSessionFlag, duplicateSession, markSessionUnread, moveSession, pinnedProjectRoots, projectAliases, mutedProjectRoots, toggleProjectMuted, togglePinnedProject, renameProject, removeProject, onReorderProjects, sessionOrder, onReorderSessions } = props;
   const { collapsed, toggle } = useSectionDisclosure("projects");
   const projectScrollRef = useRef<HTMLDivElement>(null);
@@ -213,6 +215,7 @@ export function SidebarProjectArea(props: Props) {
         {projectGroups.map((group) => (
           <ProjectSessionGroup
             key={group.key}
+            today={today}
             group={group}
             isSelectedProject={selectedProject === group.projectRoot}
             isCollapsed={collapsedProjectKeys.has(group.key)}

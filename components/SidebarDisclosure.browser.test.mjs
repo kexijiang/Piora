@@ -20,6 +20,7 @@ test("sidebar preserves disclosure, separates project clicks and drags, and scro
 import {useState} from 'react';import{createRoot}from'react-dom/client';
 import{I18nProvider}from'@/hooks/useI18n';
 import{SidebarProjectArea}from'@/components/sidebar/SidebarProjectArea';
+import{SidebarActivityArea}from'@/components/sidebar/activity-view/SidebarActivityArea';
 import{SidebarChatArea}from'@/components/sidebar/SidebarChatArea';
 import{SidebarShell}from'@/components/sidebar/SidebarShell';
 import{RoomSidebarSection}from'@/components/RoomSidebarSection';
@@ -28,10 +29,19 @@ import{buildSessionProjectGroups}from'@/lib/session-project-groups';
 import{GitToolsPopover}from'@/components/workspace/GitToolsPopover';
 const noop=()=>{}, asyncNoop=async()=>{}, empty=new Set();
 const make=(id,day,cwd='C:/fixture',parentSessionId)=>({id,name:id,firstMessage:id,path:id+'.jsonl',cwd,projectRoot:cwd,modified:'2026-01-'+String(day).padStart(2,'0')+'T00:00:00Z',created:'2026-01-01T00:00:00Z',messageCount:1,parentSessionId});
-const sessions=[make('pinned',1),make('fork',9,'C:/fixture','older'),make('newest',8),make('third',7),make('fourth',6),make('fifth',5),make('older',2),...Array.from({length:8},(_,i)=>make('older-'+i,1)),make('archived',10),make('small-a',2,'C:/small'),make('small-b',1,'C:/small'),...Array.from({length:5},(_,i)=>make('small-'+i,1,'C:/small'))];
+const sessions=[make('pinned',1),make('fork',9,'C:/fixture','older'),make('newest',8),make('third',7),make('fourth',7),make('fifth',5),make('older',2),...Array.from({length:8},(_,i)=>make('older-'+i,1)),make('archived',10),make('small-a',2,'C:/small'),make('small-b',2,'C:/small'),...Array.from({length:5},(_,i)=>make('small-'+i,i<3?2:1,'C:/small'))];
 const groups=buildSessionProjectGroups(sessions,null,[{cwd:'C:/empty'}]);
+const activities=Array.from({length:50},(_,i)=>({...make('item-'+String(i).padStart(2,'0'),i<4?8:7),name:'Activity title '+i+' '+ 'long '.repeat(20)}));
+function ActivityFixture(){
+  const[selected,setSelected]=useState(null);
+  return <I18nProvider><main style={{width:260,height:320,display:'flex',flexDirection:'column'}}>
+    <SidebarActivityArea active catalog={activities} flags={{}} flagsReady catalogComplete snapshots={[]}
+      running={new Set(['item-00'])} unread={empty} selectedId={selected} projectAliases={{'C:/fixture':'Fixture project'}}
+      select={async session=>{setSelected(session.id);return true}} retryCatalog={noop} markRead={noop} openArchived={noop}/>
+  </main></I18nProvider>
+}
 window.events={newChat:0,newProject:0,newSession:0,reorder:0,restored:0};window.roomRequests=0;window.roomName='Group';
-window.fetch=async url=>{if(url==='/api/rooms'){window.roomRequests++;return new Response(JSON.stringify({rooms:[{id:'room',name:window.roomName,updatedAt:1,members:[],summary:{lastMessage:{seq:1,author:'Member',content:'Hello'}}}]}))}return new Response(JSON.stringify({sessions:[],runningSessionIds:[],tasks:[],models:[],modelList:[]}))};
+window.fetch=async url=>{if(url.startsWith('/api/sessions?view=activity-preview')){const ids=new URL(url,location.href).searchParams.getAll('sessionId');return Response.json({items:ids.map(id=>({id,text:id==='item-02'?'':'Preview of '+id}))})}if(url==='/api/rooms'){window.roomRequests++;return new Response(JSON.stringify({rooms:[{id:'room',name:window.roomName,updatedAt:1,members:[],summary:{lastMessage:{seq:1,author:'Member',content:'Hello'}}}]}))}return new Response(JSON.stringify({sessions:[],runningSessionIds:[],tasks:[],models:[],modelList:[]}))};
 function App(){const state=useSidebarState();const[selected,setSelected]=useState(null);const[chatCount,setChatCount]=useState(1);window.setChatCount=setChatCount;window.setOrder=state.setSessionOrder;window.selectFixtureSession=setSelected;const common={selectedSessionId:selected,runningSessionIds:new Set(['older']),unreadSessionIds:new Set(['fifth']),moveTargets:[],sessionFlags:{pinned:{pinned:true},archived:{archived:true}},sessionOrder:state.sessionOrder,onReorderSessions:(...args)=>{window.events.reorder++;(window.events.sessionReorders??=[]).push(args)}};
 return <I18nProvider><main style={{width:320,height:'100vh'}}><SidebarShell>
 <div className='conversation-toolbar-actions' id='git-toolbar'><GitToolsPopover cwd='C:/fixture' status={{isGitRepository:true,branch:'main',files:[]}} onOpenChanges={noop} onOpenCommit={noop} onSelectWorktree={noop}/></div>
@@ -39,7 +49,7 @@ return <I18nProvider><main style={{width:320,height:'100vh'}}><SidebarShell>
 <div id='projects' style={{display:'contents'}}><SidebarProjectArea {...common} loading={false} error={null} projectGroups={groups} selectedProject='C:/fixture' collapsedProjectKeys={state.collapsedProjectKeys} setCollapsedProjectKeys={state.setCollapsedProjectKeys} handleDefaultCwd={()=>{window.events.newProject++;return Promise.resolve()}} handleCustomPathClick={()=>window.events.newProject++} setSelectedCwd={noop} homeDir='' handleSelectSessionFromList={session=>setSelected(session.id)} handleNewSessionInProject={()=>window.events.newSession++} loadSessions={asyncNoop} handleSessionDeletedWithUndo={noop} patchSessionFlag={asyncNoop} duplicateSession={asyncNoop} markSessionUnread={noop} moveSession={asyncNoop} pinnedProjectRoots={empty} projectAliases={{}} mutedProjectRoots={empty} toggleProjectMuted={noop} togglePinnedProject={noop} renameProject={noop} removeProject={noop} onReorderProjects={(...args)=>{(window.events.projectReorders??=[]).push(args)}}/></div>
 <div id='chats' style={{display:'contents'}}><SidebarChatArea {...common} sessions={Array.from({length:chatCount},(_,i)=>({...make(i?'Personal chat '+i:'Personal chat',1),projectless:true}))} onNewChat={()=>window.events.newChat++} onSelectSession={session=>setSelected(session.id)} onRenamed={noop} onSessionDeleted={noop} onFlagChange={noop} onDuplicate={noop} onMarkUnread={noop} onMoveSession={asyncNoop}/></div>
 <footer id='account-fixture' style={{flex:'0 0 40px'}}/>
-</SidebarShell></main></I18nProvider>};createRoot(document.getElementById('root')).render(<App/>);`);
+</SidebarShell></main></I18nProvider>};createRoot(document.getElementById('root')).render(location.search==='?activity'?<ActivityFixture/>:<App/>);`);
     const compiler = webpack({ mode: "development", target: "web", devtool: false, entry: path.join(directory, "entry.tsx"), output: { path: directory, filename: "bundle.js" }, resolve: { extensions: [".tsx", ".ts", ".js"], modules: [path.join(repo, "node_modules")], alias: { "@": repo } }, module: { rules: [{ test: /\.tsx?$/, exclude: /node_modules/, use: path.join(directory, "loader.cjs") }, { test: /\.css$/, use: path.join(directory, "css.cjs") }] } });
     await new Promise((resolve, reject) => compiler.run((error, stats) => compiler.close(() => error || stats.hasErrors() ? reject(error || new Error(stats.toString({ all: false, errors: true }))) : resolve())));
     const css = (await readFile(path.join(repo, "app/globals.css"), "utf8")).replace(/^@import.*$/gm, "");
@@ -144,6 +154,21 @@ return <I18nProvider><main style={{width:320,height:'100vh'}}><SidebarShell>
       const moreName = count => locale === "en" ? `Show ${count} more` : `显示更多（${count} 个会话）`;
       const more = count => project.getByRole("button", { name: moreName(count), exact: true });
       await more(5).waitFor();
+      const groupButtons = project.locator("h3[data-activity-group] button");
+      assert.equal(await project.locator('h3[data-activity-group="pinned"]').count(), 1);
+      assert.equal(await groupButtons.count(), 4, "five sessions include two sharing a date");
+      assert.deepEqual(await previewIds(), ["pinned", "older", "newest", "third", "fourth"]);
+      await groupButtons.nth(2).click();
+      assert.deepEqual(await previewIds(), ["pinned", "older", "third", "fourth", "fifth"], "folded rows do not consume the batch");
+      await toggleProject.click();
+      await toggleProject.click();
+      assert.equal(await groupButtons.nth(2).getAttribute("aria-expanded"), "false", "folded day survives project remount");
+      await page.evaluate(() => window.selectFixtureSession("newest"));
+      await project.locator('[data-session-drag-id="newest"][aria-selected="true"]').waitFor();
+      assert.equal(await groupButtons.nth(2).getAttribute("aria-expanded"), "true", "external navigation reveals a folded day");
+      await project.locator('[data-session-drag-id="newest"]').press("ArrowDown");
+      await page.waitForFunction(() => document.activeElement?.dataset.sessionDragId === "third");
+      await project.locator('[data-session-drag-id="fourth"]').scrollIntoViewIfNeeded();
       await mkdir(path.join(repo, ".verification/sidebar-disclosure"), { recursive: true });
       await page.screenshot({ path: path.join(repo, `.verification/sidebar-disclosure/${locale}-five-sessions.png`) });
 
@@ -165,6 +190,13 @@ return <I18nProvider><main style={{width:320,height:'100vh'}}><SidebarShell>
       await page.mouse.up();
       assert.deepEqual(await page.evaluate(() => window.events.sessionReorders), [["fourth", "third", "before"]]);
       assert.equal(await fourth.getAttribute("aria-selected"), "true", "reordering does not open another conversation");
+      const otherDay = await project.locator('[data-session-drag-id="newest"]').boundingBox();
+      await page.mouse.move(fourthBox.x + 80, fourthBox.y + fourthBox.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(otherDay.x + 80, otherDay.y + 5);
+      assert.equal(await project.getByRole("status").textContent(), locale === "en" ? "Drag within the same group" : "只能在同一分组内排序");
+      await page.mouse.up();
+      assert.deepEqual(await page.evaluate(() => window.events.sessionReorders), [["fourth", "third", "before"]], "cross-date drops are ignored");
       await page.clock.runFor(501); await page.clock.resume();
 
       const small = page.locator('[data-project-drag-root="C:/small"]');
@@ -177,11 +209,21 @@ return <I18nProvider><main style={{width:320,height:'100vh'}}><SidebarShell>
       await small.getByRole("button", { name: moreName(2), exact: true }).click();
       assert.equal(await small.getByRole("treeitem").count(), 7);
       assert.equal(await small.getByRole("button", { name: /Show \d+ more|显示更多/ }).count(), 0);
+      const trailingDay = small.locator("h3[data-activity-group] button").nth(1);
+      await trailingDay.click();
+      assert.equal(await small.getByRole("treeitem").count(), 5);
+      await smallToggle.click();
+      await smallToggle.click();
+      assert.equal(await trailingDay.getAttribute("aria-expanded"), "false");
+      await trailingDay.click();
+      assert.equal(await small.getByRole("treeitem").count(), 7, "opening the last group at a page boundary also reveals its sessions");
       assert.equal(await project.getByRole("treeitem").count(), 10);
       await smallToggle.click();
       const parent = project.getByRole("treeitem", { name: "older", exact: true });
       if (await parent.getAttribute("aria-expanded") === "false") await parent.press("ArrowRight");
       await page.waitForFunction(() => document.querySelector('[data-session-drag-id="fork"]')?.getAttribute('aria-level') === '2');
+      const sessionDay = id => project.locator(`[data-session-drag-id="${id}"]`).evaluate(row => row.closest("[data-session-day]").dataset.sessionDay);
+      assert.equal(await sessionDay("fork"), await sessionDay("older"), "a fork stays under the root even on another day");
       assert.equal(await project.getByRole("treeitem").count(), 10, "expanded fork rows also count toward the page limit");
       await more(5).click();
       assert.equal(await project.getByRole("treeitem").count(), 15, "a second click adds the next five rows");
@@ -217,6 +259,7 @@ return <I18nProvider><main style={{width:320,height:'100vh'}}><SidebarShell>
       assert.equal(await chatToggle.getAttribute("aria-expanded"), "false");
       await chatToggle.focus(); await page.keyboard.press("Enter");
       assert.equal(await chats.getByRole("treeitem").count(), 1);
+      assert.equal(await chats.locator("[data-activity-group]").count(), 0, "personal chats remain ungrouped");
       await page.keyboard.press("Space");
       assert.equal(await chatToggle.getAttribute("aria-expanded"), "false");
 
@@ -304,6 +347,9 @@ return <I18nProvider><main style={{width:320,height:'100vh'}}><SidebarShell>
       assert.deepEqual(errors, []);
       await mkdir(path.join(repo, ".verification/sidebar-disclosure"), { recursive: true });
       await page.screenshot({ path: path.join(repo, `.verification/sidebar-disclosure/${locale}.png`) });
+      await page.goto("https://sidebar.test/?activity");
+      await checkCompactActivity(page, locale);
+      assert.deepEqual(errors, []);
       await page.close();
     }
   } finally {
@@ -312,3 +358,43 @@ return <I18nProvider><main style={{width:320,height:'100vh'}}><SidebarShell>
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+async function checkCompactActivity(page, locale) {
+  const row = i => page.locator(`[data-activity-session="item-${String(i).padStart(2, "0")}"]`);
+  await page.mouse.move(600, 400);
+  await row(0).getByText("Preview of item-00").waitFor({ state: "attached" });
+  assert.equal(await row(0).getByText("Preview of item-00").isVisible(), false);
+  assert.ok(await row(0).locator("time").isVisible());
+  assert.equal(await row(0).getByText("Fixture project").isVisible(), true);
+  assert.equal(await row(0).evaluate(el => el.scrollWidth <= el.clientWidth), true);
+  const height = async i => (await row(i).boundingBox()).height;
+  assert.equal(await height(0), 48);
+  await row(0).hover();
+  assert.equal(await height(0), 68);
+  await row(0).click();
+  await page.mouse.move(600, 400);
+  assert.equal(await row(0).getAttribute("aria-current"), "true");
+  assert.ok(await row(0).getByText("Preview of item-00").isVisible());
+  assert.equal(await height(0), 68);
+  const marker = await row(0).locator('[aria-hidden="true"]').first().boundingBox();
+  assert.equal(marker.height, 16);
+  assert.equal(marker.y + 8, (await row(0).boundingBox()).y + 34);
+  await row(2).hover();
+  assert.equal(await height(2), 48, "no blank preview space");
+  await page.mouse.move(600, 400);
+  await row(0).focus();
+  let current = 0;
+  for (const i of [...Array.from({ length: 16 }, (_, i) => i + 1), 15, 14]) {
+    await page.keyboard.press(i < current ? "ArrowUp" : "ArrowDown");
+    current = i;
+    await page.waitForFunction(id => document.activeElement?.dataset.activitySession === id, "item-" + String(i).padStart(2, "0"));
+  }
+  await row(14).getByText("Preview of item-14").waitFor();
+  await page.waitForFunction(() => {
+    const row = document.activeElement;
+    const rect = row.getBoundingClientRect();
+    const viewport = row.closest("[data-virtual-list]").parentElement.getBoundingClientRect();
+    return rect.top >= viewport.top - 1 && rect.bottom <= viewport.bottom + 1;
+  });
+  await page.screenshot({ path: path.join(repo, `.verification/sidebar-disclosure/${locale}-activity.png`) });
+}
