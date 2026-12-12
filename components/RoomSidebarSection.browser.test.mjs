@@ -39,8 +39,10 @@ test.after(async () => { await browser?.close(); if (directory) await rm(directo
 async function fixture(locale = "en", initialMode = "network") {
   const page = await browser.newPage({ viewport: { width: 600, height: 850 } });
   await page.addInitScript(locale => localStorage.setItem("pi-locale", locale), locale);
-  await page.clock.install();
-  await page.clock.pauseAt(new Date());
+  // Freeze before navigation. The renderer may already be ahead of a fresh Node Date.
+  const start = new Date("2026-01-01T00:00:00Z");
+  await page.clock.install({ time: start });
+  await page.clock.pauseAt(new Date(start.getTime() + 60 * 60 * 1000));
   const heldRequests = [], heldWaiters = [];
   const state = { mode: initialMode, name: "Existing group", requests: 0, held: [], errors: [], logs: [], postBodies: [],
     nextHeld: () => heldRequests.length ? Promise.resolve(heldRequests.shift()) : new Promise(resolve => heldWaiters.push(resolve)),

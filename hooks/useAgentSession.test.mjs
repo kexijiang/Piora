@@ -2024,10 +2024,14 @@ test("queue submissions reuse only the matching open model event stream", async 
   const original = { readyState: 1, url: 'http://localhost/api/agent/session/events?transport=delta', close() { calls.push('closed-original'); } };
   const env = { editedBranchRef: { current: null }, activeLeafId: null, data: null, entryIds: [], useCallback: callback => callback, EventSource: { OPEN: 1 }, eventSourceRef: { current: original }, eventHandshakeRef: { current: null },
     connectEvents: async sid => { calls.push(sid); return { status: 'connected', source: { readyState: 1 } }; },
+    sessionIdRef: { current: 'session' }, promptRunIdRef: { current: 1 },
+    agentRunningRef: { current: false }, bashRunningRef: { current: false },
+    closeEvents() { env.eventSourceRef.current.close(); env.eventSourceRef.current = null; },
     EventStreamConnectionError: Error,
   };
   const js = ts.transpileModule(callback, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
-  const ensure = new Function('env', 'with(env) { ' + js + '; return ensureEventsConnected; }')(env);
+  const { ensureEventsConnected: ensure, connectActionEvents } = new Function('env',
+    'with(env) { ' + js + '; return { ensureEventsConnected, connectActionEvents }; }')(env);
   await ensure('session');
   assert.deepEqual(calls, [], 'queuing must not close or replace the current model stream');
   await ensure('other');
@@ -2035,6 +2039,29 @@ test("queue submissions reuse only the matching open model event stream", async 
   original.readyState = 0;
   await ensure('session');
   assert.deepEqual(calls, ['other', 'session'], 'a disconnected stream must be connected before sending');
+
+  original.readyState = 1;
+  const releaseShared = await connectActionEvents('session');
+  releaseShared();
+  assert.equal(env.eventSourceRef.current, original, 'an approval must leave an existing model stream open');
+  await assert.rejects(connectActionEvents('other'), /Session changed/);
+  env.eventSourceRef.current = null;
+  env.connectEvents = async sid => {
+    const source = { readyState: 1, url: '/api/agent/' + sid + '/events?transport=delta&include=commands',
+      close() { calls.push('closed-action'); } };
+    env.eventSourceRef.current = source;
+    return { status: 'connected', source };
+  };
+  const releaseIdle = await connectActionEvents('session');
+  releaseIdle();
+  releaseIdle();
+  assert.equal(env.eventSourceRef.current, null);
+  assert.deepEqual(calls, ['other', 'session', 'closed-action'], 'release an idle approval stream exactly once');
+  const releaseDuringRun = await connectActionEvents('session');
+  const shared = env.eventSourceRef.current;
+  env.promptRunIdRef.current++;
+  releaseDuringRun();
+  assert.equal(env.eventSourceRef.current, shared, 'a subsequent prompt takes ownership of the connection');
 });
 
 
