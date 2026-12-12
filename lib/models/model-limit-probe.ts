@@ -103,7 +103,7 @@ export async function probeModelLimits(
   // check retries the output cap when the server reports just context length.
   if (includeFeatures) {
     if (first.problem === "authentication" || clientSignal.aborted) return first;
-    return { ...first, features: await probeFeatures(runtime, model, clientSignal) };
+    return { ...first, ...await probeFeatures(runtime, model, clientSignal) };
   }
   const context = first.limits.contextWindow;
   // A gateway that rejected the context size may report its independent output limit

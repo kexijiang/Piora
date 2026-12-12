@@ -45,6 +45,22 @@ function cleanString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
 }
 
+function readInputModalities(record: Record<string, unknown>): string[] | undefined {
+  const candidates = [
+    isRecord(record.modalities) ? record.modalities.input : undefined,
+    record.input_modalities,
+    isRecord(record.architecture) ? record.architecture.input_modalities : undefined,
+  ];
+  for (const candidate of candidates) {
+    if (!Array.isArray(candidate)) continue;
+    const input = candidate.map(item => cleanString(item)?.toLowerCase());
+    if (input.includes("image")) return ["text", "image"];
+    if (input.includes("text")) return ["text"];
+  }
+  // Output modalities alone say nothing about image input. Keep catalog fallback.
+  return undefined;
+}
+
 function firstPositive(record: Record<string, unknown>, keys: readonly string[]): number | undefined {
   for (const key of keys) {
     if (!Object.hasOwn(record, key)) continue;
@@ -121,10 +137,8 @@ function modelFromValue(value: unknown, api: string | undefined): DiscoveredMode
     maxTokens = undefined;
   }
   const model: DiscoveredModel = { id };
-  const modalities = isRecord(value.modalities) ? value.modalities.input : value.input_modalities;
-  if (Array.isArray(modalities) && (modalities.includes("text") || modalities.includes("image"))) {
-    model.input = modalities.includes("image") ? ["text", "image"] : ["text"];
-  }
+  const input = readInputModalities(value);
+  if (input) model.input = input;
   if (name && name !== id) model.name = name;
   if (contextWindow !== undefined) model.contextWindow = contextWindow;
   if (maxTokens !== undefined) model.maxTokens = maxTokens;

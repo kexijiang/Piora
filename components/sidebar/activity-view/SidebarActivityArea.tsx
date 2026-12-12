@@ -175,7 +175,8 @@ export function SidebarActivityArea({
             const label = status ? t(statusLabels[status.state]) : "";
             const statusLabel = status?.sideId ? t("activity.sideChatStatus", { status: label }) : label;
             const chatTitle = session.name || session.firstMessage || t("sidebar.newConversation");
-            const preview = previews.get(session.id)?.text;
+            const cachedPreview = previews.get(session.id);
+            const preview = cachedPreview && cachedPreview.modified === session.modified ? cachedPreview.text : undefined;
             const modified = activityTime(session);
             return (
               <button type="button" className={styles.row} data-activity-session={session.id}

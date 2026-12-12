@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { useI18n } from "@/hooks/useI18n";
 import type { SessionProjectGroup as SessionProjectGroupData } from "@/lib/session-project-groups";
@@ -89,6 +89,14 @@ export function ProjectSessionGroup({
   // Collapsing is purely presentational. Background agents keep running and
   // report their state on the project row without forcing the folder open.
   const projectOpen = !isCollapsed;
+  // TaskList unmounts with the folder. Remember which selection it last saw so
+  // external navigation while closed can reveal the destination on reopen.
+  const lastVisibleSelection = useRef<string | null>(null);
+  const recordSelectionChange = useCallback((id: string | null) => {
+    if (lastVisibleSelection.current === id) return false;
+    lastVisibleSelection.current = id;
+    return true;
+  }, []);
   const orderedRoots = applySessionOrder(
     group.tree,
     sessionOrder,
@@ -167,7 +175,7 @@ export function ProjectSessionGroup({
         )}
         <TaskList
           nodes={visibleRoots}
-          groupByDay={today}
+          groupByDay={{ today, recordSelectionChange }}
           pageSize={5}
           reorderable={projectOpen}
           selectedSessionId={selectedSessionId}

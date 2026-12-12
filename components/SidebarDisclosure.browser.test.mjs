@@ -34,8 +34,10 @@ const groups=buildSessionProjectGroups(sessions,null,[{cwd:'C:/empty'}]);
 const activities=Array.from({length:50},(_,i)=>({...make('item-'+String(i).padStart(2,'0'),i<4?8:7),name:'Activity title '+i+' '+ 'long '.repeat(20)}));
 function ActivityFixture(){
   const[selected,setSelected]=useState(null);
+  const[catalog,setCatalog]=useState(activities);
+  window.refreshActivity=()=>setCatalog([{...activities[0],modified:'2026-01-09T00:00:00Z'},...activities.slice(1)]);
   return <I18nProvider><main style={{width:260,height:320,display:'flex',flexDirection:'column'}}>
-    <SidebarActivityArea active catalog={activities} flags={{}} flagsReady catalogComplete snapshots={[]}
+    <SidebarActivityArea active catalog={catalog} flags={{}} flagsReady catalogComplete snapshots={[]}
       running={new Set(['item-00'])} unread={empty} selectedId={selected} projectAliases={{'C:/fixture':'Fixture project'}}
       select={async session=>{setSelected(session.id);return true}} retryCatalog={noop} markRead={noop} openArchived={noop}/>
   </main></I18nProvider>
@@ -166,6 +168,17 @@ return <I18nProvider><main style={{width:320,height:'100vh'}}><SidebarShell>
       await page.evaluate(() => window.selectFixtureSession("newest"));
       await project.locator('[data-session-drag-id="newest"][aria-selected="true"]').waitFor();
       assert.equal(await groupButtons.nth(2).getAttribute("aria-expanded"), "true", "external navigation reveals a folded day");
+      await groupButtons.nth(3).click();
+      await toggleProject.click();
+      await page.evaluate(() => window.selectFixtureSession("third"));
+      await toggleProject.click();
+      await project.locator('[data-session-drag-id="third"][aria-selected="true"]').waitFor();
+      assert.equal(await groupButtons.nth(3).getAttribute("aria-expanded"), "true", "selecting while a project is closed reveals its day on reopen");
+      await groupButtons.nth(3).click();
+      await toggleProject.click();
+      await toggleProject.click();
+      assert.equal(await groupButtons.nth(3).getAttribute("aria-expanded"), "false", "an unchanged selection does not undo an explicit fold");
+      await groupButtons.nth(3).click();
       await project.locator('[data-session-drag-id="newest"]').press("ArrowDown");
       await page.waitForFunction(() => document.activeElement?.dataset.sessionDragId === "third");
       await project.locator('[data-session-drag-id="fourth"]').scrollIntoViewIfNeeded();
@@ -379,6 +392,23 @@ async function checkCompactActivity(page, locale) {
   const marker = await row(0).locator('[aria-hidden="true"]').first().boundingBox();
   assert.equal(marker.height, 16);
   assert.equal(marker.y + 8, (await row(0).boundingBox()).y + 34);
+  await page.evaluate(() => {
+    const serve = window.fetch;
+    window.fetch = async (url, ...args) => {
+      if (url.includes("view=activity-preview") && url.includes("item-00")) {
+        await new Promise(resolve => { window.finishRefresh = resolve; });
+        window.fetch = serve;
+        return Response.json({ items: [{ id: "item-00", text: "Updated preview" }] });
+      }
+      return serve(url, ...args);
+    };
+    window.refreshActivity();
+  });
+  await page.waitForFunction(() => typeof window.finishRefresh === "function");
+  assert.equal(await row(0).getByText("Preview of item-00").count(), 0, "a pending preview refresh cannot display the previous revision");
+  await page.evaluate(() => window.finishRefresh());
+  await row(0).getByText("Updated preview").waitFor();
+  assert.equal(await height(0), 68);
   await row(2).hover();
   assert.equal(await height(2), 48, "no blank preview space");
   await page.mouse.move(600, 400);

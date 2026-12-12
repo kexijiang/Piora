@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { SessionFlags } from "@/lib/session-flags";
 import type { FlatTask, indexTaskTree } from "@/lib/sidebar-tree-window";
 import { activityDay } from "./activity-view/activity-rows";
@@ -6,6 +6,7 @@ import { activityDay } from "./activity-view/activity-rows";
 type TaskGroup = { key: string; date?: number; rows: FlatTask[] };
 type Item = { key: string; group: TaskGroup; row?: FlatTask };
 type TaskIndex = ReturnType<typeof indexTaskTree>;
+export type ProjectDayContext = { today: Date; recordSelectionChange: (id: string | null) => boolean };
 
 // Match buildSessionTree's latest-activity order even for collapsed forks.
 export function projectTreeDays(children: TaskIndex["children"]) {
@@ -72,14 +73,15 @@ function readCollapsed(key: string | null): Set<string> {
   return new Set();
 }
 
-export function useProjectSessionDays(rows: FlatTask[], index: TaskIndex, flags: SessionFlags, projectScope: string | null,
-  selectedId: string | null, visibleCount: number) {
+export function useProjectSessionDays(rows: FlatTask[], index: TaskIndex, flags: SessionFlags, scope: string,
+  groupByDay: ProjectDayContext | undefined, selectedId: string | null, visibleCount: number) {
+  const recordSelectionChange = groupByDay?.recordSelectionChange;
+  const projectScope = groupByDay ? scope : null;
   const storageKey = projectScope && "piora:collapsed-session-days:v1:" + projectScope;
   const [collapsed, setCollapsed] = useState(() => readCollapsed(storageKey));
   const days = useMemo(() => projectScope ? projectTreeDays(index.children) : null, [projectScope, index]);
   const groups = useMemo(() => days ? groupProjectRows(rows, flags, days) : [{ key: "", rows }],
     [days, rows, flags]);
-  const previousSelection = useRef(selectedId);
   const toggleDay = useCallback((key: string) => {
     if (!storageKey) return;
     const next = new Set(collapsed);
@@ -89,14 +91,13 @@ export function useProjectSessionDays(rows: FlatTask[], index: TaskIndex, flags:
   }, [collapsed, storageKey]);
 
   useEffect(() => {
-    if (previousSelection.current === selectedId) return;
-    if (!projectScope || !selectedId || !index.parents.has(selectedId)) { previousSelection.current = null; return; }
+    if (!recordSelectionChange) return;
+    if (!selectedId || !index.parents.has(selectedId)) { recordSelectionChange(null); return; }
+    if (!collapsed.size) { recordSelectionChange(selectedId); return; }
     // A search result can arrive before its ancestors have opened.
     const target = groups.find(group => group.rows.some(row => row.session.id === selectedId));
-    if (!target) return;
-    previousSelection.current = selectedId;
-    if (collapsed.has(target.key)) toggleDay(target.key);
-  }, [projectScope, index, groups, selectedId, collapsed, toggleDay]);
+    if (target && recordSelectionChange(selectedId) && collapsed.has(target.key)) toggleDay(target.key);
+  }, [recordSelectionChange, index, groups, selectedId, collapsed, toggleDay]);
 
   const allRows = useMemo(() => projectScope
     ? groups.flatMap(group => collapsed.has(group.key) ? [] : group.rows)

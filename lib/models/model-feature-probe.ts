@@ -8,17 +8,27 @@ export type ProbeFeatures = Record<Feature, Acceptance>;
 
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 const featureTerms = {
-  image: /\b(images?|image_url|input_image|multimodal|vision|image input)\b/i,
-  tools: /\b(tools?|tool_choice|function(?:s| calling)?|function_declarations)\b/i,
-  reasoning: /\b(reasoning(?:_effort)?|thinking(?:_config|config)?|include_thoughts|adaptive)\b/i,
+  image: /\b(?:images?(?: inputs?)?|image_url|input_image|multimodal|vision)\b|(?:图片|图像)(?:输入)?/gi,
+  tools: /\b(?:tool calling|tools?|function calling|functions?|function_declarations)\b|工具(?:调用)?|函数调用/gi,
+  reasoning: /\b(?:reasoning(?:_effort)?|thinking(?:_config|config)?|include_thoughts)\b|推理|思考/gi,
 };
-const unavailable = /(?:not (?:a )?(?:supported|allowed|available|permitted)|does(?:n't| not) (?:support|accept)|unsupported|unknown (?:field|parameter|argument)|unrecognized|not implemented|extra inputs are not permitted|不支持)/i;
+const rejectedBefore = /(?:\b(?:unsupported|unknown|unrecognized|unexpected)(?: (?:field|parameter|argument))?|\b(?:does not|doesnt|cannot) (?:support|accept)|不支持)[:\s]*$/i;
+const rejectedAfter = /^[:\s]*(?:(?:is|are)\s+)?(?:not (?:supported|allowed|available|permitted|implemented)|unsupported|extra inputs are not permitted|不支持)/i;
 
 function rejection(feature: Feature, status: number | undefined, message: string): Acceptance {
   if (status !== undefined && status !== 400 && status !== 422) return "unknown";
-  const text = message.slice(0, 2048);
+  const text = message.slice(0, 2048).replace(/["'“”’]/g, "").replace(/\s+/g, " ").trim();
   if (status === undefined && !/\b(?:400|422)\b/.test(text)) return "unknown";
-  return featureTerms[feature].test(text) && unavailable.test(text) ? "rejected" : "unknown";
+  // Reject only when the message names the feature itself. A refused image
+  // format, reasoning level, or unrelated parameter isn't a capability verdict.
+  for (const match of text.matchAll(featureTerms[feature])) {
+    const before = text.slice(0, match.index);
+    const after = text.slice(match.index + match[0].length);
+    if (feature === "reasoning" && /\badaptive $/i.test(before)) continue;
+    if (rejectedAfter.test(after)) return "rejected";
+    if (rejectedBefore.test(before) && /^(?:$|[.,;!}\]。，]| (?:for|on|in|with|at|by)\b)/i.test(after)) return "rejected";
+  }
+  return "unknown";
 }
 
 // Some SDK adapters omit reasoning when the current draft declares it disabled.
@@ -38,7 +48,7 @@ function reasoningPayload(api: Api, raw: unknown) {
 }
 
 async function probeFeature(runtime: Pick<ModelRuntime, "streamSimple">, model: Model<Api>,
-  feature: Feature, client: AbortSignal): Promise<Acceptance> {
+  feature: Feature, client: AbortSignal): Promise<Acceptance | "authentication"> {
   const stop = new AbortController();
   const signal = AbortSignal.any([client, stop.signal, AbortSignal.timeout(8_000)]);
   const content: Context["messages"][number] = {
@@ -71,6 +81,7 @@ async function probeFeature(runtime: Pick<ModelRuntime, "streamSimple">, model: 
       onResponse: response => { status = response.status; },
     });
     for await (const event of stream) {
+      if (status === 401) return "authentication";
       if (signal.aborted || !sent) return "unknown";
       if (event.type === "error") return rejection(feature, status, event.error.errorMessage ?? "");
       if (event.type === "text_delta" || event.type === "thinking_delta" || event.type === "toolcall_start" || event.type === "done") {
@@ -78,20 +89,24 @@ async function probeFeature(runtime: Pick<ModelRuntime, "streamSimple">, model: 
       }
     }
   } catch (error) {
+    if (status === 401) return "authentication";
     if (sent && !signal.aborted && error instanceof Error) return rejection(feature, status, error.message);
   } finally {
     stop.abort();
   }
-  return "unknown";
+  return status === 401 ? "authentication" : "unknown";
 }
 
-export async function probeFeatures(runtime: Pick<ModelRuntime, "streamSimple">, model: Model<Api>, signal: AbortSignal) {
+export async function probeFeatures(runtime: Pick<ModelRuntime, "streamSimple">, model: Model<Api>, signal: AbortSignal):
+  Promise<{ features: ProbeFeatures; problem?: "authentication" }> {
   const features: ProbeFeatures = { image: "unknown", tools: "unknown", reasoning: "unknown" };
   for (const feature of ["image", "tools", "reasoning"] as const) {
     if (signal.aborted) break;
     await delay(150, undefined, { signal }).catch(() => {});
     if (signal.aborted) break;
-    features[feature] = await probeFeature(runtime, model, feature, signal);
+    const result = await probeFeature(runtime, model, feature, signal);
+    if (result === "authentication") return { features, problem: result };
+    features[feature] = result;
   }
-  return features;
+  return { features };
 }

@@ -11,7 +11,7 @@ import styles from "../SessionSidebar.module.css";
 import { AliIcon } from "../AliIcon";
 import { TaskRow } from "./TaskRow";
 import { SubagentTreeRows } from "./SubagentTreeRows";
-import { useProjectSessionDays } from "./useProjectSessionDays";
+import { useProjectSessionDays, type ProjectDayContext } from "./useProjectSessionDays";
 import { activityDateLabel } from "./activity-view/activity-rows";
 import activityStyles from "./activity-view/SidebarActivity.module.css";
 import type { SessionMoveTarget } from "./TaskContextMenu";
@@ -47,7 +47,7 @@ export function TaskList({ nodes, scope, pageSize, groupByDay, reorderable = tru
   nodes: SessionTreeNode[];
   scope: string;
   pageSize?: number;
-  groupByDay?: Date;
+  groupByDay?: ProjectDayContext;
   reorderable?: boolean;
   onReorderSessions: (sourceId: string, targetId: string, position: "before" | "after") => void;
 }) {
@@ -85,7 +85,7 @@ export function TaskList({ nodes, scope, pageSize, groupByDay, reorderable = tru
   }, [storageKey]);
   const flat = useMemo(() => flattenTaskWindow(index, expanded), [index, expanded]);
   const { allRows, items, collapsed: collapsedDays, toggleDay } = useProjectSessionDays(
-    flat, index, props.flags, groupByDay ? scope : null, props.selectedSessionId, visibleCount,
+    flat, index, props.flags, scope, groupByDay, props.selectedSessionId, visibleCount,
   );
   useEffect(() => {
     // Search and restored selections can point beyond the currently shown batch.
@@ -270,7 +270,7 @@ export function TaskList({ nodes, scope, pageSize, groupByDay, reorderable = tru
               toggleDay(group.key);
             }}>
               <AliIcon name={folded ? "chevron-right" : "chevron-down"} size={12} />
-              {pinned ? t("activity.pinned") : activityDateLabel(group.date!, groupByDay!, locale, t("activity.today"), t("activity.yesterday"))}
+              {pinned ? t("activity.pinned") : activityDateLabel(group.date!, groupByDay!.today, locale, t("activity.today"), t("activity.yesterday"))}
             </button>
           </h3>;
         }
