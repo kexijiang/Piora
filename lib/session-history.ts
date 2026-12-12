@@ -32,6 +32,15 @@ export function historyPath<T extends { id: string; parentId: string | null }>(n
   return path.reverse();
 }
 
+// The first child continues its parent's branch. New siblings start a
+// stable namespace that does not change as more replies are appended.
+export function historyBranchKey(nodes: readonly { id: string; parentId: string | null }[], leafId: string | null) {
+  const first = new Map<string | null, string>();
+  for (const node of nodes) if (!first.has(node.parentId)) first.set(node.parentId, node.id);
+  const fork = historyPath(nodes, leafId).reverse().find(node => first.get(node.parentId) !== node.id);
+  return fork?.id ?? "";
+}
+
 export function historyMessage(entry: SessionEntry): AgentMessage | null {
   return entry.type === "message" ? normalizeToolCalls(entry.message) : null;
 }

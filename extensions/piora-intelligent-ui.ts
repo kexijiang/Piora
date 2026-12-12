@@ -6,8 +6,10 @@ export default function registerIntelligentUi(api: ExtensionAPI): void {
     let enabled = false;
     try { enabled = readLaboratorySettings().intelligentUiEnabled; } catch { /* Ordinary chats remain available. */ }
     if (!enabled) return;
-    const { intelligentUiGuidance } = await import("../lib/intelligent-ui/guidance.ts");
-    const current = event.systemPromptOptions.appendSystemPrompt ?? "";
-    event.systemPromptOptions.appendSystemPrompt = [current, intelligentUiGuidance].filter(Boolean).join("\n\n");
+    try {
+      const { intelligentUiGuidance } = await import("../lib/intelligent-ui/guidance.ts");
+      const current = event.systemPromptOptions.appendSystemPrompt ?? "";
+      event.systemPromptOptions.appendSystemPrompt = [current, intelligentUiGuidance].filter(Boolean).join("\n\n");
+    } catch { /* Missing optional guidance must not block sending a normal prompt. */ }
   });
 }

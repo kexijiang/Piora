@@ -29,6 +29,7 @@ export interface ToolPermissionBridgeHost {
 }
 
 export class ToolPermissionBridge {
+  private readonly hostActions = new Map<string, AbortSignal>();
   private permissionRunners = new WeakSet<object>();
   private toolReviews: ToolReviewController | undefined;
   private reviewModel: { provider: string; id: string } | undefined;
@@ -85,6 +86,31 @@ export class ToolPermissionBridge {
     if (!readToolApprovalSettings().enabled) this.host.releaseToolApprovals();
   }
 
+  /** Explicit host actions use the same extension hooks, project policy, approval UI and audit as model calls. */
+  async withWorkspaceTool<T>(name: "read" | "write", args: { path: string; content?: string }, signal: AbortSignal,
+    run: (id: string) => Promise<T>): Promise<T | undefined> {
+    const inner = this.host.getInner();
+    const runner = inner.extensionRunner;
+    const allowed = () => this.host.isAlive() && !this.host.isStopping() && !signal.aborted
+      && !this.host.getActivePromptRunId() && this.host.isToolAllowedByCapability(name)
+      && inner.getActiveToolNames().includes(name) && inner.extensionRunner === runner;
+    if (!allowed() || this.permissionParent || !this.permissionRunners.has(runner) || !runner.emitToolCall || this.hostActions.size) return;
+    const id = "host_" + crypto.randomUUID();
+    this.hostActions.set(id, signal);
+    let failed = true;
+    try {
+      const input = { ...args };
+      const decision = await runner.emitToolCall({ type: "tool_call", toolName: name, toolCallId: id, input });
+      if (decision?.block || !allowed() || JSON.stringify(input) !== JSON.stringify(args)) return;
+      const result = await run(id);
+      failed = false;
+      return result;
+    } finally {
+      this.hostActions.delete(id);
+      this.finishToolCall(id, failed);
+    }
+  }
+
   getToolPermission() {
     return readToolPermission(this.host.sessionId, getAgentDir());
   }
@@ -115,7 +141,8 @@ export class ToolPermissionBridge {
       const owner = this.permissionParent ?? this;
       const generation = this.host.getAbortGeneration();
       const runId = this.host.getActivePromptRunId();
-      const active = () => this.host.isAlive() && !this.host.isStopping() && generation === this.host.getAbortGeneration()
+      const hostSignal = this.hostActions.get(event.toolCallId);
+      const active = () => !hostSignal?.aborted && this.host.isAlive() && !this.host.isStopping() && generation === this.host.getAbortGeneration()
         && this.host.getActivePromptRunId() === runId && (!this.permissionParent || this.permissionParent.host.isAlive());
       const result = await emitToolCall(event);
       if (result?.block) return result;
@@ -125,7 +152,7 @@ export class ToolPermissionBridge {
       if (isSubagentTool(event.toolName)) return active() && this.host.isToolAllowedByCapability(event.toolName) ? result : { block: true, reason: "Subagents are disabled." };
       const allowActiveTool = async () => {
         const filePath = (event.input as { path?: unknown } | undefined)?.path;
-        if (active() && (event.toolName === "write" || event.toolName === "edit") && typeof filePath === "string") {
+        if (!hostSignal && active() && (event.toolName === "write" || event.toolName === "edit") && typeof filePath === "string") {
           await recordPromptFileTouch(owner.host.sessionId, filePath, this.host.getCwd());
         }
         return active() ? result : { block: true, reason: "Operation cancelled." };
@@ -136,8 +163,9 @@ export class ToolPermissionBridge {
         name: event.toolName,
         args: event.input,
         toolCallId: event.toolCallId,
-        runId: runId ?? `runtime-${generation}`,
-        model: owner.reviewModel,
+        runId: hostSignal ? event.toolCallId : runId ?? `runtime-${generation}`,
+        // Idle actions have no active prompt. Never reuse the previous turn's model authorization.
+        model: hostSignal ? undefined : owner.reviewModel,
         read: () => readEffectiveToolPermission(owner.host.sessionId, getAgentDir()),
         active,
         evidence: async signal => collectReviewEvidence({
@@ -147,7 +175,8 @@ export class ToolPermissionBridge {
           tool: inner.getAllTools().find(tool => tool.name === event.toolName),
           browser: event.toolName === "browser" ? await readBrowserReviewTarget(this.host.sessionId, event.input, signal) : undefined,
         }),
-        ask: (message, signal) => owner.host.requestToolApprovalUi(event.toolName, message, signal),
+        ask: (message, signal) => owner.host.requestToolApprovalUi(event.toolName, message,
+          hostSignal && signal ? AbortSignal.any([signal, hostSignal]) : hostSignal ?? signal),
         grantFull: () => {
           const permission = selectToolPermission(owner.host.sessionId, "full", getAgentDir());
           owner.host.emit({ type: "tool_permission_changed", permission });

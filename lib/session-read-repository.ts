@@ -64,6 +64,7 @@ function readHistoryWorker<Result>(operation: string, data: object, signal?: Abo
 
 type WorkerHistory = {
   leafId: string | null;
+  branched?: boolean;
   header: SessionHeader;
   name?: string;
   model: SessionContext["model"];
@@ -178,7 +179,7 @@ async function legacyPage(path: string, modified: string, options: SessionPageOp
     newer: cursorFor(generation, leafId, pageEnd < full.entryIds.length ? entryIds.at(-1) ?? null : null),
     contextVersion: generation, totalVisibleCount: full.entryIds.length, isTail: pageEnd === full.entryIds.length,
   };
-  return { leafId, historyPage, persistedPromptIds: undefined,
+  return { leafId, historyPage, branched: true, persistedPromptIds: undefined,
     context: { ...full, messages, entryIds, modelChanges: full.modelChanges?.filter(notice => entryIds.includes(notice.afterEntryId)) },
     info: header ? sessionInfo(header, manager.getSessionName(), modified, messages.length, previewMessage(full.messages.find(message => message.role === "user")), path) : null,
     systemPromptBinding: summarizeSessionSystemPromptBinding(readLatestSessionSystemPromptBinding(entries)),
@@ -303,6 +304,7 @@ function projectWorkerHistory(
   }
   return {
     context, leafId: result.leafId,
+    ...(result.branched ? { branched: true } : {}),
     persistedPromptIds: result.persistedPromptIds,
     systemPromptBinding: summarizeSessionSystemPromptBinding(result.promptBinding ?? null),
     info: result.header ? sessionInfo(result.header, result.name, modified, result.messageCount ?? context.messages.length,

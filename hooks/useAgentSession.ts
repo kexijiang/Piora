@@ -1221,6 +1221,20 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     }
   }, [connectEvents]);
 
+  // A user-initiated tool outside a model turn also needs live approval events.
+  const connectActionEvents = useCallback(async (sid: string) => {
+    if (sessionIdRef.current !== sid) throw new Error("Session changed");
+    const before = eventSourceRef.current;
+    const generation = promptRunIdRef.current;
+    await ensureEventsConnected(sid);
+    const opened = eventSourceRef.current;
+    if (sessionIdRef.current !== sid) throw new Error("Session changed");
+    return () => {
+      if (!before && opened && eventSourceRef.current === opened && generation === promptRunIdRef.current
+        && !agentRunningRef.current && !bashRunningRef.current) closeEvents();
+    };
+  }, [ensureEventsConnected, closeEvents]);
+
   const respondToExtensionUi = useCallback(async (
     request: ExtensionUiDialogRequest,
     response: { value: string } | { confirmed: boolean } | { answers: Record<string, string[]> } | { cancelled: true },
@@ -2388,6 +2402,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           ...(inputOptions?.inputMode === "text" ? { type: "submit_input", inputMode: "text" } : {}),
           idempotencyKey: clientPromptId,
           message: effectiveMessage,
+          ...(inputOptions?.replyInputs ? { replyInputs: inputOptions.replyInputs } : {}),
           ...(inputOptions?.workflow ? { workflow: inputOptions.workflow } : {}),
           ...(promptMaterials.length ? { materials: promptMaterials } : {}),
           ...(piImages?.length ? { images: piImages } : {}),
@@ -3671,7 +3686,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     runInterruption,
     isNew,
     // Refs
-    sessionIdRef, eventSourceRef, messagesEndRef, scrollContainerRef, activityClockRef, statusClock,
+    sessionIdRef, eventSourceRef, messagesEndRef, scrollContainerRef, activityClockRef, statusClock, connectActionEvents,
     lastUserMsgRef, pendingScrollToUserRef, initialScrollDoneRef, liveTailPinnedScrollTopRef, retryPendingScrollToUser,
     // Actions
     handleSend, handleResumeInterrupted, handleDismissInterruption, handleAbort, handleWorkflowAction, handleFork, handleBranch, handleNavigate, handleRewindRecovery, handleModelChange, handleDeleteMessage, deletingMessage,

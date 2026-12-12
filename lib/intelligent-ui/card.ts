@@ -1,3 +1,5 @@
+import { experiment } from "./simulation";
+
 const MAX_SPEC_LENGTH = 12_000;
 const MAX_NUMBER = 1_000_000_000;
 
@@ -11,9 +13,16 @@ export type CardField = { id: string; label: string } & (NumericField | ChoiceFi
 
 interface CardRow {
   label: string;
-  operation: "sum" | "product" | "difference" | "divide";
+  operation: "sum" | "product" | "difference" | "divide" | "hits" | "rate" | "expected";
   args: Array<string | number>;
   unit?: string;
+}
+
+export type CardAction = "save" | "refresh";
+export interface CardActivity {
+  kind: "catch" | "orbit";
+  speed: string;
+  shape: "star" | "circle";
 }
 
 export interface ReplyCard {
@@ -23,6 +32,8 @@ export interface ReplyCard {
   display: "table" | "chart";
   fields: CardField[];
   rows: CardRow[];
+  actions?: CardAction[];
+  activity?: CardActivity;
 }
 
 function record(value: unknown, keys: readonly string[]): value is Record<string, unknown> {
@@ -77,19 +88,29 @@ function readRow(raw: unknown, fieldIds: ReadonlySet<string>): CardRow | null {
   if (!record(raw, ["label", "operation", "args", "unit"]) || !text(raw.label, 120) || !boundedList(raw.args, 8)) return null;
   if (raw.unit !== undefined && !text(raw.unit, 25)) return null;
   const operation = raw.operation;
-  if (operation !== "sum" && operation !== "product" && operation !== "difference" && operation !== "divide") return null;
+  if (operation !== "sum" && operation !== "product" && operation !== "difference" && operation !== "divide"
+    && operation !== "hits" && operation !== "rate" && operation !== "expected") return null;
+  if (["hits", "rate", "expected"].includes(operation) && raw.args.length !== 3) return null;
   if ((operation === "difference" || operation === "divide") && raw.args.length !== 2) return null;
   const args = raw.args;
   if (!args.every((arg): arg is string | number => numeric(arg) || typeof arg === "string" && fieldIds.has(arg))) return null;
   return { label: raw.label, operation, args, ...(raw.unit === undefined ? {} : { unit: raw.unit }) };
 }
 
-/** A reply card can name local calculations only. Strings are text, including inside titles and labels. */
+function readActivity(raw: unknown, fields: CardField[]): CardActivity | null {
+  if (!record(raw, ["kind", "speed", "shape"]) || (raw.kind !== "orbit" && raw.kind !== "catch")
+    || (raw.shape !== "circle" && raw.shape !== "star")) return null;
+  const speed = fields.find(field => field.id === raw.speed);
+  if (!speed || (speed.kind !== "number" && speed.kind !== "range") || speed.min < 1 || speed.max > 10) return null;
+  return { kind: raw.kind, speed: speed.id, shape: raw.shape };
+}
+
+/** Actions name host operations only. Never accept tool arguments, URLs or executable expressions. */
 export function parseReplyCard(source: string): ReplyCard | null {
   if (!source.length || source.length > MAX_SPEC_LENGTH) return null;
   let raw: unknown;
   try { raw = JSON.parse(source); } catch { return null; }
-  if (!record(raw, ["version", "title", "summary", "display", "fields", "rows"])
+  if (!record(raw, ["version", "title", "summary", "display", "fields", "rows", "actions", "activity"])
     || raw.version !== 1 || !text(raw.title, 120) || !text(raw.summary, 500)
     || (raw.display !== "table" && raw.display !== "chart")
     || !boundedList(raw.fields, 12) || !boundedList(raw.rows, 24)) return null;
@@ -103,12 +124,24 @@ export function parseReplyCard(source: string): ReplyCard | null {
     fields.push(field);
   }
   const rows: CardRow[] = [];
+  const simulations = new Set<string>();
   for (const input of raw.rows) {
     const row = readRow(input, fieldIds);
     if (!row) return null;
+    if (["hits", "rate", "expected"].includes(row.operation)) {
+      simulations.add(JSON.stringify(row.args));
+      if (simulations.size > 4) return null;
+    }
     rows.push(row);
   }
-  return { version: 1, title: raw.title, summary: raw.summary, display: raw.display, fields, rows };
+  const actions = raw.actions;
+  if (actions !== undefined && (!boundedList(actions, 2)
+    || !actions.every((item): item is CardAction => item === "save" || item === "refresh")
+    || new Set(actions).size !== actions.length)) return null;
+  const activity = readActivity(raw.activity, fields);
+  if (raw.activity !== undefined && !activity) return null;
+  return { version: 1, title: raw.title, summary: raw.summary, display: raw.display, fields, rows,
+    ...(actions ? { actions } : {}), ...(activity ? { activity } : {}) };
 }
 
 export function cardValues(card: ReplyCard, saved?: unknown): CardValues {
@@ -120,6 +153,7 @@ export function cardValues(card: ReplyCard, saved?: unknown): CardValues {
 }
 
 export function cardResults(card: ReplyCard, values: CardValues) {
+  const runs = new Map<string, ReturnType<typeof experiment>>();
   return card.rows.map(({ label, unit, operation, args }) => {
     const numbers = args.map(arg => typeof arg === "number" ? arg : Number(values[arg]));
     const [first, second] = numbers;
@@ -129,7 +163,17 @@ export function cardResults(card: ReplyCard, values: CardValues) {
       case "product": result = numbers.reduce((total, value) => total * value, 1); break;
       case "difference": result = first - second; break;
       case "divide": result = first / second; break;
+      default: {
+        const key = numbers.join(",");
+        if (!runs.has(key)) runs.set(key, experiment(first, second, numbers[2]));
+        result = runs.get(key)?.[operation] ?? NaN;
+      }
     }
     return { label, unit, value: numeric(result) ? result : null };
   });
+}
+
+export function validInputs(card: ReplyCard, raw: unknown): raw is CardValues {
+  return record(raw, card.fields.map(field => field.id)) && card.fields.every(field =>
+    Object.hasOwn(raw, field.id) && acceptsValue(field, raw[field.id]));
 }

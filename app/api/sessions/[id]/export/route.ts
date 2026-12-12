@@ -127,6 +127,15 @@ function patchExportHtml(html: string): string {
   const n = (s: string) => s.replace(/\r\n/g, "\n");
   html = n(html);
 
+  // Pi 1.8 already iterates all three traversals. Keep checking the legacy
+  // replacements below for earlier templates, including partially changed ones.
+  if (html.includes("for (const node of nodeMap.values())")
+    && html.includes("const stack = [...buildTree()];")
+    && html.includes("treeNodeMap.set(node.entry.id, node);")
+    && html.includes("const pending = [...roots];")
+    && html.includes("node.children.some(child => containsActive.get(child))")
+    && !/function (sortChildren|mapNodes|markActive)\(/.test(html)) return html;
+
   const replaceRequired = (source: string, name: string, search: string, replacement: string) => {
     const normalizedSearch = n(search);
     const normalizedReplacement = n(replacement);
@@ -469,7 +478,11 @@ export async function GET(
       await exportSession(filePath, outputPath);
 
       const html = readFileSync(outputPath, "utf8");
-      const patchedHtml = patchExportHtml(html);
+      let patchedHtml = patchExportHtml(html);
+      try {
+        const { exportHtmlSnapshots, exportOptions } = await import("@/lib/intelligent-ui/export");
+        patchedHtml = exportHtmlSnapshots(patchedHtml, id, await exportOptions(req));
+      } catch { /* The standard SDK export remains readable without the optional projection. */ }
       const responseHtml = embed ? patchEmbeddedExportHtml(patchedHtml, appearance) : patchedHtml;
       return new Response(responseHtml, {
         headers: {
@@ -490,3 +503,4 @@ export async function GET(
     return NextResponse.json({ error: String(error) }, { status: 500 });
   }
 }
+export const POST = GET;

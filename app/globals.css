@@ -4518,6 +4518,19 @@ pre, code {
 .markdown-body .reply-card :is(td, th) { white-space: normal; overflow-wrap: anywhere; }
 .reply-card meter { display: block; width: 100%; height: 10px; accent-color: var(--accent); }
 .reply-card-status { color: var(--text-muted); }
+.reply-tools, .reply-activity { display: grid; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.reply-tools > p, .reply-activity > p { font-size: var(--text-sm); color: var(--text-muted); }
+.reply-tools [role="status"] { color: var(--text); }
+.reply-card-actions { align-items: center; }
+.reply-card-actions button:disabled { opacity: .62; cursor: not-allowed; }
+.reply-activity svg {
+  display: block;
+  width: min(100%, 440px);
+  background: var(--bg-panel);
+  border-radius: var(--radius-control);
+  touch-action: pan-y;
+}
+.reply-activity svg:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .markdown-table-wrap {
   width: 100%;

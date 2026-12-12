@@ -73,7 +73,12 @@ export async function POST(
       const record = await getSessionMessageRouter().queuedInputAction(id, body.commandId, body.action as "pause" | "resume" | "edit" | "steer" | "cancel", body.text as string | undefined, typeof body.expectedRevision === "number" ? body.expectedRevision : undefined);
       return NextResponse.json({ success: true, data: commandOperationView(record) });
     }
+    const replyContext = body.replyInputs && (body.type === "prompt" || body.type === "submit_input")
+      && typeof body.message === "string" && !/^\s*[!/]/.test(body.message) && !body.resumeInterrupted
+      ? await import("@/lib/intelligent-ui/follow-up").then(module => module.replyInputContext(body.replyInputs)).catch(() => undefined)
+      : undefined;
     if (body.type === "submit_input") {
+      if (replyContext && !body.promptSuffix) body.promptSuffix = replyContext;
       const result = await dispatchChatInput(id, body);
       return NextResponse.json({ success: true, data: result });
     }
@@ -105,6 +110,7 @@ export async function POST(
       const input = {
         targetSessionId: id,
         content: typeof body.message === "string" ? body.message : "",
+        ...(replyContext ? { promptSuffix: replyContext } : {}),
         source: "ui" as const,
         idempotencyKey: messageIdempotency(id, body),
         ...(body.workflow !== undefined ? { workflow: parseWorkflowPromptOptions(body.workflow) } : {}),

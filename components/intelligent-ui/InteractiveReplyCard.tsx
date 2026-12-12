@@ -4,6 +4,8 @@ import { useId, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import { acceptsValue, type CardField, type CardValue, type CardValues, type ReplyCard } from "@/lib/intelligent-ui/card";
 import { ReplyCardSnapshot, replyFieldText } from "./ReplyCardSnapshot";
+import { CardActions, type CardIdentity } from "./CardActions";
+import { CardActivityView } from "./CardActivityView";
 
 function ReplyField({ field, value, change }: {
   field: CardField;
@@ -41,8 +43,9 @@ function ReplyField({ field, value, change }: {
   </label>;
 }
 
-export function InteractiveReplyCard({ card, values, update, insertFollowUp }: {
+export function InteractiveReplyCard({ card, values, update, insertFollowUp, identity }: {
   card: ReplyCard;
+  identity?: CardIdentity;
   values: CardValues;
   update: (values: CardValues) => void;
   insertFollowUp?: (text: string) => void;
@@ -60,6 +63,9 @@ export function InteractiveReplyCard({ card, values, update, insertFollowUp }: {
         change={value => update({ ...values, [field.id]: value })} />)}
     </div>
     <ReplyCardSnapshot card={card} values={values} />
+    {card.activity && <CardActivityView key={"activity-" + resetVersion} activity={card.activity} speed={Number(values[card.activity.speed])} />}
+    {card.actions && identity && <CardActions card={card} identity={identity} values={values}
+      apply={next => { update(next); setResetVersion(previous => previous + 1); }} />}
     <div className="reply-card-actions">
       {insertFollowUp && <button type="submit">{t("intelligentUi.followUp")}</button>}
       <button type="button" onClick={() => {

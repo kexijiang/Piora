@@ -247,7 +247,7 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
     isAutoModelSelection,
     agentPhase, interruptedRunId, runInterruption,
     isNew,
-    sessionIdRef, messagesEndRef, scrollContainerRef, activityClockRef, statusClock,
+    sessionIdRef, messagesEndRef, scrollContainerRef, activityClockRef, statusClock, connectActionEvents,
     lastUserMsgRef,
     pendingScrollToUserRef,
     handleSend, handleResumeInterrupted, handleDismissInterruption, handleAbort, handleWorkflowAction, handleFork, handleBranch, handleNavigate, handleRewindRecovery, handleModelChange, handleScrollToBottom, pauseHistoryFollow, handleDeleteMessage, deletingMessage,
@@ -268,7 +268,9 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
   const sessionReadOnly = loading || sessionHydrating || Boolean(error) || Boolean(session?.id && !toolPermission);
   const insertReplyFollowUp = useCallback((text: string) => chatInputRef?.current?.insertQuotedText(text), [chatInputRef]);
   const replyInteraction = useReplyInteraction(laboratory.ready ? laboratory.intelligentUiEnabled : undefined, sessionBusy,
-    sessionReadOnly || !chatInputRef ? undefined : insertReplyFollowUp);
+    sessionReadOnly || !chatInputRef ? undefined : insertReplyFollowUp,
+    { sessionId: session?.id ?? sessionIdRef.current, leaf: activeLeafId, branched: data?.branched,
+      connect: sessionReadOnly || sessionBusy || isCompacting ? undefined : connectActionEvents });
   const workflow = useWorkflow(session?.id ?? sessionIdRef.current, visible, sessionBusy, handleWorkflowAction, liveWorkflowSnapshot, sessionHydrating, liveWorkflowCorrupt, Boolean(sessionBundle));
   const [replaceGoalRequest, setReplaceGoalRequest] = useState<{ inlineObjective?: string } | null>(null);
   const [pausedGoalSubmission, setPausedGoalSubmission] = useState<PausedGoalPendingSubmission | null>(null);
@@ -331,10 +333,14 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
   const handleComposerSend = useCallback(async (...args: Parameters<typeof handleSend>) => {
     if (sessionReadOnly) return false;
     if (historyAnchored) void jumpToLatest();
+    if (!args[4]?.length && !args[5]?.resumeInterrupted && !args[6] && !/^\s*[!/]/.test(args[0])) {
+      const replyInputs = replyInteraction.followUpData?.(messages);
+      if (replyInputs) args[5] = { ...args[5], replyInputs };
+    }
     const accepted = await handleSend(...args);
     if (accepted !== false) onPromptSubmitted?.();
     return accepted;
-  }, [handleSend, onPromptSubmitted, historyAnchored, jumpToLatest, sessionReadOnly]);
+  }, [handleSend, onPromptSubmitted, historyAnchored, jumpToLatest, sessionReadOnly, replyInteraction, messages]);
   const handleEditFailedMessage = useCallback(async (message: UserMessage) => {
     if (!message.recoveryDraft) return;
     const draft = message.recoveryDraft;

@@ -7,6 +7,7 @@ import type { WorkflowSnapshot, WorkflowStateStatus } from "./workflow-types";
 import type { SessionContextUsageSeed, SessionHistoryPage, SessionTimelineEntry } from "./session-read-repository";
 
 export interface ChatHistoryResource {
+  branched?: boolean;
   context: SessionContext;
   leafId: string | null;
   persistedPromptIds?: string[];

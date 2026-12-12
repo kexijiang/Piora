@@ -464,6 +464,9 @@ export class AgentSessionWrapper {
   }
 
   isToolAllowedByCapability(name: string): boolean { return this.capabilities.isToolAllowedByCapability(name); }
+  withWorkspaceTool<T>(name: "read" | "write", args: { path: string; content?: string }, signal: AbortSignal, run: (id: string) => Promise<T>) {
+    return this.permissions.withWorkspaceTool(name, args, signal, run);
+  }
   isMcpResourceServerAllowed(server: string): boolean { return this.capabilities.isMcpResourceServerAllowed(server); }
   refreshNativeMcpCapabilities(): void { this.capabilities.refreshNativeMcpCapabilities(); }
   getSessionCapabilities(): SessionCapabilitiesState { return this.capabilities.getSessionCapabilities(); }

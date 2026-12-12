@@ -13,6 +13,8 @@ import { copyText } from "@/lib/clipboard";
 import { VirtualList, type VirtualListHandle } from "./VirtualList";
 import { ChatDisclosureTrigger } from "./ChatDisclosure";
 import { HistoryEntryCard } from "./history/HistoryEntryCard";
+import { historyBranchKey } from "@/lib/session-history";
+import { ReplyInteractionContext } from "./intelligent-ui/ReplyInteractionContext";
 import { AliIcon } from "./AliIcon";
 import { CommandExecutionDialog } from "./CommandExecutionView";
 import type { CommandExecutionData } from "@/lib/command-execution";
@@ -38,7 +40,7 @@ interface Props {
 type Row = { key: string; kind: "entry"; node: HistoryNode } | { key: string; kind: "turn" | "process"; id: string; count: number; preview: string; open?: boolean };
 
 export function SessionHistoryWorkbench({ sessionId, sessionName, location, controls, onClose, onLocation, onOpenFile, onRelated }: Props) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [preferences, setPreferences] = useState<Preferences>(() => ({ ...readPreferences(sessionId), ...(location.leafId ? { leafId: location.leafId } : {}), ...(location.entryId ? { entryId: location.entryId } : {}) }));
   const prefsRef = useRef(preferences); prefsRef.current = preferences;
   const anchor = useRef<string | null>(preferences.entryId);
@@ -115,6 +117,8 @@ export function SessionHistoryWorkbench({ sessionId, sessionName, location, cont
     }
   }, [location, set]);
   const path = useMemo(() => index ? historyPath(index.nodes, preferences.leafId ?? index.currentLeafId) : [], [index, preferences.leafId]);
+  const branch = useMemo(() => index ? historyBranchKey(index.nodes, preferences.leafId ?? index.currentLeafId) : "", [index, preferences.leafId]);
+  const readOnly = useMemo(() => ({ enabled: false, branch }), [branch]);
   const turns = useMemo(() => historyTurns(path), [path]);
   const rows = useMemo(() => {
     if (preferences.mode === "events") return path.map(node => ({ key: node.id, kind: "entry", node }) as Row);
@@ -211,7 +215,10 @@ export function SessionHistoryWorkbench({ sessionId, sessionName, location, cont
     return `${base}/export?${query}`;
   };
   const fetchExport = async (url: string) => {
-    const response = await fetch(url, { signal: AbortSignal.timeout(60_000) });
+    const request = await import("@/lib/intelligent-ui/export-client")
+      .then(module => module.snapshotExportRequest(sessionId, branch, preferences.leafId, locale === "zh-CN"))
+      .catch(() => ({}));
+    const response = await fetch(url, { ...request, signal: AbortSignal.timeout(60_000) });
     if (!response.ok) { const body = await response.json().catch(() => ({})); throw new HistoryApiError(body.error || `HTTP ${response.status}`, response.status); }
     return response;
   };
@@ -261,7 +268,7 @@ export function SessionHistoryWorkbench({ sessionId, sessionName, location, cont
     return position >= 0 ? t("history.branchNumber", { count: position + 1 }) : t("history.selectedPath");
   };
   const navKeys = searching ? search?.hits.map(hit => hit.id) ?? [] : preferences.nav === "turns" ? turns.map(turn => turn.id) : index?.branches.map(branch => branch.id) ?? [];
-  return <section ref={root} className="history-workbench" tabIndex={-1} aria-label={t("history.dialogTitle")} data-history-workbench="">
+  return <ReplyInteractionContext.Provider value={readOnly}><section ref={root} className="history-workbench" tabIndex={-1} aria-label={t("history.dialogTitle")} data-history-workbench="">
     <header className="history-workbench-header">
       <button type="button" className="history-back" onClick={onClose}><AliIcon name="arrowleft" size={15} />{t("history.back")}</button>
       <div className="history-heading"><h2>{sessionName || index?.name || t("history.untitled")}</h2><span>{t("history.dialogTitle")}</span></div>
@@ -350,5 +357,5 @@ export function SessionHistoryWorkbench({ sessionId, sessionName, location, cont
       </div>
     </div>}
     {command ? <CommandExecutionDialog data={command} onClose={() => setCommand(null)} /> : null}
-  </section>;
+  </section></ReplyInteractionContext.Provider>;
 }
