@@ -31,6 +31,7 @@ import type { NewSessionInitialPrompt } from "./new-session-types";
 import { persistentChatInputOptions } from "@/lib/chat-command-input";
 import { ChatMinimap } from "./ChatMinimap";
 import { ChatScrollRail } from "./ChatScrollRail";
+import { DirectWelcome } from "./identities/ConversationIdentity";
 import { useI18n } from "@/hooks/useI18n";
 import { useAgentSession, type AgentPhase, type NoticeItem, type SlashCommandInfo } from "@/hooks/useAgentSession";
 import { TaskDuration } from "./TaskDuration";
@@ -118,6 +119,7 @@ function phaseLabel(phase: AgentPhase, t: (key: string, params?: Record<string, 
   if (phase?.kind === "running_tools") {
     const names = (Array.isArray(phase.tools) ? phase.tools : []).map((t) => (typeof t?.name === "string" ? t.name : ""));
     if (names.length === 0) return t("chat.runningTool");
+    if (names.every(name => name === "Agent")) return t("subagent.collaborationInProgress");
     if (names.length === 1) return t("chat.runningNamedTool", { name: names[0] });
     if (names.length <= 3) return t("chat.runningTools", { names: names.join(", ") });
     return t("chat.runningToolsMore", { names: names.slice(0, 2).join(", "), count: names.length - 2 });
@@ -825,7 +827,7 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
     {chatCommands.connectionError && <div role="status" style={{ color: "var(--text-muted)", fontSize: "var(--text-xs)", padding: "6px 10px" }}>{chatCommands.connectionError}</div>}
     <div style={isEmptyNew ? undefined : { paddingLeft: isMobile ? CHAT_COLUMN_PADDING : CHAT_COLUMN_LEFT_PADDING, paddingRight: isMobile ? CHAT_COLUMN_PADDING : CHAT_INPUT_RIGHT_PADDING }}>
       <div className="chat-column">
-        <SubagentSessionBar sessionId={session?.id} />
+        <SubagentSessionBar sessionId={session?.id} named={!!session?.identity} />
         <ChatWorkflowDock
           sessionId={session?.id ?? sessionIdRef.current}
           snapshot={workflow.snapshot}
@@ -1040,6 +1042,7 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
               {loading && !messages.length ? (
                 <div className="session-history-status session-loading-indicator" role="status">{t("chat.loadingSession")}</div>
               ) : null}
+              {!loading && !error && !messages.length && !sessionBusy && session?.identity && <DirectWelcome profile={session.identity}/>}
               <ExtensionWidgets widgets={aboveEditorWidgets} />
 
             {messages.length > 0 || !loading && !error ? <ReplyInteractionContext.Provider value={replyInteraction}><ChatHistory

@@ -578,6 +578,7 @@ export const SessionSidebar = memo(forwardRef<SessionSidebarHandle, Props>(funct
           activeProjectRoot={activeProjectRoot}
           initialRoomId={initialRoomId}
           refreshKey={refreshKey}
+          onSelectSession={handleSelectSessionFromList}
           onSelectRoom={onSelectRoom}
           onInitialRestoreDone={onInitialRoomRestoreDone}
         />

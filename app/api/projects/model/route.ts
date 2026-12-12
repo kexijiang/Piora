@@ -4,6 +4,7 @@ import { resolveVisibleModels } from "@/lib/model-scope";
 import { listAllSessions } from "@/lib/session-reader";
 import { sessionPathKey } from "@/lib/session-path";
 import { scheduleSessionModels } from "@/lib/session-model-selection";
+import { markDirectModelChoice } from "@/lib/identities/store";
 import { getRunningRpcSessionIds } from "@/lib/rpc-manager";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +21,7 @@ export async function POST(req: Request) {
     const sessions = (await listAllSessions()).filter((session) => !session.projectless && sessionPathKey(session.projectRoot ?? session.cwd) === sessionPathKey(cwd));
     const ids = sessions.map((session) => session.id);
     scheduleSessionModels(ids, { provider: body.provider, modelId: body.modelId });
+    markDirectModelChoice(...ids);
     const running = new Set(getRunningRpcSessionIds());
     return Response.json({ ids, updated: ids.length, running: ids.filter((id) => running.has(id)).length, provider: body.provider, modelId: body.modelId });
   } catch (error) { return Response.json({ error: error instanceof Error ? error.message : String(error) }, { status: 500 }); }

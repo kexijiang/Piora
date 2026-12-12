@@ -6,10 +6,9 @@ import { getSessionMessageRouter } from "./session-message-router";
 import type { SessionCommandStatus } from "./session-message-types";
 import { getAutomationStore, type AutomationStore } from "./automation-store";
 import type { AutomationDefinition, AutomationRun } from "./automation-types";
+import { COMMAND_TIMEOUT_MS, receiptKey, recoveryAction, TERMINAL, terminalState } from "./automations/reconcile";
 
-const TERMINAL = new Set<SessionCommandStatus>(["completed", "failed", "cancelled", "expired", "interrupted"]);
 const TICK_INTERVAL_MS = 15_000;
-const COMMAND_TIMEOUT_MS = 24 * 60 * 60 * 1_000;
 
 function safeError(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)).slice(0, 2_000);
@@ -24,7 +23,7 @@ function modelSelection(value?: string): { provider: string; modelId: string } |
 
 async function waitForCommand(commandId: string, sessionId: string): Promise<{ status: SessionCommandStatus; error?: string }> {
   const router = getSessionMessageRouter();
-  const current = await router.getCommand(commandId);
+  const current = await router.getCommand(commandId, sessionId);
   if (TERMINAL.has(current.status)) return { status: current.status, ...(current.errorMessage ? { error: current.errorMessage } : {}) };
   return new Promise((resolvePromise) => {
     let settled = false;
@@ -40,7 +39,7 @@ async function waitForCommand(commandId: string, sessionId: string): Promise<{ s
     });
     const timeout = setTimeout(() => finish("failed", "Automation command timed out after 24 hours."), COMMAND_TIMEOUT_MS);
     timeout.unref?.();
-    void router.getCommand(commandId).then((latest) => {
+    void router.getCommand(commandId, sessionId).then((latest) => {
       if (TERMINAL.has(latest.status)) finish(latest.status, latest.errorMessage);
     }).catch((error) => finish("failed", safeError(error)));
   });
@@ -71,8 +70,11 @@ export class AutomationRuntime {
   start(): void {
     if (this.started) return;
     this.started = true;
-    void this.store.recoverInterrupted(this.now()).then(() => this.tick()).catch((error) => console.error("[piora-automations] recovery failed:", safeError(error)));
-    this.timer = setInterval(() => void this.tick(), this.tickIntervalMs);
+    const ready = this.recover().catch((error) => console.error("[piora-automations] recovery failed:", safeError(error)));
+    const run = () => void ready.then(() => this.started ? this.tick() : undefined)
+      .catch(error => console.error("[piora-automations] scheduler failed:", safeError(error)));
+    run();
+    this.timer = setInterval(run, this.tickIntervalMs);
     this.timer.unref?.();
   }
 
@@ -87,10 +89,8 @@ export class AutomationRuntime {
     const due = this.store.list().filter((item) => item.status === "ACTIVE" && item.nextRunAt !== null && item.nextRunAt <= now && !item.running);
     await Promise.all(due.map(async (automation) => {
       if (this.inFlight.has(automation.id)) return;
-      const scheduledFor = automation.nextRunAt!;
-      // Advance before dispatch so a failed process cannot create a rapid duplicate loop.
-      await this.store.advanceSchedule(automation.id, Math.max(now, scheduledFor), now);
-      await this.launch(automation, scheduledFor);
+      const reserved = await this.store.reserveDueRun(automation.id, automation.nextRunAt!, now);
+      if (reserved) this.track(reserved.automation.id, () => this.execute(reserved.automation, reserved.run));
     }));
   }
 
@@ -98,24 +98,62 @@ export class AutomationRuntime {
     const automation = this.store.get(id);
     if (!automation) throw new Error("Automation not found.");
     if (this.inFlight.has(id) || automation.running) throw new Error("Automation is already running.");
-    return this.launch(automation, this.now());
-  }
-
-  private async launch(automation: AutomationDefinition, scheduledFor: number): Promise<AutomationRun> {
-    if (this.inFlight.has(automation.id)) throw new Error("Automation is already running.");
-    this.inFlight.add(automation.id);
-    const run = await this.store.startRun(automation.id, scheduledFor, this.now());
-    if (run.status !== "queued") {
-      this.inFlight.delete(automation.id);
-      return run;
-    }
-    void this.execute(automation, run).finally(() => this.inFlight.delete(automation.id));
+    const now = this.now();
+    const run = await this.store.startRun(automation.id, now, now);
+    if (run.status === "queued") this.track(id, () => this.execute(automation, run));
     return run;
   }
 
-  private async execute(automation: AutomationDefinition, run: AutomationRun): Promise<void> {
+  private track(id: string, work: () => Promise<void>) {
+    this.inFlight.add(id);
+    void work().catch(error => console.error("[piora-automations] run failed:", safeError(error)))
+      .finally(() => this.inFlight.delete(id));
+  }
+
+  async recover(): Promise<void> {
+    for (const run of this.store.unfinishedRuns()) {
+      if (this.inFlight.has(run.automationId)) continue;
+      const target = this.store.get(run.automationId)?.target;
+      const sessionId = run.sessionId ?? (target?.type === "session" ? target.sessionId : undefined);
+      const router = getSessionMessageRouter();
+      try {
+        const command = sessionId ? await router.readSubmission(sessionId, receiptKey(run)) : undefined;
+        const job = this.store.get(run.automationId);
+        const action = recoveryAction(job, run, command, this.now());
+        if (job && action === "start") {
+          this.track(job.id, () => this.execute(job, run, true));
+          continue;
+        }
+        if (command && sessionId && job && action === "resume") {
+          const receipt = await router.findSubmissionReceipt(sessionId, receiptKey(run), command.commandId);
+          if (receipt?.commandId === command.commandId) {
+            const resumed = await this.store.updateRun(run.id, { recoveredAt: this.now(), sessionId, commandId: command.commandId, status: "running" });
+            this.track(job.id, async () => {
+              const terminal = await waitForCommand(command.commandId, sessionId);
+              await this.finish(job, resumed, terminalState(terminal.status), terminal.error);
+            });
+            continue;
+          }
+        }
+        if (command && action === "settle") {
+          await this.finish(job, { ...run, sessionId, commandId: command.commandId, recoveredAt: this.now() }, terminalState(command.status), command.errorMessage);
+          continue;
+        }
+        if (command && action === "cancel") {
+          await router.cancelCommand(command.commandId);
+          await this.finish(job, { ...run, sessionId, commandId: command.commandId, recoveredAt: this.now() }, "cancelled");
+          continue;
+        }
+      } catch (error) {
+        console.error("[piora-automations] could not confirm prior execution:", safeError(error));
+      }
+      await this.finish(this.store.get(run.automationId), { ...run, sessionId, recoveredAt: this.now() }, "interrupted", "Check previous effects before running again.");
+    }
+  }
+
+  private async execute(automation: AutomationDefinition, run: AutomationRun, recovered = false): Promise<void> {
     const startedAt = this.now();
-    await this.store.updateRun(run.id, { status: "running", startedAt });
+    if (!await this.store.claimQueuedRun(run.id, startedAt, recovered)) return;
     let notificationSessionId = automation.target.type === "session" ? automation.target.sessionId : undefined;
     try {
       let sessionId: string;
@@ -139,42 +177,31 @@ export class AutomationRuntime {
         content: automation.prompt,
         delivery: "next_turn",
         source: "system",
-        idempotencyKey: `automation:${automation.id}:${run.id}`,
+        idempotencyKey: receiptKey(run),
         expiresAt: this.now() + COMMAND_TIMEOUT_MS,
       });
       await this.store.updateRun(run.id, { sessionId, commandId: receipt.commandId });
       const terminal = await waitForCommand(receipt.commandId, sessionId);
-      const succeeded = terminal.status === "completed";
-      const status = succeeded ? "succeeded" : terminal.status === "cancelled" ? "cancelled" : terminal.status === "interrupted" ? "interrupted" : "failed";
-      await this.store.updateRun(run.id, { status, completedAt: this.now(), ...(terminal.error ? { error: terminal.error } : {}) });
-      if (this.shouldNotify(automation, status)) {
-        await this.store.addNotification({
-          id: `notice_${randomUUID()}`,
-          automationId: automation.id,
-          runId: run.id,
-          sessionId,
-          title: automation.name,
-          status: status === "succeeded" ? "succeeded" : status === "interrupted" ? "interrupted" : "failed",
-          createdAt: this.now(),
-        });
-      }
+      await this.finish(automation, { ...run, sessionId, commandId: receipt.commandId }, terminalState(terminal.status), terminal.error);
     } catch (error) {
-      await this.store.updateRun(run.id, { status: "failed", completedAt: this.now(), error: safeError(error) });
-      if (this.shouldNotify(automation, "failed")) {
-        await this.store.addNotification({
-          id: `notice_${randomUUID()}`,
-          automationId: automation.id,
-          runId: run.id,
-          ...(notificationSessionId ? { sessionId: notificationSessionId } : {}),
-          title: automation.name,
-          status: "failed",
-          createdAt: this.now(),
-        });
-      }
+      await this.finish(automation, { ...run, sessionId: notificationSessionId }, "failed", safeError(error));
     }
   }
 
+  private async finish(job: AutomationDefinition | undefined, run: AutomationRun, status: AutomationRun["status"], error?: string) {
+    const completedAt = this.now();
+    await this.store.updateRun(run.id, {
+      status, completedAt, error, sessionId: run.sessionId,
+      ...(run.commandId && { commandId: run.commandId }), ...(run.recoveredAt && { recoveredAt: run.recoveredAt }),
+    }, job && this.shouldNotify(job, status) ? {
+      id: `notice_${randomUUID()}`, automationId: job.id, runId: run.id,
+      sessionId: run.sessionId, title: job.name, createdAt: completedAt,
+      status: status === "succeeded" ? "succeeded" : status === "interrupted" ? "interrupted" : "failed",
+    } : undefined);
+  }
+
   private shouldNotify(automation: AutomationDefinition, status: AutomationRun["status"]): boolean {
+    if (status === "cancelled" || status === "skipped") return false;
     if (automation.notificationPolicy === "never") return false;
     if (automation.notificationPolicy === "failed_runs_only") return status !== "succeeded";
     return status === "succeeded" || status === "failed" || status === "interrupted";

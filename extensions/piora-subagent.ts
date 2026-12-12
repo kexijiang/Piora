@@ -1,10 +1,11 @@
 import { Type } from "typebox";
 import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { getSubagentRuntime } from "../lib/subagent-runtime.ts";
-import { readSubagentSettings } from "../lib/subagent-settings.ts";
+import { activeRoom, assignmentScope, settingsForSession } from "../lib/identities/delegation.ts";
 import { listSubagentProfilesSafe } from "../lib/subagents/profile-manager.ts";
 import { isSubagentProfileDisabled, projectSubagentDetail, type SubagentRecord } from "../lib/subagent-types.ts";
 import { applyExtensionPromptGuidance } from "../lib/prompt-runtime/capabilities.ts";
+import { identityContext } from "../lib/identities/context.ts";
 
 function result(record: SubagentRecord) {
   const text = record.status === "running"
@@ -14,11 +15,17 @@ function result(record: SubagentRecord) {
 }
 export default function subagentExtension(api: ExtensionAPI) {
   api.on("before_agent_start", (event, ctx) => {
-    const runtimeActive = Boolean(getSubagentRuntime(ctx.sessionManager.getSessionId()));
-    const settings = readSubagentSettings();
+    const sessionId = ctx.sessionManager.getSessionId();
+    const live = getSubagentRuntime(sessionId);
+    const runtimeActive = Boolean(live);
+    let personal: ReturnType<typeof identityContext>;
+    try { personal = identityContext(sessionId, activeRoom(sessionId), "prompt" in event ? event.prompt : ""); }
+    catch { /* A damaged directory must not interrupt unrelated chats. */ }
+    const settings = settingsForSession(sessionId);
     const active = runtimeActive && settings.enabled;
+    live?.setCollaborators?.(active ? personal?.colleagues : undefined, active && personal ? assignmentScope(sessionId) : undefined, personal?.memberSessions);
     const profiles = active
-      ? listSubagentProfilesSafe(ctx.cwd).profiles.filter(profile => !isSubagentProfileDisabled(settings, profile))
+      ? [...listSubagentProfilesSafe(ctx.cwd).profiles, ...(personal?.colleagues ?? [])].filter(profile => !isSubagentProfileDisabled(settings, profile))
       : [];
     const profileSummary = profiles.map(profile => `${profile.name} (${profile.description})`).join("; ");
     const compactText = active
@@ -35,6 +42,12 @@ export default function subagentExtension(api: ExtensionAPI) {
       expandedBlock,
       expandedMarker: "<available_subagents>",
     });
+    if (personal) {
+      const delegate = active && event.systemPromptOptions?.selectedTools?.includes("Agent")
+        ? "For multi-part work autonomously choose suitable colleagues via Agent and their exact @name-id subagent_type. When needed create a temporary specialist with subagent_type expert:<specialty>. Delegate only minimal task context, never private history. Avoid overlapping writes. Review results before delivery. For simple requests answer directly."
+        : "";
+      return { systemPrompt: [event.systemPrompt, personal.instructions, delegate].filter(Boolean).join("\n\n") };
+    }
   });
   const runtime = (id: string) => { const value = getSubagentRuntime(id); if (!value) throw new Error("Subagents are unavailable in this session"); return value; };
   api.registerTool(defineTool({

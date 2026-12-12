@@ -2,6 +2,11 @@
 import { APP_DISPLAY_NAME } from "@/lib/branding";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { IdentityPanel } from "./identities/IdentityPanel";
+import { isProjectlessChatCwd } from "@/lib/projectless-chat-path";
+import { IdentityAvatar } from "./identities/IdentityAvatar";
+import { useIdentityText } from "./identities/labels";
+import { identityAction } from "./identities/client";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { useI18n } from "@/hooks/useI18n";
 import {
@@ -214,6 +219,18 @@ function MemberSessionSelect({ room, member, sessions, value, onChange }: {
   </label>;
 }
 
+function MemberHeading({ member, draft, selected }: { member: RoomMember; draft: MemberDraft; selected?: SessionInfo }) {
+  const workspace = selected?.worktreeBranch ?? selected?.cwd ?? member.binding.cwd;
+  const status = member.binding.managedByPiora ? bindingStatusLabel(member.binding.status) : "复用会话";
+  return <div className={styles.agentIdentity}>
+    {member.identity ? <IdentityAvatar tone={member.identity.tone} size={38}/> : <span>{(draft.name || "智").slice(0, 1).toLocaleUpperCase()}</span>}
+    <div>
+      <strong>{draft.name || "未命名智能体"}</strong>
+      <small>{workspace && !isProjectlessChatCwd(workspace) ? `${workspace} · ` : ""}{status}</small>
+    </div>
+  </div>;
+}
+
 export function RoomSettingsDialog({
   room,
   onClose,
@@ -259,6 +276,20 @@ export function RoomSettingsDialog({
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const dialogRef = useRef<HTMLElement>(null);
+  const label = useIdentityText();
+  const [identities, setIdentities] = useState<string | null>(null);
+  const renderDirectory = () => identities && <IdentityPanel mode="invite" room={room} cwd={room.projectRoot} close={() => setIdentities(null)}
+    member={room.members.find(m => m.memberId === identities)} onRoom={onRoomChange}/>;
+  const [copiedIds, setCopiedIds] = useState<string[]>([]);
+  async function copyMember(member: RoomMember) {
+    if (busy) return;
+    setBusy("copy"); setError(null);
+    try {
+      await identityAction("copyMember", { roomId: room.id, actor: actorSessionId(room), memberId: member.memberId });
+      setCopiedIds(ids => [...ids, member.memberId]); setSaved(label("copied"));
+    } catch (err) { setError(err instanceof Error ? err.message : label("error")); }
+    finally { setBusy(null); }
+  }
   const draftRoomId = useRef(room.id);
   const dirtyMembers = useRef(new Set<string>());
 
@@ -267,7 +298,7 @@ export function RoomSettingsDialog({
     if (dirtyMembers.current.size && !await requestConfirmation({ title: "放弃未保存的成员修改？", message: "关闭后未保存的成员资料将丢失。", confirmLabel: "放弃修改" })) return;
     onClose();
   };
-  useFocusTrap(dialogRef, true, { onEscape: busy ? undefined : () => { void closeSettings(); } });
+  useFocusTrap(dialogRef, !identities, { onEscape: busy ? undefined : () => { void closeSettings(); } });
 
   useEffect(() => {
     setName(room.name);
@@ -591,7 +622,9 @@ export function RoomSettingsDialog({
 
             {section === "agents" ? (
               <div className={styles.page}>
-                <div className={styles.pageHeading}><h3>智能体团队</h3><p>常用设置保持精简；需要时再展开单个智能体的高级配置。</p></div>
+                <div className={styles.pageHeading}><h3>智能体团队</h3><p>邀请已有智能体，或在下方单独添加群成员。</p></div>
+                <div className={styles.actions}><button type="button" disabled={Boolean(busy)} onClick={() => setIdentities("invite")}><AliIcon name="plus" size={15}/>{label("invite")}</button></div>
+                {renderDirectory()}
                 <div className={styles.agentList}>
                   {room.members.map((member) => {
                     const draft = memberDrafts[member.memberId];
@@ -599,7 +632,7 @@ export function RoomSettingsDialog({
                     const selected = sessions.find((session) => session.id === draft.sessionId);
                     return (
                       <article key={member.memberId} className={styles.agentCard}>
-                        <div className={styles.agentIdentity}><span>{(draft.name || "智").slice(0, 1).toLocaleUpperCase()}</span><div><strong>{draft.name || "未命名智能体"}</strong><small>{selected?.worktreeBranch ?? selected?.cwd ?? member.binding.cwd ?? draft.sessionId} · {member.binding.managedByPiora ? `托管/${bindingStatusLabel(member.binding.status)}` : "复用会话"}</small></div></div>
+                        <MemberHeading member={member} draft={draft} selected={selected} />
                         {member.binding.managedByPiora && member.binding.status === "needs_restart" ? (
                           <div className={styles.cardActions}>
                             <span role="status">此成员需要重启后才能接收任务。</span>
@@ -607,8 +640,15 @@ export function RoomSettingsDialog({
                           </div>
                         ) : null}
                         <fieldset disabled={Boolean(busy)} className={styles.agentGrid} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+                          {member.identity ? <div className={styles.full}>
+                            <p>{member.profile.roleDescription || label("general")}</p>
+                            <div className={styles.cardActions}><button type="button" onClick={() => setIdentities(member.memberId)}>{label("groupOnly")} · {label("editProfile")}</button></div>
+                          </div> : <>
                           <label className={styles.field}><span>显示名称</span><input value={draft.name ?? ""} onChange={(event) => updateDraft(member.memberId, { name: event.target.value })} /></label>
                           <AITextAreaField className={styles.full} label="成员设定（可选）" help="自由定义擅长领域、性格、说话风格或工作方式；留空也能正常交流。" purpose={`${draft.name || "成员"}的自定义设定`} value={draft.roleDescription} onChange={(value) => updateDraft(member.memberId, { roleDescription: value })} cwd={room.projectRoot} rows={3} placeholder="例如：一位善于追问的写作搭档，回答简洁，有不同意见就直说" />
+                          <div className={styles.cardActions}><button type="button" title={label("copyHint")} disabled={copiedIds.includes(member.memberId)}
+                            onClick={() => void copyMember(member)}>{label(copiedIds.includes(member.memberId) ? "copied" : "copy")}</button></div>
+                          </>}
                           <div className={`${styles.cardActions} ${styles.full}`}><button type="button" onClick={() => setAdvancedMemberIds((current) => { const next = new Set(current); if (next.has(member.memberId)) next.delete(member.memberId); else next.add(member.memberId); return next; })}>{advancedMemberIds.has(member.memberId) ? "收起高级设置" : "显示高级设置"}</button></div>
                           {advancedMemberIds.has(member.memberId) ? <>
                           <label className={styles.field}><span>任务编排职责</span><select value={draft.role} onChange={(event) => updateDraft(member.memberId, { role: event.target.value as RoomMemberRole })}>{roleOptions.map((role) => <option key={role.value} value={role.value}>{role.label}</option>)}</select><small>用于高级任务编排，不限制自由群聊的身份。</small></label>
@@ -617,16 +657,16 @@ export function RoomSettingsDialog({
                           <label className={`${styles.field} ${styles.full}`}><span>擅长能力（逗号分隔）</span><input value={draft.capabilitiesText} onChange={(event) => updateDraft(member.memberId, { capabilitiesText: event.target.value })} /></label>
                           <AITextAreaField className={styles.full} label="工作风格（每行一项）" help="描述沟通和执行偏好，例如先验证再修改、结论附证据；每行一项。" purpose={`${draft.name || "智能体"}的工作风格列表`} value={draft.personalityText} onChange={(value) => updateDraft(member.memberId, { personalityText: value })} cwd={room.projectRoot} rows={3} placeholder="例如：结论先行\n每个修改附测试证据" />
                           <AITextAreaField className={styles.full} label="限制条件（每行一项）" help="写出明确不可违反的边界，例如禁止改某目录、不得跳过测试；每行一项。" purpose={`${draft.name || "智能体"}的限制条件列表`} value={draft.constraintsText} onChange={(value) => updateDraft(member.memberId, { constraintsText: value })} cwd={room.projectRoot} rows={3} placeholder="例如：不要覆盖用户已有修改\n不得未经验证宣称完成" />
-                          <label className={styles.field}><span>模型策略</span><select value={draft.modelPolicy.mode} onChange={(event) => {
+                          {!member.identity && <label className={styles.field}><span>模型策略</span><select value={draft.modelPolicy.mode} onChange={(event) => {
                             if (event.target.value === "session") {
                               updateDraft(member.memberId, { modelPolicy: { mode: "session" } });
                             } else {
                               const first = availableModels[0];
                               updateDraft(member.memberId, { modelPolicy: { mode: "pinned", provider: first?.provider ?? "", modelId: first?.id ?? "", thinkingLevel: "medium" } });
                             }
-                          }}><option value="session">沿用会话</option><option value="pinned">固定模型</option></select></label>
+                          }}><option value="session">沿用会话</option><option value="pinned">固定模型</option></select></label>}
                           <label className={styles.field}><span>工作区策略</span><select value={draft.workspacePolicy.mode} onChange={(event) => updateDraft(member.memberId, { workspacePolicy: { ...draft.workspacePolicy, mode: event.target.value as TeamAgentProfile["workspacePolicy"]["mode"] } })}><option value="shared">共享</option><option value="dedicated_worktree">独立工作树</option><option value="read_only">只读</option></select></label>
-                          {draft.modelPolicy.mode === "pinned" ? (
+                          {!member.identity && draft.modelPolicy.mode === "pinned" ? (
                             <MemberPinnedModelFields
                               memberId={member.memberId}
                               pinned={draft.modelPolicy}

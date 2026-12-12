@@ -6,6 +6,7 @@ import { isSubagentTool, projectSubagentDetail } from "./subagent-types";
 import { saveSubagent } from "./subagent-store";
 import { formatLiveToolActivity } from "./subagents/activity-format";
 import { isWorkflowTool } from "./workflow-tools";
+import { recordAssignmentUsage } from "./identities/assignments.ts";
 
 const forbidden = new Set(["piora_room", "piora_automation"]);
 export function childToolNames(parentTools: string[], profile: { tools?: string[]; disallowedTools?: string[] }): string[] {
@@ -81,6 +82,7 @@ export function createSubagentDriver(parent: AgentSessionWrapper, start: typeof 
               const message = event.message as { role?: string; content?: { type?: string; text?: string }[]; usage?: { totalTokens?: number; input?: number; output?: number; cacheRead?: number; cacheWrite?: number }; stopReason?: string; errorMessage?: string } | undefined;
               if (message?.role === "assistant") {
                 const usage = message.usage;
+                recordAssignmentUsage(record, usage);
                 tokens += usage?.totalTokens ?? ((usage?.input ?? 0) + (usage?.output ?? 0) + (usage?.cacheRead ?? 0) + (usage?.cacheWrite ?? 0));
                 output = message.content?.filter(block => block.type === "text").map(block => block.text ?? "").join("\n") ?? "";
                 if (activeTools.size === 0) {

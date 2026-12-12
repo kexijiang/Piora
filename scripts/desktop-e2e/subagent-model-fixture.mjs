@@ -35,6 +35,10 @@ export async function prepareSubagentModel({ paths, registerCleanup, report }) {
       };
       fixture.requests.push(observation);
       if (isPrediction) return respond(res, null, '');
+      if (fixture.reply) {
+        const reply = await fixture.reply(observation, messages);
+        if (reply) return respond(res, reply.calls, reply.text);
+      }
       if (isChild) {
         if (tools.some(name => ['Agent', 'SendMessage', 'TaskOutput', 'TaskStop'].includes(name))) throw new Error('Nested subagent tools leaked');
         if (observation.parentSecretLeaked) throw new Error('Parent conversation leaked to child');

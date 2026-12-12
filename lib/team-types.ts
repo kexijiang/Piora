@@ -74,6 +74,7 @@ export interface TeamAgentBinding {
 
 export interface RoomMemberV3 {
   memberId: string;
+  identity?: import("./identities/types").IdentityLink;
   profile: TeamAgentProfile;
   binding: TeamAgentBinding;
   joinedAt: number;

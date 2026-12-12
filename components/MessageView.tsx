@@ -38,6 +38,7 @@ import type { OpenFileReference } from "@/lib/file-references";
 import { LazyMarkdownBody as MarkdownBody } from "./LazyMarkdownBody";
 import { ProcessStack } from "./ProcessStack";
 import { SubagentTaskCard } from "./SubagentTaskCard";
+import { CollaborationGroup, isNamedAssignment } from "./identities/CollaborationGroup";
 import { SubagentCompletionCard } from "./subagents/SubagentCompletionCard";
 import { BashExecutionView, CompactionMessageView, CustomMessageView } from "./message-view/CustomMessageViews";
 import {
@@ -371,7 +372,7 @@ function AssistantMessageView({
     }))
     .filter(({ block }) => !isEmptyThinkingBlock(block, { isStreaming }));
   const blocks = blockItems.map(({ block }) => block);
-  const blockGroups: { process: boolean; items: typeof blockItems }[] = [];
+  const blockGroups: { process: boolean; collaboration: boolean; items: typeof blockItems }[] = [];
   for (const item of blockItems) {
     const standaloneTool = item.block.type === "toolCall" && (
       isSubagentTool(item.block.toolName)
@@ -380,8 +381,9 @@ function AssistantMessageView({
     );
     const process = item.block.type === "thinking" || (item.block.type === "toolCall" && !standaloneTool);
     const previous = blockGroups.at(-1);
-    if (process && previous?.process) previous.items.push(item);
-    else blockGroups.push({ process, items: [item] });
+    const collaboration = isNamedAssignment(item.block);
+    if (previous && ((process && previous.process) || (collaboration && previous.collaboration))) previous.items.push(item);
+    else blockGroups.push({ process, collaboration, items: [item] });
   }
   const hideFooter = intermediate || isStreaming || blocks.some((block) => block.type === "toolCall");
   const providerError = getAssistantErrorMessage(message, { isStreaming });
@@ -516,6 +518,9 @@ function AssistantMessageView({
               onOpenCommandExecution={onOpenCommandExecution}
             />
           ));
+          if (group.collaboration && group.items.length > 1) {
+            return <CollaborationGroup key={key} blocks={group.items.map(item => item.block)} results={toolResults}>{content}</CollaborationGroup>;
+          }
           return group.process ? (
             <ProcessStack
               key={key}

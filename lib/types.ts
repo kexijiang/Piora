@@ -349,6 +349,8 @@ export interface SessionTreeNode {
 }
 
 export interface SessionInfo {
+  /** Present only on a private conversation with a saved assistant. */
+  identity?: import("./identities/types").IdentityBadge;
   path: string;
   id: string;
   cwd: string;

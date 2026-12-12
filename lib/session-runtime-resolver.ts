@@ -122,7 +122,7 @@ export async function resolveOrStartRpcSession(
       });
       await started.session.send({ type: "set_thinking_level", level: managedMember.profile.modelPolicy.thinkingLevel });
     }
-    if (managedMember) await configureTeamAgentTools(started.session, managedMember.profile);
+    if (managedMember) await configureTeamAgentTools(started.session, managedMember.profile, !!managedMember.identity);
     return { ...started, sessionFile, cwd: runtimeCwd };
   } catch (error) {
     if (error instanceof SessionRuntimeResolverError) throw error;

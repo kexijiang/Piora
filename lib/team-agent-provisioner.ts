@@ -8,6 +8,7 @@ import { addWorktree, canCreateDedicatedWorktree, removeWorktree } from "./workt
 import { TeamError } from "./team-errors";
 import type { CollaborationRoomV3, TeamAgentBinding, TeamAgentProfile } from "./team-types";
 import { configureTeamAgentTools, managedTeamStartOptions } from "./team-agent-tools";
+import { prepareIdentitySession } from "./identities/sessions";
 
 function slug(value: string): string {
   return value.toLocaleLowerCase().replace(/[^a-z0-9]+/gu, "-").replace(/^-+|-+$/gu, "").slice(0, 32) || "agent";
@@ -48,11 +49,25 @@ export async function provisionTeamAgentSession(
   room: CollaborationRoomV3,
   profile: TeamAgentProfile,
   memberId: string = randomUUID(),
+  identityMember = room.members.some(m => m.memberId === memberId && m.identity),
 ): Promise<TeamAgentBinding> {
   let cwd = roomBaseCwd(room);
+  if (identityMember && profile.workspacePolicy.mode === "shared") {
+    const leader = room.members.find(m => m.memberId === room.coordination.coordinatorMemberId);
+    // Shared agents work in the chosen checkout, even if the sidebar
+    // links it to a different folder for project grouping.
+    if (leader?.profile.workspacePolicy.mode === "shared" && leader.binding.cwd) cwd = resolve(leader.binding.cwd);
+  }
   let worktree: { path: string; branch: string } | undefined;
   let sessionId: string | undefined;
   try {
+    if (identityMember && profile.workspacePolicy.mode === "shared" && profile.modelPolicy.mode === "session"
+        && profile.toolPolicy.mode !== "allowlist" && profile.skillPolicy.mode !== "allowlist") {
+      const prepare = await prepareIdentitySession(cwd);
+      const saved = prepare(`${room.name} · ${profile.name}`);
+      return { sessionId: saved.sessionId, cwd, projectRoot: room.projectRoot ?? cwd, managedByPiora: true,
+        boundAt: Date.now(), status: "ready" };
+    }
     if (profile.workspacePolicy.mode === "dedicated_worktree") {
       const branch = `codex/team-${room.id.slice(0, 8)}-${slug(profile.name)}-${memberId.slice(0, 8)}`;
       worktree = await addWorktree(cwd, branch);
@@ -63,7 +78,7 @@ export async function provisionTeamAgentSession(
     const started = await startRpcSession(`team-provision-${memberId}`, "", cwd, managedTeamStartOptions(profile));
     sessionId = started.realSessionId;
     await started.session.waitUntilReady();
-    await configureTeamAgentTools(started.session, profile);
+    await configureTeamAgentTools(started.session, profile, identityMember);
     await started.session.send({ type: "set_session_name", name: `${room.name} · ${profile.name}` });
     started.session.persistSessionFile();
     return {
@@ -117,7 +132,7 @@ export async function reconfigureTeamAgentSession(
     await started.session.send({ type: "set_model", provider: member.profile.modelPolicy.provider, modelId: member.profile.modelPolicy.modelId });
     await started.session.send({ type: "set_thinking_level", level: member.profile.modelPolicy.thinkingLevel });
   }
-  await configureTeamAgentTools(started.session, member.profile);
+  await configureTeamAgentTools(started.session, member.profile, !!member.identity);
   await started.session.send({ type: "set_session_name", name: `${room.name} · ${member.profile.name}` });
   return { ...member.binding, status: "ready", boundAt: Date.now() };
 }

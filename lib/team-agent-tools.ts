@@ -1,5 +1,6 @@
 import type { TeamAgentProfile } from "./team-types";
 import type { RpcSessionStartOptions } from "./rpc/types";
+import { isSubagentTool } from "./subagent-types";
 
 // Only trusted read tools and the room coordination protocol are available.
 // An extension tool has no verified workspace effect just from its name.
@@ -42,9 +43,15 @@ export function managedTeamStartOptions(
 }
 
 export async function configureTeamAgentTools(
-  session: { inner: { getActiveToolNames(): string[] }; send(command: { type: string; toolNames: string[]; limitToProject: true }): Promise<unknown> },
+  session: { inner: { getActiveToolNames(): string[]; getAllTools?(): Array<{ name: string }> }; send(command: { type: string; toolNames: string[]; limitToProject: true }): Promise<unknown> },
   profile: TeamAgentProfile,
+  identityMember = false,
 ): Promise<void> {
-  const toolNames = resolveTeamAgentToolNames(session.inner.getActiveToolNames(), profile);
+  // At provisioning time no room turn is active yet. Reserve space in an
+  // inherited ceiling for the tools that can activate only during that turn.
+  const tools = session.inner.getActiveToolNames();
+  const available = identityMember && profile.toolPolicy.mode !== "allowlist"
+    ? session.inner.getAllTools?.().map(t => t.name).filter(isSubagentTool) ?? [] : [];
+  const toolNames = resolveTeamAgentToolNames([...tools, ...available], profile);
   await session.send({ type: "set_team_tools", toolNames, limitToProject: true });
 }

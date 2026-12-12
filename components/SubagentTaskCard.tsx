@@ -7,6 +7,7 @@ import { compareSubagentVersions, type SubagentDetail } from "@/lib/subagent-typ
 import type { ToolResultMessage } from "@/lib/types";
 import { AliIcon } from "./AliIcon";
 import { ChatDisclosure } from "./ChatDisclosure";
+import { CollaboratorName, SaveSpecialist } from "./identities/Collaboration";
 import { SubagentActivity, SubagentStopButton, SubagentSummary } from "./SubagentInspector";
 import {
   describeSubagentToolCall,
@@ -77,7 +78,7 @@ export function SubagentTaskCard({
         <span className={css.statusDot} data-status={current.status} aria-hidden="true" />
         <span>{t(`subagent.${current.status}`)}</span>
       </span>
-      <span className={css.chip}>{current.agentType}</span>
+      <span className={css.chip}><CollaboratorName type={current.agentType}/></span>
       {actionLabel && <span className={css.chip}>{actionLabel}</span>}
       {current.background && <span className={css.chip}>{t("subagent.background")}</span>}
     </span>
@@ -147,6 +148,9 @@ export function SubagentTaskCard({
         ) : undefined}
       >
         {current && <SubagentSummary record={current} showDuration={false} compact cwd={cwd} onOpenFile={onOpenFile} />}
+        {owner && current?.agentType.startsWith("expert:") && (
+          <SaveSpecialist key={current.agentId} sessionId={current.parentSessionId} agentId={current.agentId}/>
+        )}
         {!current && preLaunchError && (
           <div className={css.errorBox} role="alert">
             <AliIcon name="error" size={14} className={css.errorIcon} />

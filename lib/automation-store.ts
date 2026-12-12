@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
@@ -18,6 +18,7 @@ interface AutomationStateFile {
   automations: AutomationDefinition[];
   runs: AutomationRun[];
   notifications: AutomationNotification[];
+  creationReceipts?: Record<string, { id: string; fingerprint: string }>;
 }
 
 const EMPTY_STATE: AutomationStateFile = { version: 1, automations: [], runs: [], notifications: [] };
@@ -135,12 +136,31 @@ export class AutomationStore {
   }
 
   async create(input: CreateAutomationInput, now = Date.now()): Promise<AutomationDefinition> {
+    return (await this.createWithReceipt(input, undefined, now)).automation;
+  }
+
+  /** A retry after a dropped response must not schedule a second job or
+   * append another chat card. Separate intentional submissions remain valid. */
+  async createWithReceipt(input: CreateAutomationInput, key?: string, now = Date.now()) {
+    if (key !== undefined && !/^[a-z0-9_-]{8,128}$/iu.test(key)) throw new Error("Invalid automation submission id.");
     const normalized = normalizeInput(input, now);
+    const receiptId = key && createHash("sha256").update(key).digest("hex");
+    const fingerprint = receiptId && createHash("sha256").update(JSON.stringify(normalized)).digest("hex");
     return this.mutate((state) => {
+      const receipt = receiptId && state.creationReceipts?.[receiptId];
+      if (receipt) {
+        const existing = state.automations.find(job => job.id === receipt.id);
+        if (!existing || receipt.fingerprint !== fingerprint || JSON.stringify(existing.target) !== JSON.stringify(normalized.target)) {
+          throw new Error("Automation submission changed. Refresh and check the saved schedule.");
+        }
+        return { automation: { ...existing }, created: false };
+      }
       const base = normalized.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "automation";
       let id = base;
       let suffix = 2;
-      while (state.automations.some((item) => item.id === id)) id = `${base}-${suffix++}`;
+      while (state.automations.some((item) => item.id === id) || state.runs.some(run => run.automationId === id)) {
+        id = `${base}-${suffix++}`;
+      }
       const definition: AutomationDefinition = {
         ...normalized,
         id,
@@ -152,7 +172,8 @@ export class AutomationStore {
         nextRunAt: normalized.status === "ACTIVE" ? nextAutomationOccurrence(normalized.rrule, now, now, normalized.timezone) : null,
       };
       state.automations.push(definition);
-      return { ...definition };
+      if (receiptId && fingerprint) (state.creationReceipts ??= {})[receiptId] = { id, fingerprint };
+      return { automation: { ...definition }, created: true };
     });
   }
 
@@ -177,7 +198,7 @@ export class AutomationStore {
       const updated: AutomationDefinition = {
         ...current,
         ...normalized,
-        updatedAt: now,
+        updatedAt: Math.max(current.updatedAt + 1, now),
         nextRunAt: normalized.status === "ACTIVE"
           ? (scheduleChanged ? nextAutomationOccurrence(normalized.rrule, now, current.createdAt, normalized.timezone) : current.nextRunAt)
           : null,
@@ -191,6 +212,9 @@ export class AutomationStore {
     return this.mutate((state) => {
       const before = state.automations.length;
       state.automations = state.automations.filter((item) => item.id !== id);
+      if (state.creationReceipts) {
+        for (const [key, receipt] of Object.entries(state.creationReceipts)) if (receipt.id === id) delete state.creationReceipts[key];
+      }
       state.notifications = state.notifications.filter((item) => item.automationId !== id);
       return state.automations.length !== before;
     });
@@ -202,17 +226,62 @@ export class AutomationStore {
       if (!automation) throw new Error("Automation not found.");
       const existing = state.runs.find((run) => run.automationId === automationId && run.scheduledFor === scheduledFor);
       if (existing) return { ...existing };
-      const run: AutomationRun = { id: `run_${randomUUID()}`, automationId, scheduledFor, createdAt: now, status: "queued" };
+      if (state.runs.some(r => r.automationId === automationId && (r.status === "running" || r.status === "queued"))) {
+        throw new Error("Automation is already running.");
+      }
+      const run: AutomationRun = { id: `run_${randomUUID()}`, automationId, scheduledFor, createdAt: now, status: "queued", definitionRevision: automation.updatedAt };
       state.runs.push(run);
       return { ...run };
     });
   }
 
-  async updateRun(runId: string, patch: Partial<AutomationRun>): Promise<AutomationRun> {
+  /** Advance and journal the occurrence in a single write, including a delayed wake. */
+  async reserveDueRun(id: string, scheduledFor: number, now: number) {
+    return this.mutate(state => {
+      const job = state.automations.find(item => item.id === id);
+      if (!job || job.status !== "ACTIVE" || job.nextRunAt !== scheduledFor || scheduledFor > now) return;
+      if (state.runs.some(r => r.automationId === id && (r.status === "queued" || r.status === "running"))) return;
+      job.lastRunAt = now;
+      job.nextRunAt = nextAutomationOccurrence(job.rrule, now, job.createdAt, job.timezone);
+      if (state.runs.some(r => r.automationId === id && r.scheduledFor === scheduledFor)) return;
+      const run: AutomationRun = {
+        id: `run_${randomUUID()}`, automationId: id, scheduledFor, status: "queued", createdAt: now,
+        definitionRevision: job.updatedAt, ...(now - scheduledFor >= 60_000 && { caughtUpThrough: now }),
+      };
+      state.runs.push(run);
+      return { automation: { ...job }, run: { ...run } };
+    });
+  }
+
+  unfinishedRuns() {
+    return this.read().runs.filter(run => run.status === "queued" || run.status === "running");
+  }
+
+  async claimQueuedRun(id: string, startedAt: number, recovered: boolean) {
+    return this.mutate(state => {
+      const run = state.runs.find(item => item.id === id);
+      if (!run || run.status !== "queued" || run.commandId || run.startedAt !== undefined) return false;
+      const job = state.automations.find(a => a.id === run.automationId);
+      if (recovered) run.recoveredAt = startedAt;
+      if (!job || job.updatedAt !== run.definitionRevision || (recovered && job.status !== "ACTIVE")) {
+        run.status = "cancelled";
+        run.completedAt = startedAt;
+        return false;
+      }
+      run.status = "running";
+      run.startedAt = startedAt;
+      return true;
+    });
+  }
+
+  async updateRun(runId: string, patch: Partial<AutomationRun>, notice?: AutomationNotification): Promise<AutomationRun> {
     return this.mutate((state) => {
       const run = state.runs.find((item) => item.id === runId);
       if (!run) throw new Error("Automation run not found.");
       Object.assign(run, patch, { id: run.id, automationId: run.automationId });
+      if (notice && !state.notifications.some(item => item.runId === run.id)) {
+        state.notifications = [notice, ...state.notifications].slice(0, MAX_NOTIFICATIONS);
+      }
       const automationRuns = state.runs.filter((item) => item.automationId === run.automationId).sort((a, b) => b.createdAt - a.createdAt);
       const keep = new Set(automationRuns.slice(0, MAX_RUNS_PER_AUTOMATION).map((item) => item.id));
       state.runs = state.runs.filter((item) => item.automationId !== run.automationId || keep.has(item.id));

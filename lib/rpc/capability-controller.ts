@@ -22,7 +22,7 @@ import {
 import { invalidateSessionListCache } from "../session-reader";
 import { readSideChatSettings } from "../side-chat/settings";
 import { isSideChatTool, type SideChatMetaEntry } from "../side-chat/types";
-import { readSubagentSettings } from "../subagent-settings";
+import { settingsForSession } from "../identities/delegation";
 import { isSubagentTool } from "../subagent-types";
 import { isReadOnlyTeamTool } from "../team-agent-tools";
 import { isWorkflowTool } from "../workflow-tools";
@@ -171,7 +171,7 @@ export class SessionCapabilityController {
     // admission still reports the settings error through its existing guard.
     let workflows = false, subagents = false;
     try { workflows = readLaboratorySettings().planGoalEnabled; } catch { /* Invalid configuration fails closed. */ }
-    try { subagents = readSubagentSettings().enabled; } catch { /* Invalid configuration fails closed. */ }
+    try { subagents = settingsForSession(this.host.getInner().sessionId).enabled; } catch { /* Invalid configuration fails closed. */ }
     return this.host.getInner().getAllTools().filter(tool => ((workflows && isWorkflowTool(tool.name)) || (subagents && isSubagentTool(tool.name)))
       && tool.exposure !== "hidden" && (!this.toolNameCeiling || this.toolNameCeiling.has(tool.name)))
       .map(tool => tool.name);

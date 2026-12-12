@@ -321,7 +321,9 @@ export async function startRpcSession(
     // Room isolation persists a file before any prompt. Opening that file
     // is not the same as restoring conversation history: without an explicit
     // model the SDK would use its legacy defaults outside Piora's visible scope.
-    const managedBranch = sessionFile && !pendingModel && options.initializeEmptyManagedModel
+    const firstEntry = sessionFile ? sessionManager.getEntries()[0] : undefined;
+    const identity = firstEntry?.type === "custom" && firstEntry.customType === "piora-identity-chat";
+    const managedBranch = sessionFile && !pendingModel && (options.initializeEmptyManagedModel || identity)
       ? sessionManager.getBranch()
       : undefined;
     const initializeEmptyManagedModel = managedBranch

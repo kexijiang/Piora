@@ -27,7 +27,7 @@ function RunningSubagentPill({ item, onOpen }: { item: SubagentListItem; onOpen:
   );
 }
 
-export function SubagentSessionBar({ sessionId }: { sessionId?: string }) {
+export function SubagentSessionBar({ sessionId, named }: { sessionId?: string; named?: boolean }) {
   const { t } = useI18n();
   const openDetails = useContext(OpenSubagentContext);
   const snapshots = useRunningTaskSnapshots();
@@ -46,7 +46,7 @@ export function SubagentSessionBar({ sessionId }: { sessionId?: string }) {
     <div className={styles.bar} role="status" data-subagent-session-bar={sessionId}>
       <span className={styles.lead}>
         <span className={styles.dot} aria-hidden="true" />
-        <span>{t("subagent.sessionBarRunning", { count: running.length || activeCount })}</span>
+        <span>{t(named ? "subagent.collaborationCount" : "subagent.sessionBarRunning", { count: running.length || activeCount })}</span>
       </span>
       {running.length > 0 && (
         <div className={styles.pills}>

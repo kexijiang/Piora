@@ -102,7 +102,8 @@ export function appendRoomMessage(roomId: string, input: {
   let created = false;
   withRoomLockSync(roomId, () => {
     const room = getRoom(roomId);
-    if (input.authorKind === "session") requireMember(room, input.authorId);
+    const writer = input.authorKind === "session" ? requireMember(room, input.authorId) : undefined;
+    const model = writer?.profile.modelPolicy;
     const paths = roomPaths(roomId);
     const parent = input.replyTo ? findRoomMessage(roomId, input.replyTo) : undefined;
     if (correlationId && existsSync(paths.messages)) {
@@ -128,11 +129,15 @@ export function appendRoomMessage(roomId: string, input: {
       id,
       roomId,
       seq: room.nextSeq,
-      author: input.authorKind === "session" ? {
+      author: writer ? {
         kind: "session",
         id: input.authorId,
-        memberId: requireMember(room, input.authorId).memberId,
-        name: requireMember(room, input.authorId).name,
+        memberId: writer.memberId,
+        name: writer.name,
+        ...(writer.identity && { identitySnapshot: {
+          tone: writer.identity.tone,
+          ...(model?.mode === "pinned" && { pinnedModel: `${model.provider}/${model.modelId}` }),
+        } }),
         identitySource: "room_member",
       } : {
         kind: input.authorKind,

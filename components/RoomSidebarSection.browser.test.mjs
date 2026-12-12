@@ -21,7 +21,7 @@ import {I18nProvider} from '@/hooks/useI18n';import {RoomSidebarSection} from '@
 window.events={restored:0,done:0,selected:0};
 function App(){const[key,setKey]=useState(0);const[mounted,setMounted]=useState(true);return <I18nProvider>
 <button onClick={()=>setKey(k=>k+1)}>Refresh fixture</button><button onClick={()=>setMounted(v=>!v)}>Toggle fixture</button>
-<input aria-label="Chat draft"/><aside style={{width:180,height:"100vh",overflow:"auto",transform:"translateZ(0)"}}>{mounted&&<RoomSidebarSection sessions={[]} selectedSessionId={null} selectedRoomId={null} activeProjectRoot="F:/fixture" initialRoomId="room" refreshKey={key} onSelectRoom={(_room,restore)=>{window.events[restore?'restored':'selected']++}} onInitialRestoreDone={()=>window.events.done++}/>}</aside></I18nProvider>};
+<input aria-label="Chat draft"/><aside style={{width:180,height:"100vh",overflow:"auto",transform:"translateZ(0)"}}>{mounted&&<RoomSidebarSection sessions={[]} selectedSessionId={null} selectedRoomId={null} activeProjectRoot="F:/fixture" initialRoomId="room" refreshKey={key} onSelectSession={session=>window.direct=session.id} onSelectRoom={(_room,restore)=>{window.events[restore?'restored':'selected']++}} onInitialRestoreDone={()=>window.events.done++}/>}</aside></I18nProvider>};
 createRoot(document.getElementById('root')).render(<App/>);`);
   const compiler = webpack({ mode: "development", target: "web", devtool: false,
     entry: path.join(directory, "entry.tsx"), output: { path: directory, filename: "bundle.js" },
@@ -51,6 +51,22 @@ async function fixture(locale = "en", initialMode = "network") {
   page.on("console", message => { if (message.type() === "warning") state.logs.push(message.text()); });
   await page.route("https://room-sidebar.test/**", async route => {
     const pathname = new URL(route.request().url()).pathname;
+    if (pathname === "/api/identities") {
+      if (route.request().method() === "GET") return route.fulfill({ json: { identities: state.identities ?? [] } });
+      const data = route.request().postDataJSON();
+      (state.actions ??= []).push(data);
+      if (data.action === "save") {
+        const identity = { ...data.profile, id: "person", revision: 1 };
+        state.identities = [identity];
+        return route.fulfill({ json: { identity } });
+      }
+      if (data.action === "direct") return route.fulfill({ json: { session: { id: "private-" + data.key } } });
+      if (data.action === "createRoom") {
+        if (state.offline) return route.fulfill({ status: 503, json: { error: "Connection lost" } });
+        return route.fulfill({ json: { room: { id: "created", name: "Created", members: [], updatedAt: 2 } } });
+      }
+      throw new Error("Unexpected action " + data.action);
+    }
     if (pathname === "/api/rooms") {
       if (route.request().method() === "POST") {
         state.postBodies.push(route.request().postDataJSON());
@@ -81,6 +97,75 @@ async function fixture(locale = "en", initialMode = "network") {
   const refresh = () => page.getByRole("button", { name: "Refresh fixture", exact: true }).click();
   return { page, state, section, alert, retry, refresh };
 }
+
+test("pick a starter, create inline, filter and retry one group; return to a private chat without touching the original draft", { timeout: 60000 }, async () => {
+  const { page, state } = await fixture("zh-CN", "ok");
+  try {
+    await page.clock.resume();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.addStyleTag({ content: await readFile(path.join(repo, "components/identities/IdentityPanel.module.css"), "utf8") });
+    const directory = page.getByRole("button", { name: "智能体", exact: true });
+    const dialog = page.getByRole("dialog");
+    const choose = name => dialog.getByRole("button", { name, exact: typeof name === "string" });
+    await page.getByLabel("Chat draft").fill("unsent");
+    await directory.click();
+    await choose(/阿码/).waitFor();
+    assert.equal(state.actions, undefined);
+    await choose("新建群聊").click();
+    const search = dialog.getByRole("searchbox");
+    await search.fill("小研");
+    await search.dispatchEvent("keydown", { key: "Enter", code: "Enter", isComposing: true });
+    assert.equal(await choose(/小研/).getAttribute("aria-pressed"), "false");
+    assert.equal(await search.inputValue(), "小研");
+    await search.press("ArrowDown");
+    assert.equal(await choose(/小研/).evaluate(el => el === document.activeElement), true);
+    await page.keyboard.press("ArrowUp");
+    assert.equal(await search.evaluate(el => el === document.activeElement), true);
+    await search.press("Enter");
+    await dialog.getByText("已选 1").waitFor();
+    assert.equal(await search.inputValue(), "");
+    await choose(/小研/).click();
+    await choose(/阿码/).click();
+    await search.fill("小满");
+    await choose("用这个名字新建").waitFor();
+    await search.press("Enter");
+    assert.equal(await dialog.getByLabel("名字").inputValue(), "小满");
+    await choose("取消").click();
+    await search.press("Escape");
+    assert.equal(await search.inputValue(), "");
+    assert.equal(await choose(/阿码/).getAttribute("aria-pressed"), "true");
+    await choose("新建").click();
+    assert.equal(await choose("保存并选中").isDisabled(), true);
+    await dialog.getByLabel("名字").fill("小满");
+    await choose("保存并选中").click();
+    await dialog.getByText("已选 2").waitFor();
+    assert.equal(await choose(/阿码/).getAttribute("aria-pressed"), "true");
+    assert.equal(await choose(/小满/).getAttribute("aria-pressed"), "true");
+    assert.equal(await dialog.getByRole("combobox").count(), 0);
+    await dialog.getByRole("searchbox").fill("复核");
+    await choose(/小审/).waitFor();
+    assert.equal(await choose(/阿码/).count(), 0);
+    await page.setViewportSize({ width: 355, height: 575 });
+    assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().bottom <= innerHeight));
+    state.offline = true;
+    await choose("发起群聊").click();
+    await dialog.getByRole("alert").waitFor();
+    state.offline = false;
+    await choose("发起群聊").click();
+    await dialog.waitFor({ state: "detached" });
+    assert.deepEqual(state.actions.map(a => a.action), ["save", "createRoom", "createRoom"]);
+    assert.equal(state.actions[1].clientCreationId, state.actions[2].clientCreationId);
+    assert.deepEqual(state.actions[2].keys, ["starter:engineer", "person"]);
+    assert.equal(state.actions[2].cwd, "F:/fixture");
+    assert.equal(await page.evaluate(() => window.events.selected), 1);
+    await directory.click();
+    await choose("小满 通用助手").click();
+    await dialog.waitFor({ state: "detached" });
+    assert.equal(await page.evaluate(() => window.direct), "private-person");
+    assert.equal(await page.getByLabel("Chat draft").inputValue(), "unsent");
+    assert.deepEqual(state.errors, []);
+  } finally { await page.close(); }
+});
 
 test("empty group text and add icon align with the group heading", async () => {
   const { page, section } = await fixture("zh-CN", "empty");
@@ -161,6 +246,7 @@ for (const locale of ["en", "zh-CN"]) {
       await section.getByRole("button", { name: locale === "en" ? "New group" : "新建群聊", exact: true }).click();
       const dialog = page.getByRole("dialog");
       assert.equal(await dialog.evaluate(element => element.parentElement.parentElement === document.body), true);
+      await dialog.getByRole("button", { name: locale === "en" ? "Advanced setup" : "高级建群", exact: true }).click();
       const desktopBox = await dialog.boundingBox();
       assert.ok(desktopBox.width >= 760 && Math.abs(desktopBox.x + desktopBox.width / 2 - 590) <= 1,
         "the creation form is centered in the viewport and wider than the sidebar");
@@ -223,6 +309,7 @@ test("project workflow template keeps role controls when adding members", { time
     await section.locator("button[aria-expanded]").first().hover();
     await section.getByRole("button", { name: "新建群聊", exact: true }).click();
     const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "高级建群", exact: true }).click();
     const projectTemplate = dialog.getByRole("button", { name: /任务编排（高级）/ });
     await projectTemplate.click();
     assert.equal(await projectTemplate.getAttribute("aria-pressed"), "true");
@@ -272,6 +359,7 @@ test("room creation keeps the submitted retry identity separate from the editabl
       await section.getByRole("button", { name: /Existing group/ }).first().waitFor();
       await section.locator("button[aria-expanded]").first().hover();
       await section.getByRole("button", { name: "New group", exact: true }).click();
+      await page.getByRole("button", { name: "Advanced setup", exact: true }).click();
     };
     const dialog = page.getByRole("dialog");
     const name = dialog.getByLabel("Teammate name 1", { exact: true });

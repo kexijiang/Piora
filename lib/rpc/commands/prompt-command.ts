@@ -19,6 +19,7 @@ import { compactTaskActivityText } from "../../rpc-task-activity";
 import type { SessionRpcCommand } from "../../session-command-policy";
 import type { SessionMessageSourceKind, SessionRoomContext } from "../../session-message-types";
 import { clearPendingSessionModel, readPendingSessionModel } from "../../session-model-selection";
+import { learnFromDirect } from "../../identities/memory";
 import { invalidateSessionListCache } from "../../session-reader";
 import { TeamError } from "../../team-errors";
 import { bindTeamPromptContext, validateTeamExecutionContext } from "../../team-prompt-context";
@@ -154,7 +155,7 @@ export async function handlePromptCommand(
     // Reused ordinary sessions can inherit a coding preset without the
     // collaboration tool. Enable it only for authenticated room admission;
     // set_team_tools still enforces project restrictions and tool budgets.
-    await configureTeamAgentTools(host, member.profile);
+    await configureTeamAgentTools(host, member.profile, !!member.identity);
     if (!host.isAlive() || host.stopping || abortGeneration !== host.abortGeneration) {
       throw new Error("Prompt cancelled");
     }
@@ -440,6 +441,9 @@ export async function handlePromptCommand(
             model: formatTelemetryModel(host.inner.model),
             elapsedMs: Date.now() - runStartedAt,
           });
+        }
+        if (!aborted && !interruption && promptSource === "ui" && !command.workflowAction && !teamExecution && !roomContext) {
+          learnFromDirect(host.sessionId, String(command.message ?? ""), commandId, runStartedAt, messages, startMessageIndex);
         }
         host.emit({
           type: "prompt_done",

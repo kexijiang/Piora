@@ -10,6 +10,9 @@ import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { useI18n } from "@/hooks/useI18n";
 import { AliIcon } from "./AliIcon";
 import { DirectoryPicker } from "./DirectoryPicker";
+import { IdentityPanel, type IdentityView } from "./identities/IdentityPanel";
+import { useIdentityText } from "./identities/labels";
+import identityStyles from "./identities/IdentityPanel.module.css";
 import { RoomAvatar } from "./RoomUi";
 import styles from "./RoomSidebarSection.module.css";
 import sidebarStyles from "./SessionSidebar.module.css";
@@ -63,17 +66,21 @@ function editableRoomDraft(saved: RoomDraft | undefined, project: string, select
   };
 }
 
-function roomMemberError(template: RoomTemplate, agents: AgentDraft[]) {
+function roomMemberError(template: RoomTemplate, agents: AgentDraft[], reuse: boolean) {
+  if (reuse && template === "custom") return null;
   if (!agents.length || agents.length > 12 || agents.some((agent) => !agent.name.trim())) return "roomUx.memberNamesRequired";
   if (template === "project" && agents.filter((agent) => agent.role === "coordinator").length !== 1) return "roomUx.coordinatorRequired";
   return null;
 }
 
-export function RoomSidebarSection({ sessions, selectedSessionId, selectedRoomId, activeProjectRoot, initialRoomId, refreshKey, onSelectRoom, onInitialRestoreDone }: {
+export function RoomSidebarSection({ sessions, selectedSessionId, selectedRoomId, activeProjectRoot, initialRoomId, refreshKey, onSelectRoom, onSelectSession, onInitialRestoreDone }: {
+  onSelectSession?: (session: SessionInfo) => void;
   sessions: SessionInfo[]; selectedSessionId: string | null; selectedRoomId: string | null; activeProjectRoot?: string | null;
   initialRoomId?: string | null; refreshKey?: number; onSelectRoom: (room: CollaborationRoom, isRestore?: boolean) => void; onInitialRestoreDone?: () => void;
 }) {
   const { t, locale } = useI18n();
+  const label = useIdentityText();
+  const [identityView, setIdentityView] = useState<IdentityView>();
   const { collapsed, toggle } = useSectionDisclosure("rooms");
   const [rooms, setRooms] = useState<RoomWithSummary[]>([]);
   const [open, setOpen] = useState(false);
@@ -180,7 +187,9 @@ export function RoomSidebarSection({ sessions, selectedSessionId, selectedRoomId
     catch { /* The form still works when browser storage is unavailable. */ }
   }, [agents, cwd, description, name, open, reuse, selectedIds, template]);
 
-  const openCreate = () => {
+  const openCreate = () => setIdentityView("group");
+  const openAdvanced = () => {
+    setIdentityView(undefined);
     const selected = sessions.find((session) => session.id === selectedSessionId);
     const project = activeProjectRoot ?? selected?.projectRoot ?? selected?.cwd ?? "";
     const previous = readRoomDraft(submissionKey);
@@ -260,7 +269,7 @@ export function RoomSidebarSection({ sessions, selectedSessionId, selectedRoomId
     } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); refreshRooms.current(); }
     finally { setBusy(false); }
   };
-  const memberError = roomMemberError(template, agents);
+  const memberError = roomMemberError(template, agents, reuse);
   const canCreateRoom = !memberError && (!reuse || sessions.some((session) => selectedIds.includes(session.id)));
   const roleLabel = (role?: TeamAgentRole) => t(`roomUx.${role === "coordinator" ? "lead" : role ?? "participant"}`);
   const roleHint = (role?: TeamAgentRole) => t(
@@ -321,7 +330,16 @@ export function RoomSidebarSection({ sessions, selectedSessionId, selectedRoomId
     return loading ? <p className={styles.loading} role="status">{t("roomUx.loadingGroups")}</p> : <button type="button" className={styles.empty} onClick={openCreate}>{t("roomUx.noGroups")}<AliIcon name="plus" size={13} /></button>;
   };
 
-  return <section className={sidebarStyles.chatSection} aria-label={t("roomUx.groups")}>
+  return <>
+    {onSelectSession && <button type="button" className={identityStyles.launcher} onClick={() => setIdentityView("directory")}>
+      <AliIcon name="robot" size={18}/>{label("directory")}<AliIcon name="chevron-right" size={13}/>
+    </button>}
+    {identityView && <IdentityPanel mode={identityView} cwd={activeProjectRoot} close={() => setIdentityView(undefined)}
+      onDirect={onSelectSession} onAdvanced={openAdvanced} onRoom={saved => {
+        setRooms(previous => [saved, ...previous.filter(item => item.id !== saved.id)]);
+        onSelectRoom(saved);
+      }}/>}
+    <section className={sidebarStyles.chatSection} aria-label={t("roomUx.groups")}>
     <div className={`${sidebarStyles.sectionLabel} ${sidebarStyles.projectsHeader}`}>
       <button type="button" className={sidebarStyles.projectsHeaderToggle} onClick={toggle} aria-expanded={!collapsed}>
         <span>{t("roomUx.groups")}</span><AliIcon name="chevron-right" size={11} className={collapsed ? undefined : sidebarStyles.projectsHeaderChevronOpen} />
@@ -370,5 +388,6 @@ export function RoomSidebarSection({ sessions, selectedSessionId, selectedRoomId
       </section>
     </div>, document.body) : null}
     {picker ? <DirectoryPicker onCancel={() => setPicker(false)} onSelect={(path) => { edit(); setCwd(path); if (!name.trim()) setName(`${basename(path)} 协作群`); setPicker(false); }} /> : null}
-  </section>;
+    </section>
+  </>;
 }

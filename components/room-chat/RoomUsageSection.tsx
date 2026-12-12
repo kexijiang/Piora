@@ -2,6 +2,8 @@
 
 import type { RoomUsageSummary } from "@/lib/room-types";
 import { useI18n } from "@/hooks/useI18n";
+import { RoomDelegates } from "../identities/Collaboration";
+import { useIdentityText } from "../identities/labels";
 import styles from "../RoomWorkspace.module.css";
 
 export function formatCompactTokens(tokens: number): string {
@@ -39,6 +41,7 @@ export function RoomUsagePill({
 
 export function RoomUsageSection({ usage }: { usage: RoomUsageSummary | null }) {
   const { t } = useI18n();
+  const text = useIdentityText();
   if (!usage || usage.totals.totalTokens <= 0) {
     return (
       <section className={styles.usageSection}>
@@ -58,6 +61,7 @@ export function RoomUsageSection({ usage }: { usage: RoomUsageSummary | null }) 
         </span>
       </div>
       <div className={styles.usageStatsRow}>
+        {usage.totals.hasUnknownCost && <span className={styles.badge}>{text(usage.totals.hasKnownCost ? "partialCost" : "unknownCost")}</span>}
         <span className={styles.badge}>{t("roomUx.usageTurns", { count: usage.totals.turns })}</span>
         {usage.totals.cacheHitRate > 0 ? (
           <span className={styles.badge}>{t("roomUx.usageCacheRate", { rate: usage.totals.cacheHitRate })}</span>
@@ -82,6 +86,7 @@ export function RoomUsageSection({ usage }: { usage: RoomUsageSummary | null }) 
                 <div className={styles.usageBarTrack}>
                   <div className={styles.usageBarFill} style={{ width: `${share}%` }} />
                 </div>
+                <RoomDelegates member={member}/>
               </li>
             );
           })}

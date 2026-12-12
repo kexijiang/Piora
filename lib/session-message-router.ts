@@ -227,11 +227,20 @@ export class SessionMessageRouter {
         continue;
       }
       if (command.status === "dispatching") {
+        if (command.source === "system" && command.idempotencyKey.startsWith("automation:")) {
+          await this.transition(command, "interrupted", {
+            errorCode: "RUN_INTERRUPTED", errorMessage: "Automation dispatch was not confirmed. Check its effects before retrying.",
+          });
+          continue;
+        }
         command.status = "queued";
         command.taskTiming = null;
         await this.store.appendStatus(command, "queued", { queuedAt: Date.now(), taskTiming: null });
       }
       if (command.status === "accepted" || command.status === "queued") {
+        // Restoring a chat (or a different schedule sharing the chat) must not
+        // restart a job before its own definition and receipt are reconciled.
+        if (command.source === "system" && command.idempotencyKey.startsWith("automation:")) continue;
         try { getSessionInboxRegistry().enqueue(command); } catch { /* a later receipt will report a full inbox */ }
       }
     }
@@ -358,13 +367,19 @@ export class SessionMessageRouter {
     finally { if (this.pendingSubmissions.get(key) === operation) this.pendingSubmissions.delete(key); }
   }
 
-  async findSubmissionReceipt(sessionId: string, idempotencyKey: string): Promise<DispatchReceipt | undefined> {
+  async findSubmissionReceipt(sessionId: string, idempotencyKey: string, resumeAutomationId?: string): Promise<DispatchReceipt | undefined> {
     const pending = this.pendingSubmissions.get(submissionKey(sessionId, idempotencyKey));
     if (pending) return { ...await pending, idempotent: true };
     await this.ensureLoaded(sessionId);
     const command = await this.submissionCommand(sessionId, idempotencyKey);
     if (!command) return undefined;
     await this.commandDurability.get(command.commandId);
+    if (resumeAutomationId && resumeAutomationId === command.commandId &&
+        command.source === "system" && command.idempotencyKey.startsWith("automation:") &&
+        (command.status === "queued" || command.status === "accepted") &&
+        !this.inbox(sessionId).queue.some(item => item.commandId === command.commandId)) {
+      getSessionInboxRegistry().enqueue(command);
+    }
     if (!TERMINAL_STATUSES.has(command.status)) void this.drain(sessionId);
     return {
       accepted: true,
@@ -375,6 +390,12 @@ export class SessionMessageRouter {
       ...(command.runId ? { runId: command.runId } : {}),
       ...(command.attachedRunId ? { attachedRunId: command.attachedRunId } : {}),
     };
+  }
+
+  /** Read a receipt without reconstructing an inbox or starting any work. */
+  async readSubmission(sessionId: string, idempotencyKey: string): Promise<SessionCommandRecord | undefined> {
+    const command = await this.submissionCommand(sessionId, idempotencyKey);
+    return command && { ...command };
   }
 
   async hasOtherPendingSubmission(sessionId: string, prefix: string, idempotencyKey: string): Promise<boolean> {

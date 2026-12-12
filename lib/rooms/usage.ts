@@ -2,9 +2,11 @@ import { createReadStream, statSync } from "node:fs";
 import { createInterface } from "node:readline";
 import type { RoomMemberUsageSummary, RoomUsageSummary } from "../room-types";
 import { resolveSessionPath } from "../session-reader";
+import { listSubagentRecords } from "../subagent-store";
 import { getRoom } from "./storage";
 
 interface SessionUsageScan {
+  hasUnknownCost?: boolean;
   input: number;
   output: number;
   cacheRead: number;
@@ -105,6 +107,7 @@ export async function scanSessionUsageWithCost(filePath: string): Promise<Sessio
           totals.costUsd += costTotal;
           if (costTotal > 0) totals.hasKnownCost = true;
         }
+        if (!nonNegativeNumber(costTotal)) totals.hasUnknownCost = true;
       } catch {
         // Tolerate partially written trailing lines.
       }
@@ -133,11 +136,38 @@ export async function getRoomUsageSummary(
       let scan = emptyScan();
       try {
         const sessionPath = await resolvePath(member.binding.sessionId);
-        if (sessionPath) scan = await scanSessionUsageWithCost(sessionPath);
+        if (sessionPath) scan = { ...await scanSessionUsageWithCost(sessionPath) };
       } catch {
         scan = emptyScan();
       }
+      const collaborators: NonNullable<RoomMemberUsageSummary["collaborators"]> = [];
+      // One durable record per delegate already aggregates continuation attempts.
+      // Don't rescan child transcripts or add their token counts to cached scans.
+      if (member.identity) {
+        const records = listSubagentRecords(member.binding.sessionId);
+        for (const record of records) {
+          if (record.assignment?.roomId !== room.id) continue;
+          const usage = record.assignmentUsage;
+          const cost = nonNegativeNumber(usage?.costUsd);
+          const tokens = nonNegativeNumber(record.totalTokens);
+          for (const key of ["input", "output", "cacheRead", "cacheWrite", "turns"] as const) {
+            scan[key] += nonNegativeNumber(usage?.[key]);
+          }
+          scan.totalTokens += tokens;
+          scan.costUsd += cost;
+          scan.hasKnownCost ||= cost > 0;
+          scan.hasUnknownCost ||= tokens > 0 && (!cost || usage?.unknownCost === true);
+          collaborators.push({
+            agentId: record.agentId, agentType: record.agentType.slice(0, 200),
+            description: record.description.slice(0, 160), status: record.status, startedAt: record.startedAt,
+            totalTokens: tokens, costUsd: usage?.unknownCost || !cost ? undefined : cost,
+            messageId: record.assignment.messageId,
+          });
+        }
+      }
       return {
+        ...(collaborators.length && { collaborators: collaborators.slice(-60) }),
+        hasUnknownCost: scan.hasUnknownCost,
         memberId: member.memberId,
         memberName: member.profile.name,
         sessionId: member.binding.sessionId,
@@ -163,9 +193,10 @@ export async function getRoomUsageSummary(
       totalTokens: acc.totalTokens + item.totalTokens,
       costUsd: acc.costUsd + item.costUsd,
       hasKnownCost: acc.hasKnownCost || item.hasKnownCost,
+      hasUnknownCost: acc.hasUnknownCost || !!item.hasUnknownCost,
       turns: acc.turns + item.turns,
     }),
-    { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, costUsd: 0, hasKnownCost: false, turns: 0 },
+    { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, costUsd: 0, hasKnownCost: false, hasUnknownCost: false, turns: 0 },
   );
 
   return {

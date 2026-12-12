@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { assignmentFor, checkCapacity, measureAssignments } from "./identities/assignments.ts";
 import { readSubagentSettings } from "./subagent-settings.ts";
 import { listSubagentProfilesSafe } from "./subagents/profile-manager.ts";
 import { listSubagentRecords, saveSubagent } from "./subagent-store.ts";
@@ -10,6 +11,7 @@ import {
   type SubagentProfile,
   type SubagentRecord,
   type SubagentSettings,
+  type Assignment,
 } from "./subagent-types.ts";
 
 export interface SubagentActivityUpdate {
@@ -23,6 +25,48 @@ export interface SubagentDriver {
   changed?(record: SubagentRecord): void;
 }
 export class SubagentRuntime {
+  private collaborators?: SubagentProfile[];
+  private scope?: Omit<Assignment, "digest">;
+  private memberSessions: string[] = [];
+  private offline = new Map<string, SubagentRecord[]>();
+  setCollaborators(profiles?: SubagentProfile[], scope?: Omit<Assignment, "digest">, members: string[] = []) {
+    this.memberSessions = members;
+    this.offline.clear();
+    this.collaborators = profiles;
+    this.scope = profiles && scope;
+  }
+  private *participants(): IterableIterator<SubagentRecord> {
+    yield* this.records.values();
+    if (!this.scope?.roomId) return;
+    for (const runtime of host.__pioraSubagents?.values() ?? []) {
+      if (runtime === this) continue;
+      this.offline.delete(runtime.parentSessionId);
+      for (const record of runtime.records.values()) {
+        if (record.assignment?.key === this.scope.key) yield record;
+      }
+    }
+    // An idle member may have been unloaded between handoffs. Count its
+    // receipts once for this turn, without activating its session.
+    for (const id of this.memberSessions) {
+      if (!id || id === this.parentSessionId || host.__pioraSubagents?.has(id)) continue;
+      if (!this.offline.has(id)) {
+        this.offline.set(id, listSubagentRecords(id).filter(r => r.assignment?.key === this.scope?.key));
+      }
+      for (const r of this.offline.get(id)!) yield r.status === "running" ? { ...r, status: "interrupted" } : r;
+    }
+  }
+  private cancelBudgetPeers(key: string) {
+    for (const runtime of new Set([this, ...host.__pioraSubagents?.values() ?? []])) {
+      for (const [id, task] of runtime.active) {
+        if (runtime.records.get(id)?.assignment?.key === key) task.controller.abort(new Error("Subagent token budget exhausted"));
+      }
+    }
+  }
+  private tokensSpent(record: SubagentRecord) {
+    return record.assignment
+      ? measureAssignments(this.participants(), record.assignment.key).tokens
+      : this.list().reduce((sum, item) => sum + item.totalTokens, 0);
+  }
   private records = new Map<string, SubagentRecord>();
   private active = new Map<string, { controller: AbortController; task: Promise<SubagentRecord> }>();
   private disposed = false;
@@ -51,7 +95,13 @@ export class SubagentRuntime {
   private profile(name: string, profileId?: string): SubagentProfile {
     const settings = this.settings();
     if (!settings.enabled || this.disposed) throw new Error("Subagents are disabled");
-    const allProfiles = listSubagentProfilesSafe(this.cwd).profiles;
+    const allProfiles = [...listSubagentProfilesSafe(this.cwd).profiles, ...(this.collaborators ?? [])];
+    if (this.collaborators && !profileId && /^expert:[^\r\n]{1,64}$/u.test(name)) {
+      const base = this.profile("general-purpose");
+      return { ...base, id: undefined, aliases: [], name,
+        disallowedTools: [...(base.disallowedTools ?? []), "piora_room"],
+        systemPrompt: base.systemPrompt + "\nTemporary assignment: " + name.slice(7) + ". Report findings and evidence only for this task." };
+    }
     if (profileId) {
       const byId = allProfiles.find(profile => profile.id === profileId);
       if (!byId) {
@@ -78,8 +128,20 @@ export class SubagentRuntime {
   async launch(input: SubagentLaunch, toolCallId: string, signal?: AbortSignal): Promise<SubagentRecord> {
     const profile = this.profile(input.subagent_type ?? "general-purpose");
     if (!input.description?.trim() || input.description.length > 500 || !input.prompt?.trim() || input.prompt.length > 100_000) throw new TypeError("Provide a description and a bounded task prompt");
+    const assignment = this.scope && assignmentFor(this.scope, profile.id ?? profile.name, input.prompt);
+    if (assignment) {
+      for (const prior of this.participants()) {
+        if (prior.assignment?.key !== assignment.key) continue;
+        const sameReceipt = prior.parentSessionId === this.parentSessionId && prior.parentToolCallId === toolCallId;
+        if (!sameReceipt && prior.assignment.digest !== assignment.digest) continue;
+        if (prior.parentSessionId !== this.parentSessionId) throw new Error("Another member has already requested this work. Coordinate instead of duplicating it.");
+        if (prior.assignment.digest !== assignment.digest) throw new Error("Tool call ID already used for another assignment.");
+        return this.output(prior.agentId, true, signal);
+      }
+    }
     const record: SubagentRecord = {
       version: 1,
+      ...(assignment && { assignment }),
       agentId: `agent_${randomUUID()}`,
       parentSessionId: this.parentSessionId,
       parentToolCallId: toolCallId,
@@ -88,7 +150,9 @@ export class SubagentRuntime {
       description: input.description,
       prompt: input.prompt,
       status: "running",
-      background: (input.run_in_background ?? profile.background) === true,
+      // A personal handoff is part of this turn. Wait for its result so cancelling
+      // the parent stops all participants and there is only one final delivery.
+      background: !this.collaborators && (input.run_in_background ?? profile.background) === true,
       startedAt: Date.now(),
       result: "",
       totalTokens: 0,
@@ -98,6 +162,7 @@ export class SubagentRuntime {
   }
   async continue(id: string, prompt: string, signal?: AbortSignal): Promise<SubagentRecord> {
     const record = this.get(id), profile = this.profile(record.agentType, record.profileId);
+    if (record.assignment?.roomId && this.scope?.key !== record.assignment.key) throw new Error("Start a fresh assignment for this room request.");
     if (!prompt?.trim() || prompt.length > 100_000) throw new TypeError("Provide a bounded message");
     if (this.active.has(id)) throw new Error("Subagent is running; wait for its result before continuing");
     if (!record.childSessionFile) throw new Error("Subagent has no saved context to continue");
@@ -115,7 +180,8 @@ export class SubagentRuntime {
     if (!settings.enabled || this.disposed) throw new Error("Subagents are disabled");
     parentSignal?.throwIfAborted();
     if (this.active.size >= settings.maxConcurrency) throw new Error(`Subagent concurrency limit (${settings.maxConcurrency}) reached. Wait for an existing task.`);
-    if (settings.maxTokens > 0 && this.list().reduce((sum, item) => sum + item.totalTokens, 0) >= settings.maxTokens) {
+    if (record.assignment) checkCapacity(this.participants(), record.assignment.key, settings);
+    if (settings.maxTokens > 0 && this.tokensSpent(record) >= settings.maxTokens) {
       throw new Error("Subagent token budget exhausted");
     }
     const controller = new AbortController();
@@ -140,7 +206,8 @@ export class SubagentRuntime {
           this.persist(record);
           const current = this.settings();
           if (!current.enabled) controller.abort(new Error("Subagents were disabled"));
-          if (current.maxTokens > 0 && this.list().reduce((sum, item) => sum + item.totalTokens, 0) >= current.maxTokens) {
+          if (current.maxTokens > 0 && this.tokensSpent(record) >= current.maxTokens) {
+            if (record.assignment) this.cancelBudgetPeers(record.assignment.key);
             controller.abort(new Error("Subagent token budget exhausted"));
           }
         });

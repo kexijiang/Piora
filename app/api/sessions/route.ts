@@ -16,6 +16,7 @@ import { listSubagentParents } from "@/lib/subagent-store";
 import { getAutomationStore } from "@/lib/automation-store";
 import { readSessionFlags } from "@/lib/session-flags";
 import { readActivityPreviews } from "@/lib/session-index/activity-preview";
+import { withDirectIdentities } from "@/lib/identities/store";
 
 const SIDEBAR_PAGE_SIZE = 400;
 
@@ -74,9 +75,9 @@ export async function GET(request: Request) {
       (catalog ? Promise.resolve(catalog) : listAllSessions()).then(withUnpersistedSessions),
       listManagedRoomSessionIds(),
     ]);
-    const sessions = allSessions.filter((session) =>
+    const sessions = withDirectIdentities(allSessions.filter((session) =>
       !roomSessions.has(session.id) && isSessionVisibleInAgentRuntimeProfile(session.id, runtimeProfile, profileStore)
-    );
+    ));
     if (previewIds) {
       const flags = readSessionFlags();
       const targets = sessions.filter(session => previewIds.has(session.id) && !flags[session.id]?.archived);

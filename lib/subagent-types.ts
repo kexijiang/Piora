@@ -53,7 +53,17 @@ export interface SubagentProfileWarning {
   message: string;
 }
 export type SubagentStatus = "running" | "completed" | "failed" | "cancelled" | "interrupted";
+export interface Assignment {
+  key: string;
+  roomId?: string;
+  messageId?: string;
+  digest: string;
+}
 export interface SubagentRecord {
+  assignment?: Assignment;
+  assignmentUsage?: {
+    input: number; output: number; cacheRead: number; cacheWrite: number; turns: number; costUsd: number; unknownCost: boolean;
+  };
   version: 1; agentId: string; parentSessionId: string; parentToolCallId: string;
   agentType: string; profileId?: string; description: string; prompt: string;
   childSessionId?: string; childSessionFile?: string; model?: string;

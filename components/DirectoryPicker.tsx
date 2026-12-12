@@ -41,11 +41,13 @@ function DriveIcon() {
 interface Props {
   onCancel: () => void;
   onSelect: (path: string) => void;
+  initialPath?: string;
+  clearSelection?: { label: string; onClear: () => void };
   busy?: boolean;
   error?: string | null;
 }
 
-export function DirectoryPicker({ onCancel, onSelect, busy = false, error }: Props) {
+export function DirectoryPicker({ onCancel, onSelect, busy = false, error, initialPath, clearSelection }: Props) {
   const { t } = useI18n();
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   const [currentPath, setCurrentPath] = useState("");
@@ -76,8 +78,8 @@ export function DirectoryPicker({ onCancel, onSelect, busy = false, error }: Pro
 
   useEffect(() => {
     setPortalTarget(document.body);
-    void navigateTo();
-  }, [navigateTo]);
+    void navigateTo(initialPath || undefined);
+  }, [navigateTo, initialPath]);
 
   const handlePathSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -177,6 +179,9 @@ export function DirectoryPicker({ onCancel, onSelect, busy = false, error }: Pro
         </div>
 
         <div className="directory-picker-footer" style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 10, flexShrink: 0, padding: "10px 18px", borderTop: "1px solid var(--border)" }}>
+          {clearSelection && <button className="directory-picker-action" type="button" disabled={busy}
+            onClick={clearSelection.onClear} style={{ marginRight: "auto", background: "none", color: "var(--accent)", border: 0,
+              padding: "6px 0", cursor: busy ? "default" : "pointer" }}>{clearSelection.label}</button>}
           <button className="directory-picker-action" type="button" onClick={onCancel} disabled={busy} style={{ padding: "6px 14px", border: "1px solid var(--border)", borderRadius: "var(--radius-control)", background: "none", color: "var(--text-muted)", cursor: busy ? "default" : "pointer", fontSize: "var(--text-base)" }}>{t("i18n.cancel")}</button>
           <button
             className="directory-picker-action"

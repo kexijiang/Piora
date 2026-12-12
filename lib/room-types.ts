@@ -3,6 +3,7 @@ import type {
   RoomMemberV3,
   TeamAgentRole,
 } from "./team-types";
+import type { IdentityTone } from "./identities/types";
 
 export const ROOM_SCHEMA_VERSION = 3 as const;
 export type RoomMemberRole = TeamAgentRole;
@@ -186,6 +187,7 @@ export interface RoomMessage {
     name?: string;
     memberId?: string;
     identitySource?: "local_account" | "room_member" | "system";
+    identitySnapshot?: { tone: IdentityTone; pinnedModel?: string };
   };
   content: string;
   payload: RoomMessagePayloadMetadata;
@@ -296,6 +298,11 @@ export interface PrivateRoomNote {
 }
 
 export interface RoomMemberUsageSummary {
+  collaborators?: {
+    agentId: string; agentType: string; description: string; status: import("./subagent-types").SubagentStatus;
+    totalTokens: number; costUsd?: number; messageId?: string; startedAt: number;
+  }[];
+  hasUnknownCost?: boolean;
   memberId: string;
   memberName: string;
   sessionId: string;
@@ -314,6 +321,7 @@ export interface RoomUsageSummary {
   roomId: string;
   generatedAt: number;
   totals: {
+    hasUnknownCost?: boolean;
     input: number;
     output: number;
     cacheRead: number;

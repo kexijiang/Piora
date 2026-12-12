@@ -53,7 +53,8 @@ export async function POST(request: Request) {
       targetHandle = await validateTargetSession(body.target.sessionId);
     }
     const store = getAutomationStore();
-    const automation = await store.create(body);
+    const { automation, created } = await store.createWithReceipt(body, request.headers.get("X-Piora-Submission-Id") ?? undefined);
+    if (!created) return NextResponse.json({ automation }, { headers: { "Cache-Control": "no-store" } });
     if (automation.target.type === "session") {
       try {
         const handle = targetHandle ?? await validateTargetSession(automation.target.sessionId);

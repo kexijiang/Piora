@@ -5,6 +5,7 @@ import { invalidateModelsCache } from "../../models-cache";
 import { readRemovedProviders } from "../../removed-providers";
 import type { SessionRpcCommand } from "../../session-command-policy";
 import { clearPendingSessionModel } from "../../session-model-selection";
+import { markDirectModelChoice } from "../../identities/store";
 import { invalidateSessionListCache } from "../../session-reader";
 import type { RpcCommandHost } from "./host";
 
@@ -68,6 +69,7 @@ export async function handleSetModelCommand(host: RpcCommandHost, command: Sessi
   host.capabilities.reapplySessionCapabilities();
   host.persistSessionFile();
   clearPendingSessionModel(host.sessionId);
+  markDirectModelChoice(host.sessionId);
   invalidateModelsCache();
   invalidateSessionListCache();
   return { id: model.id, provider: model.provider, compacted };

@@ -8,14 +8,7 @@ import { AliIcon } from "./AliIcon";
 import { SettingsSwitch } from "./settings/SettingsPrimitives";
 import styles from "./AutomationPanel.module.css";
 
-const SCHEDULES = [
-  { id: "5m", rule: "RRULE:FREQ=MINUTELY;INTERVAL=5", labelKey: "automations.schedule.5m" },
-  { id: "15m", rule: "RRULE:FREQ=MINUTELY;INTERVAL=15", labelKey: "automations.schedule.15m" },
-  { id: "hourly", rule: "RRULE:FREQ=HOURLY;INTERVAL=1", labelKey: "automations.schedule.hourly" },
-  { id: "daily", rule: "RRULE:FREQ=DAILY;INTERVAL=1;BYHOUR=9;BYMINUTE=0", labelKey: "automations.schedule.daily" },
-  { id: "weekdays", rule: "RRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,FR;BYHOUR=9;BYMINUTE=0", labelKey: "automations.schedule.weekdays" },
-  { id: "weekly", rule: "RRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO;BYHOUR=9;BYMINUTE=0", labelKey: "automations.schedule.weekly" },
-] as const;
+import { SCHEDULES } from "@/lib/automations/schedules";
 
 interface AutomationPanelProps {
   automationId?: string | null;
@@ -304,7 +297,16 @@ export function AutomationPanel({ automationId, sessionId, sessionName, cwd, emb
       {!creating && detail ? <section className={styles.group}>
         <h3>{t("automations.history")}</h3>
         <div className={styles.runSummary}><span>{t("automations.nextRun")}</span><strong>{detail.automation.nextRunAt ? new Date(detail.automation.nextRunAt).toLocaleString(locale) : t("automations.none")}</strong></div>
-        {detail.runs.slice(0, 8).map((run) => <div className={styles.run} key={run.id}><span data-status={run.status}>{runLabel(run.status, t)}</span><time>{new Date(run.startedAt ?? run.createdAt).toLocaleString(locale)}</time>{run.error ? <small title={run.error}>{run.error}</small> : null}</div>)}
+        {detail.runs.slice(0, 8).map((run) => <div className={styles.run} key={run.id}>
+          <span data-status={run.status}>{runLabel(run.status, t)}</span>
+          <time>{new Date(run.startedAt ?? run.createdAt).toLocaleString(locale)}</time>
+          {run.caughtUpThrough && <small>{t("automations.caughtUp", {
+            from: new Date(run.scheduledFor).toLocaleString(locale), to: new Date(run.caughtUpThrough).toLocaleString(locale),
+          })}</small>}
+          {run.status === "interrupted" ? <small title={run.error}>{t("automations.checkPrevious")}</small>
+            : run.error ? <small title={run.error}>{run.error}</small>
+            : run.recoveredAt ? <small>{t("automations.recovered")}</small> : null}
+        </div>)}
         {detail.runs.length === 0 ? <div className={styles.noRuns}>{t("automations.noRuns")}</div> : null}
       </section> : null}
 

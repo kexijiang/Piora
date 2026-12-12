@@ -3,12 +3,16 @@
 import type { CollaborationRoom, RoomArtifact, RoomMember } from "@/lib/room-types";
 import type { TeamRunState } from "@/lib/team-types";
 import { memberAvatarTone } from "@/lib/rooms/blueprints";
+import { IdentityAvatar } from "./identities/IdentityAvatar";
+import type { IdentityTone } from "@/lib/identities/types";
 import { useI18n } from "@/hooks/useI18n";
 import { AliIcon } from "./AliIcon";
 import { roomRunPhaseKey, roomWaitingActionKey } from "./room-team/waiting-copy";
 import styles from "./RoomWorkspace.module.css";
 
-export function RoomAvatar({ member, name, role, user, small }: { member?: RoomMember; name?: string; role?: RoomMember["profile"]["role"]; user?: boolean; small?: boolean }) {
+export function RoomAvatar({ member, name, role, user, small, savedTone }: { member?: RoomMember; name?: string; role?: RoomMember["profile"]["role"]; user?: boolean; small?: boolean; savedTone?: IdentityTone }) {
+  const profileTone = savedTone ?? member?.identity?.tone;
+  if (!user && profileTone) return <IdentityAvatar tone={profileTone} size={small ? 25 : 34}/>;
   const label = name ?? member?.profile.name ?? "π";
   const resolvedRole = user ? "user" : role ?? member?.profile.role ?? "participant";
   const tone = !user && resolvedRole === "participant"

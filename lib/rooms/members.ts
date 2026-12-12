@@ -242,6 +242,7 @@ export function addRoomMember(roomId: string, input: {
 
 export function addManagedRoomMember(roomId: string, input: {
   memberId: string;
+  identity?: RoomMember["identity"];
   profile: TeamAgentProfile;
   binding: TeamAgentBinding;
   requestedBy: string;
@@ -250,7 +251,7 @@ export function addManagedRoomMember(roomId: string, input: {
   withRoomLockSync(roomId, () => {
     const room = getRoom(roomId);
     requireCoordinator(room, input.requestedBy);
-    if (room.members.some((member) => member.memberId === input.memberId)) {
+    if (room.members.some((member) => member.memberId === input.memberId || (input.identity && member.identity?.id === input.identity.id))) {
       throw new Error("该智能体已存在于协作空间中。");
     }
     if (room.members.some((member) => member.binding.sessionId === input.binding.sessionId)) {
@@ -265,6 +266,7 @@ export function addManagedRoomMember(roomId: string, input: {
     if (binding.projectRoot) binding.projectRoot = resolve(binding.projectRoot);
     const member = attachMemberAliases({
       memberId: input.memberId,
+      ...(input.identity ? { identity: input.identity } : {}),
       profile,
       binding,
       joinedAt: Date.now(),

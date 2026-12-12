@@ -11,6 +11,7 @@ import {
   type TaskStatus,
 } from "@/lib/task-status";
 import type { SessionInfo } from "@/lib/types";
+import { IdentityAvatar } from "../identities/IdentityAvatar";
 import { AliIcon } from "../AliIcon";
 import { cancelSessionPrefetch, prefetchSession } from "@/lib/session-prefetch";
 import { TaskContextMenu, type SessionMoveTarget } from "./TaskContextMenu";
@@ -124,7 +125,9 @@ export const TaskRow = memo(function TaskRow({
     fallbackRuntime: isRunning ? "running" : "idle",
   });
   const taskStatusPresentationKey = getTaskStatusPresentationKey(taskStatus);
-  const title = session.name || session.firstMessage || t("sidebar.newConversation");
+  const topic = session.identity && session.messageCount > 0 && session.name === session.identity.name
+    ? session.firstMessage.trim().split("\n")[0] : "";
+  const title = topic ? session.name + " · " + topic : session.name || session.firstMessage || t("sidebar.newConversation");
 
   useEffect(() => {
     const viewport = titleViewportRef.current;
@@ -251,6 +254,7 @@ export const TaskRow = memo(function TaskRow({
       >
         {deleteError && <span role="alert" className={styles.mutationError}>{t("trash.failed", { error: deleteError })}</span>}
         {depth > 0 ? <AliIcon name="fork" size={10} style={{ color: "var(--text-dim)" }} /> : null}
+        {session.identity && <IdentityAvatar tone={session.identity.tone} size={20}/>}
         <div style={{ flex: 1, minWidth: 0 }}>
           <div
             style={{ display: "flex", alignItems: "center", gap: 5, minWidth: 0, marginRight: actionsVisible ? actionWidth : 0, fontSize: "var(--text-sm)", fontWeight: isSelected ? 500 : 400, lineHeight: 1.4, color: "var(--text)" }}
@@ -364,7 +368,7 @@ export const TaskRow = memo(function TaskRow({
           onClose={onCloseMenu}
         />
       )}
-      {renaming && <TaskRenameDialog sessionId={session.id} title={title} onRenamed={onRenamed} onClose={() => setRenaming(false)} />}
+      {renaming && <TaskRenameDialog sessionId={session.id} title={session.name || title} onRenamed={onRenamed} onClose={() => setRenaming(false)} />}
     </>
   );
 });

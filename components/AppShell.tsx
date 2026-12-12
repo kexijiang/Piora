@@ -84,6 +84,8 @@ import { dispatchFocusSideChatComposer, isSideChatTab } from "./side-chat/side-c
 import sideChatStyles from "./side-chat/SideChat.module.css";
 import { extractEarlySessionTitleQuery } from "@/lib/session-title-prompt";
 import { readSessionTitleModel, readSessionTitlePrompt } from "@/lib/session-title-settings";
+import { useProfileChanges } from "./identities/profileChanges";
+import { DirectTitle } from "./identities/ConversationIdentity";
 import { isProjectlessChatCwd } from "@/lib/projectless-chat-path";
 import { fetchSessionMetadata } from "@/lib/session-catalog-client";
 import type { SessionCapabilitiesState } from "@/lib/session-capabilities";
@@ -293,6 +295,7 @@ export function AppShell() {
   );
   const [initialCwdError, setInitialCwdError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  useProfileChanges(setSelectedSession, setRefreshKey);
   const [sessionKey, setSessionKey] = useState(0);
   const [explorerRefreshKey, setExplorerRefreshKey] = useState(0);
   const [modelsRefreshKey, setModelsRefreshKey] = useState(0);
@@ -1818,7 +1821,7 @@ export function AppShell() {
   const showChat = selectedSession !== null || effectiveNewSessionCwd !== null;
   const showRoom = selectedRoom !== null;
   const showConversation = showChat || showRoom;
-  const isProjectlessSurface = isProjectlessConversation || (
+  const isProjectlessSurface = isProjectlessConversation || isProjectlessChatCwd(selectedRoom?.projectRoot) || (
     !selectedRoom
     && !selectedSession
     && effectiveNewSessionCwd === null
@@ -2246,7 +2249,7 @@ export function AppShell() {
       onInitialRoomRestoreDone={handleInitialRestoreDone}
       refreshKey={refreshKey}
       onSessionDeleted={handleSessionDeleted}
-      selectedCwd={isProjectlessConversation ? null : selectedRoom?.projectRoot ?? selectedSession?.cwd ?? newSessionCwd ?? null}
+      selectedCwd={isProjectlessSurface ? null : selectedRoom?.projectRoot ?? selectedSession?.cwd ?? newSessionCwd ?? null}
       activeProjectRoot={currentProjectPath}
       onCwdChange={handleCwdChange}
       onOpenSettings={openSettings}
@@ -2610,6 +2613,8 @@ export function AppShell() {
             {showConversation || settingsDialogOpen ? <span className="app-topbar-title-separator" aria-hidden="true">/</span> : null}
             {settingsDialogOpen ? (
               <span className="app-topbar-title-path">{translate("sidebar.settings")}</span>
+            ) : showConversation && !selectedRoom && selectedSession?.identity ? (
+              <DirectTitle refresh={explorerRefreshKey} onAutomation={openAutomation} key={selectedSession.id} session={selectedSession} onDirect={handleSelectSession} onRoom={handleSelectRoom}/>
             ) : showConversation ? (
               <span
                 className={`app-topbar-title-path${selectedRoom || selectedSession?.name ? "" : " is-placeholder"}`}

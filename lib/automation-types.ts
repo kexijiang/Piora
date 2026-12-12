@@ -41,6 +41,10 @@ export interface AutomationRun {
   id: string;
   automationId: string;
   scheduledFor: number;
+  /** Last point included in a delayed, coalesced check. */
+  caughtUpThrough?: number;
+  definitionRevision?: number;
+  recoveredAt?: number;
   createdAt: number;
   startedAt?: number;
   completedAt?: number;

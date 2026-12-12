@@ -10,6 +10,7 @@ const jiti = createJiti(import.meta.url, {
   jsx: { runtime: "automatic" },
   tsconfigPaths: true,
   alias: {
+    "./IdentityPanel.module.css": fileURLToPath(new URL("../lib/css-module-test-stub.mjs", import.meta.url)),
     "../settings/SettingsPrimitives.module.css": fileURLToPath(new URL("../lib/css-module-test-stub.mjs", import.meta.url)),
     "./ImageUnsupportedNotice.module.css": fileURLToPath(new URL("../lib/css-module-test-stub.mjs", import.meta.url)),
     "./SubagentTaskCard.module.css": fileURLToPath(new URL("../lib/css-module-test-stub.mjs", import.meta.url)),
@@ -59,6 +60,26 @@ test("delegation tools render an owned task card with its real completion status
   assert.match(html, /data-subagent-status="completed"/);
   assert.match(html, /Read the client/); assert.match(html, /Explore/); assert.match(html, /3s/);
   assert.match(html, /aria-expanded="false"/);
+});
+
+test("named assignments share a disclosure without dropping individual failures or grouping across an answer", () => {
+  const call = (id, type) => ({ type: "toolCall", toolCallId: id, toolName: "Agent", input: { description: "检查" + id, subagent_type: type } });
+  const first = call("a", "@小满-fe093a51"), second = call("b", "expert:交互");
+  const render = (content, failed) => renderMessage({ role: "assistant", content }, {
+    sessionId: "owner",
+    toolResults: new Map([first, second].map(({ toolCallId }) => [toolCallId, {
+      role: "toolResult", toolCallId, isError: failed === toolCallId, content: "检查" + toolCallId,
+    }])),
+  });
+  const ok = render([first, second]);
+  assert.match(ok, /data-collaboration-group="2"/);
+  assert.match(ok, /协作完成|Collaboration complete/);
+  assert.match(ok, /小满[、, ]+交互/);
+  assert.doesNotMatch(ok, /expert:|fe093a51/);
+  assert.match(render([first, second], "b"), /data-state="issue"/);
+  assert.match(render([first, second], "b"), /role="alert"/);
+  assert.doesNotMatch(render([first, { type: "text", text: "请确认" }, second]), /data-collaboration-group/);
+  assert.doesNotMatch(render([first, call("b", "Explore")]), /data-collaboration-group/);
 });
 
 test("command cards expose exit-code conflicts, warnings and unknown receipts without guessing from output zero", () => {

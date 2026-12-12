@@ -33,6 +33,7 @@ import { readSideChatMetaFromEntries } from "../side-chat/store";
 import type { SideChatMetaEntry } from "../side-chat/types";
 import { StreamingMetricsTracker } from "../streaming-metrics";
 import { createSubagentDriver } from "../subagent-driver";
+import { settingsForSession } from "../identities/delegation";
 import { bindSubagentRuntime, SubagentRuntime } from "../subagent-runtime";
 import { projectSubagentDetail, type SubagentRecord } from "../subagent-types";
 import type { SessionSystemPromptBinding, SystemPromptSelection } from "../system-prompt-types";
@@ -606,7 +607,7 @@ export class AgentSessionWrapper {
   start(): void {
     if (!this.permissionParent && !this.sideChatMeta && this.runtimeProfile === "normal" && !this.notesOnly) {
       if (!registeredSessionStarter) throw new Error("RPC session starter is not registered.");
-      this.subagents = new SubagentRuntime(this.sessionId, this.cwd, createSubagentDriver(this, registeredSessionStarter));
+      this.subagents = new SubagentRuntime(this.sessionId, this.cwd, createSubagentDriver(this, registeredSessionStarter), () => settingsForSession(this.sessionId));
       this.onDestroy(bindSubagentRuntime(this.subagents));
     }
     this.unsubscribe = this.inner.subscribe((event: AgentEvent) => {

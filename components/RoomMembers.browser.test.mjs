@@ -28,6 +28,7 @@ let room={id:"room",name:"写作群",projectRoot:"F:/fixture",workspace:{mode:"m
 window.requests=[];
 window.fetch=async(url,options={})=>{
   const body=options.body ? JSON.parse(options.body) : null;
+  if(url==="/api/identities") return Response.json({identities:[]});
   if(body) window.requests.push({url,body});
   if(options.method === "PATCH") {
     if(window.failSave) return new Response(JSON.stringify({error:{message:"保存失败，请重试"}}),{status:500});
@@ -60,6 +61,7 @@ createRoot(document.getElementById("root")).render(<App/>);`);
     await page.goto("https://room-members.test/");
     await page.getByRole("button", { name: "群聊", exact: true }).hover();
     await page.getByRole("button", { name: "新建群聊", exact: true }).click();
+    await page.getByRole("button", { name: "高级建群", exact: true }).click();
     assert.equal(await page.getByRole("button", { name: /自由群聊/ }).getAttribute("aria-pressed"), "true");
     assert.equal(await page.getByRole("combobox").count(), 0);
     await page.getByRole("textbox", { name: "成员名称 1", exact: true }).fill("小林");

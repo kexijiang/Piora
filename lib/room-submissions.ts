@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { ensureRoomSessionIsolation } from "./room-session-isolation";
 import { localRoomUserAuthor } from "./room-local-user";
+import { learnInRoom } from "./identities/memory";
 import { roomMessageAttribution, ROOM_SENDER_AUTHORITY_NOTE } from "./room-sender";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -416,6 +417,17 @@ async function runFastRouteForSubmission(
     });
     return decision;
   } catch (error) {
+    // Assignment happens before any member starts. A broken classification
+    // response in an ordinary identity group need not strand the user's message.
+    // Never retry a dispatched action or reinterpret a cancellation.
+    if (room.coordination.mode === "manual" && coordinator?.identity && coordinator.binding.status === "ready"
+      && !controller.signal.aborted && !(error instanceof Error && error.name === "AbortError")) {
+      const reason = `未能自动选人，已交给${coordinator.profile.name}处理`;
+      emitRoomPresence(room.id, {
+        sessionId: coordinator.binding.sessionId, messageId: message.id, status: "completed", detail: reason,
+      });
+      return { mode: "direct", memberIds: [coordinator.memberId], reason };
+    }
     emitRoomPresence(room.id, {
       sessionId: coordinator.binding.sessionId,
       messageId: message.id,
@@ -609,6 +621,8 @@ export async function submitRoomMessage(roomId: string, input: RoomSubmissionInp
     const record: SavedSubmission = saved ?? { clientPromptId: input.clientPromptId, roomId, messageId: message.id, status: "accepted",
       intent: input.intent ?? "auto", targetMemberIds, commandIds: [], createdAt: message.createdAt, updatedAt: Date.now(), input: savedInput, requestHash, actorMemberId: actor!.memberId };
     record.status = "accepted"; delete record.error; writeRecord(record);
+    const linked = room.members.find(m => m.identity)?.identity;
+    if (!saved && linked && !slashCommand) learnInRoom(linked.id, room.id, input.content, message.id, message.createdAt);
     return { message, submission: record };
   };
   // Admission only needs this ID's receipt and the journal's own append lock.

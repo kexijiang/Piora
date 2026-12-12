@@ -9,6 +9,8 @@ import { allowFileRoot } from "./file-access";
 import { resolveProject } from "./worktree";
 import { TeamError } from "./team-errors";
 import type { TeamAgentRole } from "./team-types";
+import type { Identity } from "./identities/types";
+import { linkNewRoster } from "./identities/room-links";
 
 export const ROOM_TEAM_TEMPLATE = [
   { name: "阿策", role: "coordinator", description: "组织分工与汇总" },
@@ -38,7 +40,7 @@ export interface ManagedRoomInput {
 /** The creation receipt survives reloads and partially provisioned teams. */
 export async function createManagedRoom(input: ManagedRoomInput, dependencies = {
   provision: provisionTeamAgentSession, resolveProfile: resolveProvisionableTeamAgentProfile,
-}) {
+}, roster?: Identity[]) {
   if (!input || !["project", "custom"].includes(input.template)) throw new TeamError("TEAM_INVALID_INPUT", "请选择有效的团队模板。");
   if ((input.name !== undefined && typeof input.name !== "string") || (input.description !== undefined && typeof input.description !== "string")) throw new TeamError("TEAM_INVALID_INPUT", "群名称或说明无效。");
   if (typeof input.clientCreationId !== "string" || !/^[\w-]{8,160}$/u.test(input.clientCreationId)) throw new TeamError("TEAM_INVALID_INPUT", "创建标识无效。");
@@ -83,7 +85,8 @@ export async function createManagedRoom(input: ManagedRoomInput, dependencies = 
     && agents.every((agent, index) => agent.name.trim() === ROOM_TEAM_TEMPLATE[index].name
       && agent.role === ROOM_TEAM_TEMPLATE[index].role
       && !("roleDescription" in agent && agent.roleDescription?.trim()));
-  const fingerprintInput = { ...input, cwd, ...(usesDefaultRoster ? { agents: undefined } : {}) };
+  const fingerprintInput = { ...input, cwd, ...(usesDefaultRoster ? { agents: undefined } : {}),
+    ...(roster ? { name: undefined, agents: roster.map(person => person.id) } : {}) };
   const fingerprint = createHash("sha256").update(JSON.stringify(
     input.template === "project" && !usesDefaultRoster ? { projectRoster: fingerprintInput } : fingerprintInput,
   )).digest("hex");
@@ -126,6 +129,7 @@ export async function createManagedRoom(input: ManagedRoomInput, dependencies = 
         binding: { sessionId: `room-bootstrap-${memberId}`, cwd, projectRoot: project.projectRoot, managedByPiora: true, boundAt: Date.now(), status: "provisioning" },
         requestedBy: room.members.find((member) => member.memberId === room!.coordination.coordinatorMemberId)!.binding.sessionId });
     }
+    if (roster) room = linkNewRoster(room.id, receipt.memberIds, roster);
     allowFileRoot(cwd);
     const order = [...room.members].sort((a, b) => Number(b.profile.role === "coordinator") - Number(a.profile.role === "coordinator"));
     for (const member of order) {

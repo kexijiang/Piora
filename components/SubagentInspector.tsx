@@ -29,6 +29,7 @@ import {
   useLiveSubagentElapsed,
 } from "./subagents/format";
 import { SubagentTimeline } from "./subagents/SubagentTimeline";
+import { CollaboratorName } from "./identities/Collaboration";
 import styles from "./SubagentTaskCard.module.css";
 
 export { subagentElapsedSeconds };
@@ -520,7 +521,7 @@ export function SubagentInspector({
                   <span className={styles.statusDot} data-status={record.status} aria-hidden="true" />
                   <span>{t(`subagent.${record.status}`)}</span>
                 </span>
-                <span className={styles.chip}>{record.agentType}</span>
+                <span className={styles.chip}><CollaboratorName type={record.agentType}/></span>
                 <span className={styles.chip}>{t(record.background ? "subagent.background" : "subagent.foreground")}</span>
                 {record.model && (
                   <span className={`${styles.chip} ${styles.chipMono}`} title={record.model}>

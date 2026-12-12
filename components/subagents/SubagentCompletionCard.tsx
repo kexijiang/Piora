@@ -2,6 +2,7 @@
 
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useI18n } from "@/hooks/useI18n";
+import { CollaboratorName } from "../identities/Collaboration";
 import { ContinueSubagentContext, OpenSubagentContext } from "@/hooks/useSubagents";
 import { copyText } from "@/lib/clipboard";
 import type { SubagentDetail } from "@/lib/subagent-types";
@@ -91,7 +92,7 @@ export function SubagentCompletionCard({
             <div className={styles.completionHeading}>
               <div className={styles.completionTitleRow}>
                 <span className={styles.completionName}>{record.description}</span>
-                <span className={styles.chip}>{record.agentType}</span>
+                <span className={styles.chip}><CollaboratorName type={record.agentType}/></span>
                 <span className={styles.statusLabel} data-status={record.status}>
                   {t(`subagent.${record.status}`)}
                 </span>

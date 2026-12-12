@@ -8,14 +8,15 @@ import { getTeamRunStore } from "@/lib/team-run-store";
 import { teamApiError } from "@/lib/team-api";
 import { parseJsonWithinLimit } from "@/lib/bounded-json";
 import { ensureRoomSessionIsolation } from "@/lib/room-session-isolation";
+import { reconcileRoomList } from "@/lib/identities/rooms";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
     const sessionId = new URL(request.url).searchParams.get("sessionId") ?? undefined;
-    const rooms = listRooms(sessionId).map((snapshot) => {
-      const room = ensureRoomSessionIsolation(snapshot.id);
+    const isolated = listRooms(sessionId).map(snapshot => ensureRoomSessionIsolation(snapshot.id));
+    const rooms = reconcileRoomList(isolated).map(room => {
       const lastMessage = listRoomMessages(room.id, { limit: 20 }).filter((message) => message.author.kind !== "system" || message.kind === "question").at(-1);
       const activeRun = getTeamRunStore().listTeamRuns(room.id, { includeTerminal: false, limit: 1 })[0];
       return { ...room, summary: { lastMessage: lastMessage ? { content: lastMessage.content.slice(0, 100), author: lastMessage.author.name ?? "成员", seq: lastMessage.seq } : undefined,
