@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { listenForBrowser } from '../../../lib/http/browser-listener.mjs';
+import { prepareManualComposer } from '../manual-composer.mjs';
 
 const provider = 'navigation-fixture';
 const fixture = { chats: [], predictions: [], records: [] };
@@ -53,7 +55,7 @@ export const sendPredictionNavigation = {
         (body.model === 'chat' ? fixture.chats : fixture.predictions).push({ record, release });
       } catch (error) { if (!response.headersSent) response.writeHead(500); response.end(JSON.stringify({ error: { message: error.message } })); }
     });
-    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    await listenForBrowser(server, '127.0.0.1');
     registerCleanup(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
     const models = ['chat', 'prediction'].map(id => ({ id, name: `Navigation ${id}`, reasoning: false, input: ['text'], contextWindow: 128000, maxTokens: 4096, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }));
     await writeFile(join(paths.agent, 'models.json'), JSON.stringify({ providers: { [provider]: { api: 'openai-completions', baseUrl: `http://127.0.0.1:${server.address().port}/v1`, apiKey: 'local-fixture-only', models } } }));
@@ -90,6 +92,9 @@ export const sendPredictionNavigation = {
     let releaseSse;
     try {
       await step('prepare-two-synthetic-chats', async () => {
+        // Keep message sends isolated from suggestions and the separate
+        // late-prediction tests. Those explicitly enable a second model below.
+        await prepareManualComposer(page);
         // Read-only warm-up prevents cold dev compilation from consuming the UI hydration deadline.
         await page.evaluate(async ids => {
           for (const id of ids) for (const path of [
@@ -139,6 +144,8 @@ export const sendPredictionNavigation = {
       });
       await step('late-prediction-after-session-switch', async () => {
         await select('B'); await assertDraft('B', 'B preserved draft'); await input('B').fill('');
+        assert.equal(fixture.chats.length, 2);
+        assert.equal(fixture.predictions.length, 0);
         // Fixture preference setup; all acceptance/typing/switching actions are UI operations.
         await page.evaluate(provider => {
           localStorage.setItem('piora-input-prediction-v2', JSON.stringify({ enabled: true, model: { provider, modelId: 'prediction' }, timeoutMs: 120000 }));

@@ -14,7 +14,7 @@ export function prepareChatHistoryStructure(
   const toolResults = new Map<string, ToolResultMessage>();
   const userIndices = new Map<number, number>();
   const showTimestamps = new Set<number>();
-  const turnRequests = new Map<number, UserMessage>();
+  const turnRequests = new Map<number, { message: UserMessage; entryId?: string }>();
   const retryPrompts = new Map<number, { message: UserMessage; entryId?: string }>();
   let retryPrompt: { message: UserMessage; entryId?: string } | undefined;
   let lastUser = -1, lastAssistant = -1, lastTurn = -1;
@@ -33,7 +33,7 @@ export function prepareChatHistoryStructure(
       }
     }
     if (message.role === "assistant") lastAssistant = i;
-    if (message.role === "assistant" && retryPrompt && message.stopReason !== "toolUse") turnRequests.set(i, retryPrompt.message);
+    if (message.role === "assistant" && retryPrompt && message.stopReason !== "toolUse") turnRequests.set(i, retryPrompt);
     if (message.role === "assistant" && message.stopReason === "error" && retryPrompt) retryPrompts.set(i, retryPrompt);
   }
   if (lastAssistant >= 0) showTimestamps.add(lastAssistant);

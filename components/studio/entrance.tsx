@@ -3,6 +3,8 @@
 import { useEffect, useId, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import type { AgentMessage } from "@/lib/types";
+import { readReplyText } from "@/lib/session-index/reply-text";
+import { readProjectedUserText } from "@/lib/session-index/restore-user-content";
 import type { SessionProjectGroup } from "@/lib/session-project-groups";
 import { AliIcon } from "../AliIcon";
 import { BADGE, openStudio } from "./events";
@@ -60,13 +62,45 @@ function visibleText(message?: AgentMessage) {
     message.content.map(block => block.type === "text" ? block.text : "").filter(Boolean).join("\n");
 }
 
-export function SaveTurn({ question, reply, sessionId }: { question?: AgentMessage; reply: AgentMessage; sessionId?: string }) {
-  const { locale } = useI18n();
+export function SaveTurn({ question, questionId, reply, sessionId }: {
+  question?: AgentMessage; questionId?: string; reply: AgentMessage; sessionId?: string;
+}) {
+  const { locale, t } = useI18n();
+  const [saving, wait] = useState(false);
+  const [error, problem] = useState("");
   if (reply.role !== "assistant" || reply.stopReason === "error" || reply.stopReason === "aborted" ||
     reply.content.some(block => block.type === "toolCall") || !reply.content.some(block => block.type === "text" && block.text.trim())) return null;
   const label = locale === "zh-CN" ? "保存到工作室" : "Save to Studio";
-  return <button type="button" data-studio-capture="" className="message-delete-button" title={label}
-    aria-label={label} onClick={() => openStudio({ seed: { sessionId, text: visibleText(question), reply: visibleText(reply) } })}>
-    <AliIcon name="appstore-add" size={14} />
-  </button>;
+  const warning = locale === "zh-CN" ? "未能读取完整问答，请重试。" : "Could not read the complete exchange. Try again.";
+  return <>
+    <button type="button" data-studio-capture="" className="message-delete-button" title={label}
+      aria-label={label} disabled={saving} onClick={async event => {
+        const button = event.currentTarget;
+        if (saving) return;
+        if (!reply.deferredContent && !question?.deferredContent) {
+          openStudio({ seed: { sessionId, text: visibleText(question), reply: visibleText(reply) } });
+          return;
+        }
+        wait(true);
+        problem("");
+        try {
+          const id = question?.deferredEntryId || questionId;
+          let text = visibleText(question);
+          if (question?.role === "user" && question.deferredContent) {
+            if (!sessionId || !id) throw new Error(warning);
+            text = await readProjectedUserText(sessionId, id, question);
+          }
+          const fullReply = await readReplyText(sessionId, reply);
+          if (button.isConnected) openStudio({ seed: { sessionId, text, reply: fullReply } });
+        } catch {
+          problem(warning);
+        } finally {
+          wait(false);
+        }
+      }}>
+      <AliIcon name="appstore-add" size={14} />
+    </button>
+    {saving && <span role="status">{t("chat.loadingLongMessage")}</span>}
+    {error && <span role="alert">{error}</span>}
+  </>;
 }

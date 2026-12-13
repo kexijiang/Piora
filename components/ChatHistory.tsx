@@ -57,20 +57,20 @@ const NO_MODEL_CHANGES: ModelChange[] = [];
 const NO_OPERATIONS: ChatCommandView[] = [];
 
 const HistoryMessage = memo(function HistoryMessage({ originalMessage, turnRequest, allowActions, onBranch, onDeleteMessage, onInsertIntoMain, actionsDisabled, deleteDisabled, ...props }: MessageProps & {
-  turnRequest?: AgentMessage;
+  turnRequest?: { message: AgentMessage; entryId?: string };
   originalMessage: AgentMessage; allowActions: boolean; onBranch?: Props["onBranch"];
   onDeleteMessage?: Props["onDeleteMessage"]; onInsertIntoMain?: Props["onInsertIntoMain"]; actionsDisabled: boolean; deleteDisabled: boolean;
 }) {
   const { t } = useI18n();
   const { entryId, message, intermediate } = props;
-  const actions = useMemo(() => <>
+  const actions = useCallback((visible: AgentMessage) => <>
     {allowActions && !intermediate && entryId && message.role === "assistant" && !props.isStreaming ?
-      <SaveTurn question={turnRequest} reply={originalMessage} sessionId={props.sessionId} /> : null}
+      <SaveTurn key={JSON.stringify([props.sessionId,entryId,turnRequest?.entryId])} question={turnRequest?.message} questionId={turnRequest?.entryId} reply={originalMessage === message ? visible : originalMessage} sessionId={props.sessionId} /> : null}
     {onBranch && allowActions && entryId && (message.role === "user" || message.role === "assistant" && !intermediate && !message.content.some(block => block.type === "toolCall")) ?
       <button type="button" className="message-delete-button" disabled={actionsDisabled} title={t("i18n.branchFromHereTitle")} onClick={() => { void onBranch(entryId); }}><AliIcon name="fork" size={11} />{t("i18n.branchFromHere")}</button> : null}
-    {onInsertIntoMain && allowActions && message.role === "assistant" && !intermediate ?
+    {onInsertIntoMain && allowActions && visible.role === "assistant" && !intermediate ?
       <button type="button" className="message-delete-button" title={t("sideChat.insertToMain")} onClick={() => {
-        const text = message.content
+        const text = visible.content
           .filter((block): block is { type: "text"; text: string } => block.type === "text" && typeof block.text === "string")
           .map((block) => block.text)
           .join("\n")
@@ -79,7 +79,7 @@ const HistoryMessage = memo(function HistoryMessage({ originalMessage, turnReque
       }}><AliIcon name="arrowleft" size={11} />{t("sideChat.insertToMain")}</button> : null}
     {allowActions && onDeleteMessage && (entryId || message.role === "user" && message.clientPromptId) ? <DeleteMessageAction message={originalMessage} entryId={entryId} onDelete={onDeleteMessage} disabled={deleteDisabled} /> : null}
   </>, [onBranch, allowActions, entryId, message, intermediate, actionsDisabled, onInsertIntoMain, onDeleteMessage, originalMessage, deleteDisabled, t, props.isStreaming, props.sessionId, turnRequest]);
-  return <MessageView {...props} messageActions={actions} originalAssistantContent={
+  return <MessageView {...props} renderActions={actions} originalAssistantContent={
     originalMessage.role === "assistant" && originalMessage !== message ? originalMessage.content : undefined
   } />;
 });

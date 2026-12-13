@@ -53,6 +53,7 @@ export interface SessionPageOptions {
   deferThinking?: boolean;
   deferMedia?: boolean;
   deferPayloads?: boolean;
+  fitBranch?: boolean;
   timeline?: "all" | "page" | "none";
   priority?: "prefetch";
   signal?: AbortSignal;
@@ -194,7 +195,7 @@ function pageArguments(options: SessionPageOptions) {
     bytes: options.deferPayloads ? HISTORY_PAGE_BYTES - 16 * 1024 : HISTORY_PAGE_BYTES,
     includeCompacted: options.includeCompacted, timeline: options.timeline, sessionId: options.sessionId,
     deferThinking: options.deferThinking ?? true, deferMedia: options.deferMedia, deferPayloads: options.deferPayloads,
-    mediaRevision: undefined,
+    fitBranch: options.fitBranch, mediaRevision: undefined,
   };
 }
 

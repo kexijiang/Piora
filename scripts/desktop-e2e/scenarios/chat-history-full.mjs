@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
+import { prepareManualComposer } from "../manual-composer.mjs";
+import { listenForBrowser } from "../../../lib/http/browser-listener.mjs";
 
 const fixtures = new Map();
 const provider = "desktop-transcript-fixture";
@@ -45,7 +47,7 @@ async function prepareHeldReply(paths, registerCleanup) {
     response.once("close", () => { reply.pending = null; });
     emit({ role: "assistant", content: liveStart });
   });
-  await new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
+  await listenForBrowser(server, "127.0.0.1");
   registerCleanup(() => new Promise((resolve, reject) => {
     server.close(error => error ? reject(error) : resolve());
     server.closeAllConnections();
@@ -65,7 +67,7 @@ export const chatHistoryFull = {
   mode: "local-model-fixture",
   scope: "Windows Electron, the local Next.js service, synthetic SDK history and a held loopback model stream",
   coverage: ["direct scrolling to the earliest message, across a compaction", "render a complete long Markdown reply in chat", "switch immediately to another chat while history is held", "locate an older entry and return to latest", "open and read old messages while a response streams", "restart with the same profile"],
-  limits: ["real model providers", "non-Windows platforms", "release packages"],
+  limits: ["real model providers", "non-Windows platforms", "release packages", "prediction and quick replies disabled in this isolated profile"],
   async prepare({ paths, directory, report, registerCleanup }) {
     const id = randomUUID();
     const otherId = randomUUID();
@@ -105,6 +107,10 @@ export const chatHistoryFull = {
     const fixture = fixtures.get(directory);
     fixtures.delete(directory);
     assert.ok(fixture);
+    // The model here holds exactly one chat stream open. Keep separate
+    // prediction/suggestion requests out of this fixture. They have their
+    // own browser coverage and send-prediction-navigation desktop scenario.
+    await prepareManualComposer(page);
     const catalogURL = "/api/sessions/" + fixture.id;
     const evidence = {};
     const scroll = () => page.locator(".chat-scroll-container");
@@ -117,7 +123,7 @@ export const chatHistoryFull = {
     const paginationRequests = [];
     page.on("request", request => {
       const url = new URL(request.url());
-      if (url.pathname === catalogURL && (url.searchParams.has("older") || url.searchParams.has("around"))) {
+      if (url.pathname === catalogURL && (url.searchParams.has("older") || url.searchParams.has("around") || url.searchParams.has("newer"))) {
         paginationRequests.push(url.search);
       }
     });
@@ -179,10 +185,16 @@ export const chatHistoryFull = {
       await page.getByPlaceholder(query).fill("First milestone only");
       await page.getByPlaceholder(query).press("Escape");
       await page.getByPlaceholder(query).waitFor({ state: "hidden" });
-      const url = candidate => candidate.pathname === "/api/sessions/" + fixture.otherId && candidate.searchParams.get("view") === "transcript";
+      const url = candidate => candidate.pathname === "/api/sessions/" + fixture.otherId
+        && ["chat","transcript"].includes(candidate.searchParams.get("view"));
+      let held = false;
       let release;
       const gate = new Promise(resolve => { release = resolve; });
-      const pauseHistory = async route => { await gate; await route.continue(); };
+      const pauseHistory = async route => {
+        if (new URL(route.request().url()).searchParams.get("priority") !== "prefetch") held = true;
+        await gate;
+        await route.continue();
+      };
       await page.route(url, pauseHistory);
       try {
         await page.evaluate(id => {
@@ -208,6 +220,8 @@ export const chatHistoryFull = {
         assert.equal(firstFrame.sessionId, fixture.otherId);
         assert.equal(firstFrame.hasComposer, true);
         assert.equal(await page.getByRole("heading", { name: "Archived Markdown answer", exact: true }).count(), 0);
+        await waitUntil(() => held, "the target session's foreground history request to be held");
+        assert.equal(await page.getByText("Target conversation question", { exact: true }).count(), 0);
         await composer.fill("Draft typed before the history arrives");
         const originalComposer = await composer.elementHandle();
         release();
@@ -255,6 +269,7 @@ export const chatHistoryFull = {
       await scrollToOldest();
       assert.equal(await stop().isVisible(), true);
       assert.ok(fixture.reply.pending, "the SDK provider connection must still be open at the oldest message");
+      await page.locator('[data-chat-entry-id="00000002"]').getByText(longAnswerEnd,{exact:true}).waitFor();
       await screenshot("oldest-while-running.png");
       const addedText = " A new token arrived while I was reading history.";
       fixture.reply.pending.write(addedText);
@@ -273,6 +288,7 @@ export const chatHistoryFull = {
       await sessionRow(fixture.id).click();
       await page.getByText(liveEnd).waitFor();
       await scrollToOldest();
+      await page.locator('[data-chat-entry-id="00000002"]').getByText(longAnswerEnd,{exact:true}).waitFor();
       evidence.sameProfileRestart = true;
     });
     assert.deepEqual(paginationRequests, []);

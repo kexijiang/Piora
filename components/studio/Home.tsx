@@ -1,15 +1,12 @@
 "use client";
-import { UseTables } from "./CollectTable";
-import { ContinueWith } from "./Handoff";
 import { useMemo, useState } from "react";
-import { fromConversation, templates } from "@/lib/studio/templates";
+import { templates } from "@/lib/studio/templates";
 import { FromTable, ImportApp, Start } from "./Start";
-import type { Blueprint, ContextSeed, StudioApp, Usage } from "@/lib/studio/types";
+import type { StudioApp } from "@/lib/studio/types";
 import { AliIcon } from "../AliIcon";
-import { post } from "./client";
-import { bindingFor, usePageState, useRequest, useStudio, type Draft } from "./state";
+import { bindingFor, usePageState, useStudio } from "./state";
 import { engine, money } from "./labels";
-import { Button, Confirm, Empty, Glyph, Heading, Notice, Problem, SearchBox, Switcher, Title, s } from "./UI";
+import { Button, Confirm, Empty, Glyph, Heading, SearchBox, Switcher, Title, s } from "./UI";
 import { needsProject, uses } from "./Forms";
 import { RunList } from "./Tasks";
 import { HomeWork } from "./Inbox";
@@ -193,43 +190,5 @@ export function Create({ initial }: { initial?: string }) {
       <Start initial={initial} />
     </div>
     <Templates />
-  </div>;
-}
-
-export function Capture({ seed }: { seed: ContextSeed }) {
-  const { c, go, lang, toast, openSession, settings } = useStudio();
-  const [text, setText] = usePageState("question",seed.text.slice(0, 12000));
-  const [reply, setReply] = usePageState("reply",(seed.reply ?? "").slice(0, 12000));
-  const [title, setTitle] = usePageState("name",(seed.text || seed.reply || "").trim().split(/\r?\n/)[0].slice(0, 48));
-  const { execute, busy, cancel, error } = useRequest();
-  const request = JSON.stringify({ title, question: text, example: reply });
-  const binding = bindingFor(lang, undefined, seed.sessionId);
-  const clipped = seed.text.length > 12000 || (seed.reply?.length ?? 0) > 12000;
-  const current = { ...seed, title, text, reply };
-  const editor = (spec: Blueprint) => go({ view: "editor", draft: { spec: { ...spec, title: title.trim() || spec.title }, binding, from: "chat" } });
-  return <div className={s.stack}>
-    <Title title={c("保存到工作室", "Save to Studio")} subtitle={c("先删去私密内容，再选择这次问答的用途。", "Remove sensitive details and choose what to keep.")}
-      actions={seed.sessionId && <Button small variant="plain" icon="chat-bubble" onClick={() => openSession(seed.sessionId!)}>{c("原会话", "Original chat")}</Button>} />
-    {clipped && <Notice warning>{c("长消息只取前 12,000 字，可自行调整。", "Long messages have been trimmed to 12,000 characters each.")}</Notice>}
-    <label className={s.field}><span>{c("名称", "Name")}</span><input value={title} maxLength={80} onChange={e => setTitle(e.target.value)} /></label>
-    <label className={s.field}><span>{c("你的提问", "Your question")}</span><textarea aria-label={c("你的提问", "Your question")} rows={3} value={text} maxLength={12000} onChange={e => setText(e.target.value)} /></label>
-    <label className={s.field}><span>{c("回复示例", "Answer example")}</span><textarea aria-label={c("回复示例", "Answer example")} rows={6} value={reply} maxLength={12000} onChange={e => setReply(e.target.value)} /></label>
-    <div className={s.hint}>{c("模型提取会发送上面的文本。手动创建只使用名称和提问，不调用模型。", "Extraction sends the text above to your model. Manual creation uses just the name and question locally.")}</div>
-    {request.length > 14000 && <Notice warning>{c("模型提取最多 14,000 字，请精简上方内容。", "Shorten the text to 14,000 characters to use extraction.")}</Notice>}
-    <Problem error={error} />
-    {error && <div><Button variant="plain" small icon="setting" onClick={()=>settings("models")}>{c("模型设置","Model settings")}</Button></div>}
-    <div className={s.row}>
-      <Button icon="database" disabled={busy || !(text || reply)} onClick={() => go({ view: "add-source", seed: current })}>{c("存入资料库", "Save to library")}</Button>
-      {!busy && <UseTables text={reply.trim() ? reply : text} title={title || c("对话片段","Chat excerpt")} clipped={clipped} />}
-      {!busy && <ContinueWith title={title || c("对话回复","Chat reply")} text={reply} label={c("用回复填表","Use reply in an app")} />}
-      <span className={s.grow} />
-      <Button disabled={busy} onClick={() => editor(fromConversation(current, lang))}>{c("手动创建", "Create manually")}</Button>
-      {busy ? <Button onClick={cancel}>{c("停止提取", "Stop")}</Button> :
-        <Button variant="primary" icon="sparkles" disabled={request.length > 14000 || !(text.trim() || reply.trim())} onClick={() =>
-          void execute(signal => post<Pick<Draft,"spec"> & { usage: Usage }>("app.design", { request, binding }, signal), result => {
-            toast(c("已提取应用草稿", "Draft extracted") + " · " + result.usage.model);
-            editor(result.spec);
-          }, false)}>{c("提取为应用", "Extract app")}</Button>}
-    </div>
   </div>;
 }

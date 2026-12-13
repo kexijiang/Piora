@@ -4,6 +4,7 @@ type PayloadResponse = {
   toolCall: { block: ToolCallContent };
   toolResult: { result: ToolResultMessage };
   message: { message: AgentMessage };
+  assistantText: { texts: { index: number; text: string }[]; hasTools: boolean };
 };
 
 const MAX_CACHE_BYTES = 8 * 1024 * 1024;
@@ -11,6 +12,17 @@ const MAX_CACHE_ITEMS = 64;
 let cachedBytes = 0;
 const cache = new Map<string, { value: PayloadResponse[keyof PayloadResponse]; bytes: number }>();
 const inFlight = new Map<string, Promise<PayloadResponse[keyof PayloadResponse]>>();
+
+/** Drop only the response that failed the projection check. A later read
+ * may have replaced it while the old row was waiting for a retry. */
+export function discardDeferredPayload(value: PayloadResponse[keyof PayloadResponse]) {
+  for (const [key, entry] of cache) {
+    if (entry.value !== value) continue;
+    cache.delete(key);
+    cachedBytes -= entry.bytes;
+    return;
+  }
+}
 
 export function loadDeferredPayload<K extends keyof PayloadResponse>(
   sessionId: string, entryId: string, kind: K, toolCallId?: string,
@@ -30,6 +42,7 @@ export function loadDeferredPayload<K extends keyof PayloadResponse>(
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const serialized = await response.text();
     const value = JSON.parse(serialized) as PayloadResponse[K];
+    if (!value || typeof value !== "object") throw new Error("Invalid message response");
     const bytes = Number(response.headers.get("content-length")) || serialized.length * 3;
     if (bytes <= MAX_CACHE_BYTES) {
       cache.set(url, { value, bytes });

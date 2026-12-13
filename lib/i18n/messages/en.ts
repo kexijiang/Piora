@@ -2754,6 +2754,7 @@ export const enLocale: LocalePlugin = {
     "chat.expandLongMessage": "Show more",
     "chat.collapseLongMessage": "Show less",
     "chat.loadingLongMessage": "Loading full content…",
+    "chat.longReplyUnavailable": "Couldn’t load the full reply.",
     "chat.expandFullContent": "Show full content",
     "chat.collapseFullContent": "Collapse full content",
     "chat.longMessageUnavailable": "The complete pasted content is temporarily unavailable",

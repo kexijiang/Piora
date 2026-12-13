@@ -68,6 +68,7 @@ interface Props {
   mode?: "chat" | "history";
   historyVersion?: string;
   messageActions?: ReactNode;
+  renderActions?: (visible: AgentMessage) => ReactNode;
   message: AgentMessage;
   originalAssistantContent?: AssistantContentBlock[];
   isStreaming?: boolean;
@@ -111,9 +112,13 @@ export const MessageView = memo(function MessageView(props: Props) {
       <ToolRunActiveContext.Provider value={!history && (props.toolRunActive ?? props.isStreaming ?? false)}>
         <HistoryVersionContext.Provider value={props.historyVersion}>
           <ChatContentContextMenu cwd={props.cwd} sessionId={props.sessionId} onOpenFile={props.onOpenFile}>
-            <DeferredEntryContent sessionId={props.sessionId} message={props.message} render={message => <MessageContent
+            <DeferredEntryContent sessionId={props.sessionId} message={props.message}
+              autoRead={!history && !props.isStreaming && !props.intermediate && props.message.role === "assistant"
+                && !(props.originalAssistantContent ?? props.message.content).some(block => block.type === "toolCall")}
+              render={message => <MessageContent
               {...props}
               message={message}
+              messageActions={props.renderActions?.(message) ?? props.messageActions}
               onFork={history ? undefined : props.onFork}
               onNavigate={history ? undefined : props.onNavigate}
               onEditFailed={history ? undefined : props.onEditFailed}

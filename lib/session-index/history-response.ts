@@ -88,6 +88,7 @@ function pageOptions(id: string, query: URLSearchParams): SessionPageOptions {
     sessionId: id, cursor: decodeHistoryCursor(older ?? newer), direction: newer === null ? "older" : "newer",
     leafId, around, deferPayloads, deferMedia: deferPayloads && query.get("deferMedia") === "1",
     deferThinking: true, includeCompacted,
+    fitBranch: deferPayloads && includeCompacted && !around && !older && !newer && query.get("fitBranch") === "1",
     timeline: includeCompacted || deferPayloads ? "page" : "none",
     priority: !older && !newer && !around && !leafId && query.get("priority") === "prefetch" ? "prefetch" : undefined,
   };
@@ -171,7 +172,8 @@ async function readDiskHistory(
   const baseSignature = [fileVersion, pendingModel?.revision, commandStat && fileRevision(commandStat)];
   const signature = [...baseSignature, includeWorkflow ? readInlineWorkflowSignature(id) : ""].join(":");
   const projection = transcript ? "transcript-v2:" + JSON.stringify(transcriptOptions)
-    : "paged-v5:" + JSON.stringify([page?.cursor, page?.direction, page?.leafId, page?.around, page?.includeCompacted, page?.deferMedia, page?.deferPayloads]);
+    : "paged-v6:" + JSON.stringify([page?.cursor, page?.direction, page?.leafId, page?.around, page?.includeCompacted,
+      page?.deferMedia, page?.deferPayloads, page?.fitBranch]);
   const etag = sessionResponseEtag(id, signature, projection);
   if (matchesEtag(ifNoneMatch ?? null, etag)) return { notModified: true, etag };
 
