@@ -145,7 +145,7 @@ export function Today() {
       <div className={home.meters}>{metrics.map(([name, val]) => <div key={name}>
         <div className={s.meta}>{name}</div><strong>{val}</strong>
       </div>)}</div>
-      <p className={s.meta}>{c("包含今天的应用设计、资料问答和任务执行。只累加模型报告的用量和已知费用。","Includes today’s app design, library Q&A and tasks. Only reported usage and known prices are counted.")}</p>
+      <p className={s.meta}>{c("包含今天的应用设计、整理记录、资料问答和任务执行。只累加模型报告的用量和已知费用。","Includes today’s app design, extraction, library Q&A and tasks. Only reported usage and known prices are counted.")}</p>
     </section>}
     {!apps.length && <Templates count={3} />}
     {!!apps.length && !!closed.length && <section className={s.short}>
@@ -220,7 +220,7 @@ export function Capture({ seed }: { seed: ContextSeed }) {
     {error && <div><Button variant="plain" small icon="setting" onClick={()=>settings("models")}>{c("模型设置","Model settings")}</Button></div>}
     <div className={s.row}>
       <Button icon="database" disabled={busy || !(text || reply)} onClick={() => go({ view: "add-source", seed: current })}>{c("存入资料库", "Save to library")}</Button>
-      {!busy && <UseTables text={reply} title={title || c("对话回复","Chat reply")} clipped={clipped} />}
+      {!busy && <UseTables text={reply.trim() ? reply : text} title={title || c("对话片段","Chat excerpt")} clipped={clipped} />}
       {!busy && <ContinueWith title={title || c("对话回复","Chat reply")} text={reply} label={c("用回复填表","Use reply in an app")} />}
       <span className={s.grow} />
       <Button disabled={busy} onClick={() => editor(fromConversation(current, lang))}>{c("手动创建", "Create manually")}</Button>

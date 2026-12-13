@@ -55,6 +55,10 @@ export function engine(spec: Blueprint, c: Copy) {
 }
 
 const codes: Record<string, [string, string]> = {
+  captureSize: ["原文和列定义过长。请减少文字或选用列较少的表格。","The source and columns are too long together. Shorten the text or use a smaller form."],
+  captureLines: ["一次最多整理 40 条。请把文字分批粘贴。","Use at most 40 non-empty lines per batch."],
+  captureColumn: ["本地按行整理需要文本列。","Local line splitting needs a text field."],
+  captureFormat: ["模型返回的格式无法核对。请减少文字或改用按行整理。没有写入记录。","The response cannot be reviewed. Try a shorter passage or split by line. No entries were saved."],
   insightRange: ["请检查统计日期范围。","Check the date range."],
   insightFields: ["统计所用的列已变更，请重新选择。","These columns changed. Select the fields again."],
   insightHidden: ["此目标已取消展示，请刷新。","This goal is no longer shown. Refresh to update."],

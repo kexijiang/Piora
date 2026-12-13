@@ -21,12 +21,13 @@ import { Rules, RuleEditor } from "./Rules";
 import { Phone } from "./Phone";
 import { StudioUsage } from "./Usage";
 import { TableDestination, CollectTable, PasteTable } from "./CollectTable";
+import { CaptureEntries } from "./CaptureEntries";
 import { HandoffPage } from "./Handoff";
 import layout from "./layout.module.css";
 
 function section(view: Page["view"]): Section {
   if (view === "usage" || view === "agenda-entry") return "today";
-  if (view === "app" || view === "new" || view === "table" || view === "paste" || view === "collect" || view === "editor" || view === "capture" || view === "handoff") return "apps";
+  if (view === "app" || view === "new" || view === "table" || view === "paste" || view === "collect" || view === "extract" || view === "editor" || view === "capture" || view === "handoff") return "apps";
   if (view === "run" || view === "inbox") return "tasks";
   if (view === "source" || view === "add-source") return "library";
   if (view === "rule") return "rules";
@@ -39,6 +40,7 @@ function Screen({ page }: { page: Page }) {
     case "new": return <Create initial={page.prompt} />;
     case "table": return <TableDestination preset={page.preset} />;
     case "collect": return <CollectTable page={page} />;
+    case "extract": return <CaptureEntries page={page} />;
     case "paste": return <PasteTable appId={page.appId} />;
     case "handoff": return <HandoffPage item={page.item} />;
     case "editor": return <Editor draft={page.draft} initial={page.prompt} />;

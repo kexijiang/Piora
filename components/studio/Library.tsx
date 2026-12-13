@@ -6,6 +6,7 @@ import { AliIcon } from "../AliIcon";
 import { post, readAsBase64 } from "./client";
 import { bindingFor, usePageState, useRequest, useStudio, useView, type Page } from "./state";
 import { Quote } from "./Quote";
+import { CaptureButton } from "./CaptureButton";
 import { ContinueWith } from "./Handoff";
 import { localError, sourceLabel, stamp } from "./labels";
 import { Button, Choice, Confirm, CopyButton, Cost, Empty, Heading, Loading, Notice, Problem, SearchBox, Switcher, Title, s } from "./UI";
@@ -276,6 +277,7 @@ export function ReadSource({ page }: { page: Extract<Page, { view: "source" }> }
       {["chat","note"].includes(data.kind) && <Button small icon="edit" onClick={() => edit(!editing)}>
         {editing ? c("取消编辑", "Cancel edit") : c("编辑资料", "Edit source")}
       </Button>}
+      {!editing && <CaptureButton title={data.title} text={data.body} reader={reader} />}
       {!editing && <ContinueWith title={data.title + " · v" + data.revision} text={data.body} reader={reader} />}
       {!editing && <Quote title={data.title + " · v" + data.revision} text={data.body} reader={reader} />}
       <CopyButton text={data.body} />

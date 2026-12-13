@@ -50,11 +50,11 @@ export function CitedOutput({ attempt, passages, reader, className, tableSource,
   }
   content.push(output.slice(position));
   return <>
-    {reader && <Heading actions={layout?.formatted && <>
-      {tableSource && <UseTables report={layout} title={tableSource.title} receipt={{runId:tableSource.runId,revision:tableSource.revision}} />}
-      <Switcher label={c("阅读方式","Reading mode")} value={format}
+    {reader && <Heading actions={<>
+      {tableSource && <UseTables report={layout} text={output} reader={reader} title={tableSource.title} receipt={{runId:tableSource.runId,revision:tableSource.revision}} />}
+      {layout?.formatted && <Switcher label={c("阅读方式","Reading mode")} value={format}
       onChange={mode => { display(mode); select(undefined); }}
-      items={[["preview",c("排版","Preview")],["source",c("原文","Source")]]} /></>}>
+      items={[["preview",c("排版","Preview")],["source",c("原文","Source")]]} />}</>}>
       {c("本次结果", "Result")}
     </Heading>}
     {focus && format==="preview" && <span className={s.hint} data-source-location="">

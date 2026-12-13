@@ -181,6 +181,10 @@ export async function studioAction(request: Request, raw: unknown) {
     case "entry.delete": return write(db => changeEntry(db, action, input));
     case "entry.undo":
     case "entry.forget": return write(db => undoChange(db,input,action === "entry.forget"));
+    case "entry.extract": {
+      const {captureProposals}=await import("./capture-session");
+      return captureProposals(input,request.signal);
+    }
     case "entry.preview": return transact(db => importEntries(db,input,false));
     case "entry.import": return write(db => importEntries(db,input,true));
     case "table.sheet": return sheetAction(input);

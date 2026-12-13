@@ -5,6 +5,7 @@ import { decodeTable, MAX_TABLE_BYTES, parseTable, type SheetResult, type TableF
 import type { ImportPreview } from "@/lib/studio/types";
 import { post, readAsBase64 } from "./client";
 import { localError } from "./labels";
+import { CaptureButton } from "./CaptureButton";
 import { useRequest, useStudio } from "./state";
 import { Button, Notice, Problem, s } from "./UI";
 import v from "./entries.module.css";
@@ -50,6 +51,7 @@ export function TablePicker({busy,change,appId}:Props) {
         {request.busy ? c("正在读取…","Reading…") : c("选择文件","Choose file")}
       </Button>
       {!file && <Button icon="copy" disabled={disabled} onClick={()=>go({view:"paste",appId})}>{c("粘贴表格","Paste a table")}</Button>}
+      {!file && appId && <CaptureButton title={c("粘贴文字","Pasted text")} appId={appId} disabled={disabled} />}
       {file && <span className={s.hint}>{file.name}{book?.table && " · "+book.table.rows.length+c(" 条"," rows")}</span>}
       {file && book && book.sheets.length>0 && <label className={s.row}>
         <span className={s.meta}>{c("工作表","Sheet")}</span>

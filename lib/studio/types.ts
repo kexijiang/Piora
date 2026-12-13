@@ -165,7 +165,7 @@ export interface Usage {
   tokens: number;
   cost?: number;
 }
-export type UsageKind = "design" | "research" | "prompt" | "agent";
+export type UsageKind = "design" | "research" | "extract" | "prompt" | "agent";
 export interface UsageTotals {
   records:number;
   tokens:number;

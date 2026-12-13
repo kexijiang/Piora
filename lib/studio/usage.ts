@@ -4,7 +4,8 @@ import { write, type StudioDb } from "./database.ts";
 import { localDate } from "./template.ts";
 import type { Run, Usage, UsageKind, UsageReport, UsageTotals } from "./types.ts";
 
-export type Purpose = { kind: "design" | "research" } | {kind: "prompt" | "agent"; run:Run; ordinal?:number};
+export type Purpose = {kind:"design" | "research"} | {kind:"extract";appId:string} |
+  {kind:"prompt" | "agent";run:Run;ordinal?:number};
 
 /** A compact receipt for a model response. No prompts, document names, tool
  * output, credentials or conversation content are stored in this ledger. */
@@ -13,7 +14,8 @@ export function recordUsage(db:StudioDb, purpose:Purpose, usage:Usage, at=Date.n
   const id = run ? [run.id,run.attempts.length,"ordinal" in purpose ? purpose.ordinal ?? 0 : 0].join(":") : randomUUID();
   // A cancelled provider can still return usage after the receipt or the entire
   // app was removed. Count the response without recreating a stale navigation link.
-  const link = run && db.prepare("SELECT apps.id AS app,runs.id AS run FROM apps " +
+  const link = purpose.kind==="extract" ? db.prepare("SELECT id AS app,NULL AS run FROM apps WHERE id=?").get(purpose.appId) :
+    run && db.prepare("SELECT apps.id AS app,runs.id AS run FROM apps " +
     "LEFT JOIN runs ON runs.app=apps.id AND runs.id=? WHERE apps.id=?").get(run.id,run.app.id);
   return db.prepare("INSERT INTO usage_events VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING").run(
     id, at, purpose.kind, link?.app ?? null, link?.run ?? null, link?.run && run ? run.cursor : null,

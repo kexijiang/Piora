@@ -1,9 +1,10 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { layoutReport, type RenderedReport } from "@/lib/studio/report";
 import { MAX_ROWS, type TableFile, type TablePreset } from "@/lib/studio/tabular";
 import { parsePastedTable, reportTables, type PasteFormat } from "@/lib/studio/text-tables";
+import { CaptureButton } from "./CaptureButton";
 import { EntryImport } from "./EntryImport";
 import { TableDesigner } from "./TableDesigner";
 import { localError } from "./labels";
@@ -13,7 +14,8 @@ import v from "./collect.module.css";
 
 type Collection=Extract<Page,{view:"collect"}>;
 
-export function UseTables({report,text,title,receipt,clipped}:{
+export function UseTables({report,text,title,receipt,clipped,reader}:{
+  reader?: RefObject<HTMLElement | null>;
   report?:RenderedReport;text?:string;title:string;receipt?:Collection["receipt"];clipped?:boolean;
 }) {
   const {c,go}=useStudio();
@@ -22,7 +24,7 @@ export function UseTables({report,text,title,receipt,clipped}:{
     if (text?.includes("|")) return reportTables(layoutReport(text));
     return [];
   },[report,text]);
-  if (!tables.length) return null;
+  if (!tables.length) return text?.trim() ? <CaptureButton title={receipt ? title : c("对话片段","Chat excerpt")} text={text} clipped={clipped} reader={reader} /> : null;
   return <Button small icon="import" data-use-tables="" onClick={()=>go({view:"collect",tables,title,receipt,clipped})}>
     {c("提取表格","Use tables")}{tables.length>1 && " · "+tables.length}
   </Button>;

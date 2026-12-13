@@ -38,6 +38,7 @@ export type Page =
   | { view: "new"; prompt?: string }
   | { view: "table"; preset?:TablePreset }
   | { view: "paste"; appId?:string }
+  | { view: "extract"; title:string; text:string; appId?:string; clipped?:boolean }
   | { view: "collect"; tables:TextTable[]; title:string; appId?:string; clipped?:boolean; receipt?:{runId:string;revision:number} }
   | { view: "handoff"; item: Transfer }
   | { view: "app"; id: string; inputs?: Values; prefill?: Prefill; tab?: "use" | "entries" | "insight" | "history" | "versions";

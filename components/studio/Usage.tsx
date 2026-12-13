@@ -11,7 +11,7 @@ import v from "./usage.module.css";
 
 function purpose(kind:UsageKind,c:Copy) {
   return {
-    design:c("设计应用","App design"),research:c("资料问答","Library Q&A"),
+    design:c("设计应用","App design"),research:c("资料问答","Library Q&A"),extract:c("整理记录","Extract entries"),
     prompt:c("询问模型","Model step"),agent:c("智能体会话","Agent"),
   }[kind];
 }

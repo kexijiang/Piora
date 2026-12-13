@@ -48,6 +48,34 @@ export async function studioProvider({ paths, registerCleanup, report },project)
       let content = "校审任务", tool = false;
       if (/precise session title editor/.test(prompt)) {
         row.kind = "title";
+      } else if (messages.includes("Extract records, one per item")) {
+        row.kind = "extract-rows";
+        assert.equal(tools.length,0);
+        assert.equal(body.model,"economy-test");
+        assert.doesNotMatch(messages,/PRIVATE_NOTE|PRIVATE_QUESTION|PRIVATE_REMAINDER|交第三章校样|登记事项/);
+        const data = JSON.parse(prompt);
+        assert.deepEqual(Object.keys(data).sort(),["columns","text"]);
+        assert.deepEqual(data.columns,[
+          {name:"事项",kind:"text"},{name:"截止日期",kind:"date"},
+          {name:"进度",kind:"choice",choices:["待办","进行中","已完成"]},
+          {name:"备注",kind:"multiline"},
+        ]);
+        if (data.text.includes("待确认的校样时间")) {
+          assert.equal(data.text,"待确认的校样时间");
+          assert.doesNotMatch(messages,/无关章节|评审记录|后续留在本地/);
+          const hold = {closed:false};
+          holds.push(hold);
+          res.once("close",()=>{hold.closed=true;});
+          return;
+        }
+        assert.match(data.text,/2027-03-06 核对引文，待办/);
+        assert.match(data.text,/排版样章/);
+        content = JSON.stringify({rows:[
+          {quote:"排版样章到三月九日，进行中",values:{事项:"排版样章",截止日期:"2027-02-30",进度:"进行中"}},
+          {quote:"虚构的新任务",values:{事项:"不应出现",截止日期:"2027-01-01",进度:"已完成"}},
+          {quote:"2027-03-06 核对引文，待办",values:{事项:"核对引文",截止日期:"2027-03-06",进度:"待办"}},
+          {quote:"讨论封面颜色，尚未定日期",values:{事项:"讨论封面颜色",截止日期:"2027-04-20",进度:"已完成"}},
+        ]});
       } else if (messages.includes("Design ONE reusable Piora app.")) {
         assert.equal(tools.length,0);
         const {request,prior} = JSON.parse(prompt);
