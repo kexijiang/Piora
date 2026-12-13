@@ -112,6 +112,7 @@ export function SettingsDialog({
   desktop,
 }: Props) {
   const { t } = useI18n();
+  const backText = backLabel ?? t("settings.back");
   const normalizedKey = normalizeSettingsKey(requestedKey);
   const activeKey = normalizedKey === "data" && !desktop.available ? "general" : normalizedKey;
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -211,11 +212,11 @@ export function SettingsDialog({
               className={styles.backButton}
               type="button"
               onClick={onClose}
-              title={backLabel ?? t("settings.back")}
-              aria-label={backLabel ?? t("settings.back")}
+              title={backText}
+              aria-label={backText}
             >
               <AliIcon name="arrowleft" size={17} strokeWidth={1.7} />
-              <span className={styles.backLabel}>{backLabel ?? t("settings.back")}</span>
+              <span className={styles.backLabel}>{backText}</span>
             </button>
             <button type="button" className={styles.directoryButton} aria-controls={directoryId}
               aria-expanded={showDirectory} onClick={() => { setSearchQuery(""); setShowDirectory((value) => !value); }}>

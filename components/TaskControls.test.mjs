@@ -61,11 +61,15 @@ test("opens settings as a viewport-wide page above the complete application shel
 });
 
 test("settings exposes a Codex-style back button on the left", () => {
-  assert.match(settingsDialog, /className=\{styles\.backButton\}/);
-  assert.match(settingsDialog, /name="arrowleft"/);
-  assert.match(settingsDialog, /aria-label=\{t\("settings\.back"\)\}/);
-  assert.match(settingsDialog, /className=\{styles\.backButton\}[\s\S]*?onClick=\{onClose\}/);
-  assert.match(settingsDialog, /className=\{styles\.backLabel\}>\{t\("settings\.back"\)\}/);
+  assert.match(settingsDialog, /const backText = backLabel \?\? t\("settings\.back"\);/);
+  assert.match(appShell, /backLabel=\{studio\.request \? \(locale === "zh-CN" \? "返回工作室" : "Back to Studio"\) : undefined\}/);
+  const back = settingsDialog.match(/<button\s+className=\{styles\.backButton\}[\s\S]*?<\/button>/)?.[0];
+  assert.ok(back, "a single settings back button owns the return action and both labels");
+  assert.match(back, /name="arrowleft"/);
+  assert.match(back, /onClick=\{onClose\}/);
+  assert.match(back, /title=\{backText\}/);
+  assert.match(back, /aria-label=\{backText\}/);
+  assert.match(back, /className=\{styles\.backLabel\}>\{backText\}<\/span>/);
   assert.match(settingsDialog, /styles\.desktopBackdrop/);
   assert.match(settingsCss, /\.desktopBackdrop\s*\{[^}]*top:\s*36px/);
   assert.match(settingsCss, /\.backButton\s*\{[^}]*min-height:\s*var\(--control-height\)/);
