@@ -24,7 +24,24 @@ const schema = [
   "PRAGMA user_version=1",
 ].join(";\n");
 
-const currentSchema = 7;
+const currentSchema = 9;
+
+// A date can be a historical field that becomes visible again when restoring
+// an older app definition. Record literal civil dates, never expressions or
+// the rest of the row. Calendar queries must still authorize the named field.
+function calendarSchema(db: StudioDb) {
+  db.exec("CREATE TABLE entry_days (entry TEXT REFERENCES entries(id) ON DELETE CASCADE," +
+    " app TEXT NOT NULL, field TEXT NOT NULL, day TEXT NOT NULL, PRIMARY KEY(entry,field)) WITHOUT ROWID");
+  db.exec("CREATE INDEX calendar_days ON entry_days(app,field,day,entry)");
+  const isDate = "v.type='text' AND length(v.value)=10 AND v.value GLOB " +
+    "'[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND v.value >= '0001-01-01' AND date(v.value,'+0 days')=v.value";
+  db.exec("INSERT INTO entry_days SELECT e.id,e.app,v.key,v.value FROM entries e,json_each(e.data,'$.values') v WHERE "+isDate);
+  for (const action of ["INSERT","UPDATE"]) {
+    db.exec("CREATE TRIGGER calendar_"+action+" AFTER "+action+" ON entries BEGIN " +
+      (action === "UPDATE" ? "DELETE FROM entry_days WHERE entry=OLD.id; " : "") +
+      "INSERT INTO entry_days SELECT NEW.id,NEW.app,v.key,v.value FROM json_each(NEW.data,'$.values') v WHERE "+isDate+"; END");
+  }
+}
 function initialize(db: StudioDb, file: string) {
   const version = () => Number(db.prepare("PRAGMA user_version").get()?.user_version);
   if (version() === currentSchema) return;
@@ -88,6 +105,16 @@ function initialize(db: StudioDb, file: string) {
       "child TEXT PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE, field TEXT NOT NULL, verbatim INTEGER NOT NULL)");
     db.exec("CREATE INDEX run_children ON run_links(parent)");
     db.exec("PRAGMA user_version=7");
+  }
+  if (found < 8) {
+    db.exec("CREATE TABLE agenda_due (entry TEXT PRIMARY KEY REFERENCES entries(id) ON DELETE CASCADE," +
+      " app TEXT NOT NULL REFERENCES apps(id) ON DELETE CASCADE, day TEXT NOT NULL)");
+    db.exec("CREATE INDEX agenda_day ON agenda_due(day,entry); CREATE INDEX agenda_app ON agenda_due(app)");
+    db.exec("PRAGMA user_version=8");
+  }
+  if (found < 9) {
+    calendarSchema(db);
+    db.exec("PRAGMA user_version=9");
   }
   db.exec("COMMIT");
 }

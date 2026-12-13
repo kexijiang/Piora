@@ -159,7 +159,7 @@ export function AppPage({ page }: { page: AppScreen }) {
       </Confirm>}
     </div>
     {tab === "use" && <Launch key={app.revision} app={app} inputs={page.inputs} incoming={page.prefill} />}
-    {tab === "entries" && <Entries key={app.revision} app={app} />}
+    {tab === "entries" && <Entries key={app.revision} app={app} calendar={page.calendar} />}
     {tab === "history" && <History appId={app.id} />}
     {tab === "versions" && <Versions key={app.revision} app={app} />}
     {app.archived && <RemoveApp key={app.shareEpoch} app={app} />}

@@ -19,7 +19,7 @@ export async function fetchJson<T>(url: string, options?: RequestInit): Promise<
 export function readStudio<T>(url: string, signal?: AbortSignal): Promise<T> {
   const params = url.split("?")[1];
   // User-entered search terms and category names stay out of request URLs and dev logs.
-  if (url.startsWith("/api/studio?") && params && /(?:^|&)(?:q|choice|group)=[^&]/.test(params)) {
+  if (url.startsWith("/api/studio?") && params && /(?:^|&)(?:q|choice|group|dateField)=[^&]/.test(params)) {
     return post("view.filter",{params},signal);
   }
   return fetchJson(url,{signal});

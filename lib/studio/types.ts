@@ -1,5 +1,5 @@
 /** Serializable contracts shared by the studio, mobile companion and runner. */
-export const appIcons = ["book", "code", "chart", "device", "list", "pen", "files", "spark", "branch", "team"] as const;
+export const appIcons = ["book", "code", "chart", "device", "list", "pen", "files", "spark", "branch", "team", "calendar"] as const;
 export type AppIcon = typeof appIcons[number];
 export const fieldTypes = ["text", "multiline", "number", "date", "choice"] as const;
 export type FieldKind = typeof fieldTypes[number];
@@ -66,7 +66,29 @@ export interface AppVersion {
   revision: number;
   updated: number;
 }
+export interface Agenda {
+  date: string;
+  title?: string;
+  status?: string;
+  done?: string;
+}
+export type AgendaPeriod = "late" | "today" | "week";
+export interface AgendaPage {
+  today: string;
+  active: AgendaPeriod;
+  counts: Record<AgendaPeriod,number>;
+  offset: number;
+  limit: number;
+  rows: {
+    appId: string; id: string; title: string; day: string; status?: string;
+    appRevision: number; agendaRevision: number;
+  }[];
+}
+export interface CalendarDay { day: string; count: number; title: string }
 export interface StudioApp extends AppVersion {
+  /** Local home preferences never enter exported apps, tasks or the phone. */
+  agenda?: Agenda;
+  agendaRevision?: number;
   pinned: boolean;
   archived: boolean;
   /** Archiving invalidates an active mobile grant even when the same version is restored. */
@@ -83,6 +105,7 @@ export interface Entry {
   runId?: string;
 }
 export interface EntryPage {
+  days?: CalendarDay[];
   rows: Entry[];
   count: number;
   snapshot: number;
@@ -263,7 +286,7 @@ export interface StudioState {
   desktop: boolean;
   phone?: "off" | "pairing" | "pending" | "active";
   identities: { id: string; name: string; specialty: string }[];
-  today: UsageTotals & { count: number; completed: number; attention: number; hasUsage:boolean };
+  today: UsageTotals & { date: string; count: number; completed: number; attention: number; hasUsage:boolean };
 }
 export interface ContextSeed {
   text: string;

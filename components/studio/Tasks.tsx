@@ -54,7 +54,7 @@ export function RunList({ list }: { list: RunSummary[] }) {
       <Glyph icon={run.icon} />
       <span className={s.grow + " " + s.short} style={{ gap: 2 }}>
         <strong className={s.cut}>{run.title}</strong>
-        <span className={s.cut + " " + s.meta}>{origin(run.origin,c)} · {run.step || localError(run.preview,c) || stateLabel(run.state,c)}</span>
+        <span className={s.cut + " " + s.meta}>{origin(run.origin,c)} · {run.step || localError(run.preview,c) || (run.total+c(" 步"," steps"))}</span>
       </span>
       <div className={t.progress}><progress value={run.cursor} max={run.total} />{run.cursor}/{run.total}</div>
       {wait ? <span className={s.badge} data-status="waiting"><i />{wait.kind === "approval" ? c("等你审批", "Approval needed") : c("对话待处理", "Check chat")}</span> :

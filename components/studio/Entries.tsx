@@ -9,6 +9,7 @@ import { freshValues, useDownload, usePageState, useRequest, useStudio, useView 
 import { stamp } from "./labels";
 import { Action, Button, Confirm, Empty, Heading, Loading, Pager, Problem, SearchBox, Switcher, s } from "./UI";
 import { InputFields } from "./Forms";
+import { EntryCalendar, type CalendarSelection } from "./EntryCalendar";
 import { EntryImport } from "./EntryImport";
 import { EntryBoard, UndoEntry } from "./EntryBoard";
 import view from "./entries.module.css";
@@ -36,9 +37,11 @@ function Stats({ data }: { data: EntryPage }) {
     </div>}
   </div>;
 }
-function EntryForm({ app, row, close, done }: { app: StudioApp; row?: Entry; close: () => void; done: () => void }) {
+export function EntryForm({ app, row, initial, close, done }: {
+  app: StudioApp; row?: Entry; initial?: Record<string,string>; close: () => void; done: () => void;
+}) {
   const { c, toast, go } = useStudio();
-  const [values, set] = useState(() => freshValues(app.spec, row?.values));
+  const [values, set] = useState(() => freshValues(app.spec, row?.values ?? initial));
   const [note, setNote] = useState(row?.note ?? "");
   const [requestKey] = useState(localId);
   const request = useRequest();
@@ -89,13 +92,18 @@ function midnight(date:string, next=false) {
   if (next) local.setDate(local.getDate()+1);
   return local.getTime();
 }
-export function Entries({ app }: { app: StudioApp }) {
-  const { c, lang, go } = useStudio();
+type EntryMode = "table" | "board" | "calendar";
+export function Entries({ app, calendar }: { app: StudioApp; calendar?:CalendarSelection }) {
+  const { c, lang, go, state } = useStudio();
   const download = useDownload();
   const [text, setText] = usePageState("entries-query","");
   const q = useDeferredValue(text.trim().slice(0,250));
   const [page, setPage] = usePageState("entries-page",0);
-  const [mode,display] = usePageState<"table"|"board">("entries-mode","table");
+  const [displayMode,display] = usePageState<EntryMode>("entries-mode",calendar ? "calendar" : "table");
+  const dates = app.spec.fields.filter(f=>f.kind==="date");
+  const [viewDate,viewMonth] = usePageState<CalendarSelection>("entry-calendar",()=>calendar ?? {
+    dateField:app.agenda?.date ?? dates[0]?.name ?? "",month:state.today.date.slice(0,7),
+  });
   const [filter,setFilter] = usePageState("entry-filter",{group:"",choice:"",from:"",until:"",order:"updated"});
   const [importing,showImport] = useState(false);
   const [exporting,showExport] = useState(false);
@@ -104,7 +112,12 @@ export function Entries({ app }: { app: StudioApp }) {
   const groups = app.spec.fields.filter(f => f.kind==="choice");
   const group = groups.find(f => f.name===filter.group) || groups[0];
   const choice = group?.choices?.includes(filter.choice) ? filter.choice : "";
-  const conditions = {q,group:group?.name,choice,from:midnight(filter.from),until:midnight(filter.until,true),order:filter.order};
+  const mode = (!group && displayMode==="board") || (!dates.length && displayMode==="calendar") ? "table" : displayMode;
+  const selection = mode==="calendar" ? {...viewDate,dateField:dates.find(f=>f.name===viewDate.dateField)?.name ?? dates[0].name} : undefined;
+  const conditions = {
+    q,group:group?.name,choice,from:midnight(filter.from),until:midnight(filter.until,true),
+    order:selection ? "calendar" : filter.order, ...selection,
+  };
   const filtered = !!(q || choice || filter.from || filter.until);
   const filterBy = (patch:Partial<typeof filter>) => { setFilter(prior=>({...prior,...patch}));setPage(0); };
   const { data, error, refresh } = useView<EntryPage>("entries", { id: app.id, offset: page * 100, ...conditions }, editing || importing ? 0 : 15000);
@@ -137,7 +150,11 @@ export function Entries({ app }: { app: StudioApp }) {
   }
   return <div className={s.stack} ref={top}>
     <div className={s.row}>
-      {group && <Switcher label={c("显示记录","Entry view")} value={mode} items={[["table",c("表格","Table")],["board",c("看板","Board")]]} onChange={display} />}
+      {(group || dates.length>0) && <Switcher<EntryMode> label={c("显示记录","Entry view")} value={mode} items={[
+        ["table",c("表格","Table")],
+        ...(group ? [["board",c("看板","Board")] as const] : []),
+        ...(dates.length ? [["calendar",c("日历","Calendar")] as const] : []),
+      ]} onChange={next=>{display(next);setPage(0);showExport(false);}} />}
       <SearchBox value={text} onChange={v => { setText(v); setPage(0); }} placeholder={c("搜索记录和备注", "Search entries and notes")} />
       <Action icon="reload" label={c("刷新记录", "Reload entries")} onClick={refresh} />
       <Button icon="download" aria-expanded={exporting} disabled={!data?.count || text.trim()!==q || exporter.busy}
@@ -155,11 +172,11 @@ export function Entries({ app }: { app: StudioApp }) {
         <option value="">{c("全部","All ")+group.name}</option>
         {group.choices?.map(option=><option key={option} value={option}>{option}</option>)}
       </select>}
-      <select value={filter.order} aria-label={c("排序","Sort")} onChange={e=>filterBy({order:e.target.value})}>
+      {!selection && <select value={filter.order} aria-label={c("排序","Sort")} onChange={e=>filterBy({order:e.target.value})}>
         <option value="updated">{c("最近更新","Last updated")}</option>
         <option value="new">{c("最近创建","Newest first")}</option>
         <option value="old">{c("最早创建","Oldest first")}</option>
-      </select>
+      </select>}
       <details className={view.date}>
         <summary>{c("创建日期","Date created")}{filter.from || filter.until ? " · "+(filter.from||"…")+" – "+(filter.until||"…") : ""}</summary>
         <div className={s.row}>
@@ -173,7 +190,8 @@ export function Entries({ app }: { app: StudioApp }) {
     <Problem error={error || exporter.error} retry={refresh} />
     {exporting && <div className={s.shade+" "+s.short} data-studio-table-files="">
       <Heading actions={<Action label={c("关闭导出","Close export")} icon="close" disabled={exporter.busy} onClick={()=>showExport(false)}/>}>
-        {filtered ? c("导出已筛选的记录","Export filtered entries") : c("导出全部记录","Export all entries")} · {data?.count ?? "…"}
+        {filtered || selection ? c("导出已筛选的记录","Export filtered entries") : c("导出全部记录","Export all entries")}
+        {selection && " · "+(selection.day || selection.month)} · {data?.count ?? "…"}
       </Heading>
       <p className={s.hint}>{c("Excel 包含记录与汇总两个工作表。JSON 还会保留记录编号和时间。分享前请核对历史列和备注。",
         "Excel includes entries and totals. JSON also preserves entry IDs and timestamps. Check older columns and notes before sharing.")}</p>
@@ -189,10 +207,20 @@ export function Entries({ app }: { app: StudioApp }) {
     {importing && !app.archived && <EntryImport key={app.revision} app={app} close={()=>showImport(false)}
       done={()=>{showImport(false);setPage(0);refresh();}} />}
     {editing && !app.archived && <EntryForm key={editing === "new" ? "new" : editing.id} app={app}
+      initial={selection?.day ? {[selection.dateField]:selection.day} : undefined}
       row={editing === "new" ? undefined : editing} close={() => edit(undefined)}
       done={() => { edit(undefined); refresh(); }} />}
     {data?.undo && !importing && !editing && <UndoEntry key={data.undo.key} app={app} change={data.undo} refresh={refresh} />}
-    {!data ? !error && <Loading /> : !data.count ? <Empty icon="database" title={filtered ? c("未找到匹配的记录", "No results") : c("还没有记录", "No entries yet")}>
+    {selection ? <>
+      <EntryCalendar app={app} selection={selection} dates={dates}
+        select={value=>{viewMonth(value);setPage(0);showExport(false);}}
+        data={data} failed={!!error} locked={!!editing || importing} refresh={refresh} edit={startEdit} />
+      {data && data.count>0 && <>
+        <Pager page={page} more={data.count > (page + 1) * 100} change={setPage} />
+        <Stats data={data} />
+        <p className={s.hint}>{c("汇总与导出范围","Totals and export")} · {selection.dateField} · {selection.day || selection.month}</p>
+      </>}
+    </> : !data ? !error && <Loading /> : !data.count ? <Empty icon="database" title={filtered ? c("未找到匹配的记录", "No results") : c("还没有记录", "No entries yet")}>
       {c("应用运行到「保存记录」时会自动写入，也可以手动添加。", "Use a save-entry step to add rows, or enter them manually.")}
     </Empty> : <>
       <Stats data={data} />

@@ -2,7 +2,8 @@ import { spawn } from 'node:child_process';
 import { mkdir, readFile, rmdir, unlink, writeFile } from 'node:fs/promises';
 import { createServer, createConnection } from 'node:net';
 import { join } from 'node:path';
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
+import { listenForBrowser } from '../../lib/http/browser-listener.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 
 export function abortable(work, signal) {
@@ -71,20 +72,9 @@ export async function acquireRunLock(directory) {
 }
 
 export async function reservePort(port = 0, minimumPort = 0) {
-  if (!Number.isInteger(minimumPort) || minimumPort < 0 || minimumPort > 65535) throw new RangeError('Invalid minimum port');
-  if (port !== 0 && port < minimumPort) throw new RangeError(`Application port must be ${minimumPort}–65535`);
-  for (let attempt = 0; ; attempt++) {
-    const server = createServer(socket => socket.destroy());
-    try {
-      await new Promise((resolve, reject) => {
-        server.once('error', reject);
-        server.listen({ host: '127.0.0.1', port: port || (minimumPort ? randomInt(minimumPort, 65536) : 0), exclusive: true }, resolve);
-      });
-      return { port: server.address().port, release: () => new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())) };
-    } catch (error) {
-      if (port || attempt >= 63 || !['EADDRINUSE', 'EACCES'].includes(error.code)) throw error;
-    }
-  }
+  const server = createServer(socket => socket.destroy());
+  await listenForBrowser(server, '127.0.0.1', { port, minimumPort });
+  return { port: server.address().port, release: () => new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())) };
 }
 
 export function portOpen(port) {

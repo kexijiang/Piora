@@ -6,6 +6,7 @@ import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { androidBridge, openAndroid } from "./usb.ts";
 import { createIdentity } from "./certificate.ts";
+import { listenForBrowser } from "../../http/browser-listener.mjs";
 import { array, id, integer, object, option, requireThat, StudioError } from "../validation.ts";
 import { bindPhone, checkGrant, phoneCommand, type Wake } from "./access.ts";
 import type { PhoneOptions, PhoneState } from "./types.ts";
@@ -79,6 +80,7 @@ export class PhoneLink {
   private launches = 0;
   private requests = 0;
   private stopped = false;
+  private readonly starting = new AbortController();
   constructor(options: PhoneOptions, runner: Wake) {
     this.grant = bindPhone(parseGrant(options));
     this.runner = runner;
@@ -109,13 +111,7 @@ export class PhoneLink {
       const data = readFileSync(join(process.cwd(), "public", "studio-phone", name));
       this.files.set(url, { type, data });
     }
-    await new Promise<void>((resolve, reject) => {
-      this.server.once("error", reject);
-      this.server.listen(0, this.grant.host, () => {
-        this.server.removeListener("error", reject);
-        resolve();
-      });
-    });
+    await listenForBrowser(this.server,this.grant.host,{signal:this.starting.signal});
     const addr = this.server.address();
     requireThat(!this.stopped && addr && typeof addr !== "string", "Could not open phone link");
     this.port = addr.port;
@@ -173,10 +169,11 @@ export class PhoneLink {
   }
   private async disconnect() {
     this.stopped = true;
+    this.starting.abort();
     this.pin = "";
     this.claim = this.token = this.challenge = undefined;
     clearTimeout(this.timeout);
-    this.server.close();
+    if (this.server.listening) this.server.close();
     this.server.closeAllConnections();
     const remove = this.removeForward;
     this.removeForward = undefined;

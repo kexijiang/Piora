@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { all, read, type StudioDb } from "./database.ts";
+import { agendaWriter, matchingAgenda, rebuildAgenda } from "./agenda.ts";
 import { calculatedValues } from "./template.ts";
 import { relevantRoles } from "./roles.ts";
 import { id, integer, object, parseBinding, parseInputs, parseSpec, requireThat, stamp, str } from "./validation.ts";
@@ -35,6 +36,14 @@ export function upsertApp(db: StudioDb, value: unknown): StudioApp {
     spec, binding, pinned: prior?.pinned ?? false, archived: false, updated: Date.now(),
   };
   if (prior) {
+    if (prior.agendaRevision) app.agendaRevision = prior.agendaRevision;
+    if (prior.agenda) {
+      if (matchingAgenda(spec,prior.agenda)) app.agenda = prior.agenda;
+      else {
+        app.agendaRevision = (prior.agendaRevision ?? 0) + 1;
+        rebuildAgenda(db,app);
+      }
+    }
     pauseRules(db, prior.id);
     db.prepare("DELETE FROM entry_undo WHERE app=?").run(prior.id);
   }
@@ -50,7 +59,9 @@ export function setFlag(db: StudioDb, value: unknown) {
   stamp(data.revision, app.revision);
   requireThat(typeof data.value === "boolean" && (data.flag === "pinned" || data.flag === "archived"), "Invalid flag");
   if (data.flag === "archived" && data.value && !app.archived) app.shareEpoch = (app.shareEpoch ?? 0) + 1;
+  const archiveChanged = data.flag === "archived" && app.archived !== data.value;
   app[data.flag] = data.value;
+  if (archiveChanged && app.agenda) rebuildAgenda(db,app);
   if (app.archived) pauseRules(db, app.id);
   return putApp(db, app);
 }
@@ -63,10 +74,24 @@ export function entries(db: StudioDb, appId: string, limit = 100, offset = 0) {
   return all<Entry>(db, "SELECT data FROM entries WHERE app=? ORDER BY updated DESC, id ASC LIMIT ? OFFSET ?",
     id(appId), integer(limit, 1, 5000), integer(offset, 0));
 }
-export function putEntry(db: StudioDb, row: Entry) {
-  db.prepare("INSERT INTO entries VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET updated=excluded.updated,data=excluded.data")
-    .run(row.id, row.appId, row.updated, JSON.stringify(row));
-  return row;
+/** Prepare the insert and any agenda projection once per batch. A writer
+ * belongs to this synchronous transaction, not a global connection. */
+export function entryWriter(db: StudioDb, app: StudioApp) {
+  const put = db.prepare("INSERT INTO entries VALUES (?,?,?,?) " +
+    "ON CONFLICT(id) DO UPDATE SET updated=excluded.updated,data=excluded.data WHERE app=excluded.app");
+  const project = agendaWriter(db,app);
+  return (row:Entry) => {
+    requireThat(row.appId===app.id,"Wrong application");
+    const result = put.run(row.id,row.appId,row.updated,JSON.stringify(row));
+    requireThat(result.changes===1,"Wrong application");
+    project?.(row);
+    return row;
+  };
+}
+
+export function putEntry(db: StudioDb, row: Entry, current?: StudioApp) {
+  // Older active tasks still use the live application's home preferences.
+  return entryWriter(db,current ?? read<StudioApp>(db,"apps",row.appId))(row);
 }
 /** Called inside the same transaction as the successful step checkpoint. */
 export function recordStep(db: StudioDb, run: Run, note: string, now: number): Entry {
@@ -91,7 +116,7 @@ export function editEntry(db: StudioDb, value: unknown) {
     created: prior?.created ?? now, updated: now, runId: prior?.runId,
     // Preserve historical columns across schema edits.
     values: { ...prior?.values, ...values, ...calculatedValues(app.spec,values) }, note: str(data.note, 24000, false),
-  });
+  },app);
 }
 export function deleteEntry(db: StudioDb, value: unknown) {
   const data = object(value), row = read<Entry>(db, "entries", id(data.id));

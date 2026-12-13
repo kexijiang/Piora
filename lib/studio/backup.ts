@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { lstat, stat, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { transactAt, unpack } from "./database.ts";
+import { matchingAgenda, rebuildAgenda } from "./agenda.ts";
 import { stopForRestore } from "./runs.ts";
 import type { Rule, Source, StudioApp, AppVersion } from "./types.ts";
 import { parseBinding, parseSpec, requireThat } from "./validation.ts";
@@ -37,12 +38,17 @@ export function restoreStudio(staged: string, mapProject: (path: string) => stri
   transactAt(path, db => {
     const result = db.prepare("PRAGMA integrity_check(1)").get();
     requireThat(result?.integrity_check === "ok","backup_format");
+    db.exec("DELETE FROM agenda_due");
     for (const table of ["apps","versions"] as const) {
       const update = db.prepare("UPDATE " + table + " SET data=? WHERE rowid=?");
       for (const row of db.prepare("SELECT rowid,data FROM " + table).all()) {
         const app = unpack<StudioApp | AppVersion>(row);
         parseSpec(app.spec);
         parseBinding(app.binding);
+        if (table === "apps" && "agenda" in app && app.agenda) {
+          requireThat(matchingAgenda(app.spec,app.agenda),"backup_format");
+          rebuildAgenda(db,app);
+        }
         if (!app.binding.project) continue;
         app.binding.project = mapProject(app.binding.project);
         update.run(JSON.stringify(app),row.rowid);

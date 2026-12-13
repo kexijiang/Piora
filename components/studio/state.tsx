@@ -33,7 +33,9 @@ export type Page =
   | { view: "new"; prompt?: string }
   | { view: "table" }
   | { view: "handoff"; item: Transfer }
-  | { view: "app"; id: string; inputs?: Values; prefill?: Prefill; tab?: "use" | "entries" | "history" | "versions" }
+  | { view: "app"; id: string; inputs?: Values; prefill?: Prefill; tab?: "use" | "entries" | "history" | "versions";
+      calendar?: { dateField:string; month:string; day?:string } }
+  | { view:"agenda-entry"; appId:string; id:string; revision:number; version:number }
   | { view: "run"; id: string }
   | { view: "usage"; appId?: string }
   | { view: "source"; id: string; offset?: number; digest?: string }

@@ -5,7 +5,7 @@ import type { Copy, Section } from "./state";
 export const appGlyph: Record<AppIcon, AliIconName> = {
   book: "bookmark", code: "code", chart: "chart-no-axes-column", device: "mobile",
   list: "list-check", pen: "pencil", files: "snippets", spark: "sparkles",
-  branch: "branch-network", team:"team",
+  branch: "branch-network", team:"team", calendar:"calendar",
 };
 export const navigation: [Section, AliIconName, string, string][] = [
   ["today", "home", "今天", "Today"], ["apps", "layout", "我的应用", "My apps"],
@@ -58,6 +58,9 @@ const codes: Record<string, [string, string]> = {
   appChanged: ["应用已更新或归档，请重新核对后启用。", "App changed or archived. Review it before enabling this rule."],
   sourceDeleted: ["资料已移除，请重新选择。", "This source was removed. Choose another."],
   watchedAppRemoved: ["观察的应用已删除，请选择其他应用。", "The watched app was deleted. Choose another."],
+  agendaDate: ["请选择有效的日期。","Select a valid date."],
+  agendaFields: ["日程的字段已变动，请重新选择日期、标题和完成状态。","Check the date, title and completed status fields again."],
+  agendaChanged: ["此事项已完成、已移除或不再显示，请返回今天。","This item is no longer on the agenda. Return to Today."],
   requestRemoved: ["原提交的内容已删除，不能重复执行。", "The original submission was deleted and cannot run again."],
   finishBeforeDeleting: ["请先处理或停止所有未结束的任务。", "Finish or stop all open runs first."],
   archiveBeforeDeleting: ["请先将应用归档。", "Archive this app first."],

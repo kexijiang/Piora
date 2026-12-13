@@ -138,6 +138,20 @@ export function templates(language: Binding["language"]) {
           "## Revision\n\n{{@1}}\n\n## Review\n\n{{@2}}\n\n## Decision\n\n{{@3}}")),
       ],
     },
+    {
+      title:c("事项清单","To-do list"), icon:"calendar",
+      description:c("安排日期、跟踪进度，在日历里选择要放到「今天」的事项。","Plan work by date and choose what to show on Today from the calendar."),
+      fields:[
+        field(c("事项","Item"),c("例如 交第三章校样","e.g. Send proofs for chapter 3")),
+        {name:c("截止日期","Due date"),kind:"date",required:true},
+        {name:c("进度","Progress"),kind:"choice",required:true,choices:[c("待办","To do"),c("进行中","Doing"),c("已完成","Done")],initial:c("待办","To do")},
+        {name:c("备注","Notes"),kind:"multiline"},
+      ],
+      steps:[
+        step("record",c("登记事项","Save item"),""),
+        step("report",c("查看安排","Show schedule"),c("{{截止日期}} · {{事项}}\n\n{{进度}}","{{Due date}} · {{Item}}\n\n{{Progress}}")),
+      ],
+    },
   ];
   return entries.map(parseSpec);
 }

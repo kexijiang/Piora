@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { listenForBrowser } from "../../lib/http/browser-listener.mjs";
 
 const provider = "studio-local-fixture";
 const original = {
@@ -131,7 +132,7 @@ export async function studioProvider({ paths, registerCleanup, report },project)
       res.end(JSON.stringify({ error:{message:"Studio fixture rejected the request"} }));
     }
   });
-  await new Promise((resolve,reject) => { server.once("error",reject); server.listen(0,"127.0.0.1",resolve); });
+  await listenForBrowser(server,"127.0.0.1");
   registerCleanup(() => new Promise(resolve => { server.close(resolve);server.closeAllConnections(); }));
   const model = (id,contextWindow,price) => ({
     id, name:id,reasoning:false,input:["text"],contextWindow,maxTokens:8192,

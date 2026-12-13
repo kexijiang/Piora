@@ -3,6 +3,7 @@ import { hasPendingApplicationRestore } from "../app-backup-state.ts";
 import { getAgentRuntimeProfile } from "../agent-runtime-profile.ts";
 import { readDirectory, requireIdentity } from "../identities/store.ts";
 import { PI_DESKTOP_TOKEN_HEADER, isValidDesktopToken } from "../web-auth.ts";
+import { agendaDetail, agendaPage, setAgenda } from "./agenda.ts";
 import { appList, setFlag, versions } from "./catalog.ts";
 import { changeEntry, saveApp, undoChange } from "./changes.ts";
 import { importEntries } from "./import-entries.ts";
@@ -18,7 +19,8 @@ import { disableRule, enableRule, listRules } from "./rules.ts";
 import { admit, control, getRun, recentRuns } from "./runs.ts";
 import { sourceAction } from "./sources.ts";
 import { todayUsage, usageReport } from "./usage.ts";
-import type { StudioApp, StudioState, Values } from "./types.ts";
+import { localDate } from "./template.ts";
+import type { RunSummary, StudioApp, StudioState, Values } from "./types.ts";
 import { id, integer, object, option, parseBinding, parseSpec, requireThat, str, StudioError } from "./validation.ts";
 
 function desktop(request: Request) {
@@ -30,6 +32,9 @@ function requireDesktop(request: Request) {
 function guardProfile() {
   requireThat(getAgentRuntimeProfile() === "normal", "Studio is only available in the normal workspace", 403);
 }
+// Task previews may quote notes or model output. Show only progress and
+// explicitly chosen agenda columns on Today, keeping excerpts in task history.
+const homeRun = (run: RunSummary) => ({...run,preview:""});
 function overview(db: StudioDb, request: Request): StudioState {
   const now = new Date();
   now.setHours(0, 0, 0, 0);
@@ -39,9 +44,10 @@ function overview(db: StudioDb, request: Request): StudioState {
     .map(({ id, name, specialty }) => ({ id, name, specialty }));
   return {
     desktop: desktop(request), phone: desktop(request) ? phoneState() : undefined,
-    apps: appList(db), identities, rules: listRules(db), sources: sources(db), runs: recentRuns(db, 20),
-    open: recentRuns(db, 10, undefined, 0, "open"),
+    apps: appList(db), identities, rules: listRules(db), sources: sources(db), runs: recentRuns(db, 20).map(homeRun),
+    open: recentRuns(db, 10, undefined, 0, "open").map(homeRun),
     today: {
+      date: localDate(now.getTime()),
       count: Number(day?.count || 0), completed: Number(day?.completed || 0), attention: Number(attention?.count ?? 0),
       ...todayUsage(db,now.getTime()),
     },
@@ -79,6 +85,9 @@ export async function studioView(request: Request) {
         ...transact(db => db.prepare("SELECT count(*) AS waiting FROM runs WHERE state IN ('waiting','paused','interrupted','failed')").get()),
         phone: desktop(request) ? phoneState() : undefined,
       };
+    case "agenda": return transact(db => agendaPage(db,Date.now(),params.get("period") || undefined,integer(Number(params.get("offset") || "0"),0)));
+    case "agenda.entry": return transact(db => agendaDetail(db,key(),id(params.get("app")),
+      integer(Number(params.get("revision"))),integer(Number(params.get("version")))));
     case "entries":
     case "runs": return filteredView(params);
     case "versions": return transact(db => versions(db, key(), params.has("before") ? integer(Number(params.get("before"))) : undefined));
@@ -151,6 +160,8 @@ export async function studioAction(request: Request, raw: unknown) {
       return result;
     }
     case "run.remove": return write(db => removeRun(db,id(input.id),integer(input.revision)));
+    case "agenda.set": return write(db => setAgenda(db,input));
+    case "entry.reschedule":
     case "entry.save":
     case "entry.move":
     case "entry.delete": return write(db => changeEntry(db, action, input));

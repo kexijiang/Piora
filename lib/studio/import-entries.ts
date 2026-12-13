@@ -1,10 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
-import { putEntry } from "./catalog.ts";
+import { entryWriter } from "./catalog.ts";
 import { editableApp, rememberChange } from "./changes.ts";
-import { unpack, type StudioDb } from "./database.ts";
+import { read, unpack, type StudioDb } from "./database.ts";
 import { entryRevision } from "./entries.ts";
 import { calculatedValues } from "./template.ts";
-import type { Blueprint, Entry, ImportPreview, IncomingEntry } from "./types.ts";
+import type { Blueprint, Entry, ImportPreview, IncomingEntry, StudioApp } from "./types.ts";
 import { integer, object, parseInputs, requireThat, stamp, str, StudioError } from "./validation.ts";
 
 /** Import data, never permissions or task provenance. Resolve duplicates from
@@ -66,7 +66,8 @@ export function insertEntries(db:StudioDb,appId:string,{ready,result}:ReturnType
   requireThat(!result.invalid,"Fix invalid entries before importing");
   requireThat(ready.length,"No new entries");
   const now = Date.now();
-  return ready.map(row => putEntry(db,{
+  const put = entryWriter(db,read<StudioApp>(db,"apps",appId));
+  return ready.map(row => put({
     id:randomUUID(),appId,revision:1,created:row.created ?? now,updated:now,values:row.values,note:row.note ?? "",
   }));
 }

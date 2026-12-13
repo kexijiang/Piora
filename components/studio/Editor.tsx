@@ -16,7 +16,7 @@ import b from "./builder.module.css";
 function iconLabel(icon: AppIcon, c: Copy) {
   return { book: c("书签", "Book"), code: c("代码", "Code"), chart: c("统计", "Chart"), device: c("设备", "Device"),
     list: c("清单", "Checklist"), pen: c("写作", "Writing"), files: c("资料", "Files"), spark: c("智能", "Spark"),
-    branch:c("条件分支","Branch"),team:c("协作","Team") }[icon];
+    branch:c("条件分支","Branch"),team:c("协作","Team"),calendar:c("日历","Calendar") }[icon];
 }
 function Basics({ spec, change }: { spec: Blueprint; change: (spec: Blueprint) => void }) {
   const { c } = useStudio();

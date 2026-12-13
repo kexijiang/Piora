@@ -11,6 +11,7 @@ import { engine, localError, money } from "./labels";
 import { Button, Confirm, Empty, Glyph, Heading, Notice, Problem, SearchBox, Switcher, Title, s } from "./UI";
 import { needsProject } from "./Forms";
 import { ActiveSessions, RunList } from "./Tasks";
+import { Agenda } from "./Agenda";
 import { tokenCount } from "./Usage";
 import { drafts, forgetDraft } from "./drafts";
 import home from "./home.module.css";
@@ -165,6 +166,7 @@ export function Today() {
   const { c, state, go, lang } = useStudio();
   const apps = state.apps.filter(a => !a.archived);
   const active = state.open;
+  const closed = state.runs.filter(r=>r.state==="completed" || r.state==="cancelled");
   const recent = state.runs.map(r => r.appId);
   const preferred = [...apps].sort((a,b) => Number(b.pinned) - Number(a.pinned) ||
     (recent.indexOf(a.id) + 1 || Infinity) - (recent.indexOf(b.id) + 1 || Infinity)).slice(0,6);
@@ -177,7 +179,7 @@ export function Today() {
     <div className={s.stack}>
       <div className={home.welcome}>
         <div className={s.short}>
-          <span className={home.date}>{new Date().toLocaleDateString(lang, { month: "long", day: "numeric", weekday: "long" })}</span>
+          <span className={home.date}>{new Date(day.date).toLocaleDateString(lang, { timeZone:"UTC", month: "long", day: "numeric", weekday: "long" })}</span>
           <h1>{apps.length ? c("今天的工作", "Today’s work") : c("把常做的事变成应用", "Turn repeat work into an app")}</h1>
           <p className={s.hint}>{apps.length ? c("打开应用开始工作，或查看正在等你处理的任务。", "Open an app or pick up a task that needs you.") :
             c("描述一次工作，或从模板开始。以后只需填写变化的内容。", "Describe a task or choose a template. Next time, fill in just what changed.")}</p>
@@ -194,6 +196,7 @@ export function Today() {
       </Heading>
       <RunList list={active.slice(0, 4)} />
     </section>}
+    {apps.some(app=>!!app.agenda) && <Agenda />}
     {!!apps.length && <section className={s.stack}>
       <Heading actions={<Button variant="plain" small onClick={() => go({ view: "apps" })}>{c("全部应用", "All apps")} <AliIcon name="chevron-right" size={13} /></Button>}>
         {c("常用应用", "Quick access")}
@@ -211,9 +214,9 @@ export function Today() {
       <p className={s.meta}>{c("包含今天的应用设计、资料问答和任务执行。只累加模型报告的用量和已知费用。","Includes today’s app design, library Q&A and tasks. Only reported usage and known prices are counted.")}</p>
     </section>}
     {!apps.length && <Templates count={3} />}
-    {!!apps.length && !!state.runs.length && <section className={s.short}>
+    {!!apps.length && !!closed.length && <section className={s.short}>
       <Heading>{c("最近任务", "Recent tasks")}</Heading>
-      <RunList list={state.runs.slice(0, 5)} />
+      <RunList list={closed.slice(0, 5)} />
     </section>}
     {!apps.length && <div className={home.fromChat}>
       <span><AliIcon name="chat-bubble" size={18} /></span>

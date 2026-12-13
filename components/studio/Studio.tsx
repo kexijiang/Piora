@@ -11,6 +11,7 @@ import { localError, navigation } from "./labels";
 import { Button, s } from "./UI";
 import { Today, Catalog, Create, Capture } from "./Home";
 import { Editor } from "./Editor";
+import { AgendaEntry } from "./Agenda";
 import { AppPage } from "./AppPage";
 import { Tasks, RunDetail } from "./Tasks";
 import { Library, AddSource, ReadSource } from "./Library";
@@ -22,7 +23,7 @@ import { HandoffPage } from "./Handoff";
 import layout from "./layout.module.css";
 
 function section(view: Page["view"]): Section {
-  if (view === "usage") return "today";
+  if (view === "usage" || view === "agenda-entry") return "today";
   if (view === "app" || view === "new" || view === "table" || view === "editor" || view === "capture" || view === "handoff") return "apps";
   if (view === "run") return "tasks";
   if (view === "source" || view === "add-source") return "library";
@@ -39,6 +40,7 @@ function Screen({ page }: { page: Page }) {
     case "editor": return <Editor draft={page.draft} initial={page.prompt} />;
     case "capture": return <Capture seed={page.seed} />;
     case "app": return <AppPage page={page} />;
+    case "agenda-entry": return <AgendaEntry page={page} />;
     case "tasks": return <Tasks />;
     case "run": return <RunDetail id={page.id} />;
     case "library": return <Library />;

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { deleteEntry, editEntry, putEntry, upsertApp } from "./catalog.ts";
 import { read, unpack, type StudioDb } from "./database.ts";
 import { id, option, requireThat, stamp } from "./validation.ts";
+import { civilDate } from "./calendar.ts";
 import { requireNewRequest } from "./retention.ts";
 import type { Entry, StudioApp, TableAction } from "./types.ts";
 
@@ -56,7 +57,7 @@ export function undoInfo(db: StudioDb, appId: string): TableAction | undefined {
   const {key,type,count,at} = saved;
   return {key,type,count,at};
 }
-export function changeEntry(db: StudioDb, action: "entry.save" | "entry.delete" | "entry.move", data:Payload) {
+export function changeEntry(db: StudioDb, action: "entry.save" | "entry.delete" | "entry.move" | "entry.reschedule", data:Payload) {
   if (action === "entry.save" && !data.id && data.requestKey) requireNewRequest(db,"entries:" + id(data.requestKey));
   const app = editableApp(db,data);
   const before = data.id ? read<Entry>(db,"entries",id(data.id)) : undefined;
@@ -65,15 +66,22 @@ export function changeEntry(db: StudioDb, action: "entry.save" | "entry.delete" 
     rememberChange(db,app,"delete",[],before);
     return {ok:true};
   }
-  if (action === "entry.move") {
+  if (action === "entry.move" || action === "entry.reschedule") {
     requireThat(before && before.appId === app.id,"Wrong application");
     stamp(data.revision,before.revision);
-    const field = app.spec.fields.find(f => f.kind === "choice" && f.name === data.field);
-    requireThat(field?.choices,"Choose a category");
-    const value = option(data.value,field.required ? field.choices : ["",...field.choices]);
+    const field = app.spec.fields.find(f => f.name === data.field);
+    requireThat(field,"Unknown column");
+    let value: string;
+    if (action === "entry.reschedule") {
+      requireThat(field.kind === "date" && typeof data.value === "string" && civilDate(data.value),"agendaDate");
+      value = data.value;
+    } else {
+      requireThat(field.kind === "choice" && field.choices,"Choose a category");
+      value = option(data.value,field.required ? field.choices : ["",...field.choices]);
+    }
     if ((before.values[field.name] ?? "") === value) return before;
-    // Move changes one category only, even for rows from an earlier app version.
-    const row = putEntry(db,{...before,updated:Date.now(),revision:before.revision+1,values:{...before.values,[field.name]:value}});
+    // Move changes one field only, even for rows from an earlier app version.
+    const row = putEntry(db,{...before,updated:Date.now(),revision:before.revision+1,values:{...before.values,[field.name]:value}},app);
     rememberChange(db,app,"move",[row],before);
     return row;
   }
@@ -99,7 +107,7 @@ export function undoChange(db: StudioDb,data: Payload,discard=false) {
       const row = saved.before;
       requireThat(row.appId === app.id && !db.prepare("SELECT 1 FROM entries WHERE id=?").get(row.id),
         "Changed elsewhere. Refresh and try again.",409);
-      putEntry(db,{...row,revision:Math.max(saved.after[0]?.revision ?? 0,row.revision)+1,updated:Date.now()});
+      putEntry(db,{...row,revision:Math.max(saved.after[0]?.revision ?? 0,row.revision)+1,updated:Date.now()},app);
     }
   }
   db.prepare("DELETE FROM entry_undo WHERE app=?").run(app.id);
