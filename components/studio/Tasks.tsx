@@ -3,7 +3,7 @@
 import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { runPassages } from "@/lib/studio/citations";
 import { getActivityWait } from "@/lib/task-status";
-import { modelStep, needsAttention, terminal, type Attempt, type Control, type Proof, type Run, type RunDetail as Task, type RunSummary } from "@/lib/studio/types";
+import { modelStep, needsAttention, terminal, type Attempt, type Control, type Proof, type Run, type RunDetail as Task, type RunSummary, type TableOrigin } from "@/lib/studio/types";
 import { AliIcon } from "../AliIcon";
 import { post } from "./client";
 import { useDownload, usePageState, useRequest, useStudio, useView, type Copy } from "./state";
@@ -233,7 +233,7 @@ function timeline(run: Run, c: Copy, lang:string) {
       ...(a.sessionId ? [c("会话", "Session") + " · " + a.sessionId] : []),
     ])].filter(Boolean).join("\n\n");
 }
-export function RunDetail({ id }: { id: string }) {
+export function RunDetail({ id,focus }: { id: string;focus?:TableOrigin }) {
   const download = useDownload();
   const reader = useRef<HTMLDivElement>(null);
   const { c, lang, go, refresh, state } = useStudio();
@@ -287,7 +287,8 @@ export function RunDetail({ id }: { id: string }) {
     {run.state === "completed" && !last && <Notice>{c("所有步骤的条件均未满足，本次没有执行操作。","No conditions matched. No actions ran.")}</Notice>}
     {run.state === "completed" && last && <section className={s.box + " " + s.stack}>
       {!last.output && <Heading>{c("本次结果", "Result")}</Heading>}
-      {last.output ? <CitedOutput attempt={last} className={s.prose} reader={reader} passages={passages} /> :
+      {last.output ? <CitedOutput attempt={last} className={s.prose} reader={reader} passages={passages}
+        tableSource={{title:spec.title,runId:run.id,revision:run.revision}} focus={focus} /> :
         <pre className={s.prose}>{last.proofs.some(p => p.label === "entry") ?
           c("记录已写入应用表格。", "Entry saved to the app table.") : c("此步骤没有输出文字。","This step has no text output.")}</pre>}
       <div className={s.row}>

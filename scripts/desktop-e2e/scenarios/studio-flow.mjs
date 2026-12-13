@@ -4,14 +4,14 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { studioPage } from "./studio.mjs";
 
-export async function studioProject({ directory, paths, report, env }) {
+export async function studioProject({ directory, paths, report, env }, turn={}) {
   env.PIORA_DESKTOP_E2E_FIXED_SOURCE = "1";
   const project = join(directory,"海港资料"), sessions = join(paths.agent,"sessions","--studio-fixture--");
   await mkdir(project);
   await mkdir(sessions,{ recursive:true });
   const id = randomUUID(), timestamp = new Date().toISOString();
-  const question = "给海港文集做一份发布检查表";
-  const reply = "先看时间线，再检查封底的蓝色船票。";
+  const question = turn.question ?? "给海港文集做一份发布检查表";
+  const reply = turn.reply ?? "先看时间线，再检查封底的蓝色船票。";
   const messages = [
     { type:"session",version:3,id,cwd:project,timestamp },
     { type:"message",id:"10000001",parentId:null,timestamp,message:{ role:"user",content:question,timestamp: Date.now() } },
@@ -28,7 +28,7 @@ export async function studioProject({ directory, paths, report, env }) {
   return { project, id, question, reply, guide };
 }
 
-export async function captureTurn(board, fixture) {
+export async function captureTurn(board, fixture, visibleText=fixture.reply) {
   const page = board.page();
   await board.dialog().locator("[data-studio-close]").click();
   const row = page.locator('[data-session-drag-id="'+fixture.id+'"]');
@@ -37,7 +37,7 @@ export async function captureTurn(board, fixture) {
   await row.click();
   const chat = page.locator('[data-chat-surface][data-session-id="'+fixture.id+'"]');
   // Wait for the full Markdown renderer instead of interacting with its transient text fallback.
-  const reply = chat.locator(".markdown-body").getByText(fixture.reply,{exact:true});
+  const reply = chat.locator(".markdown-body").getByText(visibleText,{exact:true});
   await reply.waitFor();
   if (await chat.locator("[data-model-brand]").count()) await chat.locator("[data-model-brand] svg").first().waitFor({state:"attached"});
   await reply.hover();

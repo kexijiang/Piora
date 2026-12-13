@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { inferColumns, planRows, type ColumnPlan } from "@/lib/studio/table-design";
 import { fieldTypes, type ImportPreview, type StudioApp } from "@/lib/studio/types";
-import type { TableFile } from "@/lib/studio/tabular";
+import type { TableFile, TablePreset } from "@/lib/studio/tabular";
 import { localId, post } from "./client";
 import { fieldName } from "./labels";
 import { useRequest, useStudio } from "./state";
@@ -13,11 +13,11 @@ import v from "./table-designer.module.css";
 
 type Preview = ImportPreview & { token:string; requestKey:string };
 
-export function TableDesigner() {
+export function TableDesigner({preset}:{preset?:TablePreset}) {
   const { c, lang, go, toast } = useStudio();
-  const [table, setTable] = useState<TableFile>();
-  const [title, rename] = useState("");
-  const [columns, setColumns] = useState<ColumnPlan[]>([]);
+  const [table, setTable] = useState<TableFile | undefined>(preset?.data);
+  const [title, rename] = useState(preset?.title ?? "");
+  const [columns, setColumns] = useState<ColumnPlan[]>(()=>preset ? inferColumns(preset.data,lang==="zh-CN") : []);
   const [dedup, skipDuplicates] = useState(false);
   const [preview, show] = useState<Preview>();
   const request = useRequest();
@@ -42,14 +42,14 @@ export function TableDesigner() {
   function validate() {
     if (!table || !valid) return;
     void request.execute(async signal=>{
-      const data = {...planRows(table,columns),language:lang,title:title.trim(),includeDuplicates:!dedup};
+      const data = {...planRows(table,columns),trace:preset?.trace,language:lang,title:title.trim(),includeDuplicates:!dedup};
       return post<Omit<Preview,"requestKey">>("table.preview",data,signal);
     },result=>show({...result,requestKey:localId()}),false);
   }
   function create() {
     if (!table || !preview || !valid || preview.invalid || !preview.count) return;
     void request.execute(async signal=>post<StudioApp>("table.create",{
-      ...planRows(table,columns),language:lang,title:title.trim(),includeDuplicates:!dedup,
+      ...planRows(table,columns),trace:preset?.trace,language:lang,title:title.trim(),includeDuplicates:!dedup,
       token:preview.token,requestKey:preview.requestKey,
     },signal),app=>{
       toast(c("已创建应用并导入 ","App created · ")+preview.count+c(" 条记录"," entries"));
@@ -61,7 +61,8 @@ export function TableDesigner() {
       "把第一行作为表头，生成一个可以继续填写、筛选和汇总的应用。仅在本机读取，确认前不会写入。",
       "Use the first row as headings to create a form with filters and totals. Processing is local. Nothing is saved until confirmation.")} />
     <div className={s.box+" "+s.stack}>
-      <TablePicker change={select} busy={request.busy} />
+      {preset ? <p className={s.hint}>{preset.data.rows.length}{c(" 条待核对。返回可更换行或调整内容。"," rows selected. Go back to change the selection or values.")}</p> :
+        <TablePicker change={select} busy={request.busy} />}
       {table ? <label className={s.field}><span>{c("应用名称","App name")}</span>
         <input value={title} maxLength={80} disabled={request.busy} onChange={e=>{invalidate();rename(e.target.value);}} />
       </label> : <p className={s.hint}>{c("支持 Excel (.xlsx)、CSV 和 JSON 数组，每次选择一张表，最多 2 MiB、2,000 条记录。请先移除不想保留的内容。",
@@ -104,7 +105,7 @@ export function TableDesigner() {
         <Choice checked={dedup} disabled={request.busy} onChange={value=>{invalidate();skipDuplicates(value);}}>
           {c("跳过字段和备注完全一样的重复行","Skip rows with identical fields and notes")}
         </Choice>
-        {preview && <TablePreview preview={preview} />}
+        {preview && <TablePreview preview={preview} selected={preset?.selected} />}
         <Problem error={request.error} />
         <div className={s.row+" "+s.end}>
           <Button icon="check" disabled={!valid || request.busy} variant={preview ? "normal":"primary"} onClick={validate}>

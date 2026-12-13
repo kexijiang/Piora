@@ -72,7 +72,7 @@ export function appList(db: StudioDb) {
 }
 
 export function entries(db: StudioDb, appId: string, limit = 100, offset = 0) {
-  return all<Entry>(db, "SELECT data FROM entries WHERE app=? ORDER BY updated DESC, id ASC LIMIT ? OFFSET ?",
+  return all<Entry>(db, "SELECT data FROM entries WHERE app=? ORDER BY updated DESC, rowid ASC LIMIT ? OFFSET ?",
     id(appId), integer(limit, 1, 5000), integer(offset, 0));
 }
 /** Prepare the insert and any agenda projection once per batch. A writer
@@ -115,6 +115,7 @@ export function editEntry(db: StudioDb, value: unknown) {
   return putEntry(db, {
     id: prior?.id ?? randomUUID(), appId: app.id, revision: (prior?.revision ?? 0) + 1,
     created: prior?.created ?? now, updated: now, runId: prior?.runId,
+    ...(prior?.fromTable ? {fromTable:{...prior.fromTable,edited:true as const}} : {}),
     // Preserve historical columns across schema edits.
     values: { ...prior?.values, ...values, ...calculatedValues(app.spec,values) }, note: str(data.note, 24000, false),
   },app);

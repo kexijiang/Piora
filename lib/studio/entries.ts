@@ -67,8 +67,11 @@ export function entryPage(db: StudioDb, appId: string, offset: number, filter = 
   // or invalidate an undo. An older edit can also restore a now-orphaned id.
   const rows = all<Entry>(db, "SELECT CASE WHEN json_type(e.data,'$.runId')='text' AND NOT EXISTS" +
     " (SELECT 1 FROM runs r WHERE r.app=e.app AND r.id=json_extract(e.data,'$.runId'))" +
-    " THEN json_remove(e.data,'$.runId') ELSE e.data END AS data FROM "+from+" WHERE " + where +
-    " ORDER BY " + order + ",e.id ASC LIMIT ? OFFSET ?", ...args,
+    " THEN json_remove(e.data,'$.runId') " +
+    "WHEN json_type(e.data,'$.fromTable')='object' AND " +
+    (expected !== undefined || wholeSheet ? "1" : "NOT EXISTS (SELECT 1 FROM runs r WHERE r.id=json_extract(e.data,'$.fromTable.runId'))") +
+    " THEN json_remove(e.data,'$.fromTable') ELSE e.data END AS data FROM "+from+" WHERE " + where +
+    " ORDER BY " + order + ",e.rowid ASC LIMIT ? OFFSET ?", ...args,
     wholeSheet ? count : 100, integer(offset, 0));
   const numbers = [...app.spec.fields.filter(f => f.kind === "number" && f.total !== false).map(f => f.name),
     ...app.spec.steps.flatMap(step => step.column ? [step.column] : [])];

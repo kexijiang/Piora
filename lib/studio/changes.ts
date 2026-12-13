@@ -81,7 +81,9 @@ export function changeEntry(db: StudioDb, action: "entry.save" | "entry.delete" 
     }
     if ((before.values[field.name] ?? "") === value) return before;
     // Move changes one field only, even for rows from an earlier app version.
-    const row = putEntry(db,{...before,updated:Date.now(),revision:before.revision+1,values:{...before.values,[field.name]:value}},app);
+    const row = putEntry(db,{...before,updated:Date.now(),revision:before.revision+1,
+      ...(before.fromTable ? {fromTable:{...before.fromTable,edited:true as const}} : {}),
+      values:{...before.values,[field.name]:value}},app);
     rememberChange(db,app,"move",[row],before);
     return row;
   }

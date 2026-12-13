@@ -18,13 +18,13 @@ import { Library, AddSource, ReadSource } from "./Library";
 import { Rules, RuleEditor } from "./Rules";
 import { Phone } from "./Phone";
 import { StudioUsage } from "./Usage";
-import { TableDesigner } from "./TableDesigner";
+import { TableDestination, CollectTable, PasteTable } from "./CollectTable";
 import { HandoffPage } from "./Handoff";
 import layout from "./layout.module.css";
 
 function section(view: Page["view"]): Section {
   if (view === "usage" || view === "agenda-entry") return "today";
-  if (view === "app" || view === "new" || view === "table" || view === "editor" || view === "capture" || view === "handoff") return "apps";
+  if (view === "app" || view === "new" || view === "table" || view === "paste" || view === "collect" || view === "editor" || view === "capture" || view === "handoff") return "apps";
   if (view === "run") return "tasks";
   if (view === "source" || view === "add-source") return "library";
   if (view === "rule") return "rules";
@@ -35,14 +35,16 @@ function Screen({ page }: { page: Page }) {
     case "today": return <Today />;
     case "apps": return <Catalog />;
     case "new": return <Create initial={page.prompt} />;
-    case "table": return <TableDesigner />;
+    case "table": return <TableDestination preset={page.preset} />;
+    case "collect": return <CollectTable page={page} />;
+    case "paste": return <PasteTable appId={page.appId} />;
     case "handoff": return <HandoffPage item={page.item} />;
     case "editor": return <Editor draft={page.draft} initial={page.prompt} />;
     case "capture": return <Capture seed={page.seed} />;
     case "app": return <AppPage page={page} />;
     case "agenda-entry": return <AgendaEntry page={page} />;
     case "tasks": return <Tasks />;
-    case "run": return <RunDetail id={page.id} />;
+    case "run": return <RunDetail id={page.id} focus={page.focus} />;
     case "library": return <Library />;
     case "add-source": return <AddSource page={page} />;
     case "source": return <ReadSource page={page} />;
@@ -150,7 +152,7 @@ export default function Studio({ request, close, sessions, settings, jump, proje
               setHistory([visit({ view: key })]); setJumpError(""); refresh();
               e.currentTarget.scrollIntoView({ inline: "nearest", block: "nearest" });
             }}>
-            <AliIcon name={icon} size={16} /><span>{c(zh, en)}</span>
+            <span className={layout.navIcon}><AliIcon name={icon} size={16} /></span><span>{c(zh, en)}</span>
             {key === "tasks" && !!data?.today.attention && <span className={layout.count}>{data.today.attention}</span>}
             {key === "phone" && data?.phone && data.phone !== "off" && <span className={layout.connected}
               role="status" aria-label={data.phone === "active" ? c("手机已连接","Phone connected") : c("配对中","Pairing")} />}

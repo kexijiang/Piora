@@ -48,6 +48,7 @@
   height: 58px;
   scrollbar-width: none;
 }
+.navIcon { display: inline-flex; }
 .navigation button {
   position: relative;
   display: flex;
@@ -119,8 +120,8 @@
 }
 @container studio (max-width: 570px) {
   .header { padding: 0 12px; }
-  .navigation { justify-content: space-between; gap: 4px; }
-  .navigation button { gap: 3px; padding-inline: 5px; }
-  .navigation button svg { display: none; }
+  .navigation { justify-content: space-between; gap: 2px; height: auto; flex-wrap: wrap; }
+  .navigation button { gap: 3px; padding-inline: 4px; min-height: 40px; }
+  .navIcon { display: none; }
   .inner { padding-inline: 16px; }
 }

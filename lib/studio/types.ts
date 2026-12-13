@@ -94,7 +94,15 @@ export interface StudioApp extends AppVersion {
   /** Archiving invalidates an active mobile grant even when the same version is restored. */
   shareEpoch?: number;
 }
+/** Plain link to a row in a completed Studio result. Never a tool receipt. */
+export interface TableOrigin {
+  runId: string;
+  table: number;
+  row: number;
+  edited?: true;
+}
 export interface Entry {
+  fromTable?: TableOrigin;
   id: string;
   appId: string;
   revision: number;
@@ -121,6 +129,8 @@ export interface TableAction {
 }
 export interface IncomingEntry { values: Values; note?: string; created?: number }
 export interface ImportPreview {
+  token?: string;
+  recovered?: boolean;
   snapshot: number;
   count: number;
   duplicates: number;

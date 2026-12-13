@@ -61,5 +61,6 @@ export function planRows(table:TableFile, columns:ColumnPlan[]) {
   }
   requireThat(fields.length && fields.length<=24,"Select between 1 and 24 fields");
   requireThat(fields.every(f=>f.name) && new Set(fields.map(f=>f.name)).size===fields.length,"Use unique column names");
-  return {fields,rows:mapRows(table,fields,[...mapping,note])};
+  mapping.push(note);
+  return {fields,rows:mapRows(table,fields,mapping),mapping};
 }

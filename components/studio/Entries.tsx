@@ -1,6 +1,6 @@
 "use client";
 import { useDeferredValue, useEffect, useRef, useState } from "react";
-import type { Entry, EntryPage, StudioApp } from "@/lib/studio/types";
+import type { Entry, EntryPage, StudioApp, TableOrigin } from "@/lib/studio/types";
 import { entryCSV } from "@/lib/studio/export";
 import { calculatedValues } from "@/lib/studio/template";
 import { getStudio, localId, post, query } from "./client";
@@ -36,6 +36,14 @@ function Stats({ data }: { data: EntryPage }) {
       </div>)}
     </div>}
   </div>;
+}
+function TableLink({source,compact}:{source:TableOrigin;compact?:boolean}) {
+  const {c,go}=useStudio();
+  const label=c("查看原表 ","Open source table ")+source.table+" · "+c("数据行 ","Data row ")+source.row+
+    (source.edited ? c(" · 已编辑"," · Edited") : "");
+  const visit=()=>go({view:"run",id:source.runId,focus:source});
+  return compact ? <Action icon="history" label={label} onClick={visit} /> :
+    <Button small icon="history" onClick={visit}>{label}</Button>;
 }
 export function EntryForm({ app, row, initial, close, done }: {
   app: StudioApp; row?: Entry; initial?: Record<string,string>; close: () => void; done: () => void;
@@ -78,6 +86,7 @@ export function EntryForm({ app, row, initial, close, done }: {
         onConfirm={() => void request.execute(signal => post("entry.delete", { id: row.id, revision: row.revision, appId: app.id, appRevision:app.revision },signal), done)}>
         {c("删除记录", "Delete entry")}
       </Confirm>}
+      {row?.fromTable && <TableLink source={row.fromTable} />}
       {row?.runId && <Button small icon="history" onClick={() => go({ view: "run", id: row.runId! })}>{c("查看任务", "Open task")}</Button>}
       <span className={s.grow} />
       <Button variant="plain" onClick={close}>{c("取消", "Cancel")}</Button>
@@ -239,6 +248,7 @@ export function Entries({ app, calendar }: { app: StudioApp; calendar?:CalendarS
             <td><Cell value={row.note} /></td>
             <td><div className={s.line}>
               {!app.archived && <Action label={c("编辑记录", "Edit entry")} icon="edit" disabled={!!editing || importing} onClick={()=>startEdit(row)} />}
+              {row.fromTable && <TableLink source={row.fromTable} compact />}
               {row.runId && <Action icon="history" label={c("查看任务", "Open task")} onClick={() => go({ view: "run", id: row.runId! })} />}
             </div></td>
           </tr>)}</tbody>

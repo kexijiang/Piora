@@ -55,6 +55,10 @@ export function engine(spec: Blueprint, c: Copy) {
 }
 
 const codes: Record<string, [string, string]> = {
+  longMarkdownTable: ["请只粘贴需要的表格，Markdown 最多 24,000 字。","Paste just the tables you need, up to 24,000 Markdown characters."],
+  noTextTable: ["没有找到可用的 Markdown 表格。请检查表头、分隔行和数据行。","No Markdown table found. Include a heading row, separator and data."],
+  pasteColumns: ["各行的列数不一致，检查分隔符和缺失单元格后再试。","The rows have different widths. Check the separator and missing cells."],
+  tableSourceChanged: ["原表或所选行已变动。请返回原任务重新选择。","The source table or selected rows changed. Reopen the task."],
   relayReview: ["请先核对传入的结果。","Review the incoming result first."],
   relaySourceChanged: ["来源应用已更新或归档。请重新选择并核对来源。","The source app changed or was archived. Select and review it again."],
   relayOutputRequired: ["来源应用最后一步需要输出正文、报告、计算结果或记录说明。","Choose a source ending in text, a report, calculation or entry note."],
@@ -167,6 +171,7 @@ export function localError(error: unknown, c: Copy) {
     .replace(/^Unknown condition target: /, "找不到条件所引用的参数或步骤 · ")
     .replace(/^Expected a number: /, "需要数字 · ").replace(/ · required$/, " · 必填")
     .replace(/ · add options$/, " · 请添加选项").replace(/ · invalid option$/, " · 请检查选项")
+    .replace(/ · invalid date$/, " · 日期无效，请使用 YYYY-MM-DD").replace(/ · expected one line$/, " · 只允许一行文字")
     .replace(/ · invalid number$/, " · 数字无效").replace(/^ENOENT.*?, (?:lstat|open|stat|realpath) /, "找不到文件 · "), msg);
 }
 export function stamp(at: number, lang: string, full = false) {

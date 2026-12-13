@@ -162,11 +162,12 @@ export const studioInterface = {
             return r.left < -1 || r.right > innerWidth + 1;
           }).map(el => (el.getAttribute("aria-label") || el.textContent).slice(0,70));
           return {width:innerWidth,visible:main.clientWidth,content:main.scrollWidth,nav:nav.scrollWidth,
-            focusedInside:node.contains(document.activeElement),fields};
+            visibleNav:nav.clientWidth,focusedInside:node.contains(document.activeElement),fields};
         });
         metrics.push({name,...result});
         await capture(name);
         assert.deepEqual(result.fields,[],name + " off-screen controls");
+        assert.ok(result.nav<=result.visibleNav+1,name + " clipped navigation");
       }
       try {
         await resize(768,830);

@@ -1,16 +1,25 @@
 "use client";
 
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, type ReactNode } from "react";
+import type { TableOrigin } from "@/lib/studio/types";
 import type { RenderedReport, RunText } from "@/lib/studio/report";
 import { useStudio } from "./state";
 import { s } from "./UI";
 import styles from "./report.module.css";
 
-export function ReportBody({ report, cite }: {
+export function ReportBody({ report, cite, focus }: {
+  focus?:TableOrigin;
   report: RenderedReport;
   cite: (number: number) => ReactNode;
 }) {
   const { c } = useStudio();
+  const original=useRef<HTMLTableRowElement>(null);
+  useEffect(()=>{
+    if (!focus) return;
+    original.current?.focus({preventScroll:true});
+    original.current?.scrollIntoView({block:"center",inline:"nearest"});
+  },[focus]);
+  const target=focus && report.blocks.filter(b=>b.type==="table" && b.rows.length>1)[focus.table-1];
   const inline = (spans: RunText[]) => spans.map((item,i) => {
     let content: ReactNode = item.reference ? cite(item.reference) : item.text;
     if (item.mono) content = <code>{content}</code>;
@@ -25,7 +34,10 @@ export function ReportBody({ report, cite }: {
         role="region" aria-label={c("结果表格","Result table")}>
         <table>
           <thead><tr>{block.rows[0]?.map((cell,j) => <th key={j} scope="col">{inline(cell)}</th>)}</tr></thead>
-          <tbody>{block.rows.slice(1).map((row,j) => <tr key={j}>{row.map((cell,k) =>
+          <tbody>{block.rows.slice(1).map((row,j) => <tr key={j}
+            ref={block===target && j+1===focus?.row ? original : undefined}
+            tabIndex={block===target && j+1===focus?.row ? -1 : undefined}
+            aria-current={block===target && j+1===focus?.row || undefined}>{row.map((cell,k) =>
             <td key={k}>{inline(cell)}</td>)}</tr>)}</tbody>
         </table>
       </div>;

@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import type { Attempt, Passage } from "@/lib/studio/types";
+import type { Attempt, Passage, TableOrigin } from "@/lib/studio/types";
 import { layoutReport } from "@/lib/studio/report";
+import { UseTables } from "./CollectTable";
 import { ReportBody } from "./ReportBody";
 import { useStudio } from "./state";
 import { Quote } from "./Quote";
@@ -11,7 +12,8 @@ import lib from "./library.module.css";
 
 type Props = { attempt: Attempt; passages: Map<number, Passage> };
 
-export function CitedOutput({ attempt, passages, reader, className }: Props & {
+export function CitedOutput({ attempt, passages, reader, className, tableSource, focus }: Props & {
+  tableSource?:{title:string;runId:string;revision:number};focus?:TableOrigin;
   reader?: RefObject<HTMLDivElement | null>; className: string;
 }) {
   const { c, go, state } = useStudio();
@@ -48,13 +50,19 @@ export function CitedOutput({ attempt, passages, reader, className }: Props & {
   }
   content.push(output.slice(position));
   return <>
-    {reader && <Heading actions={layout?.formatted && <Switcher label={c("阅读方式","Reading mode")} value={format}
+    {reader && <Heading actions={layout?.formatted && <>
+      {tableSource && <UseTables report={layout} title={tableSource.title} receipt={{runId:tableSource.runId,revision:tableSource.revision}} />}
+      <Switcher label={c("阅读方式","Reading mode")} value={format}
       onChange={mode => { display(mode); select(undefined); }}
-      items={[["preview",c("排版","Preview")],["source",c("原文","Source")]]} />}>
+      items={[["preview",c("排版","Preview")],["source",c("原文","Source")]]} /></>}>
       {c("本次结果", "Result")}
     </Heading>}
+    {focus && format==="preview" && <span className={s.hint} data-source-location="">
+      {c("来自表格 ","From table ")}{focus.table} · {c("数据行 ","Data row ")}{focus.row}
+      {focus.edited && c(" · 记录已编辑，以下保留当时的原文。"," · The entry was edited. This is the original result.")}
+    </span>}
     {reader ? <div className={className} ref={reader} data-report-text="">
-      {layout?.formatted && format === "preview" ? <ReportBody report={layout} cite={cite} /> : <pre>{content}</pre>}
+      {layout?.formatted && format === "preview" ? <ReportBody report={layout} cite={cite} focus={focus} /> : <pre>{content}</pre>}
     </div> : <pre className={className}>{content}</pre>}
     {citations?.spans.length ? <span className={s.hint}>
       {c("点击编号核对任务当时引用的原文。", "Select a number to inspect the excerpt saved with this run.")}

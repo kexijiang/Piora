@@ -1,4 +1,5 @@
 "use client";
+import { UseTables } from "./CollectTable";
 import { ContinueWith } from "./Handoff";
 import { useMemo, useRef, useState } from "react";
 import { fromConversation, templates } from "@/lib/studio/templates";
@@ -285,6 +286,7 @@ export function Capture({ seed }: { seed: ContextSeed }) {
     <Problem error={error} />
     <div className={s.row}>
       <Button icon="database" disabled={busy || !(text || reply)} onClick={() => go({ view: "add-source", seed: current })}>{c("存入资料库", "Save to library")}</Button>
+      {!busy && <UseTables text={reply} title={title || c("对话回复","Chat reply")} clipped={clipped} />}
       {!busy && <ContinueWith title={title || c("对话回复","Chat reply")} text={reply} label={c("用回复填表","Use reply in an app")} />}
       <span className={s.grow} />
       <Button disabled={busy} onClick={() => editor(fromConversation(current, lang))}>{c("手动创建", "Create manually")}</Button>

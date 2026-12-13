@@ -23,7 +23,7 @@ export function decodeTable(bytes:Uint8Array) {
 }
 /** RFC-style quoting, including embedded newlines and doubled quotes. A broken
  * record fails the whole parse instead of shifting cells into a different field. */
-export function parseCSV(text:string): string[][] {
+export function parseCSV(text:string, separator:","|"\t" = ","): string[][] {
   const result:string[][] = [];
   let row:string[] = [], value = "", quotes = false, quoted = false;
   const cell = () => {
@@ -45,7 +45,7 @@ export function parseCSV(text:string): string[][] {
       if (ch !== '"') value += ch;
       else if (body[i+1] === '"') { value += '"'; i++; }
       else { quotes = false; quoted = true; }
-    } else if (ch === ",") cell();
+    } else if (ch === separator) cell();
     else if (ch === "\n" || ch === "\r") {
       line();
       if (ch === "\r" && body[i+1] === "\n") i++;
@@ -108,6 +108,19 @@ export function parseTable(text:string, name:string):TableFile {
 
 /** Columns are mapped by index to handle files with duplicate headings. A
  * missing field is omitted, letting input validation apply the app default. */
+export interface TableTrace {
+  runId:string;
+  revision:number;
+  table:number;
+  selected:number[];
+}
+export interface TablePreset {
+  title:string;
+  data:TableFile;
+  selected:number[];
+  trace?:TableTrace;
+  destination?:{appId:string;revision:number};
+}
 export function suggestMapping(file:TableFile, fields:Field[]) {
   const columns = fields.map(f => file.headers.indexOf(f.name));
   const note = file.headers.findLastIndex((name,i) => ["@note","记录备注","Entry note"].includes(name) && !columns.includes(i));

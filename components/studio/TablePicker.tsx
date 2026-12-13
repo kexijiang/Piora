@@ -10,12 +10,13 @@ import { Button, Notice, Problem, s } from "./UI";
 import v from "./entries.module.css";
 
 interface Props {
+  appId?:string;
   busy: boolean;
   change: (table:TableFile|undefined,name:string,sheet?:string)=>void;
 }
 
-export function TablePicker({busy,change}:Props) {
-  const { c } = useStudio();
+export function TablePicker({busy,change,appId}:Props) {
+  const { c,go } = useStudio();
   const picker = useRef<HTMLInputElement>(null);
   const request = useRequest();
   const [file,update] = useState<File>();
@@ -48,6 +49,7 @@ export function TablePicker({busy,change}:Props) {
       <Button icon="folder-open" disabled={disabled} onClick={()=>picker.current?.click()}>
         {request.busy ? c("正在读取…","Reading…") : c("选择文件","Choose file")}
       </Button>
+      {!file && <Button icon="copy" disabled={disabled} onClick={()=>go({view:"paste",appId})}>{c("粘贴表格","Paste a table")}</Button>}
       {file && <span className={s.hint}>{file.name}{book?.table && " · "+book.table.rows.length+c(" 条"," rows")}</span>}
       {file && book && book.sheets.length>0 && <label className={s.row}>
         <span className={s.meta}>{c("工作表","Sheet")}</span>
@@ -66,20 +68,23 @@ export function TablePicker({busy,change}:Props) {
   </div>;
 }
 
-export function TablePreview({ preview }: { preview:ImportPreview }) {
+export function TablePreview({ preview, selected }: { preview:ImportPreview; selected?:number[] }) {
   const { c } = useStudio();
+  const note=preview.sample.some(row=>row.note);
+  const show=(text="")=>text.length<=100 ? text : <span title={text}>{text.slice(0,100)}…</span>;
   return <div className={s.short}>
     <h3>{c("可导入 ","Ready ")}{preview.count} · {c("重复 ","Duplicates ")}{preview.duplicates} · {c("无效 ","Invalid ")}{preview.invalid}</h3>
     {!!preview.invalid && <Notice warning>
-      {c("请先修正文件或重新对应列。本次没有写入任何记录。","Fix the file or adjust the mapping. No rows have been saved.")}
-      {preview.errors.map(issue=><p key={issue.row}>{c("数据行 ","Data row ")}{issue.row} · {localError(issue.message,c)}</p>)}
+      {selected ? c("请返回修改原行或重新对应列。本次没有写入任何记录。","Go back to fix the row, or adjust the mapping. No entries were saved.") :
+        c("请先修正文件或重新对应列。本次没有写入任何记录。","Fix the file or adjust the mapping. No rows have been saved.")}
+      {preview.errors.map(issue=><p key={issue.row}>{c("数据行 ","Data row ")}{selected?.[issue.row-1] ?? issue.row} · {localError(issue.message,c)}</p>)}
     </Notice>}
-    {!!preview.sample.length && <div className={v.table} role="region" aria-label={c("导入预览","Import preview")} tabIndex={0}>
+    {!!preview.sample.length && <div className={v.table+" "+v.preview} role="region" aria-label={c("导入预览","Import preview")} tabIndex={0}>
       <table>
-        <thead><tr>{Object.keys(preview.sample[0].values).map(key=><th key={key}>{key}</th>)}<th>{c("记录备注","Note")}</th></tr></thead>
+        <thead><tr>{Object.keys(preview.sample[0].values).map(key=><th key={key}>{key}</th>)}{note && <th>{c("记录备注","Note")}</th>}</tr></thead>
         <tbody>{preview.sample.map((row,i)=><tr key={i}>
-          {Object.entries(row.values).map(([key,value])=><td key={key}>{value.slice(0,100)}</td>)}
-          <td>{row.note?.slice(0,100)}</td>
+          {Object.entries(row.values).map(([key,value])=><td key={key}>{show(value)}</td>)}
+          {note && <td>{show(row.note)}</td>}
         </tr>)}</tbody>
       </table>
     </div>}

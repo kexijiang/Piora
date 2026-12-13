@@ -60,7 +60,7 @@ export function layoutReport(text: string, citations?: Citations): RenderedRepor
   function plain(): RenderedReport {
     return {formatted:false,blocks:[{type:"paragraph",spans:literal(text,0)}],detached:[]};
   }
-  if (text.length > 24_000 || !maybeRich.test(text)) return plain();
+  if (text.length > 24_000 || (!maybeRich.test(text) && !/\|[^\r\n]*\r?\n[ \t]*:?-+/u.test(text))) return plain();
   function source(node: RootContent) {
     const p = node.position;
     if (p?.start.offset === undefined || p.end.offset === undefined) throw new Error("No source span");

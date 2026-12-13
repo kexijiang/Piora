@@ -2,6 +2,9 @@
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Binding, Blueprint, CompletionTrigger, ContextSeed, Handoff, StudioState, Values } from "@/lib/studio/types";
+import type { TablePreset } from "@/lib/studio/tabular";
+import type { TextTable } from "@/lib/studio/text-tables";
+import type { TableOrigin } from "@/lib/studio/types";
 import type { TaskRuntimeSnapshot } from "@/lib/task-status";
 import type { Entrance } from "./events";
 import { download, readStudio, query, type Params } from "./client";
@@ -32,12 +35,14 @@ export type Page =
   | { view: "capture"; seed: ContextSeed }
   | { view: "editor"; draft: Draft; prompt?: string }
   | { view: "new"; prompt?: string }
-  | { view: "table" }
+  | { view: "table"; preset?:TablePreset }
+  | { view: "paste"; appId?:string }
+  | { view: "collect"; tables:TextTable[]; title:string; appId?:string; clipped?:boolean; receipt?:{runId:string;revision:number} }
   | { view: "handoff"; item: Transfer }
   | { view: "app"; id: string; inputs?: Values; prefill?: Prefill; tab?: "use" | "entries" | "history" | "versions";
       calendar?: { dateField:string; month:string; day?:string } }
   | { view:"agenda-entry"; appId:string; id:string; revision:number; version:number }
-  | { view: "run"; id: string }
+  | { view: "run"; id: string; focus?:TableOrigin }
   | { view: "usage"; appId?: string }
   | { view: "source"; id: string; offset?: number; digest?: string }
   | { view: "add-source"; seed?: ContextSeed; kind?: "note" | "file" | "upload" }
