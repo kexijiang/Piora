@@ -20,6 +20,7 @@ import { LaunchBatch } from "./batches/Launch";
 import { BatchHistory } from "./batches/List";
 import { BatchReview } from "./batches/Review";
 import { Tasks, RunDetail } from "./Tasks";
+import { Folder } from "./folders/Folder";
 import { Library, AddSource, ReadSource } from "./Library";
 import { Rules, RuleEditor } from "./Rules";
 import { Phone } from "./Phone";
@@ -34,7 +35,7 @@ function section(view: Page["view"]): Section {
   if (view === "app" || view === "new" || view === "table" || view === "paste" || view === "collect" || view === "extract" || view === "editor" || view === "capture" || view === "handoff") return "apps";
   if (view === "batch-new") return "apps";
   if (view === "batch" || view === "batches" || view === "run" || view === "inbox") return "tasks";
-  if (view === "source" || view === "add-source") return "library";
+  if (view === "source" || view === "add-source" || view === "folder") return "library";
   if (view === "rule") return "rules";
   return view;
 }
@@ -58,7 +59,8 @@ function Screen({ page }: { page: Page }) {
     case "batch": return <BatchReview id={page.id}/>;
     case "batches": return <BatchHistory held={page.held}/>;
     case "run": return <RunDetail id={page.id} focus={page.focus} />;
-    case "library": return <Library />;
+    case "library": return <Library sourceIds={page.sourceIds} />;
+    case "folder": return <Folder page={page} />;
     case "add-source": return <AddSource page={page} />;
     case "source": return <ReadSource page={page} />;
     case "rules": return <Rules />;

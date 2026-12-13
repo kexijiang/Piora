@@ -5,6 +5,7 @@ import { templates } from "@/lib/studio/templates";
 import { AliIcon } from "../AliIcon";
 import { post, readAsBase64 } from "./client";
 import { bindingFor, usePageState, useRequest, useStudio, useView, type Page } from "./state";
+import { filterSources, locationOf } from "./folders/locations";
 import { Quote } from "./Quote";
 import { CaptureButton } from "./CaptureButton";
 import { ContinueWith } from "./Handoff";
@@ -16,7 +17,11 @@ import lib from "./library.module.css";
 interface Result { hits: Passage[]; answer?: string; usage?: Usage[]; question: string }
 
 function Results({ result }: { result: Result }) {
-  const { c, go } = useStudio();
+  const { c, go, state } = useStudio();
+  function from(hit: Passage) {
+    const source=state.sources.find(s=>s.id===hit.sourceId && s.digest===hit.digest && s.title===hit.title);
+    return source?.path && <span className={s.meta} title={source.project}>{locationOf(source)}</span>;
+  }
   function read(hit: Passage) {
     go({ view: "source", id: hit.sourceId, offset: hit.offset, digest: hit.digest });
   }
@@ -46,6 +51,7 @@ function Results({ result }: { result: Result }) {
           <Quote title={hit.title} text={hit.text} />
           <Button small icon="external-link" onClick={() => read(hit)}>{c("定位原文", "Open excerpt")}</Button>
         </div>
+        {from(hit)}
         <pre className={lib.excerpt}>{hit.text}</pre>
       </div>)}
     </div> : <Empty icon="file-search" title={c("没有找到相关原文", "No matching passages")}>
@@ -54,19 +60,26 @@ function Results({ result }: { result: Result }) {
   </section>;
 }
 
-export function Library() {
+export function Library({ sourceIds }: { sourceIds?:string[] }) {
   const { c, lang, state, go } = useStudio();
   const [q, setQ] = usePageState("query","");
   const [name, setName] = usePageState("name","");
-  const [selection, select] = usePageState<string[]>("selection",[]);
+  const [selection, setSelection] = usePageState<string[]>("selection",sourceIds ?? []);
   const [answer, answerWith] = usePageState("answer",false);
   const [result, display] = usePageState<Result | undefined>("result",undefined);
   const [binding, bind] = usePageState("binding",() => bindingFor(lang));
   const request = useRequest();
-  const sources = state.sources.filter(r => r.title.toLocaleLowerCase().includes(name.trim().toLocaleLowerCase()));
+  function select(ids:string[]) {
+    if (request.busy) return;
+    display(undefined);
+    setSelection(ids);
+  }
+  const sources = filterSources(state.sources,name);
   const selected = state.sources.filter(s => selection.includes(s.id)).map(r => r.id);
+  const missing = selection.length !== selected.length;
+  const additional = sources.filter(item=>!selected.includes(item.id));
   function submit() {
-    if (!q.trim() || (answer && !selected.length)) return;
+    if (!q.trim() || missing || (answer && !selected.length)) return;
     const question = q.trim();
     const info = { query: question, sources: selected.length ? selected : undefined };
     void request.execute(async signal => {
@@ -77,22 +90,27 @@ export function Library() {
   return <div className={s.section}>
     <Title title={c("资料库", "Library")} subtitle={c("本地检索笔记、对话、文档与项目文件，按需交给模型。", "Search notes, chats, documents and project files locally. Ask a model when you choose.")}
       actions={<>
+        <Button icon="folder" onClick={() => go({ view:"folder" })}>{c("关联文件夹","Link a folder")}</Button>
         <Button icon="upload" onClick={() => go({ view:"add-source", kind:"upload" })}>{c("导入文档", "Import files")}</Button>
         <Button icon="plus" variant="primary" onClick={() => go({ view:"add-source" })}>{c("添加资料", "Add source")}</Button>
       </>} />
-    {state.sources.length ? <>
+    {state.sources.length || selection.length ? <>
       <form className={s.box + " " + s.stack} onSubmit={e => { e.preventDefault(); submit(); }}>
         <div className={s.row}>
           <Switcher label={c("资料用途", "Search mode")} items={[["search",c("本地检索","Local search")],["ask",c("向模型提问","Ask a model")]]}
-            value={answer ? "ask" : "search"} onChange={v => { answerWith(v === "ask"); display(undefined); }} />
+            value={answer ? "ask" : "search"} disabled={request.busy} onChange={v => { answerWith(v === "ask"); display(undefined); }} />
           <span className={s.grow} />
-          <span className={s.hint}>{selected.length ? c("已选 ","Selected ") + selected.length + c(" 份资料"," sources") : answer ? c("请在下方勾选资料", "Select sources below") : c("搜索全部资料","Searching all sources")}</span>
-          {!!selected.length && <Button small variant="plain" onClick={() => select([])}>{c("清除选择","Clear selection")}</Button>}
+          <span className={s.hint}>{missing ? c("范围待核对","Check selection") : selected.length ? c("已选 ","Selected ") + selected.length + c(" 份资料"," sources") : answer ? c("请在下方勾选资料", "Select sources below") : c("搜索全部资料","Searching all sources")}</span>
+          {!!selection.length && <Button small disabled={request.busy} variant="plain" onClick={() => select([])}>{c("清除选择","Clear selection")}</Button>}
         </div>
+        {missing && <Notice warning>
+          {c("部分已选资料暂不可用。请刷新或重新选择检索范围。","Some selected sources are unavailable. Refresh or choose a new scope.")}
+          {!!selected.length && <Button small onClick={()=>select(selected)}>{c("仅保留可用资料","Keep available sources")} · {selected.length}</Button>}
+        </Notice>}
         <div className={s.row}>
           <SearchBox placeholder={answer ? c("想从这些资料中了解什么？","What would you like to know?") : c("输入关键词查找原文","Find passages by keyword")} value={q} onChange={v => setQ(v.slice(0,600))} />
           {request.busy ? <Button icon="stop" onClick={request.cancel}>{c("停止", "Stop")}</Button> :
-            <Button type="submit" variant="primary" icon={answer ? "sparkles" : "search"} disabled={!q.trim() || answer && !selected.length}>
+            <Button type="submit" variant="primary" icon={answer ? "sparkles" : "search"} disabled={!q.trim() || missing || answer && !selected.length}>
               {answer ? c("生成回答","Get answer") : c("检索","Search")}
             </Button>}
         </div>
@@ -109,20 +127,25 @@ export function Library() {
       <section className={s.stack}>
         <div className={s.row}>
           <h2 className={s.grow}>{c("我的资料", "My sources")} · {state.sources.length}</h2>
-          {!!selected.length && <Button icon="appstore-add" small onClick={() => go({ view: "editor",
+          {!missing && !!selected.length && <Button icon="appstore-add" small onClick={() => go({ view: "editor",
             draft: { spec: templates(lang).find(s => s.icon === "book")!, binding: { ...binding, sources: selected }, from: "template" } })}>
             {c("做成问答应用", "Create Q&A app")}
           </Button>}
-          <SearchBox placeholder={c("按名称筛选", "Filter by title")} value={name} onChange={setName} />
+          {!!name.trim() && !missing && !!additional.length && additional.length+selected.length<=32 &&
+            <Button small disabled={request.busy} onClick={()=>select([...selected,...additional.map(r=>r.id)])}>
+              {c("选中筛选结果","Select matches")} · {additional.length}
+            </Button>}
+          <SearchBox placeholder={c("按名称或路径筛选", "Filter by title or path")} value={name} onChange={setName} />
         </div>
         <div className={s.list}>
           {sources.map(item => <div className={s.line} key={item.id}>
-            <input type="checkbox" aria-label={c("选择资料 ", "Select source ") + item.title}
-              disabled={!selected.includes(item.id) && selected.length >= 32}
+            <input type="checkbox" aria-label={c("选择资料 ", "Select source ") + item.title + (item.path ? " · "+locationOf(item) : "")}
+              disabled={request.busy || missing || (!selected.includes(item.id) && selected.length >= 32)}
               checked={selected.includes(item.id)} onChange={e => select(e.target.checked ? [...selected,item.id] : selected.filter(id => id !== item.id))} />
             <button type="button" className={s.click + " " + s.line} onClick={() => go({ view: "source", id: item.id })}>
               <AliIcon name={item.kind === "chat" ? "chat-bubble" : item.kind === "file" ? "folder" : "file"} size={18} />
               <span className={s.grow}><strong className={s.cut}>{item.title}</strong>
+                {item.path && <span className={s.meta+" "+s.cut} title={item.project}>{locationOf(item)}</span>}
                 <span className={s.meta}>{sourceLabel(item.kind,c)} · v{item.revision} · {item.size.toLocaleString(lang)}{c(" 字", " chars")}</span>
               </span>
               <span className={s.meta}>{stamp(item.updated,lang)}</span>
@@ -270,6 +293,10 @@ export function ReadSource({ page }: { page: Extract<Page, { view: "source" }> }
   return <div className={s.stack}>
     <Title title={data.title} subtitle={sourceLabel(data.kind,c) + " · v" + data.revision + " · " + stamp(data.updated,lang,true)} actions={<>
       {data.sessionId && <Button small icon="chat-bubble" onClick={() => openSession(data.sessionId!)}>{c("原会话", "Original chat")}</Button>}
+      {data.kind === "file" && data.path && <Button small icon="folder" disabled={request.busy} onClick={() =>
+        go({view:"folder",project:data.project,folder:data.path!.split(/[\\/]/).slice(0,-1).join("/")})}>
+        {c("同一目录","Browse folder")}
+      </Button>}
       {data.kind === "file" && <Button small icon="reload" disabled={request.busy} onClick={() => {
         void request.execute(signal => post<Source>("source.refresh",{ id: data.id,revision:data.revision },signal),
           next => { refresh(); toast(next.revision === data.revision ? c("文件没有变化", "No changes") : c("已刷新", "Updated")); });

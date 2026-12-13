@@ -2,12 +2,13 @@
 
 import { useState } from "react";
 import { localReceiver, relayFields, shareableResult } from "@/lib/studio/relay-policy";
-import type { CompletionTrigger, Rule, RuleView, StudioApp, Trigger } from "@/lib/studio/types";
+import type { CompletionTrigger, Rule, RuleView, Source, StudioApp, Trigger } from "@/lib/studio/types";
 import { post } from "./client";
 import { freshValues, useRequest, useStudio, type Copy, type Page } from "./state";
 import { localError, stamp, triggerLabel } from "./labels";
 import { Button, Choice, Confirm, Empty, Glyph, Heading, Notice, Problem, Title, s } from "./UI";
 import { ExecutionInfo, InputFields, needsProject, uses } from "./Forms";
+import { sourceCaption } from "./folders/locations";
 import { RelaySettings, RelayStatus } from "./Relay";
 import { History } from "./Tasks";
 
@@ -23,7 +24,11 @@ function defaultTrigger(kind: Trigger["kind"], app: StudioApp): Trigger {
 function frequency(v: Schedule["frequency"], c: Copy) {
   return { hourly: c("每小时", "Hourly"), daily: c("每天","Daily"), weekdays: c("工作日（周一到周五）","Monday to Friday"), weekly: c("每周一","Every Monday") }[v];
 }
-function describe(t: Trigger, c: Copy) {
+function describe(t: Trigger, c: Copy, sources: readonly Source[]) {
+  if (t.kind === "source") {
+    const item = sources.find(s => s.id === t.sourceId);
+    return triggerLabel(t.kind,c) + " · " + (item ? sourceCaption(item) : c("资料已移除","Source removed"));
+  }
   if (t.kind === "time") return frequency(t.frequency,c) + " · " + (t.frequency === "hourly" ? t.time.slice(3) + c(" 分", " min") : t.time) + " · " + t.timezone;
   return triggerLabel(t.kind,c) + (t.kind === "file" ? " · " + t.path : "");
 }
@@ -39,7 +44,7 @@ function RuleItem({ rule }: { rule: RuleView }) {
       <Glyph icon={app?.spec.icon ?? "list"} />
       <div className={s.grow}>
         <h3>{rule.name}</h3>
-        <div className={s.meta}>{app?.spec.title} · v{rule.appRevision} · {describe(rule.trigger,c)}</div>
+        <div className={s.meta}>{app?.spec.title} · v{rule.appRevision} · {describe(rule.trigger,c,state.sources)}</div>
       </div>
       <span className={s.badge} data-status={rule.enabled ? "completed" : "paused"}><i />{rule.enabled ? c("已启用", "Enabled") : c("已暂停","Paused")}</span>
     </div>
@@ -120,9 +125,9 @@ function TriggerSettings({ app, trigger, change }: { app: StudioApp; trigger: Tr
         <span className={s.meta}>{c("目录只检查直接子项。", "Only direct children of a folder are checked.")}</span>
       </label>}
       {trigger.kind === "source" && <label className={s.field}><span>{c("已关联的资料", "Linked source")}</span>
-        <select required value={trigger.sourceId} onChange={e => change({ ...trigger,sourceId:e.target.value })}>
+        <select required aria-label={c("已关联的资料","Linked source")} value={trigger.sourceId} onChange={e => change({ ...trigger,sourceId:e.target.value })}>
           <option value="">{c("选择资料", "Select source")}</option>
-          {sources.map(item => <option value={item.id} key={item.id}>{item.title}</option>)}
+          {sources.map(item => <option value={item.id} key={item.id} title={item.project}>{sourceCaption(item)}</option>)}
         </select>
         <span className={s.meta}>{c("项目文件发生变化时，同时刷新已提取的资料。", "Linked project files are re-indexed on change.")}</span>
       </label>}

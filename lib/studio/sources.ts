@@ -6,6 +6,10 @@ import type { Passage, Source } from "./types.ts";
 import { array, id, integer, option, parseBinding, requireThat, stamp, str } from "./validation.ts";
 
 export async function sourceAction(action: string, body: Record<string, unknown>, signal: AbortSignal) {
+  if (action.startsWith("source.folder.")) {
+    const { folderAction } = await import("./folders/actions");
+    return folderAction(action,body,signal);
+  }
   switch (action) {
     case "source.note": {
       const kind = option(body.kind ?? "note", ["note", "chat"] as const);
@@ -45,7 +49,10 @@ export async function sourceAction(action: string, body: Record<string, unknown>
     case "source.ask": {
       const query = str(body.query, 600);
       const ids = body.sources === undefined ? undefined : array(body.sources, 32, id);
-      if (action === "source.search") return transact(db => search(db, query, ids));
+      if (action === "source.search") return transact(db => {
+        if (ids?.length) requireSources(db, ids);
+        return search(db, query, ids);
+      });
       // Only explicit Q&A sends content to a model. Expansion sees the question alone.
       transact(db => requireSources(db, ids));
       const binding = parseBinding(body.binding);

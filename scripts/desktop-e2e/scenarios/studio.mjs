@@ -4,6 +4,26 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { withAndroidPage } from "../../studio/android-page.mjs";
 import { fixtureBrowserPid, menuDialog } from "../browser-menu-dialog.mjs";
 
+export async function narrowStudio({page:current,dialog,capture},name,width=390) {
+  const page=current();
+  const cdp=await page.context().newCDPSession(page);
+  try {
+    await cdp.send("Emulation.setDeviceMetricsOverride",{width,height:840,deviceScaleFactor:1,mobile:false});
+    await page.waitForFunction(w=>innerWidth===w,width);
+    await capture(name);
+    const outside=await dialog().evaluate(root=>Array.from(root.querySelectorAll("button,input,textarea,select,summary")).filter(el=>{
+      if (!el.offsetWidth || el.closest("table,nav")) return false;
+      const r=el.getBoundingClientRect();
+      return r.left < -1 || r.right>innerWidth+1;
+    }).map(el=>el.getAttribute("aria-label") || el.textContent.slice(0,60)));
+    assert.deepEqual(outside,[],name);
+  } finally {
+    await cdp.send("Emulation.clearDeviceMetricsOverride");
+    await cdp.detach();
+    await page.waitForFunction(()=>innerWidth>700);
+  }
+}
+
 export async function studioPage(context) {
   let page = context.page;
   const dialog = () => page.locator("dialog[data-studio]");

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, open, opendir, realpath, stat } from "node:fs/promises";
-import { basename, isAbsolute, join, resolve, win32 } from "node:path";
+import { basename, isAbsolute, join, relative, resolve, win32 } from "node:path";
 import { isPathWithinRoots } from "../path-security.ts";
 import { requireThat, str } from "./validation.ts";
 
@@ -18,16 +18,20 @@ export function pathParts(value: string) {
     && !/\.(?:pem|key|p12|pfx)$/i.test(p)), "Use a relative project path without links or private files", 403);
   return parts;
 }
-export async function allowedProject(project?: string) {
+export async function allowedProject(project?: string, exactRoot = false) {
   requireThat(project && isAbsolute(project) && !/^(?:\\\\|\/\/)/.test(project), "Select a local project first", 403);
   const { getAllowedFileRoots, isExistingFilePathAllowed, isFilePathAllowed } = await import("../file-access");
   const roots = await getAllowedFileRoots();
   const base = resolve(project);
+  // Bulk browsing starts only at a project already opened by the user. Its
+  // relative path policy must not be bypassed by sending a different base.
+  if (exactRoot) requireThat([...roots].some(root => isAbsolute(root) && !relative(root,base)) &&
+    !(await lstat(base)).isSymbolicLink(), "folderProject", 403);
   requireThat(isFilePathAllowed(base, roots) && isExistingFilePathAllowed(base, roots) && (await stat(base)).isDirectory(),
     "Reopen this project in Piora to grant access", 403);
   return realpath(base);
 }
-async function resolveChild(base: string, name: string) {
+export async function resolveChild(base: string, name: string) {
   let path = base;
   for (const part of pathParts(name)) {
     path = join(path, part);

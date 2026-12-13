@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import JSZip from "jszip";
 import { fixtureBrowserPid,menuDialog } from "../browser-menu-dialog.mjs";
-import { studioPage } from "./studio.mjs";
+import { studioPage, narrowStudio } from "./studio.mjs";
 
 export const studioBatch={
   id:"studio-batch",
@@ -26,25 +26,6 @@ export const studioBatch={
     const update=name=>action("batch.control",button(name));
     const hidden=/私有字段|PRIVATE_|夜航|未选择/;
     let target,review,source,first,second;
-    async function narrow(name,width=390) {
-      const page=board.page();
-      const cdp=await page.context().newCDPSession(page);
-      try {
-        await cdp.send("Emulation.setDeviceMetricsOverride",{width,height:840,deviceScaleFactor:1,mobile:false});
-        await page.waitForFunction(w=>innerWidth===w,width);
-        await capture(name);
-        const outside=await dialog().evaluate(root=>Array.from(root.querySelectorAll("button,input,textarea,select,summary")).filter(el=>{
-          if (!el.offsetWidth || el.closest("table,nav")) return false;
-          const r=el.getBoundingClientRect();
-          return r.left < -1 || r.right>innerWidth+1;
-        }).map(el=>el.getAttribute("aria-label") || el.textContent.slice(0,60)));
-        assert.deepEqual(outside,[],name);
-      } finally {
-        await cdp.send("Emulation.clearDeviceMetricsOverride");
-        await cdp.detach();
-        await page.waitForFunction(()=>innerWidth>700);
-      }
-    }
     await step("create-two-destinations-and-source-table",async()=>{
       await button("全部模板").click();
       target=await make("pen");
@@ -82,7 +63,7 @@ export const studioBatch={
       await label("输入来源 · 章节").selectOption("篇名");
       await fill("千字单价","35");
       await capture("03-link");
-      await narrow("04-map-compact");
+      await narrowStudio(board,"04-map-compact");
       await button("逐条核对").click();
       assert.ok(await button("检查运行范围").isDisabled());
       const invalid=dialog().locator('[data-review-position="2"]');
@@ -112,7 +93,7 @@ export const studioBatch={
       assert.equal((await entries(source)).rows.find(r=>r.values.篇名==="落潮").values.字数,"待核");
       assert.doesNotMatch(JSON.stringify(snapshot),hidden);
       await capture("07-sample");
-      await narrow("08-sample-compact",320);
+      await narrowStudio(board,"08-sample-compact",320);
     });
     await step("restart-while-held-and-release-only-the-second",async()=>{
       await board.restart();

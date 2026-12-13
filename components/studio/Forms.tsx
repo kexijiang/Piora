@@ -1,10 +1,12 @@
 "use client";
 
+import { useState } from "react";
+import { filterSources, locationOf, sourceCaption } from "./folders/locations";
 import type { Binding, Blueprint, Field, StepKind, Values } from "@/lib/studio/types";
 import { modelStep } from "@/lib/studio/types";
 import { AliIcon } from "../AliIcon";
 import { useRead, useStudio, useView } from "./state";
-import { Button, Choice, Notice, Problem, s } from "./UI";
+import { Button, Choice, Notice, Problem, SearchBox, s } from "./UI";
 import { fieldName, stamp, stepLabel, steps } from "./labels";
 import { query } from "./client";
 import { ConditionLine } from "./Condition";
@@ -122,13 +124,24 @@ export function ModelSelect({ binding, update, people = true }: {
 }
 export function SourceChoices({ selected, change }: { selected: string[]; change: (value: string[]) => void }) {
   const { c, state, go } = useStudio();
+  const [filter,setFilter] = useState("");
+  const matches = filterSources(state.sources,filter);
+  const additional = matches.filter(item=>!selected.includes(item.id));
   const missing = selected.filter(id => !state.sources.some(s => s.id === id));
   return <div className={s.short}>
+    {(state.sources.length > 6 || !!filter || state.sources.some(r=>r.path)) && <div className={s.row}>
+      <SearchBox value={filter} onChange={setFilter} placeholder={c("按名称或路径筛选","Filter by title or path")}/>
+      {!!filter.trim() && !!additional.length && additional.length + selected.length <= 32 &&
+        <Button small onClick={()=>change([...selected,...additional.map(s=>s.id)])}>
+          {c("选中筛选结果","Select matches")} · {additional.length}
+        </Button>}
+    </div>}
+    {!!filter && !matches.length && <span className={s.meta}>{c("没有符合条件的资料","No matching sources")}</span>}
     {state.sources.length > 0 && <div className={s.short} style={{ maxHeight: 200, overflow: "auto" }}>
-      {state.sources.map(item => <Choice key={item.id} checked={selected.includes(item.id)}
+      {matches.map(item => <Choice key={item.id} checked={selected.includes(item.id)}
         disabled={!selected.includes(item.id) && selected.length >= 32}
         onChange={on => change(on ? [...selected, item.id] : selected.filter(id => id !== item.id))}>
-        {item.title} <span className={s.meta}>v{item.revision}</span>
+        {item.title} <span className={s.meta} title={item.project}>v{item.revision}{item.path && " · "+locationOf(item)}</span>
       </Choice>)}
     </div>}
     {!!missing.length && <Button small onClick={() => change(selected.filter(id => !missing.includes(id)))}>
@@ -136,6 +149,7 @@ export function SourceChoices({ selected, change }: { selected: string[]; change
     </Button>}
     <div className={s.row}>
       <span className={s.meta}>{c("已选 ", "Selected ")}{selected.length} / 32</span>
+      <Button small variant="plain" icon="folder" onClick={() => go({ view:"folder" })}>{c("关联文件夹","Link a folder")}</Button>
       <Button small variant="plain" icon="plus" onClick={() => go({ view: "add-source" })}>{c("添加资料", "Add source")}</Button>
     </div>
   </div>;
@@ -176,7 +190,10 @@ export function ExecutionInfo({ spec, binding, expanded, values }: { spec: Bluep
       {person ? person.name + " · " : ""}{binding.model || { default: c("默认模型", "Default model"), economy: c("成本优先", "Lower price"), context: c("长文本优先", "Long context") }[binding.strategy]}
       {" · "}{c("每次最多 ", "Up to ")}{binding.budget}{c(" 个模型步骤，含重试", " model steps including retries")}
     </div>}
-    {refs.length > 0 && <div className={s.hint}>{c("检索范围", "Sources")} · {refs.map(r => r.title).join(" / ")}</div>}
+    {refs.length > 0 && <div className={s.hint} data-execution-sources="">
+      {c("检索范围", "Sources")} · {refs.length}
+      {refs.map(r => <div key={r.id} title={r.project}><bdi>{sourceCaption(r)}</bdi> · v{r.revision}</div>)}
+    </div>}
     {binding.roles?.map(role=><p key={role.name} className={s.hint}>
       {role.name} · {role.identity ? (state.identities.find(p=>p.id===role.identity)?.name || c("助手已不可用","Assistant unavailable")) : c("通用助手","General assistant")}
       {" · "}{role.model || {default:c("跟随默认","Use default"),context:c("长文本优先","Long context"),economy:c("成本优先","Lower cost")}[role.strategy]}

@@ -31,7 +31,8 @@ export interface Draft {
   from?: "import" | "chat" | "version" | "model" | "template";
 }
 export type Page =
-  | { view: Section }
+  | { view: Section; sourceIds?: string[] }
+  | { view: "folder"; project?: string; folder?: string }
   | { view: "inbox" }
   | { view: "batch-new"; source:string; revision:number; conditions:Params; snapshot:number; count:number; page:number; filtered:boolean }
   | { view: "batch"; id:string }
