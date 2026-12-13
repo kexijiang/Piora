@@ -89,6 +89,8 @@ export interface StudioApp extends AppVersion {
   /** Local home preferences never enter exported apps, tasks or the phone. */
   agenda?: Agenda;
   agendaRevision?: number;
+  insight?: import("./insight-options.ts").InsightSettings;
+  insightRevision?: number;
   pinned: boolean;
   archived: boolean;
   /** Archiving invalidates an active mobile grant even when the same version is restored. */
@@ -117,7 +119,8 @@ export interface EntryPage {
   rows: Entry[];
   count: number;
   snapshot: number;
-  totals: { name: string; sum: number; count: number }[];
+  totals: { name: string; sum: number|string; count: number; mean?: string }[];
+  invalidTotals?: string[];
   groups: { label: string; count: number }[];
   undo?: TableAction;
 }

@@ -55,6 +55,11 @@ export function engine(spec: Blueprint, c: Copy) {
 }
 
 const codes: Record<string, [string, string]> = {
+  insightRange: ["请检查统计日期范围。","Check the date range."],
+  insightFields: ["统计所用的列已变更，请重新选择。","These columns changed. Select the fields again."],
+  insightHidden: ["此目标已取消展示，请刷新。","This goal is no longer shown. Refresh to update."],
+  insightSize: ["当前范围超过 10 万条记录，请缩小日期范围。","More than 100,000 entries. Narrow the date range."],
+  insightGoal: ["目标须为正数。记录数只接受整数，金额等数值最多保留六位小数。","Set a positive target. Use whole counts or up to six decimal places for amounts."],
   longMarkdownTable: ["请只粘贴需要的表格，Markdown 最多 24,000 字。","Paste just the tables you need, up to 24,000 Markdown characters."],
   noTextTable: ["没有找到可用的 Markdown 表格。请检查表头、分隔行和数据行。","No Markdown table found. Include a heading row, separator and data."],
   pasteColumns: ["各行的列数不一致，检查分隔符和缺失单元格后再试。","The rows have different widths. Check the separator and missing cells."],

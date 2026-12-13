@@ -1,13 +1,14 @@
 "use client";
 import { useDeferredValue, useEffect, useRef, useState } from "react";
 import type { Entry, EntryPage, StudioApp, TableOrigin } from "@/lib/studio/types";
+import { scopeParams, type EntryScope } from "@/lib/studio/insight-options";
 import { entryCSV } from "@/lib/studio/export";
 import { calculatedValues } from "@/lib/studio/template";
 import { getStudio, localId, post, query } from "./client";
 import { OfficeFile } from "./Office";
 import { freshValues, useDownload, usePageState, useRequest, useStudio, useView } from "./state";
 import { stamp } from "./labels";
-import { Action, Button, Confirm, Empty, Heading, Loading, Pager, Problem, SearchBox, Switcher, s } from "./UI";
+import { Action, Button, Confirm, Empty, Heading, Loading, Notice, Pager, Problem, SearchBox, Switcher, s } from "./UI";
 import { InputFields } from "./Forms";
 import { EntryCalendar, type CalendarSelection } from "./EntryCalendar";
 import { EntryImport } from "./EntryImport";
@@ -17,15 +18,20 @@ import view from "./entries.module.css";
 function Stats({ data }: { data: EntryPage }) {
   const { c, lang } = useStudio();
   const format = (v: number) => v.toLocaleString(lang, { maximumFractionDigits: 4 });
-  return <div className={view.insights}>
+  return <>
+    {!!data.invalidTotals?.length && <Notice warning>
+      {c("下列字段有历史值不是完整数字，已从合计和平均值中排除。","Non-numeric historical values were excluded from sums and averages.")}
+      {" "}{data.invalidTotals.join(" · ")}
+    </Notice>}
+    <div className={view.insights}>
     <div className={s.short}>
       <span className={s.meta}>{c("记录数", "Entries")}</span><strong>{format(data.count)}</strong>
     </div>
     {data.totals.map(metric => <div key={metric.name} className={s.short}>
       <span className={s.meta}>{metric.name} · {c("合计", "Total")}</span>
       <div className={s.row}>
-        <strong>{format(metric.sum)}</strong>
-        <span className={s.meta}>{c("平均 ", "Average ")}{format(metric.sum / metric.count)}</span>
+        <strong>{typeof metric.sum==="number" ? metric.sum.toLocaleString(lang,{maximumFractionDigits:15}) : metric.sum}</strong>
+        <span className={s.meta}>{c("平均 ", "Average ")}{typeof metric.sum==="number" ? format(metric.sum/metric.count) : metric.mean}</span>
       </div>
     </div>)}
     {!!data.groups.length && <div className={s.short}>
@@ -35,7 +41,7 @@ function Stats({ data }: { data: EntryPage }) {
         <span>{format(g.count)}</span>
       </div>)}
     </div>}
-  </div>;
+  </div></>;
 }
 function TableLink({source,compact}:{source:TableOrigin;compact?:boolean}) {
   const {c,go}=useStudio();
@@ -102,7 +108,11 @@ function midnight(date:string, next=false) {
   return local.getTime();
 }
 type EntryMode = "table" | "board" | "calendar";
-export function Entries({ app, calendar, board }: { app: StudioApp; calendar?:CalendarSelection; board?:boolean }) {
+type ChartScope = EntryScope & {snapshot:number};
+export function Entries({ app, calendar, board, initialScope }: {
+  app: StudioApp; calendar?:CalendarSelection; board?:boolean; initialScope?:ChartScope;
+}) {
+  const [scope,setScope] = usePageState<ChartScope | undefined>("entry-scope",initialScope);
   const { c, lang, go, state } = useStudio();
   const download = useDownload();
   const [text, setText] = usePageState("entries-query","");
@@ -124,10 +134,10 @@ export function Entries({ app, calendar, board }: { app: StudioApp; calendar?:Ca
   const mode = (!group && displayMode==="board") || (!dates.length && displayMode==="calendar") ? "table" : displayMode;
   const selection = mode==="calendar" ? {...viewDate,dateField:dates.find(f=>f.name===viewDate.dateField)?.name ?? dates[0].name} : undefined;
   const conditions = {
-    q,group:group?.name,choice,from:midnight(filter.from),until:midnight(filter.until,true),
+    ...scopeParams(scope),q,group:group?.name,choice,from:midnight(filter.from),until:midnight(filter.until,true),
     order:selection ? "calendar" : filter.order, ...selection,
   };
-  const filtered = !!(q || choice || filter.from || filter.until);
+  const filtered = !!(scope || q || choice || filter.from || filter.until);
   const filterBy = (patch:Partial<typeof filter>) => { setFilter(prior=>({...prior,...patch}));setPage(0); };
   const { data, error, refresh } = useView<EntryPage>("entries", { id: app.id, offset: page * 100, ...conditions }, editing || importing ? 0 : 15000);
   const exporter = useRequest();
@@ -158,6 +168,15 @@ export function Entries({ app, calendar, board }: { app: StudioApp; calendar?:Ca
     }, false);
   }
   return <div className={s.stack} ref={top}>
+    {scope && <div className={s.shade+" "+s.row} data-entry-scope="">
+      <div className={s.grow}>
+        <strong>{c("来自统计","From insights")} · {scope.axis || c("创建日期","Date created")}</strong>
+        <div className={s.hint}>{scope.start}{scope.start!==scope.end && " – "+scope.end}
+          {scope.dimension && " · "+scope.dimension+" = "+(scope.member || c("未填写","Blank"))}</div>
+        {data && data.snapshot!==scope.snapshot && <div className={s.meta}>{c("记录已变化。这里显示此范围内的最新数据。","Entries have changed. This view shows current matching entries.")}</div>}
+      </div>
+      <Button small variant="plain" onClick={()=>{setScope(undefined);setPage(0);}}>{c("移除统计范围","Remove range")}</Button>
+    </div>}
     <div className={s.row}>
       {(group || dates.length>0) && <Switcher<EntryMode> label={c("显示记录","Entry view")} value={mode} items={[
         ["table",c("表格","Table")],
@@ -194,7 +213,7 @@ export function Entries({ app, calendar, board }: { app: StudioApp; calendar?:Ca
           <input type="date" min={filter.from || "1970-01-02"} max="9999-12-31" value={filter.until} aria-label={c("结束日期","To")} onChange={e=>filterBy({until:e.target.value})} />
         </div>
       </details>
-      {filtered && <Button small variant="plain" onClick={()=>{setText("");filterBy({from:"",until:"",choice:""});}}>{c("清空筛选","Clear filters")}</Button>}
+      {filtered && <Button small variant="plain" onClick={()=>{setText("");setScope(undefined);filterBy({from:"",until:"",choice:""});}}>{c("清空筛选","Clear filters")}</Button>}
     </div>
     <Problem error={error || exporter.error} retry={refresh} />
     {exporting && <div className={s.shade+" "+s.short} data-studio-table-files="">

@@ -8,6 +8,7 @@ import { appList, setFlag, versions } from "./catalog.ts";
 import { changeEntry, saveApp, undoChange } from "./changes.ts";
 import { importEntries } from "./import-entries.ts";
 import { createTable, sheetAction } from "./table-create.ts";
+import { goalProgress, insightReport, saveInsight } from "./insights.ts";
 import { entryActivity, entryFilters, entryPage } from "./entries.ts";
 import { databasePath, read, transact, write, type StudioDb } from "./database.ts";
 import { allowedProject } from "./files.ts";
@@ -58,6 +59,9 @@ function overview(db: StudioDb, request: Request): StudioState {
 function filteredView(params: URLSearchParams) {
   const key = () => id(params.get("id"));
   const offset = () => integer(Number(params.get("offset") || "0"), 0);
+  if (params.get("view")==="insight") {
+    return transact(db => insightReport(db,{appId:key(),appRevision:Number(params.get("revision")),insight:Object.fromEntries(params)}));
+  }
   if (params.get("view")==="runs") {
     return transact(db => recentRuns(db, 60, params.get("id") || undefined, offset(),
       option(params.get("filter") ?? "all", ["all","open","active","attention","completed","cancelled"] as const), params.get("rule") || undefined, {
@@ -76,6 +80,7 @@ export async function studioView(request: Request) {
   const params = new URL(request.url).searchParams;
   const key = () => id(params.get("id"));
   switch (params.get("view")) {
+    case "goal": return transact(db => goalProgress(db,key(),integer(Number(params.get("revision")))));
     case "activity":
       return transact(db => entryActivity(db,(params.get("apps") ?? "").split(",")));
     case "launcher":
@@ -119,7 +124,7 @@ function checkApp(db: StudioDb, appId: unknown, request: Request) {
 export async function studioAction(request: Request, raw: unknown) {
   guardProfile();
   const input = object(raw), action = str(input.action, 40);
-  if (action === "view.filter") return filteredView(new URLSearchParams(str(input.params,8192)));
+  if (action === "view.filter") return filteredView(new URLSearchParams(str(input.params,16384)));
   if (action === "office.export") {
     const { publish } = await import("./publishing/publish");
     const { file, mime } = await publish(input,request.signal);
@@ -163,6 +168,7 @@ export async function studioAction(request: Request, raw: unknown) {
       return result;
     }
     case "run.remove": return write(db => removeRun(db,id(input.id),integer(input.revision)));
+    case "insight.set": return write(db => saveInsight(db,input));
     case "agenda.set": return write(db => setAgenda(db,input));
     case "entry.reschedule":
     case "entry.save":

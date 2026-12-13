@@ -20,7 +20,7 @@ export async function publish(raw: unknown, signal?: AbortSignal) {
     stamp(revision,run.revision);
     return { mime:contentTypes.docx, file:await wordFile(run,input.includeSources === true,zh,signal) };
   }
-  const {filter,options} = entryFilters(new URLSearchParams(str(input.params,8192,false)));
+  const {filter,options} = entryFilters(new URLSearchParams(str(input.params,16384,false)));
   const { app,data } = transact(db=>{
     const app = read<StudioApp>(db,"apps",key);
     stamp(revision,app.revision);

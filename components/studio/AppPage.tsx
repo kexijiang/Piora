@@ -9,6 +9,7 @@ import { freshValues, useDownload, usePageState, useRequest, useStudio, useView,
 import { engine, stamp } from "./labels";
 import { Button, Choice, Confirm, Empty, Heading, Loading, Notice, Problem, Switcher, Title, s } from "./UI";
 import { ExecutionInfo, InputFields, needsProject, uses } from "./Forms";
+import { Insights } from "./Insights";
 import { Entries } from "./Entries";
 import { History } from "./Tasks";
 import { RemoveApp } from "./Removal";
@@ -150,7 +151,7 @@ export function AppPage({ page }: { page: AppScreen }) {
     <div className={s.row}>
       <Switcher label={c("应用视图", "App view")} value={tab} onChange={select} items={[
         ...(!app.archived ? [[ "use", c("运行", "Run") ] as const] : []),
-        ["entries",c("记录", "Entries")], ["history",c("任务历史", "History")], ["versions",c("版本", "Versions")],
+        ["entries",c("记录", "Entries")], ["insight",c("统计","Insights")], ["history",c("任务历史", "History")], ["versions",c("版本", "Versions")],
       ]} />
       <span className={s.grow} />
       {!app.archived && <Confirm small variant="plain" icon="archive" disabled={request.busy} onConfirm={() => toggle("archived")}
@@ -159,7 +160,8 @@ export function AppPage({ page }: { page: AppScreen }) {
       </Confirm>}
     </div>
     {tab === "use" && <Launch key={app.revision} app={app} inputs={page.inputs} incoming={page.prefill} />}
-    {tab === "entries" && <Entries key={app.revision} app={app} calendar={page.calendar} board={page.board} />}
+    {tab === "entries" && <Entries key={app.revision} app={app} calendar={page.calendar} board={page.board} initialScope={page.scope} />}
+    {tab === "insight" && <Insights app={app} key={app.revision} />}
     {tab === "history" && <History appId={app.id} />}
     {tab === "versions" && <Versions key={app.revision} app={app} />}
     {app.archived && <RemoveApp key={app.shareEpoch} app={app} />}

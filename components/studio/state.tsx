@@ -39,7 +39,8 @@ export type Page =
   | { view: "paste"; appId?:string }
   | { view: "collect"; tables:TextTable[]; title:string; appId?:string; clipped?:boolean; receipt?:{runId:string;revision:number} }
   | { view: "handoff"; item: Transfer }
-  | { view: "app"; id: string; inputs?: Values; prefill?: Prefill; tab?: "use" | "entries" | "history" | "versions";
+  | { view: "app"; id: string; inputs?: Values; prefill?: Prefill; tab?: "use" | "entries" | "insight" | "history" | "versions";
+      scope?: import("@/lib/studio/insight-options").EntryScope & { snapshot: number };
       board?: boolean; calendar?: { dateField:string; month:string; day?:string } }
   | { view:"agenda-entry"; appId:string; id:string; revision:number; version:number }
   | { view: "run"; id: string; focus?:TableOrigin }

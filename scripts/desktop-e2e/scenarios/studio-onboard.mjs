@@ -114,7 +114,7 @@ export const studioOnboard = {
       await quick().getByRole("button",{name:"记录 · 1"}).waitFor();
       assert.doesNotMatch(await dialog().innerText(),/尚未整理|林同学|海港纪事/);
       const stats = await api("?view=activity&apps="+app.id);
-      assert.deepEqual(stats[app.id],{count:1,updated:rows[0].updated});
+      assert.deepEqual(stats[app.id],{count:1,updated:rows[0].updated,snapshot:1});
       await capture("06-home");
     });
     await step("quick-actions-open-the-intended-views",async()=>{

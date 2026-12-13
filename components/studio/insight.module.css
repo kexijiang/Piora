@@ -1,0 +1,98 @@
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.filters {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: 12px;
+}
+.target { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.target.target input { width: 136px; }
+.summary {
+  padding: 20px 24px;
+  border: 1px solid var(--border-soft);
+  background-color: var(--studio-soft);
+  border-radius: var(--studio-card);
+}
+.values { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 16px; }
+.values > div { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.values strong, .current { font-size: var(--text-lg); font-variant-numeric: tabular-nums; }
+.values strong, .current, .group, .goal { overflow-wrap: anywhere; }
+.values > div:first-child strong { color: var(--studio-good); font-size: var(--text-xl); }
+.goal { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-variant-numeric: tabular-nums; }
+.summary .goal { border-top: 1px solid var(--border); margin-top: 14px; padding-top: 12px; }
+.rail, .rail > span { display: block; border-radius: 8px; height: 6px; }
+.rail { background-color: color-mix(in srgb, var(--text) 10%, transparent); }
+.rail > span { background-color: var(--studio-good); }
+.quick, .group, .detail {
+  background: none;
+  border: 0;
+  text-align: start;
+  color: var(--text);
+  min-width: 0;
+  padding: 0;
+  font-size: var(--text-sm);
+  border-radius: var(--radius-control);
+}
+.quick:hover .rail { background-color: color-mix(in srgb, var(--text) 16%, transparent); }
+.charts { display: grid; gap: 18px; grid-template-columns: minmax(0,1.6fr) minmax(0,1fr); align-items: start; }
+.charts > :only-child { grid-column: 1 / -1; }
+.charts > * { min-width: 0; }
+.scroll { overflow-x: auto; overscroll-behavior-inline: contain; padding: 6px 2px 30px; }
+.graph {
+  position: relative;
+  display: flex;
+  height: 178px;
+  border-block: 1px solid var(--border-soft);
+  background-image: linear-gradient(to bottom,transparent calc(100% - 1px),var(--border-soft) 1px);
+  background-size: 100% 25%;
+}
+.zero { width: 100%; height: 1px; background: var(--border-strong); position: absolute; }
+.graph button {
+  display: flex;
+  justify-content: center;
+  flex: 1 1 0;
+  min-width: 0;
+  position: relative;
+  background-color: transparent;
+  border: 0;
+  padding: 0;
+}
+.graph button[aria-disabled=true] { cursor: default; }
+.graph button:is([data-selected=true],:focus-visible) { background-color: color-mix(in srgb, var(--text) 5%, transparent); }
+.graph button i, .strip i {
+  background-color: var(--studio-good);
+  position: absolute;
+  display: block;
+  border-radius: 3px;
+}
+.graph button i { width: min(68%,48px); min-height: 1px; opacity: .78; pointer-events: none; }
+.graph button[data-selected=true] i { opacity: 1; }
+.graph button i[data-zero=true] { background-color: var(--text-muted); min-height: 2px; }
+.graph button[data-negative=true] i, .group[data-negative=true] i { background-color: var(--studio-bad); }
+.graph button > span { position: absolute; top: calc(100% + 5px); color: var(--text-muted); font-size: var(--text-xs); white-space: nowrap; }
+.graph button:first-of-type > span { left: 0; }
+.graph button:last-of-type:not(:first-of-type) > span { right: 0; }
+.group { display: flex; flex-direction: column; gap: 4px; padding: 9px 6px; font-variant-numeric: tabular-nums; }
+.detail { padding: 10px 6px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: var(--text-xs); }
+.detail > :first-child { margin-right: auto; }
+.group:not(:disabled):hover, .detail:not(:disabled):hover { background: var(--studio-soft); }
+.strip { position: relative; height: 6px; background: var(--border-soft); border-radius: 4px; }
+.strip i { top: 0; height: 100%; }
+.strip > span { position: absolute; height: 10px; top: -2px; width: 1px; background: var(--text-dim); }
+@container studio (max-width: 900px) {
+  .charts { grid-template-columns: minmax(0,1fr); }
+  .filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@container studio (max-width: 610px) {
+  .summary { padding: 14px; }
+  .values { grid-auto-flow: row; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .filters { gap: 10px; }
+  .graph { height: 154px; }
+}

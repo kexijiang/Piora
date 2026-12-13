@@ -24,7 +24,7 @@ const schema = [
   "PRAGMA user_version=1",
 ].join(";\n");
 
-const currentSchema = 10;
+const currentSchema = 11;
 
 // A date can be a historical field that becomes visible again when restoring
 // an older app definition. Record literal civil dates, never expressions or
@@ -125,6 +125,11 @@ function initialize(db: StudioDb, file: string) {
     db.exec("CREATE TRIGGER relay_pause AFTER UPDATE OF active ON rules WHEN NEW.active=0 BEGIN DELETE FROM relay_queue WHERE rule=NEW.id; END");
     db.exec("PRAGMA user_version=10");
   }
+  if (found < 11) {
+    // The time zone is chosen at read time. Index the instant, including
+    // older imported records whose creation and update dates differ.
+    db.exec("CREATE INDEX entry_created ON entries(app,json_extract(data,'$.created')); PRAGMA user_version=11");
+  }
   db.exec("COMMIT");
 }
 
@@ -141,6 +146,10 @@ export function transactAt<T>(file: string, work: (db: StudioDb) => T, write = f
   try {
     db.exec("PRAGMA busy_timeout = 1800; PRAGMA trusted_schema = OFF; PRAGMA foreign_keys = ON");
     initialize(db, file);
+    // Use SQLite's read-only mapping for at most the first 64 MiB on local
+    // storage. This is a per-connection hint. Do not map staging or write
+    // transactions. Closing the connection releases its views.
+    if (!write && !/^[\\/]{2}/.test(file)) db.exec("PRAGMA mmap_size=67108864");
     db.exec(write ? "BEGIN IMMEDIATE" : "BEGIN");
     const result = work(db);
     if (result instanceof Promise) throw new Error("Studio transactions must be synchronous");

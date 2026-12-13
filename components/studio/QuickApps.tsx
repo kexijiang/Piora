@@ -3,17 +3,18 @@
 import type { StudioApp } from "@/lib/studio/types";
 import { AliIcon } from "../AliIcon";
 import { useStudio, useView } from "./state";
+import { HomeGoal } from "./InsightChart";
 import { Button, Glyph, s } from "./UI";
 import { engine, stamp } from "./labels";
 import h from "./quick.module.css";
 
-interface Activity { count: number; updated: number | null }
+interface Activity { count: number; updated: number | null; snapshot: number }
 
 /** Keep a direct route into the working view without preloading private rows. */
 export function QuickApps({ apps }: { apps: StudioApp[] }) {
   const { c, state, lang, go } = useStudio();
   const { data } = useView<Record<string, Activity>>("activity",{ apps: apps.map(a => a.id).join(",") },30000);
-  return <div className={h.grid}>{apps.map(({ id, spec, agenda, pinned, revision }) => {
+  return <div className={h.grid}>{apps.map(({ id, spec, agenda, pinned, revision, insight, insightRevision }) => {
     const day = agenda?.date ?? spec.fields.find(f=>f.kind==="date")?.name;
     const choices = spec.fields.some(f=>f.kind==="choice");
     const stats = data?.[id];
@@ -34,6 +35,8 @@ export function QuickApps({ apps }: { apps: StudioApp[] }) {
         <span className={h.start}>{spec.fields.length ? c("去填写","Fill in") : c("打开应用","Open app")} <AliIcon name="arrowright" size={15} /></span>
       </button>
       <div className={s.hint+" "+s.clamp}>{spec.description || spec.fields.map(field=>field.name).join(" · ") || spec.steps.map(step=>step.title).join(" · ")}</div>
+      {insight?.onHome && insight.goal && !!insightRevision && stats && <HomeGoal id={id} revision={insightRevision}
+        options={insight} version={String(stats.snapshot)} />}
       <div className={h.footer}>
         {records && <Button small variant="plain" icon="database" onClick={()=>go({view:"app",id,tab:"entries"})}>
           {c("记录","Entries")}{stats && " · " + stats.count.toLocaleString(lang)}
@@ -44,6 +47,9 @@ export function QuickApps({ apps }: { apps: StudioApp[] }) {
         {records && day && <Button small variant="plain" icon="calendar" onClick={()=>go({
           view:"app",id,tab:"entries",calendar:{dateField:day,month:state.today.date.slice(0,7)},
         })}>{c("日历","Calendar")}</Button>}
+        {records && <Button small variant="plain" icon="chart-no-axes-column" onClick={()=>go({view:"app",id,tab:"insight"})}>
+          {c("统计","Insights")}
+        </Button>}
         <Button small variant="plain" icon="history" onClick={()=>go({view:"app",id,tab:"history"})}>
           {c("历史","History")}
         </Button>

@@ -77,7 +77,8 @@ export function excelFile(app:StudioApp,data:EntryPage,zh:boolean,signal?:AbortS
   const summary: Row[] = [
     [c("应用","App"),app.spec.title,"v"+app.revision],
     [c("导出记录数","Exported entries"),data.count,""],
-    ...data.totals.map(t=>[t.name,t.sum,c("平均 ","Average ")+Number((t.sum/t.count).toPrecision(14))]),
+    ...data.totals.map(t=>[t.name,t.sum,c("平均 ","Average ")+(typeof t.sum==="number" ? Number((t.sum/t.count).toPrecision(14)) : t.mean)]),
+    ...(data.invalidTotals ?? []).map(name=>[name,"",c("非数值不计入汇总","Non-numeric entries excluded")]),
     ...data.groups.map(g=>[g.label,g.count,(g.count/data.count*100).toFixed(1)+"%"]),
   ];
   const workbook = '<workbook xmlns="'+main+'" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'+

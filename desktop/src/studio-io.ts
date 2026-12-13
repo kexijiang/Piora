@@ -32,7 +32,7 @@ export function exportRequest(raw: unknown): StudioSave & {extension:string} {
     if (text !== undefined || office.format !== extension || !["docx","xlsx"].includes(extension) ||
       typeof office.id !== "string" || !/^[a-zA-Z0-9-]{1,128}$/.test(office.id) ||
       !Number.isSafeInteger(office.revision) || !["zh-CN","en"].includes(office.language) ||
-      (office.format === "xlsx" && (typeof office.params !== "string" || office.params.length>8192 ||
+      (office.format === "xlsx" && (typeof office.params !== "string" || office.params.length>16384 ||
         !Number.isSafeInteger(office.snapshot) || !Number.isSafeInteger(office.count)))) throw new Error("Invalid Office export request");
     const source = { id:office.id,revision:office.revision,language:office.language };
     return { name:filename,extension,office:office.format === "docx"

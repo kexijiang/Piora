@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { lstat, stat, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { transactAt, unpack } from "./database.ts";
+import { parseInsight } from "./insight-options.ts";
 import { matchingAgenda, rebuildAgenda } from "./agenda.ts";
 import { stopForRestore } from "./runs.ts";
 import type { Rule, Source, StudioApp, AppVersion } from "./types.ts";
@@ -49,6 +50,7 @@ export function restoreStudio(staged: string, mapProject: (path: string) => stri
           requireThat(matchingAgenda(app.spec,app.agenda),"backup_format");
           rebuildAgenda(db,app);
         }
+        if (table === "apps" && "insight" in app && app.insight) parseInsight(app.spec,app.insight,true);
         if (!app.binding.project) continue;
         app.binding.project = mapProject(app.binding.project);
         update.run(JSON.stringify(app),row.rowid);

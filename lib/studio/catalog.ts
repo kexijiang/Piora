@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { all, read, type StudioDb } from "./database.ts";
 import { agendaWriter, matchingAgenda, rebuildAgenda } from "./agenda.ts";
+import { supportsInsight } from "./insight-options.ts";
 import { calculatedValues } from "./template.ts";
 import { relevantRoles } from "./roles.ts";
 import { id, integer, object, parseBinding, parseInputs, parseSpec, requireThat, stamp, str } from "./validation.ts";
@@ -37,6 +38,11 @@ export function upsertApp(db: StudioDb, value: unknown): StudioApp {
     spec, binding, pinned: prior?.pinned ?? false, archived: false, updated: Date.now(),
   };
   if (prior) {
+    if (prior.insightRevision) app.insightRevision = prior.insightRevision;
+    if (prior.insight) {
+      if (supportsInsight(spec,prior.insight)) app.insight = prior.insight;
+      else app.insightRevision = (prior.insightRevision ?? 0) + 1;
+    }
     if (prior.agendaRevision) app.agendaRevision = prior.agendaRevision;
     if (prior.agenda) {
       if (matchingAgenda(spec,prior.agenda)) app.agenda = prior.agenda;

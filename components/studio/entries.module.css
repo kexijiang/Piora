@@ -8,6 +8,7 @@
   border-radius: var(--studio-card);
 }
 .insights strong { font-size: var(--text-xl); font-variant-numeric: tabular-nums; }
+.insights > div, .insights strong, .insights span { min-width: 0; overflow-wrap: anywhere; }
 .bar { display: grid; grid-template-columns: minmax(50px, 30%) 1fr 3em; gap: 8px; align-items: center; font-size: var(--text-sm); }
 .bar > div { height: 6px; border-radius: 4px; background: var(--bg-selected); }
 .bar i { display: block; height: 100%; background: var(--studio-good); border-radius: inherit; }
