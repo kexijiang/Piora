@@ -168,6 +168,10 @@ const runtime = Object.freeze({
   selectDirectory(): Promise<string | null> {
     return ipcRenderer.invoke("pi:directory-picker") as Promise<string | null>;
   },
+  studio: Object.freeze({
+    save: (input: import("./studio-io.js").StudioSave): Promise<import("./studio-io.js").StudioSaved> => ipcRenderer.invoke("pi:studio-save", input),
+    selectAndroid: (): Promise<import("./studio-io.js").StudioDeviceSelection | null> => ipcRenderer.invoke("pi:studio-select-android"),
+  }),
   selectSpeechPackDirectory(defaultPath?: string): Promise<string | null> {
     return ipcRenderer.invoke("pi:speech-pack-directory-picker", defaultPath) as Promise<string | null>;
   },

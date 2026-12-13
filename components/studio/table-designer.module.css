@@ -1,0 +1,13 @@
+.column {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(130px,.6fr);
+  align-items: center;
+  gap: 14px;
+  padding-block: 10px;
+  font-size: var(--text-sm);
+}
+.column > * { min-width: 0; }
+@container studio (max-width: 570px) {
+  .column { grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; }
+  .column > div { grid-column: 1/-1; }
+}

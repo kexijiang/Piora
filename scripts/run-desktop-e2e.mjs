@@ -31,10 +31,20 @@ import { worktreeChatLayout } from './desktop-e2e/scenarios/worktree-chat-layout
 import { workspaceAppearance } from './desktop-e2e/scenarios/workspace-appearance.mjs';
 import { trashRestore } from './desktop-e2e/scenarios/trash-restore.mjs';
 import { activityView } from './desktop-e2e/scenarios/activity-view.mjs';
+import { studio, studioAndroid, studioAndroidPicker } from './desktop-e2e/scenarios/studio.mjs';
+import { studioFlow } from './desktop-e2e/scenarios/studio-flow.mjs';
+import { studioModel } from './desktop-e2e/scenarios/studio-model.mjs';
+import { studioInterface } from './desktop-e2e/scenarios/studio-interface.mjs';
+import { studioData } from './desktop-e2e/scenarios/studio-data.mjs';
+import { studioDocuments } from './desktop-e2e/scenarios/studio-documents.mjs';
+import { studioTable } from './desktop-e2e/scenarios/studio-table.mjs';
+import { studioStart } from './desktop-e2e/scenarios/studio-start.mjs';
+import { studioHandoff } from './desktop-e2e/scenarios/studio-handoff.mjs';
 
 const scenarios = [sendPredictionNavigation, companionScaling, settingsTheme, stopShell, stopBash, desktopExtensions, browserHome, browserPersistence, browserMenu, browserMenuNative, browserMenuAppearance, browserLogin, browserUpload, browserSettings, harmonyMirror, companionPanel, harmonyLogs, planGoal, usageDashboard, identityAgents, subagents, subagentsReal, chatContextMenu, chatHistoryFull, workspaceIssueFixes, worktreeChatLayout];
 
 scenarios.push(browserSessionNavigation, workspaceAppearance, trashRestore, activityView, chatTimelineNavigation, speechManualImport, intelligentUi);
+scenarios.push(studio, studioAndroid, studioAndroidPicker, studioFlow, studioModel, studioInterface, studioData, studioDocuments, studioTable, studioStart, studioHandoff);
 
 export function parseOptions(args) {
   const options = { scenario: 'settings-theme' };

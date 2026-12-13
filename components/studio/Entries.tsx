@@ -1,0 +1,227 @@
+"use client";
+import { useDeferredValue, useEffect, useRef, useState } from "react";
+import type { Entry, EntryPage, StudioApp } from "@/lib/studio/types";
+import { entryCSV } from "@/lib/studio/export";
+import { calculatedValues } from "@/lib/studio/template";
+import { getStudio, localId, post, query } from "./client";
+import { OfficeFile } from "./Office";
+import { freshValues, useDownload, usePageState, useRequest, useStudio, useView } from "./state";
+import { stamp } from "./labels";
+import { Action, Button, Confirm, Empty, Heading, Loading, Pager, Problem, SearchBox, Switcher, s } from "./UI";
+import { InputFields } from "./Forms";
+import { EntryImport } from "./EntryImport";
+import { EntryBoard, UndoEntry } from "./EntryBoard";
+import view from "./entries.module.css";
+
+function Stats({ data }: { data: EntryPage }) {
+  const { c, lang } = useStudio();
+  const format = (v: number) => v.toLocaleString(lang, { maximumFractionDigits: 4 });
+  return <div className={view.insights}>
+    <div className={s.short}>
+      <span className={s.meta}>{c("记录数", "Entries")}</span><strong>{format(data.count)}</strong>
+    </div>
+    {data.totals.map(metric => <div key={metric.name} className={s.short}>
+      <span className={s.meta}>{metric.name} · {c("合计", "Total")}</span>
+      <div className={s.row}>
+        <strong>{format(metric.sum)}</strong>
+        <span className={s.meta}>{c("平均 ", "Average ")}{format(metric.sum / metric.count)}</span>
+      </div>
+    </div>)}
+    {!!data.groups.length && <div className={s.short}>
+      {data.groups.map(g => <div className={view.bar} key={g.label}>
+        <span title={g.label} className={s.cut}>{g.label}</span>
+        <div><i style={{ width: g.count / data.count * 100 + "%" }} /></div>
+        <span>{format(g.count)}</span>
+      </div>)}
+    </div>}
+  </div>;
+}
+function EntryForm({ app, row, close, done }: { app: StudioApp; row?: Entry; close: () => void; done: () => void }) {
+  const { c, toast, go } = useStudio();
+  const [values, set] = useState(() => freshValues(app.spec, row?.values));
+  const [note, setNote] = useState(row?.note ?? "");
+  const [requestKey] = useState(localId);
+  const request = useRequest();
+  const computed = app.spec.steps.flatMap(step => step.column ? [step.column] : []);
+  const kept = Object.keys(row?.values ?? {}).filter(name => !Object.hasOwn(values, name) && !computed.includes(name));
+  const calculated = (() => {
+    try { return calculatedValues(app.spec,values); } catch { return undefined; }
+  })();
+  function save() {
+    void request.execute(signal => post<Entry>("entry.save", {
+      appId: app.id, appRevision: app.revision, id: row?.id, revision: row?.revision, values, note, requestKey,
+    },signal), () => { toast(c("记录已保存", "Entry saved")); done(); });
+  }
+  return <form className={s.box + " " + s.stack} onSubmit={e => { e.preventDefault(); save(); }}>
+    <Heading actions={<Action label={c("关闭", "Close")} icon="close" onClick={close} />}>
+      {row ? c("编辑记录", "Edit entry") : c("直接添加记录", "Add entry")}
+    </Heading>
+    <p className={s.hint}>{c("这里只修改表格，不会运行应用步骤。已启用的记录变化规则仍会检测到修改。", "Edits the table without running this app. Active entry triggers can detect these changes.")}</p>
+    <InputFields spec={app.spec} values={values} change={set} />
+    {!!computed.length && <div className={s.shade}>
+      <h3>{c("自动计算", "Calculated")}</h3>
+      {computed.map(name => <div key={name}>{name} · {calculated?.[name] ?? "—"}</div>)}
+    </div>}
+    {!!kept.length && <div className={s.shade}>
+      <h3>{c("保留的历史字段", "Preserved earlier fields")}</h3>
+      {kept.map(key => <div key={key}>{key} · {row?.values[key]}</div>)}
+    </div>}
+    <label className={s.field}><span>{c("记录备注", "Entry note")}</span>
+      <textarea aria-label={c("记录备注", "Entry note")} value={note} rows={4} maxLength={24000} onChange={e => setNote(e.target.value)} />
+    </label>
+    <Problem error={request.error} />
+    <div className={s.row}>
+      {row && <Confirm small variant="danger" icon="delete" prompt={c("删除这条记录？下次手动修改前可以撤销。", "Delete this entry? You can undo until the next manual change.")} disabled={request.busy}
+        onConfirm={() => void request.execute(signal => post("entry.delete", { id: row.id, revision: row.revision, appId: app.id, appRevision:app.revision },signal), done)}>
+        {c("删除记录", "Delete entry")}
+      </Confirm>}
+      {row?.runId && <Button small icon="history" onClick={() => go({ view: "run", id: row.runId! })}>{c("查看任务", "Open task")}</Button>}
+      <span className={s.grow} />
+      <Button variant="plain" onClick={close}>{c("取消", "Cancel")}</Button>
+      <Button type="submit" variant="primary" disabled={request.busy}>{c("保存记录", "Save entry")}</Button>
+    </div>
+  </form>;
+}
+
+function midnight(date:string, next=false) {
+  if (!date) return;
+  const local = new Date(date+"T00:00:00");
+  if (next) local.setDate(local.getDate()+1);
+  return local.getTime();
+}
+export function Entries({ app }: { app: StudioApp }) {
+  const { c, lang, go } = useStudio();
+  const download = useDownload();
+  const [text, setText] = usePageState("entries-query","");
+  const q = useDeferredValue(text.trim().slice(0,250));
+  const [page, setPage] = usePageState("entries-page",0);
+  const [mode,display] = usePageState<"table"|"board">("entries-mode","table");
+  const [filter,setFilter] = usePageState("entry-filter",{group:"",choice:"",from:"",until:"",order:"updated"});
+  const [importing,showImport] = useState(false);
+  const [exporting,showExport] = useState(false);
+  const top = useRef<HTMLDivElement>(null);
+  const [editing, edit] = useState<Entry | "new">();
+  const groups = app.spec.fields.filter(f => f.kind==="choice");
+  const group = groups.find(f => f.name===filter.group) || groups[0];
+  const choice = group?.choices?.includes(filter.choice) ? filter.choice : "";
+  const conditions = {q,group:group?.name,choice,from:midnight(filter.from),until:midnight(filter.until,true),order:filter.order};
+  const filtered = !!(q || choice || filter.from || filter.until);
+  const filterBy = (patch:Partial<typeof filter>) => { setFilter(prior=>({...prior,...patch}));setPage(0); };
+  const { data, error, refresh } = useView<EntryPage>("entries", { id: app.id, offset: page * 100, ...conditions }, editing || importing ? 0 : 15000);
+  const exporter = useRequest();
+  useEffect(() => {
+    if (data && page > 0 && !data.rows.length) setPage(0);
+  }, [data,page,setPage]);
+  function startEdit(row:Entry|"new") {
+    showImport(false);
+    edit(row);
+    top.current?.closest("main")?.scrollTo({top:0});
+  }
+  const columns = [...new Set([...app.spec.fields.map(f => f.name), ...app.spec.steps.flatMap(s => s.column ? [s.column] : []),
+    ...data?.rows.flatMap(r => Object.keys(r.values)) ?? []])];
+  function exportData(format: "csv" | "json") {
+    void exporter.execute(async signal => {
+      const rows: Entry[] = [];
+      while (rows.length < data!.count) {
+        const part = await getStudio<EntryPage>("entries", { id: app.id, offset: rows.length, snapshot: data!.snapshot, ...conditions }, signal);
+        if (!part.rows.length || part.count !== data!.count) throw new Error("Changed elsewhere. Refresh and try again.");
+        rows.push(...part.rows);
+      }
+      return rows;
+    }, rows => {
+      if (format === "json") download(app.spec.title + ".json", JSON.stringify(rows, null, 2), "application/json");
+      else download(app.spec.title + ".csv", entryCSV(rows, app.spec.fields.map(f => f.name), {
+        created: c("创建时间", "Created"), updated: c("更新时间", "Updated"), note: c("记录备注", "Entry note"),
+      }), "text/csv");
+    }, false);
+  }
+  return <div className={s.stack} ref={top}>
+    <div className={s.row}>
+      {group && <Switcher label={c("显示记录","Entry view")} value={mode} items={[["table",c("表格","Table")],["board",c("看板","Board")]]} onChange={display} />}
+      <SearchBox value={text} onChange={v => { setText(v); setPage(0); }} placeholder={c("搜索记录和备注", "Search entries and notes")} />
+      <Action icon="reload" label={c("刷新记录", "Reload entries")} onClick={refresh} />
+      <Button icon="download" aria-expanded={exporting} disabled={!data?.count || text.trim()!==q || exporter.busy}
+        onClick={() => showExport(!exporting)}>{c("导出表格", "Export table")}</Button>
+      {!app.archived && !editing && !importing && <>
+        <Button icon="import" onClick={()=>showImport(true)}>{c("导入记录","Import entries")}</Button>
+        <Button variant="primary" icon="plus" onClick={() => startEdit("new")}>{c("添加记录", "Add entry")}</Button>
+      </>}
+    </div>
+    <div className={s.row+" "+view.filters}>
+      {groups.length>1 && <select value={group?.name} aria-label={c("分组依据","Group by")} onChange={e=>filterBy({group:e.target.value,choice:""})}>
+        {groups.map(f=><option key={f.name} value={f.name}>{f.name}</option>)}
+      </select>}
+      {group && <select value={choice} aria-label={c("筛选","Filter")+" · "+group.name} onChange={e=>filterBy({choice:e.target.value})}>
+        <option value="">{c("全部","All ")+group.name}</option>
+        {group.choices?.map(option=><option key={option} value={option}>{option}</option>)}
+      </select>}
+      <select value={filter.order} aria-label={c("排序","Sort")} onChange={e=>filterBy({order:e.target.value})}>
+        <option value="updated">{c("最近更新","Last updated")}</option>
+        <option value="new">{c("最近创建","Newest first")}</option>
+        <option value="old">{c("最早创建","Oldest first")}</option>
+      </select>
+      <details className={view.date}>
+        <summary>{c("创建日期","Date created")}{filter.from || filter.until ? " · "+(filter.from||"…")+" – "+(filter.until||"…") : ""}</summary>
+        <div className={s.row}>
+          <input type="date" min="1970-01-02" max={filter.until || "9999-12-31"} value={filter.from} aria-label={c("起始日期","From")} onChange={e=>filterBy({from:e.target.value})} />
+          <span>–</span>
+          <input type="date" min={filter.from || "1970-01-02"} max="9999-12-31" value={filter.until} aria-label={c("结束日期","To")} onChange={e=>filterBy({until:e.target.value})} />
+        </div>
+      </details>
+      {filtered && <Button small variant="plain" onClick={()=>{setText("");filterBy({from:"",until:"",choice:""});}}>{c("清空筛选","Clear filters")}</Button>}
+    </div>
+    <Problem error={error || exporter.error} retry={refresh} />
+    {exporting && <div className={s.shade+" "+s.short} data-studio-table-files="">
+      <Heading actions={<Action label={c("关闭导出","Close export")} icon="close" disabled={exporter.busy} onClick={()=>showExport(false)}/>}>
+        {filtered ? c("导出已筛选的记录","Export filtered entries") : c("导出全部记录","Export all entries")} · {data?.count ?? "…"}
+      </Heading>
+      <p className={s.hint}>{c("Excel 包含记录与汇总两个工作表。JSON 还会保留记录编号和时间。分享前请核对历史列和备注。",
+        "Excel includes entries and totals. JSON also preserves entry IDs and timestamps. Check older columns and notes before sharing.")}</p>
+      <div className={s.row}>
+        {exporter.busy ? <Button onClick={exporter.cancel}>{c("停止导出", "Stop export")}</Button> : !!data?.count && text.trim()===q && <>
+          <OfficeFile name={app.spec.title} label={c("Excel 工作簿","Excel workbook")}
+            source={{format:"xlsx",id:app.id,revision:app.revision,snapshot:data.snapshot,count:data.count,params:query(conditions),language:lang}} />
+          <Button icon="download" onClick={() => exportData("csv")}>{c("导出 CSV", "Export CSV")}</Button>
+          <Button icon="download" onClick={() => exportData("json")}>JSON</Button>
+        </>}
+      </div>
+    </div>}
+    {importing && !app.archived && <EntryImport key={app.revision} app={app} close={()=>showImport(false)}
+      done={()=>{showImport(false);setPage(0);refresh();}} />}
+    {editing && !app.archived && <EntryForm key={editing === "new" ? "new" : editing.id} app={app}
+      row={editing === "new" ? undefined : editing} close={() => edit(undefined)}
+      done={() => { edit(undefined); refresh(); }} />}
+    {data?.undo && !importing && !editing && <UndoEntry key={data.undo.key} app={app} change={data.undo} refresh={refresh} />}
+    {!data ? !error && <Loading /> : !data.count ? <Empty icon="database" title={filtered ? c("未找到匹配的记录", "No results") : c("还没有记录", "No entries yet")}>
+      {c("应用运行到「保存记录」时会自动写入，也可以手动添加。", "Use a save-entry step to add rows, or enter them manually.")}
+    </Empty> : <>
+      <Stats data={data} />
+      {filtered && <p className={s.hint}>{c("汇总和导出仅包含符合筛选条件的记录。", "Totals and exports cover matching entries only.")}</p>}
+      {group && mode==="board" ? <EntryBoard app={app} rows={data.rows} field={group} refresh={refresh} edit={startEdit}
+        locked={!!editing || importing} /> :
+      <div className={view.table} tabIndex={0} role="region" aria-label={c("应用记录表", "App entries")}>
+        <table>
+          <thead><tr><th>{c("更新时间", "Updated")}</th>
+            {columns.map(name => <th key={name}>{name}</th>)}
+            <th>{c("记录备注", "Entry note")}</th><th>{c("操作", "Actions")}</th>
+          </tr></thead>
+          <tbody>{data.rows.map(row => <tr key={row.id}>
+            <td><time dateTime={new Date(row.updated).toISOString()}>{stamp(row.updated,lang)}</time></td>
+            {columns.map(name => <td key={name}><Cell value={row.values[name]} /></td>)}
+            <td><Cell value={row.note} /></td>
+            <td><div className={s.line}>
+              {!app.archived && <Action label={c("编辑记录", "Edit entry")} icon="edit" disabled={!!editing || importing} onClick={()=>startEdit(row)} />}
+              {row.runId && <Action icon="history" label={c("查看任务", "Open task")} onClick={() => go({ view: "run", id: row.runId! })} />}
+            </div></td>
+          </tr>)}</tbody>
+        </table>
+      </div>}
+      <Pager page={page} more={data.count > (page + 1) * 100} change={setPage} />
+    </>}
+  </div>;
+}
+function Cell({ value }: { value?: string }) {
+  if (!value) return <span className={s.quiet}>—</span>;
+  return value.length > 130 || value.split("\n").length > 3 ?
+    <details><summary className={s.cut}>{value.slice(0,65)}…</summary><pre>{value}</pre></details> : <pre>{value}</pre>;
+}

@@ -27,16 +27,21 @@ export function FlowViewport({ width, height, active, children, focus }: Props) 
   const [view, setView] = useState<View>(active ? "follow" : "start");
   const drag = useRef<{ id: number; origin: Point; camera: Camera } | null>(null);
 
+  const measure = useCallback(() => {
+    const el = viewport.current;
+    if (!el) return;
+    const w = el.clientWidth, h = el.clientHeight;
+    if (w && h) setSize(previous => previous.width === w && previous.height === h ? previous : { width:w, height:h });
+  }, []);
+  // A font change resizes both the graph and its toolbar. Measure the new
+  // viewport before painting the graph or follow can briefly use the old size.
+  useLayoutEffect(measure, [measure, width, height]);
   useLayoutEffect(() => {
     const el = viewport.current!;
-    const measure = () => {
-      if (el.clientWidth && el.clientHeight) setSize({ width: el.clientWidth, height: el.clientHeight });
-    };
-    measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [measure]);
 
   // X is measured from the center line. A new, wider parallel batch can
   // change the graph width without displacing a user's current reading point.

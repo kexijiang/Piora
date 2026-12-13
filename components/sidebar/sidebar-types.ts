@@ -16,6 +16,10 @@ declare global {
       finishStartupIntro?: () => void;
       notifyStartupRenderReady?: () => void;
       quickAccess?: import("@/desktop/src/quick-access-types").QuickAccessBridge;
+      studio?: {
+        save: (input: import("@/desktop/src/studio-io").StudioSave) => Promise<import("@/desktop/src/studio-io").StudioSaved>;
+        selectAndroid: () => Promise<import("@/desktop/src/studio-io").StudioDeviceSelection | null>;
+      };
       launcher?: {
         list: (refresh?: boolean) => Promise<{ supported: boolean; warning: string; items: Array<{ id: string; name: string; kind: "app" | "setting"; keywords: string; description: string }> }>;
         open: (id: string) => Promise<void>;

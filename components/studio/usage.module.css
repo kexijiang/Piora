@@ -1,0 +1,58 @@
+.chart {
+  display: flex;
+  height: 132px;
+  border-bottom: 1px solid var(--border);
+  background-image: repeating-linear-gradient(to top,var(--border-soft) 0 1px,transparent 1px 33px);
+}
+.chart button {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: transparent;
+  padding: 0;
+  border: none;
+}
+.chart button[aria-pressed=true] { background: var(--accent-subtle); }
+.chart i {
+  width: min(64%,42px);
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+  background: var(--studio-good);
+}
+.dates { display: flex; justify-content: space-between; }
+.breakdown {
+  display: grid;
+  align-items: center;
+  gap: 14px;
+  grid-template-columns: minmax(0,1fr) 90px 150px 120px;
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+  padding: 14px 0;
+  font-variant-numeric: tabular-nums;
+  border-bottom: 1px solid var(--border-soft);
+}
+.breakdown > span { text-align: right; }
+.bar { height: 4px; border-radius: 4px; background: var(--bg-selected); }
+.bar i { display: block; background: var(--studio-good); border-radius: inherit; height: 100%; }
+.filter:not([multiple]) { width: auto; max-width: min(100%, 320px); }
+.receipt.receipt {
+  width: 100%;
+  min-height: 60px;
+  display: flex;
+  flex-wrap: wrap;
+  text-align: start;
+  white-space: normal;
+  align-items: center;
+  justify-content: flex-start;
+  font-size: var(--text-sm);
+  padding: 10px;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+@container studio (max-width:650px) {
+  .breakdown { grid-template-columns: auto 1fr auto; gap: 8px; }
+  .breakdown > div { grid-column: 1 / -1; }
+  .receipt.receipt > div { flex-basis: 100%; }
+}

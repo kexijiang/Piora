@@ -84,6 +84,7 @@ import {
 import { ImageUnsupportedComposerWarning } from "./chat-input/ImageUnsupportedNotice";
 import type { ModelSettingsFocusTarget } from "@/lib/model-image-error";
 import { FileMentionMenu, InputHistoryMenu, SlashCommandMenu } from "./chat-input/ComposerMenus";
+import { openStudio } from "./studio/events";
 import { ContextUsageRing, SessionStatsBadge } from "./chat-input/ComposerMetrics";
 import { ModelSettingsMenu } from "./chat-input/ModelSettingsMenu";
 import {
@@ -1868,6 +1869,10 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
               goalWorkflowActive={composerWorkflow.isGoalDrafting || hasActiveGoal}
               workflowDisabled={isStreaming || workflowBusy}
               onToggle={() => setAttachmentMenuOpen((open) => !open)}
+              onQuoteLibrary={surfacePlacement === "main" ? () => {
+                setAttachmentMenuOpen(false);
+                openStudio({ section: "library" });
+              } : undefined}
               onAttachFiles={() => {
                 setAttachmentMenuOpen(false);
                 fileInputRef.current?.click();

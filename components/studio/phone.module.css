@@ -1,0 +1,14 @@
+.qr { display: block; width: 212px; max-width: 100%; aspect-ratio: 1; border: 1px solid var(--border); border-radius: var(--radius-control); }
+.digits {
+  width: fit-content;
+  font-size: var(--text-xl);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .32em;
+  color: var(--text);
+  background: var(--bg-panel);
+  padding: 14px 14px 14px 20px;
+  border-radius: var(--radius-control);
+  user-select: all;
+}
+.connected { display: flex; color: var(--studio-good); }

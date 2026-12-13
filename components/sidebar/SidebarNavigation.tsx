@@ -6,6 +6,7 @@ import type { Dispatch, RefObject, SetStateAction } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import { getProjectLabel, type SessionProjectGroup } from "@/lib/session-project-groups";
 import { AliIcon } from "../AliIcon";
+import { StudioButton } from "../studio/entrance";
 import styles from "../SessionSidebar.module.css";
 
 interface Props {
@@ -92,6 +93,7 @@ export function SidebarNavigation(props: Props) {
           <AliIcon name="compose" size={16} />
           <span>{t("sidebar.newChat")}</span>
         </button>
+        <StudioButton className={styles.navButton} groups={projectGroups} />
       </nav>
 
       {pinnedProjectGroups.length > 0 && (

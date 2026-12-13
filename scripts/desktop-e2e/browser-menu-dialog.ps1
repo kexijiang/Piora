@@ -1,6 +1,6 @@
 param(
   [Parameter(Mandatory)] [int] $BrowserProcess,
-  [Parameter(Mandatory)] [ValidateSet('open','prepare-print','cancel-print','print-pdf','save-pdf')] [string] $Operation,
+  [Parameter(Mandatory)] [ValidateSet('open','prepare-print','cancel-print','print-pdf','save-pdf','save-export','open-adb')] [string] $Operation,
   [Parameter(Mandatory)] [string] $FixtureDirectory,
   [string] $FixtureFile
 )
@@ -55,7 +55,11 @@ public static class PioraMenuDialogOwner {
 if ($FixtureFile) {
   $root = [IO.Path]::GetFullPath($FixtureDirectory).TrimEnd('\') + '\'
   $path = [IO.Path]::GetFullPath($FixtureFile)
-  if (!$path.StartsWith($root,[StringComparison]::OrdinalIgnoreCase)) { throw 'Expected a file in the isolated fixture directory.' }
+  if ($Operation -eq 'open-adb') {
+    if (!$env:PIORA_STUDIO_ADB -or $path -ne [IO.Path]::GetFullPath($env:PIORA_STUDIO_ADB) -or
+        [IO.Path]::GetFileName($path) -ne 'adb.exe' -or [IO.Path]::GetFileName([IO.Path]::GetDirectoryName($path)) -ne 'platform-tools' -or
+        !(Test-Path -LiteralPath $path -PathType Leaf)) { throw 'Expected the explicitly configured Android SDK.' }
+  } elseif (!$path.StartsWith($root,[StringComparison]::OrdinalIgnoreCase)) { throw 'Expected a file in the isolated fixture directory.' }
 }
 $owned = [Collections.Generic.HashSet[int]]::new()
 function RefreshProcessTree {
@@ -142,7 +146,7 @@ while ((Get-Date) -lt $until) {
         $process = Get-Process -Id $rootWindow.Current.ProcessId -ErrorAction SilentlyContinue
         [void]$printOutputWindows.Add(('class={0},process={1},pid={2},ownerPid={3}' -f $rootWindow.Current.ClassName,$process.ProcessName,$rootWindow.Current.ProcessId,$ownerPid))
       }
-      if (!$hostedPrint) { continue }
+      if (!$hostedPrint -or $Operation -in @('save-export','open-adb')) { continue }
       $systemPrint = $rootWindow.Current.Name -match '^(Print|打印)(?:$|[ ·\-:：])'
       $saveOutput = $Operation -eq 'save-pdf' -and $rootWindow.Current.Name -match 'Save.*Output|保存打印输出|将打印输出'
       if (!$systemPrint -and !$saveOutput) { continue }
@@ -157,6 +161,8 @@ while ((Get-Date) -lt $until) {
       $title = $window.Current.Name
       [void]$ownedTitles.Add(($window.Current.ClassName + "/" + $title))
       if ($Operation -eq 'open') { $wanted = $title -match '^(Open|打开|选择文件)' }
+      elseif ($Operation -eq 'open-adb') { $wanted = $title -match '^(Choose adb in Android SDK|选择 Android SDK)' -and (OwnedWindow $window) }
+      elseif ($Operation -eq 'save-export') { $wanted = $title -match '^(Save As|另存为|Save Studio|保存工作室)' -and (OwnedWindow $window) }
       elseif ($Operation -eq 'save-pdf') { $wanted = $title -match 'Save.*(Output|As)|另存为|保存打印输出|将打印输出' }
       else { $wanted = ($printFrame -ne [IntPtr]::Zero -and $window.Current.NativeWindowHandle -eq $printFrame.ToInt64()) -or $title -match '^(Print|打印)(?:$|[ ·\-:：])' }
       if (!$wanted) { continue }

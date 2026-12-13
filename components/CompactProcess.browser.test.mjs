@@ -262,6 +262,11 @@ createRoot(document.getElementById("root")).render(location.search.includes("flo
     }
     await scaleFlow(14);
     await flow.waitForFunction(height => document.querySelector('[data-flow-kind="tool"]').offsetHeight === height, originalHeight);
+    assert.ok(await world.evaluate(el => {
+      const viewport = el.parentElement.getBoundingClientRect();
+      const graph = el.getBoundingClientRect();
+      return Math.abs(graph.bottom - viewport.bottom - Math.min(0, (graph.height - viewport.height) / 2)) < 1;
+    }), "after a font change, follow centers a short graph and pins a tall graph to the current viewport bottom");
     const transform = () => world.evaluate(el => el.style.transform);
     const initial = await transform();
     await graph.locator('[data-flow-action="in"]').click();

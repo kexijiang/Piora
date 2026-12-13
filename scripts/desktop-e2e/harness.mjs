@@ -127,6 +127,12 @@ async function launchDesktop({ root, directory, signal, registerCleanup, report,
     ready = async () => {
       checkAlive();
       await abortable(() => page.locator('.app-shell').waitFor({ state: 'visible', timeout: 600_000 }), signal);
+      if (env.PIORA_STUDIO_HOME === "1") {
+        // Studio is modal. Its own scenario returns to chat and checks the
+        // first-run guide, which must not trap focus behind this dialog.
+        await page.locator("dialog[data-studio][open] main h1").waitFor();
+        return;
+      }
       // Either state is valid: the test supports a fresh or an already initialized profile.
       await waitUntil(async () => {
         checkAlive();

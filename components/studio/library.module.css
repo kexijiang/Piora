@@ -1,0 +1,18 @@
+.drop {
+  border: 1px dashed var(--border-strong);
+  background: var(--bg-panel);
+  border-radius: var(--studio-card);
+  padding: 54px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+.drop strong { font-size: var(--text-base); }
+.drop:hover { border-color: var(--text-dim); }
+.reader { padding: 18px 0; border-block: 1px solid var(--border-soft); }
+.reader mark { background: color-mix(in srgb, var(--status-attention) 20%, var(--bg)); color: var(--text); }
+.excerpt { max-height: 180px; overflow: auto; font-size: var(--text-sm); }
+.citation { border: 0; background: var(--accent-subtle); border-radius: var(--radius-control); color: var(--studio-blue); font-size: var(--text-sm); padding: 3px 6px; }

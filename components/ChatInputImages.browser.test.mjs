@@ -153,6 +153,12 @@ function App(){const [draft,setDraft]=useState("image-draft-a"),[sessionBusy,set
       if (scenario.source === "picker") {
         await page.evaluate(() => window.holdImageRead=true);
         await page.getByRole("button", { name: "添加", exact: true }).click();
+        const menu = page.locator(".composer-add-menu");
+        await menu.getByRole("menuitem", { name: /引用资料/ }).waitFor();
+        assert.ok(await menu.evaluate(element => {
+          const { top, bottom, left, right } = element.getBoundingClientRect();
+          return top >= 0 && left >= 0 && right <= innerWidth && bottom <= innerHeight;
+        }), "all attachment actions remain reachable when the composer sits at the top of the viewport");
         const chooser = page.waitForEvent("filechooser");
         await page.getByRole("menuitem", { name: /文件和图片/ }).click();
         await (await chooser).setFiles(scenario.images.map((buffer,i) => ({ name: `running-${i}.png`, mimeType: "image/png", buffer })));

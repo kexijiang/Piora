@@ -11,6 +11,7 @@ import { DshPetManager } from "./dsh-pet-manager.js";
 import { createSmokeSessionProbe } from "./smoke-session-probe.js";
 import { SystemLauncher } from "./system-launcher";
 import { registerQuickAccessHandlers } from "./quick-access-ipc.js";
+import { disconnectDevelopmentPhone, registerStudioHandlers } from "./studio-ipc.js";
 import { recoverBackgroundLogin, cancelBackgroundLogin } from "./background-login.js";
 import { registerVaultHandlers } from "./credential-vault-ipc.js";
 import { ClipboardController, ClipboardDraftFlushError } from "./clipboard-controller.js";
@@ -1320,6 +1321,8 @@ function resolveExistingRendererPath(value: unknown): string | null {
 }
 
 function registerFileShellHandlers(): void {
+  registerStudioHandlers(event => isTrustedMainWindowSender(event) ? mainWindow : null,
+    () => applicationToken, () => serverUrl, DESKTOP_TOKEN_HEADER);
   registerVaultHandlers({
     owner: event => isTrustedMainWindowSender(event) ? mainWindow : null,
     fill: async id => { if (!desktopBrowserManager) throw new Error("Browser unavailable"); await desktopBrowserManager.fillCredential(id); },
@@ -3310,6 +3313,7 @@ async function stopApplication(): Promise<void> {
   desktopBrowserManager = undefined;
   await requestHarmonyEmergencyStop("desktop_shutdown");
   if (serverUrl && applicationToken) {
+    await disconnectDevelopmentPhone(String(serverUrl),DESKTOP_TOKEN_HEADER,applicationToken);
     await fetch(new URL("/api/computer", serverUrl), {
       method: "POST", headers: { [DESKTOP_TOKEN_HEADER]: applicationToken, "Content-Type": "application/json" },
       body: JSON.stringify({ action: "stop" }), signal: AbortSignal.timeout(8_000),

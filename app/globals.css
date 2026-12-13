@@ -2595,6 +2595,9 @@ select:focus:enabled {
 
 .composer-add-menu {
   position: absolute;
+  max-height: max(155px, min(65vh, 440px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   z-index: 520;
   bottom: calc(100% + 10px);
   left: -4px;

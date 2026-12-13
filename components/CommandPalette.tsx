@@ -62,7 +62,7 @@ export function CommandPalette({ open, commands, context, search, onRun, onClose
         if (!items.length) return null;
         return <section key={group}><div className={styles.group}>{t(`commands.group.${group}`)}</div>{items.map(({ item, index }) => {
           const enabled = item.enabled(context); const reason = enabled === true ? null : t(enabled.reason);
-          return <button key={item.id} type="button" className={styles.item} data-active={index === activeIndex} disabled={enabled !== true} onMouseEnter={() => setActiveIndex(index)} onClick={() => void execute(item)}><span className={styles.meta}><span>{item.id.startsWith("pi:") ? item.title : t(item.title)}</span>{item.source ? <span className={styles.reason}>{item.source}</span> : reason ? <span className={styles.reason}>{reason}</span> : null}</span>{item.shortcut ? <span className={styles.shortcut}>{item.shortcut}</span> : null}</button>;
+          return <button key={item.id} type="button" className={styles.item} data-active={index === activeIndex} disabled={enabled !== true} onMouseEnter={() => setActiveIndex(index)} onClick={() => void execute(item)}><span className={styles.meta}><span>{item.literalTitle ? item.title : t(item.title)}</span>{item.source ? <span className={styles.reason}>{item.source}</span> : reason ? <span className={styles.reason}>{reason}</span> : null}</span>{item.shortcut ? <span className={styles.shortcut}>{item.shortcut}</span> : null}</button>;
         })}</section>;
       }) : <div className={styles.empty}>{t("commands.empty")}</div>}</div>
     </div>

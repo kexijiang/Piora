@@ -1,0 +1,70 @@
+import { transact } from "./database.ts";
+import { entries } from "./catalog.ts";
+import { allowedProject, readChild } from "./files.ts";
+import { requireSources, search } from "./library.ts";
+import { modelCitations, numberedPassages, trackInputs } from "./citations.ts";
+import { calculate, render } from "./template.ts";
+import { resolveRole } from "./roles.ts";
+import type { Execution } from "./runner.ts";
+import type { StepResult } from "./runs.ts";
+import type { Proof } from "./types.ts";
+import { requireThat } from "./validation.ts";
+
+export async function performStep(ctx: Execution): Promise<StepResult> {
+  const { run, signal } = ctx;
+  const step = run.app.spec.steps[run.cursor], binding = resolveRole(run.app.binding,step);
+  const rows = () => transact(db => entries(db, run.app.id, 20));
+  signal.throwIfAborted();
+  const references = trackInputs(run.attempts);
+  const input = render(step.text, run, rows, step.kind === "calculate", references.collect);
+  const local = (label: string): Proof[] => [{ kind: "local", label, at: Date.now() }];
+  switch (step.kind) {
+    case "text":
+    case "report":
+      return { output: input, proofs: local(step.kind), citations: references.result() };
+    case "calculate":
+      return { output: calculate(input), proofs: local("calculation") };
+    case "confirm":
+      requireThat(input.trim(), "The confirmation question cannot be empty");
+      return { output: input, proofs: [], wait: true };
+    case "record":
+      return { output: input, proofs: [], citations: references.result() };
+    case "search": {
+      const hits = transact(db => {
+        requireSources(db, binding.sources);
+        return search(db, input, binding.sources, 6);
+      });
+      if (hits.length) return numberedPassages(run.attempts, hits, Date.now());
+      return {
+        output: binding.language === "zh-CN" ? "所选资料中未找到相关内容。" : "No matches in the selected sources.",
+        proofs: local("noMatches"), citations: { spans: [] },
+      };
+    }
+    case "check": {
+      const base = await allowedProject(binding.project);
+      const file = await readChild(base, input);
+      const expected = step.contains ? render(step.contains, run, rows) : "";
+      const output = input + " · " + file.body.byteLength + " B · SHA-256 " + file.digest;
+      const match = !step.contains || (expected.trim() && file.body.includes(Buffer.from(expected, "utf8")));
+      return {
+        output, proofs: [{ kind: "local", label: match ? "fileChecked" : "fileMismatch", detail: input, digest: file.digest, at: Date.now() }],
+        ...(!match ? { error: "fileMismatch" } : {}),
+      };
+    }
+    case "harmony": {
+      const { verifyHarmony } = await import("./harmony");
+      return verifyHarmony(input);
+    }
+    case "prompt": {
+      const { complete, assistantContext } = await import("./model");
+      const result = await complete(binding, assistantContext(binding, input,step.role), input, signal, {kind:"prompt",run});
+      return { ...result, citations: modelCitations(result.output, references.result()),
+        proofs: [{ kind: "model", label: "response", detail: result.usage.model, at: Date.now() }] };
+    }
+    case "agent": {
+      const { performAgent } = await import("./agent");
+      const result = await performAgent(ctx, input);
+      return { ...result, citations: modelCitations(result.output, references.result()) };
+    }
+  }
+}

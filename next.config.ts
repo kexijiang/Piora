@@ -30,6 +30,10 @@ const nextConfig: NextConfig = {
   // Proxy clones request bodies before the route reads them. Its 10 MiB
   // default truncates supported file uploads; leave room for multipart headers.
   experimental: {
+    // Isolated test and Studio preview launches must not append upgrade notes
+    // to the checkout's AGENTS.md. Keep the normal development setting.
+    ...(process.env.NODE_ENV === "development" && process.env.PIORA_DEV_DIST_DIR?.startsWith(".verification/")
+      ? { agentUpgrade: false as const } : {}),
     turbopackFileSystemCacheForDev: developmentFilesystemCache(),
     proxyClientMaxBodySize: 101 * 1024 * 1024,
     turbopackLazyDynamicImports: true,
@@ -76,6 +80,9 @@ const nextConfig: NextConfig = {
       "./lib/harmony/log-library/vendor/*.mjs",
       "./lib/read-runtime/*.mjs",
       "./node_modules/yauzl/**/*",
+      "./node_modules/unpdf/dist/**/*",
+      "./node_modules/unpdf/LICENSE",
+      "./node_modules/unpdf/package.json",
       "./node_modules/pend/**/*",
       "./node_modules/7z-bin/dist/**/*",
       "./node_modules/7z-bin/bin/win/x64/**/*",
@@ -98,6 +105,7 @@ const nextConfig: NextConfig = {
     ],
   },
   serverExternalPackages: [
+    "unpdf",
     "@modelcontextprotocol/sdk",
     "koffi",
     "node-pty",

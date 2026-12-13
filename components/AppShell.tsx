@@ -7,6 +7,8 @@ import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useGlobalKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
+import { StudioHost, useStudioCommands, useStudioEntrance } from "./studio/Host";
+import { openStudio } from "./studio/events";
 import { ContinueSubagentContext, OpenSubagentContext } from "@/hooks/useSubagents";
 import { SubagentInspector } from "./SubagentInspector";
 import { buildContinueSubagentPrompt } from "./subagents/format";
@@ -189,7 +191,7 @@ const DesktopUpdateDialog = dynamic(() => import("./DesktopUpdateDialog").then((
 const ShortcutSettings = dynamic(() => import("./ShortcutSettings").then((module) => module.ShortcutSettings), { ssr: false });
 const FirstRunOnboarding = dynamic(() => import("./FirstRunOnboarding").then((module) => module.FirstRunOnboarding), { ssr: false });
 
-export function AppShell() {
+export function AppShell({ startInStudio = false }: { startInStudio?: boolean } = {}) {
   const searchParams = useSearchParams();
   const [initialNavigation] = useState(() => getInitialNavigation(searchParams ?? new URLSearchParams()));
   const [initialRoomId] = useState(() => searchParams?.get("room") ?? null);
@@ -304,6 +306,7 @@ export function AppShell() {
   const [onboardingProjectCwd, setOnboardingProjectCwd] = useState<string | null>(null);
   const [onboardingPromptSubmittedKey, setOnboardingPromptSubmittedKey] = useState(0);
   const [settingsDialogOpen, setSettingsDialogOpen] = useState(false);
+  const studio = useStudioEntrance(startInStudio);
   const [mcpToolsFocus, setMcpToolsFocus] = useState<{ name: string; toolNames: string[] } | null>(null);
   const [modelsFocus, setModelsFocus] = useState<ModelSettingsFocusTarget | null>(null);
   const [settingsKey, setSettingsKey] = useState<SettingsKey>("general");
@@ -330,7 +333,7 @@ export function AppShell() {
   const subagentFocus = useRef<{ openerId: string; restore: boolean } | null>(null);
   const shownSubagent = !selectedRoom && !settingsDialogOpen && !historyDialogOpen && subagentSelection?.parentSessionId === selectedSession?.id ? subagentSelection : undefined;
   const subagentPanelOpen = Boolean(shownSubagent);
-  const effectiveRightPanelOpen = (rightPanelOpen || subagentPanelOpen) && !settingsDialogOpen;
+  const effectiveRightPanelOpen = (rightPanelOpen || subagentPanelOpen) && !settingsDialogOpen && !studio.request;
   const [subagentInspectorWide, setSubagentInspectorWide] = useState(false);
   const [rightPanelHasOpened, setRightPanelHasOpened] = useState(false);
   useBrowserPanelNavigation(rightPanelScope, rightPanelTab, setRightPanelOpen, rightPanelLayout);
@@ -2049,6 +2052,9 @@ export function AppShell() {
     "navigate.searchFiles": () => { setRightPanelTab("files"); setRightPanelOpen(true); requestAnimationFrame(() => rightPanelRef.current?.focusFileSearch()); },
     "navigate.searchChats": () => sessionSidebarRef.current?.openConversationSearch(),
     "navigate.activity": handleToggleActivity,
+    "navigate.studio": () => openStudio(),
+    "navigate.studioTasks": () => openStudio({ section: "tasks" }),
+    "navigate.studioLibrary": () => openStudio({ section: "library" }),
     "navigate.focusComposer": () => chatInputRef.current?.focus(),
     "navigate.history": handleViewFullHistory,
     "session.rename": (argument) => argument?.trim() ? void handleTaskRename(argument.trim()) : chatInputRef.current?.insertText("/name "),
@@ -2169,11 +2175,13 @@ export function AppShell() {
     group: "session",
     title: `/${item.name}${item.description ? ` — ${item.description}` : ""}`,
     source: item.sourceInfo?.source ?? item.source,
+    literalTitle: true,
     enabled: () => selectedSession ? true : { reason: "commands.needsSession" },
     run: () => { chatInputRef.current?.insertText(`/${item.name} `); chatInputRef.current?.focus(); },
   })), [piSlashCommands, selectedSession]);
-  const paletteCommands = useMemo(() => [...guiCommands, ...piPaletteCommands], [guiCommands, piPaletteCommands]);
-  const searchPaletteCommands = useCallback((query: string) => filterGuiCommands(paletteCommands, query, (item) => item.id.startsWith("pi:") ? item.title : translate(item.title)), [paletteCommands, translate]);
+  const appCommands = useStudioCommands(commandPaletteOpen);
+  const paletteCommands = useMemo(() => [...guiCommands, ...appCommands, ...piPaletteCommands], [guiCommands, appCommands, piPaletteCommands]);
+  const searchPaletteCommands = useCallback((query: string) => filterGuiCommands(paletteCommands, query, (item) => item.literalTitle ? item.title : translate(item.title)), [paletteCommands, translate]);
   const runPaletteCommand = useCallback(async (item: Command, argument?: string) => { if (item.id.startsWith("pi:")) await item.run(commandContext, argument); else await runGuiCommand(item, argument); }, [commandContext, runGuiCommand]);
 
   const handleCopyCurrentProjectPath = useCallback(() => {
@@ -2378,7 +2386,7 @@ export function AppShell() {
   const openInlineHtmlPreviewIds = useMemo(() => new Set(
     fileTabs.filter((tab) => tab.kind === "inline-html").map((tab) => tab.id),
   ), [fileTabs]);
-  const activeInlineHtmlPreviewId = rightPanelOpen && !shownSubagent && !settingsDialogOpen
+  const activeInlineHtmlPreviewId = rightPanelOpen && !shownSubagent && !settingsDialogOpen && !studio.request
     && visibleRightPanelTab === "files" && fileNavMode === "tree"
     && activeFileTabId && openInlineHtmlPreviewIds.has(activeFileTabId) ? activeFileTabId : null;
 
@@ -3390,6 +3398,17 @@ export function AppShell() {
         /></div> : null}
       </div>
     {/* File panel toggle — always visible at top-right */}
+    {studio.request && <StudioHost request={studio.request} close={studio.close} project={currentProjectCwd}
+      composerKey={!selectedRoom && !settingsDialogOpen && !historyDialogOpen && !shownSubagent ? rightPanelScope : undefined}
+      insertQuote={text => {
+        if (!chatInputRef.current) return false;
+        chatInputRef.current.insertQuotedText(text);
+        return true;
+      }}
+      sessions={runningTaskSnapshots} settings={openSettings} jump={async id => {
+        const session = await resolveNavigationSession(id);
+        return session ? Boolean(await handleSelectSession(session)) : false;
+      }} />}
     </div>
     {commandPaletteOpen ? (
       <CommandPalette
@@ -3419,7 +3438,7 @@ export function AppShell() {
       projectName={onboardingProjectPath ? getFileName(onboardingProjectPath) || onboardingProjectPath : null}
       promptSubmittedKey={onboardingPromptSubmittedKey}
       restartKey={onboardingRestartKey}
-      settingsOpen={settingsDialogOpen}
+      settingsOpen={settingsDialogOpen || !!studio.request}
       onOpenModels={() => openSettings("models")}
       onChooseProject={handleOnboardingChooseProject}
       onPrepareFirstPrompt={handlePrepareFirstPrompt}

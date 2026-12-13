@@ -12,6 +12,7 @@ import { PROMPT_MATERIAL_MARKER_PREFIX, PROMPT_MATERIAL_MARKER_SUFFIX, type Prom
 import { backupInventory, createBackupArchive, extractBackupArchive, safeBackupPath, type BackupManifest, type BackupRoot } from "./app-backup-archive";
 import { backupControlRoot, backupJob, backupRestoreJournalPath, newBackupJob } from "./app-backup-state";
 import { requestDesktopClipboardBackup } from "./desktop-clipboard-backup";
+import { isStudioDatabase, restoreStudio, studioSnapshot } from "./studio/backup";
 import { ClipboardDatabase } from "../desktop/src/clipboard-database";
 import { importClipboardArchive } from "../desktop/src/clipboard-archive";
 
@@ -71,13 +72,22 @@ export async function exportApplicationBackup(password: string, client: unknown,
   await writeFile(path.join(clientRoot, "state.json"), JSON.stringify(client), { mode: 0o600 });
   roots.push({ id: "client", source: clientRoot, destination: "piora/migrated/client" });
   const hasExternalClipboard = roots.some(root => root.id === "clipboard");
-  const entries = (await backupInventory(roots, warnings)).filter(({ name }) =>
+  const entries = (await backupInventory(roots, warnings, isStudioDatabase)).filter(({ name }) =>
     !name.toLowerCase().startsWith(`agent/${legacyRemoteState}/`)
     && (!hasExternalClipboard || name !== "agent/piora/migrated/clipboard/history.piora-clipboard"),
   );
-  const manifest: BackupManifest = { product: "piora", version: 1, platform: process.platform, exportedAt: new Date().toISOString(), roots, projects: [...new Set(projects)], warnings, files: entries.length, bytes: entries.reduce((sum, entry) => sum + entry.size, 0) };
-  await createBackupArchive(path.join(backupJob(id), "backup.piora"), password, manifest, entries);
-  return { id, manifest };
+  const studio = await studioSnapshot(agent,backupJob(id));
+  try {
+    if (studio) {
+      entries.push(studio);
+      warnings.push("Studio triggers will be paused and unfinished Studio runs stopped on import. Review the target projects and inputs before running again.");
+    }
+    const manifest: BackupManifest = { product: "piora", version: 1, platform: process.platform, exportedAt: new Date().toISOString(), roots, projects: [...new Set(projects)], warnings, files: entries.length, bytes: entries.reduce((sum, entry) => sum + entry.size, 0) };
+    await createBackupArchive(path.join(backupJob(id), "backup.piora"), password, manifest, entries);
+    return { id, manifest };
+  } finally {
+    if (studio) await unlink(studio.source);
+  }
 }
 export async function previewApplicationBackup(id: string, password: string) {
   // A fresh extraction directory lets a mistyped password be retried without re-uploading.
@@ -177,6 +187,7 @@ export async function prepareApplicationRestore(id: string, requestedMappings: B
     if (root.id !== "client" && !projectMatch) mappings.push({ from: root.source, to: destination === "." ? target : safeBackupPath(target, destination) });
   }
   await mapJsonFiles(staged, mappings);
+  restoreStudio(staged, project => remapBackupPath(project, mappings));
   const directories: Array<{ source: string; target: string; previous: string; existed: boolean }> = [];
   if (seen.has("clipboard")) {
     const clipboardTarget = clipboardRestoreTarget(target);

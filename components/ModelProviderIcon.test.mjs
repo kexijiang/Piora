@@ -38,6 +38,7 @@ test("falls back to provider branding and then the shared custom model icon", ()
   );
   assert.match(customHtml, /data-model-brand="custom"/);
   assert.match(customHtml, /aria-hidden="true"/);
+  assert.match(customHtml, /<svg\b/, "the fallback must render immediately, including during a cold Studio navigation");
 
   const deepSeekHtml = renderToStaticMarkup(
     React.createElement(ModelProviderIcon, {

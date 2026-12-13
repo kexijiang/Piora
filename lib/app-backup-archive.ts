@@ -23,10 +23,11 @@ export function safeBackupPath(root: string, name: string): string {
   if (!rel || rel.startsWith("..") || isAbsolute(rel)) throw new Error("backup_path");
   return target;
 }
-export async function backupInventory(roots: BackupRoot[], warnings: string[]): Promise<Entry[]> {
+export async function backupInventory(roots: BackupRoot[], warnings: string[], exclude?: (name: string) => boolean): Promise<Entry[]> {
   const entries: Entry[] = [];
   for (const root of roots) {
     async function visit(name: string) {
+      if (exclude?.(root.id + "/" + name)) return;
       const source = name ? safeBackupPath(root.source, name) : root.source;
       let info;
       try { info = await lstat(source); } catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT" && !name) return; throw error; }

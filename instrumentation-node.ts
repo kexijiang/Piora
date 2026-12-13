@@ -18,6 +18,9 @@ export function registerNodeInstrumentation(): void {
   void bootstrapTeamRuntime().catch((error) => {
     console.error("[piora-team] startup recovery failed:", error instanceof Error ? error.message : String(error));
   });
+  void import("@/lib/studio/registry")
+    .then(({ studioRuntime }) => studioRuntime())
+    .catch(() => console.error("[studio] Could not start background tasks."));
   void import("@/lib/rpc/runtime-warmup")
     .then(({ scheduleRuntimeWarmup }) => scheduleRuntimeWarmup())
     .catch(() => { /* Background runtime warmup is best-effort and never blocks startup. */ });

@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { useAnchoredMenuPosition } from "@/hooks/useAnchoredMenuPosition";
 import { useI18n } from "@/hooks/useI18n";
 import { AliIcon } from "../AliIcon";
 
@@ -16,6 +17,7 @@ export interface AttachmentAddMenuProps {
   onToggle: () => void;
   onAttachFiles: () => void;
   onAttachFolder: () => void;
+  onQuoteLibrary?: () => void;
   onTogglePlanWorkflow?: () => void;
   onStartGoalWorkflow?: () => void;
 }
@@ -32,12 +34,14 @@ export function AttachmentAddMenu({
   onToggle,
   onAttachFiles,
   onAttachFolder,
+  onQuoteLibrary,
   onTogglePlanWorkflow,
   onStartGoalWorkflow,
 }: AttachmentAddMenuProps) {
   const { t } = useI18n();
   const triggerRef = React.useRef<HTMLButtonElement>(null);
   const canOpen = canAttachFiles || workflowEnabled;
+  const menuPosition = useAnchoredMenuPosition(menuRef, open, 330, 440, "anchor");
   return (
     <div ref={menuRef} className="composer-add-control" onKeyDown={(event) => {
       if (event.key !== "Escape" || !open) return;
@@ -47,7 +51,11 @@ export function AttachmentAddMenu({
       triggerRef.current?.focus();
     }}>
       {open && (
-        <div className="composer-add-menu" role="menu" aria-label={t("chat.addMenu")}>
+        <div className="composer-add-menu" role="menu" aria-label={t("chat.addMenu")}
+          style={menuPosition ? {
+            ...menuPosition, bottom: menuPosition.bottom ?? "auto",
+            transformOrigin: menuPosition.top === undefined ? "left bottom" : "left top",
+          } : undefined}>
           {canAttachFiles && (
             <>
               <div className="composer-add-menu-title">{t("chat.add")}</div>
@@ -75,6 +83,13 @@ export function AttachmentAddMenu({
                   <small>{t("chat.attachFolderDescription")}</small>
                 </span>
               </button>
+              {onQuoteLibrary && <button type="button" role="menuitem" className="composer-add-option" onClick={onQuoteLibrary}>
+                <span className="composer-add-option-icon"><AliIcon name="database" size={15} /></span>
+                <span className="composer-add-option-copy">
+                  <strong>{t("chat.studioReference")}</strong>
+                  <small>{t("chat.studioReferenceHint")}</small>
+                </span>
+              </button>}
             </>
           )}
           {workflowEnabled && (onTogglePlanWorkflow || onStartGoalWorkflow) && (

@@ -9,6 +9,7 @@ import { useI18n } from "@/hooks/useI18n";
 import { MessageView } from "./MessageView";
 import { RenderErrorBoundary } from "./RenderErrorBoundary";
 import { AliIcon } from "./AliIcon";
+import { SaveTurn } from "./studio/entrance";
 import { VirtualList, type VirtualListHandle } from "./VirtualList";
 import { ChatCommandCard, type ChatCommandCardActions } from "./ChatCommandCard";
 import { ModelChangeNotice } from "./ModelChangeNotice";
@@ -55,13 +56,16 @@ interface Props extends Pick<MessageProps, "modelNames" | "modelList" | "onSelec
 const NO_MODEL_CHANGES: ModelChange[] = [];
 const NO_OPERATIONS: ChatCommandView[] = [];
 
-const HistoryMessage = memo(function HistoryMessage({ originalMessage, allowActions, onBranch, onDeleteMessage, onInsertIntoMain, actionsDisabled, deleteDisabled, ...props }: MessageProps & {
+const HistoryMessage = memo(function HistoryMessage({ originalMessage, turnRequest, allowActions, onBranch, onDeleteMessage, onInsertIntoMain, actionsDisabled, deleteDisabled, ...props }: MessageProps & {
+  turnRequest?: AgentMessage;
   originalMessage: AgentMessage; allowActions: boolean; onBranch?: Props["onBranch"];
   onDeleteMessage?: Props["onDeleteMessage"]; onInsertIntoMain?: Props["onInsertIntoMain"]; actionsDisabled: boolean; deleteDisabled: boolean;
 }) {
   const { t } = useI18n();
   const { entryId, message, intermediate } = props;
   const actions = useMemo(() => <>
+    {allowActions && !intermediate && entryId && message.role === "assistant" && !props.isStreaming ?
+      <SaveTurn question={turnRequest} reply={originalMessage} sessionId={props.sessionId} /> : null}
     {onBranch && allowActions && entryId && (message.role === "user" || message.role === "assistant" && !intermediate && !message.content.some(block => block.type === "toolCall")) ?
       <button type="button" className="message-delete-button" disabled={actionsDisabled} title={t("i18n.branchFromHereTitle")} onClick={() => { void onBranch(entryId); }}><AliIcon name="fork" size={11} />{t("i18n.branchFromHere")}</button> : null}
     {onInsertIntoMain && allowActions && message.role === "assistant" && !intermediate ?
@@ -74,7 +78,7 @@ const HistoryMessage = memo(function HistoryMessage({ originalMessage, allowActi
         if (text) onInsertIntoMain(text);
       }}><AliIcon name="arrowleft" size={11} />{t("sideChat.insertToMain")}</button> : null}
     {allowActions && onDeleteMessage && (entryId || message.role === "user" && message.clientPromptId) ? <DeleteMessageAction message={originalMessage} entryId={entryId} onDelete={onDeleteMessage} disabled={deleteDisabled} /> : null}
-  </>, [onBranch, allowActions, entryId, message, intermediate, actionsDisabled, onInsertIntoMain, onDeleteMessage, originalMessage, deleteDisabled, t]);
+  </>, [onBranch, allowActions, entryId, message, intermediate, actionsDisabled, onInsertIntoMain, onDeleteMessage, originalMessage, deleteDisabled, t, props.isStreaming, props.sessionId, turnRequest]);
   return <MessageView {...props} messageActions={actions} originalAssistantContent={
     originalMessage.role === "assistant" && originalMessage !== message ? originalMessage.content : undefined
   } />;
@@ -199,6 +203,7 @@ function ChatHistoryContent({ visible: _visible, messages: savedMessages, hasOld
       <RenderErrorBoundary resetKey={messageFingerprint(message, entryIds[index])} fallbackLabel={t("chat.messageRenderFailed")} errorTitle={t("chat.messageRenderError")}>
         <HistoryMessage {...messageProps} message={message} intermediate={row.intermediate} isStreaming={row.isStreaming} toolRunActive={(busy || streaming) && index >= base.start} toolResults={toolResults} entryId={entryIds[index]}
           retryPrompt={metadata.retryPrompts.get(index)} retryDisabled={messageProps.retryDisabled || busy || streaming}
+          turnRequest={metadata.turnRequests.get(index)}
           originalMessage={messages[index]} allowActions={row.attachRef !== false} onBranch={onBranch} onDeleteMessage={onDeleteMessage}
           actionsDisabled={busy || streaming || isNew || Boolean(forkingEntryId)} deleteDisabled={deleteDisabled || busy || streaming}
           onFork={busy || isNew || index === 0 && message.role === "user" && !hasOlderHistory ? undefined : messageProps.onFork}

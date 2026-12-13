@@ -1,0 +1,126 @@
+.window {
+  position: fixed;
+  inset: var(--desktop-titlebar-height, 0px) 0 0;
+  height: calc(100dvh - var(--desktop-titlebar-height, 0px));
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  overflow: hidden;
+  -webkit-app-region: no-drag;
+}
+.window::backdrop { background-color: transparent; }
+.frame {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  container: studio / inline-size;
+}
+.header {
+  display: grid;
+  grid-template-columns: minmax(130px,1fr) auto minmax(130px,1fr);
+  align-items: center;
+  padding: 0 clamp(16px, 3vw, 42px);
+  border-bottom: 1px solid var(--border-soft);
+  flex: 0 0 auto;
+}
+.exit { display: flex; justify-content: flex-end; }
+.brand {
+  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: var(--text-md);
+  color: var(--text);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+}
+.brand > svg { color: var(--studio-good); }
+.navigation {
+  min-width: 0;
+  overflow: auto hidden;
+  display: flex;
+  align-items: stretch;
+  gap: clamp(5px, 1.4vw, 24px);
+  height: 58px;
+  scrollbar-width: none;
+}
+.navigation button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background-color: transparent;
+  border: 0;
+  padding: 0 8px;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+.navigation button:is(:hover,[aria-current=page]) { color: var(--text); }
+.navigation button[aria-current=page]::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 4px;
+  right: 4px;
+  height: 2px;
+  background: var(--text);
+  border-radius: 2px;
+}
+.window .navigation button:focus-visible { outline-offset: -3px; }
+.connected { width: 7px; height: 7px; border-radius: 50%; background: var(--studio-good); }
+.count {
+  font-size: var(--text-xs);
+  background-color: color-mix(in srgb, var(--studio-caution) 10%, var(--bg));
+  color: var(--studio-caution);
+  padding: 0 6px;
+  border-radius: var(--radius-control);
+}
+.main { flex: 1; min-height: 0; overflow: auto; outline: 0; overscroll-behavior: contain; }
+/* The scroll region receives programmatic focus after navigation. Its
+   controls keep their own focus rings during keyboard navigation. */
+.window .main[tabindex="-1"]:focus-visible { outline: 0; }
+.inner {
+  width: min(100%, 1030px);
+  padding: 34px clamp(18px,4vw,44px) 76px;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.inner:is([data-page=editor],[data-page=app]) { width: min(100%, 1170px); }
+.inner:is([data-page=run],[data-page=source],[data-page=add-source],[data-page=capture],[data-page=rule]) { width: min(100%, 848px); }
+.back { margin: -10px 0 -8px -8px; display: flex; }
+.toast {
+  position: absolute;
+  bottom: 20px;
+  right: 24px;
+  pointer-events: none;
+  padding: 10px 18px;
+  font-size: var(--text-sm);
+  color: var(--btn-primary-fg);
+  background: var(--btn-primary-bg);
+  box-shadow: 0 4px 22px #0001;
+  border-radius: var(--radius-control);
+  max-width: 90%;
+  z-index: 10;
+}
+@container studio (max-width: 940px) {
+  .header { grid-template-columns: 1fr auto; padding: 0 18px; }
+  .home, .exit { display: flex; align-items: center; min-height: 44px; padding-top: 6px; }
+  .navigation { grid-column: 1 / -1; grid-row: 2; height: 42px; gap: 10px; }
+  .navigation button { padding: 0 6px; }
+  .inner { padding-top: 22px; gap: 18px; }
+}
+@container studio (max-width: 570px) {
+  .header { padding: 0 12px; }
+  .navigation { justify-content: space-between; gap: 4px; }
+  .navigation button { gap: 3px; padding-inline: 5px; }
+  .navigation button svg { display: none; }
+  .inner { padding-inline: 16px; }
+}

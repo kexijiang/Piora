@@ -1,0 +1,182 @@
+"use client";
+
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useI18n } from "@/hooks/useI18n";
+import type { StudioState } from "@/lib/studio/types";
+import { AliIcon } from "../AliIcon";
+import { BADGE } from "./events";
+import { localId } from "./client";
+import { StudioContext, useRead, type Copy, type HostProps, type Page, type Section } from "./state";
+import { localError, navigation } from "./labels";
+import { Button, s } from "./UI";
+import { Today, Catalog, Create, Capture } from "./Home";
+import { Editor } from "./Editor";
+import { AppPage } from "./AppPage";
+import { Tasks, RunDetail } from "./Tasks";
+import { Library, AddSource, ReadSource } from "./Library";
+import { Rules, RuleEditor } from "./Rules";
+import { Phone } from "./Phone";
+import { StudioUsage } from "./Usage";
+import { TableDesigner } from "./TableDesigner";
+import { HandoffPage } from "./Handoff";
+import layout from "./layout.module.css";
+
+function section(view: Page["view"]): Section {
+  if (view === "usage") return "today";
+  if (view === "app" || view === "new" || view === "table" || view === "editor" || view === "capture" || view === "handoff") return "apps";
+  if (view === "run") return "tasks";
+  if (view === "source" || view === "add-source") return "library";
+  if (view === "rule") return "rules";
+  return view;
+}
+function Screen({ page }: { page: Page }) {
+  switch (page.view) {
+    case "today": return <Today />;
+    case "apps": return <Catalog />;
+    case "new": return <Create initial={page.prompt} />;
+    case "table": return <TableDesigner />;
+    case "handoff": return <HandoffPage item={page.item} />;
+    case "editor": return <Editor draft={page.draft} initial={page.prompt} />;
+    case "capture": return <Capture seed={page.seed} />;
+    case "app": return <AppPage page={page} />;
+    case "tasks": return <Tasks />;
+    case "run": return <RunDetail id={page.id} />;
+    case "library": return <Library />;
+    case "add-source": return <AddSource page={page} />;
+    case "source": return <ReadSource page={page} />;
+    case "rules": return <Rules />;
+    case "rule": return <RuleEditor page={page} />;
+    case "phone": return <Phone />;
+    case "usage": return <StudioUsage appId={page.appId} />;
+  }
+}
+
+function visit(page: Page) {
+  return { page, memory:new Map<string,unknown>() };
+}
+function initialNavigation(request: HostProps["request"]) {
+  if (request.seed) return [visit({ view:"capture",seed:request.seed })];
+  if (request.appId) return [visit({ view:"apps" }),visit({ view:"app",id:request.appId })];
+  if (request.runId) return [visit({ view:"tasks" }),visit({ view:"run",id:request.runId })];
+  return [visit({ view:request.section ?? "today" })];
+}
+
+export default function Studio({ request, close, sessions, settings, jump, project, composerKey, insertQuote }: HostProps) {
+  const { locale } = useI18n();
+  const lang = locale === "zh-CN" ? "zh-CN" : "en";
+  const c: Copy = (zh, en) => lang === "zh-CN" ? zh : en;
+  const [history, setHistory] = useState(() => initialNavigation(request));
+  const [origin] = useState(composerKey);
+  const [toast, setToast] = useState("");
+  const [transition, setTransition] = useState(0);
+  const modal = useRef<HTMLDialogElement>(null);
+  const main = useRef<HTMLElement>(null);
+  const { page, memory } = history[history.length - 1];
+  const current = section(page.view);
+  const { data, error, refresh } = useRead<StudioState>("/api/studio", 7000);
+  const [jumpError, setJumpError] = useState("");
+  const go = useCallback((next: Page, replace = false) => {
+    setJumpError("");
+    setTransition(n => n + 1);
+    const page = next.view === "editor" && !next.draft.draftKey
+      ? { ...next, draft: { ...next.draft, draftKey: localId() } } : next;
+    setHistory(h => {
+      const base = replace ? h.slice(0,-1) : h;
+      const last = base.at(-1)?.page;
+      if (replace && last && last.view === page.view &&
+          (page.view === "rules" || page.view === "library" || (last.view === "app" && page.view === "app" && last.id === page.id))) return base;
+      return [...base.slice(-30),visit(page)];
+    });
+  }, []);
+  function back() {
+    if (history.length > 1) setHistory(h => h.slice(0, -1));
+    else close();
+    setJumpError("");
+  }
+  useLayoutEffect(() => {
+    const dialog = modal.current!;
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      window.dispatchEvent(new Event(BADGE));
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const root = main.current;
+    if (!root) return;
+    root.scrollTo(0,Number(memory.get("scroll")) || 0);
+    root.focus({ preventScroll: true });
+    const remember = () => memory.set("scroll",root.scrollTop);
+    root.addEventListener("scroll",remember);
+    return () => root.removeEventListener("scroll",remember);
+  }, [memory]);
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(""), 2600);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+  const projects = [...new Set([project, ...(request.projects ?? []), ...data?.apps.map(a => a.binding.project) ?? [],
+    ...data?.sources.map(a => a.project) ?? []].filter((v): v is string => !!v))];
+  const title = c("工作室", "Studio");
+  const quote = origin ? (text: string) => {
+    if (origin !== composerKey || !insertQuote(text)) {
+      setToast(c("对话已切换，请回到目标对话再引用。", "Chat changed. Reopen Studio from the intended chat."));
+    } else close();
+  } : undefined;
+  const openSession = (id: string) => {
+    void jump(id).then(ok => {
+      if (ok) close();
+      else setJumpError(c("原会话不存在或已被移除。", "The original session is no longer available."));
+    }).catch(err => setJumpError(localError(err,c)));
+  };
+  const visible = history.length > 1;
+  return <dialog className={s.root + " " + layout.window} ref={modal} data-studio="" aria-label={title}
+    onCancel={e => { e.preventDefault(); back(); }} onKeyDown={e => {
+      e.stopPropagation();
+      if (e.altKey && e.key === "ArrowLeft") { e.preventDefault(); back(); }
+    }}>
+    <div className={layout.frame}>
+      <header className={layout.header}>
+        <div className={layout.home}>
+          <button type="button" className={layout.brand} onClick={() => setHistory([visit({ view: "today" })])}>
+            <AliIcon name="layers" size={19} /><strong>{title}</strong>
+          </button>
+        </div>
+        <nav className={layout.navigation} aria-label={title}>
+          {navigation.map(([key, icon, zh, en]) => <button type="button" key={key} data-studio-section={key}
+            aria-current={current === key ? "page" : undefined} onClick={e => {
+              setHistory([visit({ view: key })]); setJumpError("");
+              e.currentTarget.scrollIntoView({ inline: "nearest", block: "nearest" });
+            }}>
+            <AliIcon name={icon} size={16} /><span>{c(zh, en)}</span>
+            {key === "tasks" && !!data?.today.attention && <span className={layout.count}>{data.today.attention}</span>}
+            {key === "phone" && data?.phone && data.phone !== "off" && <span className={layout.connected}
+              role="status" aria-label={data.phone === "active" ? c("手机已连接","Phone connected") : c("配对中","Pairing")} />}
+          </button>)}
+        </nav>
+        <div className={layout.exit}>
+          <Button small variant="plain" icon="arrowleft" title={c("关闭工作室", "Close Studio")} onClick={close} data-studio-close="">
+            {c("返回对话", "Back to chat")}
+          </Button>
+        </div>
+      </header>
+      <main className={layout.main} ref={main} tabIndex={-1}>
+        <div className={layout.inner} data-page={page.view}>
+          {visible && <div className={layout.back}>
+            <Button variant="plain" small icon="arrowleft" onClick={back}>{c("返回", "Back")}</Button>
+          </div>}
+          {(error || jumpError) && <div className={s.problem} role="alert">
+            <span className={s.grow}>{localError(error || jumpError, c)}</span>
+            <Button small onClick={() => { setJumpError(""); refresh(); }}>{c("刷新", "Refresh")}</Button>
+          </div>}
+          {data ? <StudioContext.Provider value={{ state: data, memory, quote, c, lang, projects, project: project || undefined, sessions, openSession, go, back, refresh, toast: setToast,
+            reset: view => { setHistory([visit({ view })]); setJumpError(""); },
+            settings: key => { close(); settings(key); } }}>
+            <Screen key={transition + ":" + history.length + ":" + page.view + ("id" in page ? ":" + page.id : "")} page={page} />
+          </StudioContext.Provider> : !error && <div role="status" className={s.hint}>{c("正在打开工作室…", "Opening Studio…")}</div>}
+        </div>
+      </main>
+      {toast && <div role="status" className={layout.toast}>{toast}</div>}
+    </div>
+  </dialog>;
+}

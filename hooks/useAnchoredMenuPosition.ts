@@ -10,12 +10,13 @@ interface MenuPosition {
   maxHeight: number;
 }
 
-/** Viewport coordinates for a body portal, including the mobile keyboard. */
+/** Fit a body portal or a menu inside its positioned anchor, including the mobile keyboard. */
 export function useAnchoredMenuPosition(
   anchor: RefObject<HTMLElement | null>,
   open: boolean,
   preferredWidth?: number,
   preferredHeight?: number,
+  coordinates: "viewport" | "anchor" = "viewport",
 ): MenuPosition | null {
   const [position, setPosition] = useState<MenuPosition | null>(null);
   useLayoutEffect(() => {
@@ -38,11 +39,13 @@ export function useAnchoredMenuPosition(
       const above = Math.max(0, aboveEdge - y - margin);
       const below = Math.max(0, y + viewportHeight - margin - belowEdge);
       const useAbove = above >= Math.min(preferredHeight ?? 320, viewportHeight * 0.5) || above >= below;
+      const relative = coordinates === "anchor";
       const next: MenuPosition = {
-        left,
+        left: relative ? left - rect.left : left,
         width,
         maxHeight: Math.min(preferredHeight ?? 400, useAbove ? above : below),
-        ...(useAbove ? { bottom: window.innerHeight - aboveEdge } : { top: belowEdge }),
+        ...(useAbove ? { bottom: (relative ? rect.bottom : window.innerHeight) - aboveEdge }
+          : { top: relative ? belowEdge - rect.top : belowEdge }),
       };
       setPosition((previous) => previous && previous.left === next.left && previous.width === next.width
         && previous.maxHeight === next.maxHeight && previous.top === next.top && previous.bottom === next.bottom ? previous : next);
@@ -61,6 +64,6 @@ export function useAnchoredMenuPosition(
       window.visualViewport?.removeEventListener("resize", update);
       window.visualViewport?.removeEventListener("scroll", update);
     };
-  }, [anchor, open, preferredWidth, preferredHeight]);
+  }, [anchor, open, preferredWidth, preferredHeight, coordinates]);
   return open ? position : null;
 }

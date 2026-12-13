@@ -1,6 +1,8 @@
 "use client";
 
 import dynamic from "next/dynamic";
+// This glyph is also the Suspense fallback. It must be available synchronously.
+import ModelScopeIcon from "@lobehub/icons/es/ModelScope/components/Mono";
 import { Suspense, type ComponentType, type CSSProperties } from "react";
 
 type IconProps = { size?: number | string; style?: CSSProperties };
@@ -29,7 +31,6 @@ const KimiColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Kimi/co
 const MetaColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Meta/components/Color"));
 const MinimaxColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Minimax/components/Color"));
 const MistralColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Mistral/components/Color"));
-const ModelScopeIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/ModelScope/components/Mono"));
 const MoonshotIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Moonshot/components/Mono"));
 const NvidiaColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Nvidia/components/Color"));
 const OllamaIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Ollama/components/Mono"));

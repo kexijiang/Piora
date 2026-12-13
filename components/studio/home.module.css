@@ -1,0 +1,55 @@
+.welcome { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+.date {
+  color: var(--studio-good);
+  font-size: var(--text-sm);
+  font-weight: 550;
+}
+.sketch { height: 112px; max-width: 36%; color: var(--text-muted); flex-shrink: 0; }
+.compose {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-panel);
+  background: var(--bg);
+  padding: 14px;
+  box-shadow: 0 3px 14px color-mix(in srgb, var(--text) 4%, transparent);
+}
+.compose:focus-within { border-color: var(--text-dim); }
+.compose.compose textarea, .compose.compose textarea:focus {
+  border: 0;
+  padding: 3px 4px 14px;
+  font-size: var(--text-base);
+  outline: 0;
+  min-height: 76px;
+  resize: vertical;
+  line-height: 1.7;
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: start;
+  background-color: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--studio-card);
+  padding: 18px;
+  font-size: var(--text-base);
+  transition: border-color .14s, box-shadow .14s;
+}
+.tile:hover { border-color: var(--text-dim); box-shadow: 0 3px 10px #1111; }
+.tile > * { width: 100%; }
+.tile:not([data-template]) > :last-child { margin-top: auto; }
+.meters { display: grid; grid-template-columns: repeat(4,1fr); gap: 1px; border-block: 1px solid var(--border); padding-block: 16px; }
+.meters > div { padding-inline: 24px; border-left: 1px solid var(--border-soft); display: grid; gap: 4px; }
+.meters > div:first-child { padding-left: 0; border-left: none; }
+.meters strong { font-size: var(--text-xl); font-variant-numeric: tabular-nums; }
+.fromChat { display: flex; align-items: center; gap: 14px; border-top: 1px solid var(--border-soft); padding: 20px 2px; }
+.fromChat > span { display: flex; color: var(--text-muted); }
+.fromChat strong { font-size: var(--text-sm); }
+@container studio (max-width: 570px) {
+  .sketch { display: none; }
+  .tile { padding: 14px; gap: 8px; }
+  .compose { padding: 10px; }
+  .compose button { padding-inline: 5px; }
+  .meters { grid-template-columns: 1fr 1fr; gap: 14px; }
+  .meters > div { border: none; padding: 0; }
+}

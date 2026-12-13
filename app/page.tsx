@@ -6,7 +6,7 @@ export default function Home() {
   return (
     <Suspense>
       <I18nProvider>
-        <AppShell />
+        <AppShell startInStudio={process.env.NODE_ENV === "development" && process.env.PIORA_STUDIO_HOME === "1"} />
       </I18nProvider>
     </Suspense>
   );

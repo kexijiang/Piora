@@ -2,9 +2,9 @@
 
 > Deterministically generated from the committed npm lockfile. Do not edit by hand; run `npm run licenses:generate`.
 
-Lockfile SHA-256: `1096ae988497641ea8d8a0c7f4b58d137b066fdf2bf11ae3800bac18b442c0ef`
+Lockfile SHA-256: `1b52a73059d89fb97e9447db3b3791e578d06b6535f73229981e9362b6a63b98`
 
-Unique locked packages: **1272**. Runtime packages: **768**. Build/development-only packages: **504**.
+Unique locked packages: **1276**. Runtime packages: **770**. Build/development-only packages: **506**.
 
 This source inventory records lockfile package-declared license labels plus exact version-scoped reviewed declarations before reviewed postinstall replacements. The packaged application additionally contains a build-derived SBOM, the final package-copy inventory, every published LICENSE/LICENCE/COPYING/NOTICE file, and version-scoped reviewed upstream fallbacks when a compiled npm package omits its required license text. A runtime package marked `UNDECLARED` fails generation.
 
@@ -649,6 +649,7 @@ Every locked package declares a license.
 | `proxy-addr` | `2.0.8` | MIT | No |
 | `proxy-agent-negotiate` | `1.1.0` | MIT | No |
 | `proxy-from-env` | `2.1.0` | MIT | No |
+| `qrcode-generator` | `2.0.4` | MIT | No |
 | `qs` | `6.16.1` | BSD-3-Clause | No |
 | `quickjs-wasi` | `3.6.2` | MIT | No |
 | `range-parser` | `1.3.0` | MIT | No |
@@ -756,6 +757,7 @@ Every locked package declares a license.
 | `unist-util-visit` | `5.1.0` | MIT | No |
 | `unist-util-visit-parents` | `6.0.2` | MIT | No |
 | `universalify` | `2.0.1` | MIT | No |
+| `unpdf` | `3.1.0` | MIT | No |
 | `unpipe` | `1.0.0` | MIT | No |
 | `util-deprecate` | `1.0.2` | MIT | No |
 | `vary` | `1.1.2` | MIT | No |
@@ -896,11 +898,13 @@ Archive SHA-256: `02fe458be20493fbdf43f61ea20610b811ee6c738ab1676c61b9cfcd1a33c8
 | `@types/react-dom` | `19.3.0` | MIT | No |
 | `@types/react-syntax-highlighter` | `15.5.13` | MIT | No |
 | `@types/responselike` | `1.0.3` | MIT | No |
+| `@types/sax` | `1.2.7` | MIT | No |
 | `@types/stats.js` | `0.17.4` | MIT | No |
 | `@types/three` | `0.187.0` | MIT | No |
 | `@types/turndown` | `5.0.6` | MIT | No |
 | `@types/webxr` | `0.5.24` | MIT | No |
 | `@types/ws` | `8.18.2` | MIT | No |
+| `@types/yauzl` | `3.4.0` | MIT | No |
 | `@typescript-eslint/eslint-plugin` | `8.57.1` | MIT | No |
 | `@typescript-eslint/parser` | `8.57.1` | MIT | No |
 | `@typescript-eslint/project-service` | `8.57.1` | MIT | No |
