@@ -8,8 +8,6 @@
 - `public/themes/piora-flagship/performances/whale-night-salute.webm` (96 frames / 3.2 s) — Night edition attentive greeting ("Warm Orb Signal"): crisp hair-fin perk, gentle attentive head tilt & blink, and warm amber-gold/cyan orb halo pulse for `review` approval moments.
 - `public/themes/piora-flagship/performances/whale-day-salute.webm` (96 frames / 3.2 s) — Day edition greeting ("Sunlit Teacup Toast"): clean-plate articulated teacup lift & tail sweep, sparkling blink, morning sunbeam glint, and drifting sunlit petals/sparkles on the right third.
 
-Note: `piora-whale-day`'s `celebrate` performance reuses the existing 60 fps terrace dance clip (`/themes/character-backgrounds/performances/whale-tide-actor.webm` + `whale-tide-stage.webp`).
-
 ## Regenerating
 
 ```bash

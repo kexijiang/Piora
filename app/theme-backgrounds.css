@@ -75,9 +75,6 @@ html[data-app-background-active="true"] body::after {
   max-height: none;
   object-fit: cover;
   object-position: center;
-  background-position: center;
-  background-size: cover;
-  background-repeat: no-repeat;
   opacity: 0;
   transition: opacity 180ms ease-out;
 }

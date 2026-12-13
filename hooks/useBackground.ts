@@ -352,10 +352,6 @@ export function useBackground() {
     commitPreference({ ...snapshot.preference, motionEnabled });
   }, [snapshot.preference]);
 
-  const setLive2dEnabled = useCallback((live2dEnabled: boolean) => {
-    commitPreference({ ...snapshot.preference, live2dEnabled });
-  }, [snapshot.preference]);
-
   const setAgentReactiveEnabled = useCallback((agentReactiveEnabled: boolean) => {
     commitPreference({ ...snapshot.preference, agentReactiveEnabled });
   }, [snapshot.preference]);
@@ -391,7 +387,6 @@ export function useBackground() {
     setFilePanelOverlay,
     setBlur,
     setMotionEnabled,
-    setLive2dEnabled,
     setAgentReactiveEnabled,
     setPerformanceEnabled,
     reset,

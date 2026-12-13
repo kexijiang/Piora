@@ -39,7 +39,6 @@ export interface BackgroundManifest {
 export const BACKGROUND_PREFERENCE_STORAGE_KEY = "pi-background:v1";
 export const CHARACTER_OVERLAY_MIGRATION_KEY = "pi-background:character-overlay-v2";
 export const GLACIER_MOTION_BACKGROUND_ID = "nordic-ice-motion";
-export const TIDE_PERFORMANCE_BACKGROUND_ID = "character-whale-tide";
 export const CUSTOM_BACKGROUND_FALLBACK_STORAGE_KEY = "pi-background:custom-data-url:v1";
 export const CUSTOM_BACKGROUND_MAX_BYTES = 12 * 1024 * 1024;
 export const CUSTOM_BACKGROUND_DATA_URL_FALLBACK_MAX_BYTES = 1536 * 1024;
@@ -86,7 +85,6 @@ export interface BackgroundPreference {
   sidebarOverlay: number;
   filePanelOverlay: number;
   motionEnabled?: boolean;
-  live2dEnabled?: boolean;
   agentReactiveEnabled?: boolean;
   performanceEnabled?: boolean;
 }
@@ -100,13 +98,6 @@ export const DEFAULT_BACKGROUND_PREFERENCE: Readonly<BackgroundPreference> = Obj
   sidebarOverlay: 36,
   filePanelOverlay: 42,
 });
-
-export function isCharacterPerformanceEnabled(preference: BackgroundPreference): boolean {
-  return preference.source === "builtin"
-    && preference.presetId === TIDE_PERFORMANCE_BACKGROUND_ID
-    && preference.motionEnabled !== false
-    && preference.live2dEnabled !== false;
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -245,7 +236,6 @@ export function normalizeBackgroundPreference(value: unknown): BackgroundPrefere
     sidebarOverlay,
     filePanelOverlay,
     ...(typeof value.motionEnabled === "boolean" ? { motionEnabled: value.motionEnabled } : {}),
-    ...(typeof value.live2dEnabled === "boolean" ? { live2dEnabled: value.live2dEnabled } : {}),
     ...(typeof value.agentReactiveEnabled === "boolean" ? { agentReactiveEnabled: value.agentReactiveEnabled } : {}),
     ...(typeof value.performanceEnabled === "boolean" ? { performanceEnabled: value.performanceEnabled } : {}),
   };

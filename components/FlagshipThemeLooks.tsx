@@ -10,13 +10,11 @@ import {
   setAgentMoodPreview,
   type AgentThemeMood,
 } from "@/lib/appearance/agent-mood-store";
-import {
-  requestFlagshipPerformance,
-  type FlagshipPerformanceId,
-} from "@/lib/appearance/flagship-performance-bus";
+import { requestFlagshipPerformance } from "@/lib/appearance/flagship-performance-bus";
 import {
   ENABLED_FLAGSHIP_THEMES,
   FLAGSHIP_THEMES_ENABLED,
+  getFlagshipTheme,
   isFlagshipTheme,
 } from "@/lib/appearance/flagship-themes";
 import styles from "./FlagshipThemeLooks.module.css";
@@ -29,11 +27,6 @@ const MOOD_PREVIEW_PILLS: readonly (AgentThemeMood | null)[] = [
   "review",
   "completed",
   "failed",
-];
-
-const PERFORMANCE_TRIGGERS: readonly FlagshipPerformanceId[] = [
-  "celebrate",
-  "salute",
 ];
 
 export function FlagshipThemeLooks() {
@@ -49,14 +42,15 @@ function FlagshipThemeLooksContent() {
   const moodSnapshot = useAgentThemeMood();
   const perfBus = useFlagshipPerformanceBus();
 
-  const flagshipActive = isFlagshipTheme(theme)
+  const activeFlagship = isFlagshipTheme(theme)
     && preference.source === "builtin"
-    && isFlagshipTheme(preference.presetId);
+    ? getFlagshipTheme(preference.presetId)
+    : undefined;
   const perfDisabled = !hydrated || busy || preference.motionEnabled === false || preference.performanceEnabled === false;
 
   useEffect(() => {
-    if (!flagshipActive) setAgentMoodPreview(null);
-  }, [flagshipActive]);
+    if (!activeFlagship) setAgentMoodPreview(null);
+  }, [activeFlagship]);
 
   useEffect(() => () => {
     setAgentMoodPreview(null);
@@ -126,7 +120,7 @@ function FlagshipThemeLooksContent() {
         })}
       </div>
 
-      {flagshipActive ? (
+      {activeFlagship ? (
         <div className={styles.moodBarWrap}>
           <div className={styles.previewRow}>
             <span className={styles.moodBarLabel}>{t("appearance.flagship.previewLabel")}</span>
@@ -165,7 +159,7 @@ function FlagshipThemeLooksContent() {
               role="group"
               aria-label={t("appearance.flagship.performanceLabel")}
             >
-              {PERFORMANCE_TRIGGERS.map((clipId) => {
+              {activeFlagship.performances.map(({ id: clipId }) => {
                 const active = perfBus.phase !== "idle" && perfBus.activeClipId === clipId;
                 return (
                   <button

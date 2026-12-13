@@ -1168,8 +1168,6 @@ export const enLocale: LocalePlugin = {
     "background.blur": "Blur",
     "background.motion": "Background motion",
     "background.characterMotion": "Character animation",
-    "background.characterPerformance": "Whale Tide character performance",
-    "background.characterPerformanceAvailable": "Whale Tide includes an additional animated performance.",
     "background.characterMotionFailed": "Some character animation failed to load. The background will use the available artwork and effects.",
     "background.customScript.title": "Custom Three.js effects",
     "background.customScript.hint": "Import a local .js/.mjs file or pick a theme folder to switch sandboxed Three.js effects.",

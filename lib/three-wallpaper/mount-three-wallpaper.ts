@@ -2,18 +2,13 @@ import {
   getAgentThemeMoodSnapshot,
   subscribeAgentThemeMood,
 } from "../appearance/agent-mood-store";
-import { TIDE_PERFORMANCE_BACKGROUND_ID, type BackgroundPreset } from "../backgrounds";
+import type { BackgroundPreset } from "../backgrounds";
 import { characterDirectorState, type CharacterState } from "../character-director-state";
 import { createWallpaperFrameClock } from "../character-wallpaper-clock";
 import { createThreeMoodController } from "./mood-controller";
 import { resolveThreeWallpaperPreset } from "./presets";
-import { createThreeWallpaperStage, type ThreeWallpaperStage } from "./stage-engine";
+import { createThreeWallpaperStage } from "./stage-engine";
 import type { ThreeWallpaperDebugSnapshot, ThreeWallpaperStagePreset } from "./types";
-
-const TIDE_PERFORMANCE = {
-  actor: "/themes/character-backgrounds/performances/whale-tide-actor.webm",
-  stage: "/themes/character-backgrounds/performances/whale-tide-stage.webp",
-};
 
 const INTERACTIVE_SELECTOR = [
   "button",
@@ -57,7 +52,6 @@ async function decodeImage(url: string, signal: AbortSignal): Promise<HTMLImageE
 
 export interface MountThreeWallpaperOptions {
   readonly preset: Pick<BackgroundPreset, "id" | "asset">;
-  readonly live2dEnabled: boolean;
   readonly signal: AbortSignal;
   readonly onFailure?: (error: unknown) => void;
   readonly stagePresetOverride?: ThreeWallpaperStagePreset;
@@ -65,11 +59,11 @@ export interface MountThreeWallpaperOptions {
 
 /**
  * Mounts a Three.js dynamic wallpaper onto the currently visible host surface
- * (`body` or `.settings-backdrop`), keeping 30fps cap, focus/visibility pause,
- * reduced-motion compliance, and optional whale-tide video handoff.
+ * (`body` or `.settings-backdrop`), keeping the 30fps cap,
+ * focus/visibility pause and reduced-motion compliance.
  */
 export async function mountThreeCharacterWallpaper(options: MountThreeWallpaperOptions): Promise<void> {
-  const { preset, live2dEnabled, signal, onFailure } = options;
+  const { preset, signal, onFailure } = options;
   const stagePreset = options.stagePresetOverride ?? resolveThreeWallpaperPreset(preset.id);
   if (!stagePreset || signal.aborted) return;
 
@@ -87,29 +81,25 @@ export async function mountThreeCharacterWallpaper(options: MountThreeWallpaperO
   canvas.dataset.focusX = String(stagePreset.focusX);
   canvas.setAttribute("aria-hidden", "true");
 
-  const stage: ThreeWallpaperStage | null = createThreeWallpaperStage({
+  const stage = createThreeWallpaperStage({
     THREE,
     canvas,
     artwork,
     preset: stagePreset,
   });
 
-  const clip = live2dEnabled && preset.id === TIDE_PERFORMANCE_BACKGROUND_ID
-    ? TIDE_PERFORMANCE
-    : undefined;
-  if (!stage && !clip) {
+  if (!stage) {
     onFailure?.(new Error("WebGL is unavailable for this wallpaper."));
     return;
   }
 
-  const clock = createWallpaperFrameClock(clip ? 60 : 30);
+  const clock = createWallpaperFrameClock(30);
   const moodController = createThreeMoodController(stagePreset.accentColor, stagePreset.secondaryColor);
 
   let moodSnapshot = getAgentThemeMoodSnapshot();
   let directorOverride: CharacterState | null = null;
   let frame: number | null = null;
   let elapsed = 0;
-  let activeSeconds = 0;
   let framesDrawn = 0;
   let width = 0;
   let height = 0;
@@ -124,68 +114,8 @@ export async function mountThreeCharacterWallpaper(options: MountThreeWallpaperO
   let lastGreetAt = -Infinity;
   let lastMoodSignals = moodController.step(0, moodSnapshot, "idle");
 
-  // Optional experimental whale-tide video clip handoff
-  let nextPerformance = 3;
-  let performing = false;
-  let playRequest = 0;
-  let stageReady = false;
-  let performanceFailed = false;
-  const film = clip ? document.createElement("video") : null;
-  if (film && clip) {
-    film.className = "character-background-performance";
-    film.setAttribute("aria-hidden", "true");
-    film.muted = true;
-    film.playsInline = true;
-    film.disablePictureInPicture = true;
-    film.preload = "metadata";
-    const position = `${stagePreset.focusX * 100}% 50%`;
-    film.style.objectPosition = position;
-    film.style.backgroundPosition = position;
-    film.src = clip.actor;
-    const stageImg = new Image();
-    stageImg.src = clip.stage;
-    void stageImg.decode().then(() => {
-      if (signal.aborted || performanceFailed) return;
-      film.style.backgroundImage = `url("${clip.stage}")`;
-      nextPerformance = Math.max(nextPerformance, activeSeconds + 0.55);
-      stageReady = true;
-    }, failPerformance);
-  }
-
-  function finishPerformance() {
-    if (!performing || !film) return;
-    performing = false;
-    playRequest += 1;
-    film.pause();
-    if (!film.dataset.playing) return;
-    delete film.dataset.playing;
-    drawFrame(0);
-  }
-
-  function failPerformance(error?: unknown) {
-    if (performanceFailed || signal.aborted) return;
-    performanceFailed = true;
-    stageReady = false;
-    finishPerformance();
-    onFailure?.(error instanceof Error ? error : new Error(film?.error?.message || "Character performance media could not be loaded."));
-  }
-
-  function playFilm() {
-    if (!film || !performing || !film.paused) return;
-    const request = ++playRequest;
-    void film.play().catch(error => {
-      if (request === playRequest) failPerformance(error);
-    });
-  }
-
-  function showFilm() {
-    if (performing && film && !film.paused) {
-      film.dataset.playing = "true";
-    }
-  }
-
-  function drawFrame(delta: number): boolean {
-    if (!stage || width <= 0 || height <= 0) return false;
+  const drawFrame = (delta: number) => {
+    if (width <= 0 || height <= 0) return;
     const directorState = directorOverride ?? characterDirectorState.state();
     lastMoodSignals = moodController.step(delta, moodSnapshot, directorState);
     const drawn = stage.render({
@@ -201,8 +131,7 @@ export async function mountThreeCharacterWallpaper(options: MountThreeWallpaperO
       framesDrawn += 1;
       if (canvas.dataset.ready !== "true") canvas.dataset.ready = "true";
     }
-    return drawn;
-  }
+  };
 
   function tick(now: number) {
     frame = null;
@@ -213,7 +142,6 @@ export async function mountThreeCharacterWallpaper(options: MountThreeWallpaperO
     const seconds = clock.sample(now);
     if (seconds !== null) {
       const delta = Math.min(seconds, 0.1);
-      activeSeconds += delta;
       elapsed += delta;
 
       const approach = 1 - Math.exp(-delta * 6.5);
@@ -225,17 +153,7 @@ export async function mountThreeCharacterWallpaper(options: MountThreeWallpaperO
       pointerActive += (hasPointer - pointerActive) * approach;
       pointerVelocity = delta > 0 ? Math.min(4, Math.hypot(pointerX - prevX, pointerY - prevY) / delta) : 0;
 
-      if (!film?.dataset.playing) {
-        drawFrame(delta);
-      }
-
-      if (film && stageReady && !performing && activeSeconds >= nextPerformance) {
-        performing = true;
-        nextPerformance = activeSeconds + 40;
-        if (film.error) film.load();
-        film.currentTime = 0;
-        playFilm();
-      }
+      drawFrame(delta);
     }
     frame = requestAnimationFrame(tick);
   }
@@ -243,22 +161,19 @@ export async function mountThreeCharacterWallpaper(options: MountThreeWallpaperO
   function canRun(): boolean {
     return !signal.aborted
       && canvas.isConnected
-      && (canvas.dataset.ready === "true" || Boolean(film))
+      && canvas.dataset.ready === "true"
       && !document.hidden
       && document.hasFocus();
   }
 
   function updatePlayback() {
     if (canRun()) {
-      playFilm();
       frame ??= requestAnimationFrame(tick);
       return;
     }
     if (frame !== null) cancelAnimationFrame(frame);
     frame = null;
     clock.reset();
-    playRequest += 1;
-    film?.pause();
   }
 
   function attachToVisibleSurface() {
@@ -267,10 +182,8 @@ export async function mountThreeCharacterWallpaper(options: MountThreeWallpaperO
     const host = settings ?? (body.querySelector(":scope > .app-shell") ? body : null);
     if (host && canvas.parentElement !== host) {
       host.prepend(canvas);
-      if (film) canvas.after(film);
     } else if (!host) {
       canvas.remove();
-      film?.remove();
     }
     updatePlayback();
   }
@@ -311,11 +224,11 @@ export async function mountThreeCharacterWallpaper(options: MountThreeWallpaperO
     updatePlayback();
   }
 
-  function onContextRestored() {
-    stage?.resize(width, height);
+  const onContextRestored = () => {
+    stage.resize(width, height);
     drawFrame(0);
     updatePlayback();
-  }
+  };
 
   const unsubscribeMood = subscribeAgentThemeMood(() => {
     moodSnapshot = getAgentThemeMoodSnapshot();
@@ -327,7 +240,7 @@ export async function mountThreeCharacterWallpaper(options: MountThreeWallpaperO
     if (!rect || rect.width <= 0 || rect.height <= 0) return;
     width = rect.width;
     height = rect.height;
-    stage?.resize(width, height);
+    stage.resize(width, height);
     drawFrame(0);
     updatePlayback();
   });
@@ -345,7 +258,7 @@ export async function mountThreeCharacterWallpaper(options: MountThreeWallpaperO
       canvasWidth: canvas.width,
       canvasHeight: canvas.height,
       framesDrawn,
-      effectIds: stage?.effectIds ?? [],
+      effectIds: stage.effectIds,
       agentMood: lastMoodSignals.agentMood,
       directorState: lastMoodSignals.directorState,
       energy: lastMoodSignals.energy,
@@ -372,9 +285,6 @@ export async function mountThreeCharacterWallpaper(options: MountThreeWallpaperO
 
   canvas.addEventListener("webglcontextlost", onContextLost);
   canvas.addEventListener("webglcontextrestored", onContextRestored);
-  film?.addEventListener("playing", showFilm);
-  film?.addEventListener("ended", finishPerformance);
-  film?.addEventListener("error", failPerformance);
   document.addEventListener("visibilitychange", updatePlayback);
   window.addEventListener("focus", updatePlayback);
   window.addEventListener("blur", updatePlayback);
@@ -392,9 +302,6 @@ export async function mountThreeCharacterWallpaper(options: MountThreeWallpaperO
     }
     canvas.removeEventListener("webglcontextlost", onContextLost);
     canvas.removeEventListener("webglcontextrestored", onContextRestored);
-    film?.removeEventListener("playing", showFilm);
-    film?.removeEventListener("ended", finishPerformance);
-    film?.removeEventListener("error", failPerformance);
     document.removeEventListener("visibilitychange", updatePlayback);
     window.removeEventListener("focus", updatePlayback);
     window.removeEventListener("blur", updatePlayback);
@@ -406,13 +313,7 @@ export async function mountThreeCharacterWallpaper(options: MountThreeWallpaperO
     if (frame !== null) cancelAnimationFrame(frame);
     frame = null;
     canvas.remove();
-    if (film) {
-      film.pause();
-      film.remove();
-      film.removeAttribute("src");
-      film.load();
-    }
-    stage?.dispose();
+    stage.dispose();
   };
 
   if (signal.aborted) {
