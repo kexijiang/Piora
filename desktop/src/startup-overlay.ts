@@ -113,7 +113,7 @@ export function createParallelStartupWindow(
   let appLoaded = false;
   let renderReady = false;
   let minPlayElapsed = minPlayMs <= 0;
-  let introEndedOrSkipped = false;
+  let continuation: "ended" | "skip" | undefined;
   let releasing = false;
   let released = false;
 
@@ -217,11 +217,11 @@ export function createParallelStartupWindow(
     fadeTimer.unref?.();
   };
 
-  const maybeRelease = (immediate = false) => {
+  const maybeRelease = () => {
     if (releasing || released) return;
     if (!appLoaded) return;
-    if (introEndedOrSkipped) {
-      triggerRelease(immediate || true);
+    if (continuation) {
+      triggerRelease(continuation === "skip");
       return;
     }
     if (renderReady && minPlayElapsed) {
@@ -231,8 +231,6 @@ export function createParallelStartupWindow(
 
   const masterWatchdog = setTimeout(() => {
     log.info("Startup overlay master watchdog elapsed; releasing overlay");
-    introEndedOrSkipped = true;
-    appLoaded = true;
     triggerRelease(false);
   }, mediaTimeoutMs + postLoadWaitMs);
   masterWatchdog.unref?.();
@@ -241,7 +239,7 @@ export function createParallelStartupWindow(
     event.preventDefault();
   };
 
-  const onOverlayContinue = (event: Electron.IpcMainEvent, channel: string) => {
+  const onOverlayContinue = (event: Electron.IpcMainEvent, channel: string, reason?: unknown) => {
     if (
       channel !== STARTUP_CONTINUE_CHANNEL ||
       overlayWebContents.isDestroyed() ||
@@ -251,9 +249,9 @@ export function createParallelStartupWindow(
     ) {
       return;
     }
-    introEndedOrSkipped = true;
+    continuation = reason === "ended" ? "ended" : "skip";
     if (appLoaded) {
-      triggerRelease(true);
+      maybeRelease();
     } else if (!overlayWebContents.isDestroyed()) {
       const zh = app.getLocale().toLocaleLowerCase().startsWith("zh");
       const waitingText = JSON.stringify(zh ? "正在进入工作区…" : "Opening workspace…");
@@ -275,7 +273,7 @@ export function createParallelStartupWindow(
     if (renderReady) return;
     renderReady = true;
     log.info("Renderer reported initial scene ready during startup overlay");
-    maybeRelease(false);
+    maybeRelease();
   };
 
   const onWindowClosed = () => {
@@ -307,12 +305,13 @@ export function createParallelStartupWindow(
       if (initialState.maximized) window.maximize();
       window.show();
       syncOverlayBounds();
+      if (!released && !overlayWebContents.isDestroyed()) overlayWebContents.focus?.();
       const readyAt = Date.now();
       if (!minPlayElapsed && minPlayMs > 0) {
         minPlayTimer = setTimeout(() => {
           minPlayTimer = null;
           minPlayElapsed = true;
-          maybeRelease(false);
+          maybeRelease();
         }, minPlayMs);
         minPlayTimer.unref?.();
       }
@@ -346,15 +345,15 @@ export function createParallelStartupWindow(
     writeFile(startupPath, startupDocument, { encoding: "utf8", mode: 0o600 });
     void overlayWebContents.loadFile(startupPath).catch((error) => {
       log.warn("Unable to load startup animation overlay; releasing once app is ready", error);
-      introEndedOrSkipped = true;
+      continuation = "skip";
       ensureVisible();
-      maybeRelease(true);
+      maybeRelease();
     });
   } catch (error) {
     log.warn("Unable to prepare startup animation overlay; releasing once app is ready", error);
-    introEndedOrSkipped = true;
+    continuation = "skip";
     ensureVisible();
-    maybeRelease(true);
+    maybeRelease();
   }
 
   return {
@@ -364,8 +363,6 @@ export function createParallelStartupWindow(
     finished,
     ensureVisible,
     finish() {
-      introEndedOrSkipped = true;
-      appLoaded = true;
       triggerRelease(true);
     },
     markAppLoaded() {
@@ -376,13 +373,12 @@ export function createParallelStartupWindow(
           postLoadTimer = null;
           if (!releasing && !released) {
             log.info("Post-load render wait elapsed; fading out startup overlay");
-            introEndedOrSkipped = true;
             triggerRelease(false);
           }
         }, postLoadWaitMs);
         postLoadTimer.unref?.();
       }
-      maybeRelease(false);
+      maybeRelease();
     },
   };
 }

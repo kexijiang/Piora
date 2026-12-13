@@ -80,7 +80,7 @@ const runtime = Object.freeze({
     get: () => ipcRenderer.invoke("pi:message-get"),
     finish: action => ipcRenderer.invoke("pi:message-finish", action),
   } satisfies PioraMessageBridge),
-  finishStartupIntro(): void { ipcRenderer.send("pi:startup-continue"); },
+  finishStartupIntro(reason?: "ended"): void { ipcRenderer.send("pi:startup-continue", reason); },
   notifyStartupRenderReady(): void { ipcRenderer.send("pi:startup-render-ready"); },
   restartForDataImport(): Promise<boolean> { return ipcRenderer.invoke("pi:restart-for-data-import") as Promise<boolean>; },
   platform: process.platform,

@@ -6,20 +6,20 @@
   "fps": 30,
   "frames": 240,
   "durationSeconds": 8,
-  "posterFrame": 118,
+  "posterFrame": 116,
   "audio": false,
   "files": {
     "polaris-rover.mp4": {
-      "bytes": 9795449,
-      "sha256": "be0329d2ba5fe2236a81861ebc311ae4b44cfb0270872aef1242d6c2e38e5179"
+      "bytes": 7020115,
+      "sha256": "1b5657d7bb44e8e39708f86ab4f9f6743bfbd454e1cb6ce70774f3cf6772a2e9"
     },
     "polaris-rover.jpg": {
-      "bytes": 233474,
-      "sha256": "a090f39b5ec2c0022788adabf8e2f416851007253d97df957dff2018fca73b54"
+      "bytes": 67507,
+      "sha256": "e468f367250e4da2adb3f09471f896add2ec1d2ae822a05f7becfa517ad5749e"
     },
     "polaris-rover.blend": {
-      "bytes": 4984902,
-      "sha256": "1242c4e1fd9913ee5feb00f76aaab31d6af77422b567f546fae9019fd14587a7"
+      "bytes": 1552910,
+      "sha256": "64daa6b51c20eb374d8db7c9ccfe5d6e7ea07008a08d06df41bef30482170fc4"
     }
   }
 }

@@ -52,6 +52,7 @@ import { DEFAULT_UPDATE_SCHEDULE, ScheduledDesktopUpdater, parseUpdateSchedule, 
 import { readUpdateSchedule, writeUpdateSchedule } from "./desktop-state.js";
 import { writeLastLaunchedVersion } from "./desktop-state.js";
 import { createParallelStartupWindow } from "./startup-overlay.js";
+import { STARTUP_SHELL_BACKGROUND } from "./startup-scene.js";
 import { navigateToApplicationUrl } from "./startup-navigation.js";
 import {
   companionFacingDirection,
@@ -163,7 +164,6 @@ const MAX_RENDERER_CONSOLE_MESSAGE_LENGTH = 8_192;
 const PORTABLE_SMOKE_TEST = process.env.PIORA_SMOKE_TEST === "1"
   || process.argv.includes("--smoke-test");
 const VERIFY_SMOKE_SINGLE_INSTANCE = PORTABLE_SMOKE_TEST && process.env.PIORA_SMOKE_VERIFY_SINGLE_INSTANCE === "1";
-const STARTUP_SHELL_BACKGROUND = "#080a0f";
 const PI_AGENT_DIRECTORY_ENV = "PI_CODING_AGENT_DIR";
 const desktopDevelopmentRuntime = resolveDesktopDevelopmentRuntime();
 const DESKTOP_DISPLAY_NAME = desktopDevelopmentRuntime ? `${APP_DISPLAY_NAME} Dev` : APP_DISPLAY_NAME;
@@ -3160,7 +3160,9 @@ async function startApplication(): Promise<void> {
     logger.info("Bundled service is ready", { elapsedMs: Date.now() - startupStartedAt });
   }
   recordStartupStage("local-service-ready");
-  startup.finish();
+  // Only the single-document path has to vacate the window before navigation.
+  // The overlay fades after the application paints behind it.
+  if (!startup.usesOverlay) startup.finish();
   await syncSavedDesktopNetworkProxy().catch(error => logger?.warn("Saved network proxy could not be applied at startup", error));
   warmInitialModelCatalog(serverUrl, token, logger);
 
