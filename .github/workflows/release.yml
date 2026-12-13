@@ -4,6 +4,8 @@ on:
   push:
     tags:
       - "v*"
+      # Skip prereleases before the stable workflow's always() test gate runs.
+      - "!v*-*"
   workflow_dispatch:
     inputs:
       tag:
