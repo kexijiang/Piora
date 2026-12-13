@@ -15,7 +15,9 @@ export function connectRuns(db: StudioDb, handoff: Handoff, child: Run) {
   const output = prior.attempts.findLast(attempt => attempt.state === "done")?.output;
   requireThat(prior.state === "completed" && output, "resultUnavailable", 409);
   const field = child.app.spec.fields.find(f => f.name === handoff.field);
-  requireThat(field && child.origin === "manual" && child.inputs[field.name]?.trim(), "handoffFieldInvalid");
+  const automatic = child.origin === "trigger" && child.relay?.field === handoff.field &&
+    child.relay.sourceRevision === prior.app.revision && output === child.inputs[handoff.field];
+  requireThat(field && (child.origin === "manual" || automatic) && child.inputs[field.name]?.trim(), "handoffFieldInvalid");
   db.prepare("INSERT INTO run_links(parent,child,field,verbatim) VALUES(?,?,?,?)")
     .run(prior.id,child.id,field.name,Number(output === child.inputs[field.name]));
 }

@@ -16,8 +16,9 @@ function putApp(db: StudioDb, app: StudioApp) {
   return app;
 }
 function pauseRules(db: StudioDb, appId: string) {
-  for (const rule of all<Rule>(db, "SELECT data FROM rules WHERE app=? AND active=1", appId)) {
-    const next = { ...rule, revision: rule.revision + 1, enabled: false, issue: "appChanged" };
+  for (const rule of all<Rule>(db, "SELECT data FROM rules WHERE active=1 AND " +
+    "(app=? OR (json_extract(data,'$.trigger.kind')='completed' AND json_extract(data,'$.trigger.appId')=?))",appId,appId)) {
+    const next = { ...rule, revision: rule.revision + 1, enabled: false, issue: rule.appId === appId ? "appChanged" : "relaySourceChanged" };
     db.prepare("UPDATE rules SET active=0, data=? WHERE id=?").run(JSON.stringify(next), rule.id);
   }
 }

@@ -5,6 +5,7 @@ import { nextAutomationOccurrence, validateTimezone } from "../automation-schedu
 import { all, read, transact, write, type StudioDb } from "./database.ts";
 import { allowedProject, observePath, pathParts, readChild } from "./files.ts";
 import { putSource, requireSources } from "./library.ts";
+import { firstResult, prepareRelay, validateRelay } from "./relay.ts";
 import { admit } from "./runs.ts";
 import { errorText } from "./runner.ts";
 import type { Rule, Source, StudioApp, Trigger } from "./types.ts";
@@ -12,7 +13,7 @@ import { id, integer, object, option, parseInputs, requireThat, stamp, str } fro
 
 export function parseTrigger(value: unknown): Trigger {
   const t = object(value);
-  const kind = option(t.kind, ["time","file","entries","source","git","harmony"] as const);
+  const kind = option(t.kind, ["time","file","entries","completed","source","git","harmony"] as const);
   switch (kind) {
     case "time": {
       const time = str(t.time, 5);
@@ -27,6 +28,10 @@ export function parseTrigger(value: unknown): Trigger {
       return { kind, path };
     }
     case "entries": return { kind, appId: id(t.appId) };
+    case "completed": return {
+      kind, appId:id(t.appId), sourceRevision:integer(t.sourceRevision), field:str(t.field,40),
+      mode:option(t.mode,["review","local"] as const),
+    };
     default: return { kind };
   }
 }
@@ -100,15 +105,15 @@ export const observe: Observe = async (trigger, app) => {
   }
 };
 
-// Record changes flow from the watched app to the app being run. Recheck while
+// Record changes and results flow from the watched app to the app being run. Recheck while
 // holding the write transaction so two simultaneous grants cannot form a cycle.
-function checkEntryChain(draft: Rule, active: Rule[]) {
-  if (draft.trigger.kind !== "entries") return;
+function checkChain(draft: Rule, active: Rule[]) {
+  if (draft.trigger.kind !== "entries" && draft.trigger.kind !== "completed") return;
   const reachable = new Set([draft.appId]);
   for (const app of reachable) {
     requireThat(app !== draft.trigger.appId, "This trigger would form a loop", 409);
     for (const existing of active) {
-      if (existing.trigger.kind === "entries" && existing.trigger.appId === app) reachable.add(existing.appId);
+      if ((existing.trigger.kind === "entries" || existing.trigger.kind === "completed") && existing.trigger.appId === app) reachable.add(existing.appId);
     }
   }
 }
@@ -121,12 +126,13 @@ export async function enableRule(raw: unknown, now = Date.now(), inspect: Observ
   requireThat(data.authorize === true, "Review the steps before enabling background execution");
   const trigger = parseTrigger(data.trigger);
   requireThat(trigger.kind !== "source" || target.binding.sources.includes(trigger.sourceId), "Select a source bound to this app");
+  const fields = trigger.kind === "completed" ? target.spec.fields.filter(f => f.name !== trigger.field) : target.spec.fields;
   const draft: Rule = {
     id: data.id ? id(data.id) : randomUUID(), appId: target.id, appRevision: target.revision,
     revision: 1, name: str(data.name, 100), enabled: true,
-    inputs: parseInputs(target.spec.fields, data.inputs), trigger, created: now,
+    inputs: parseInputs(fields, data.inputs), trigger, created: now,
     dayLimit: integer(data.dayLimit ?? 10, 1, 48), next: nextTick(trigger, now),
-    observed: trigger.kind !== "time" ? (await inspect(trigger, target)).stamp : undefined,
+    observed: trigger.kind !== "time" && trigger.kind !== "completed" ? (await inspect(trigger, target)).stamp : undefined,
   };
   return write(db => {
     const latest = read<StudioApp>(db, "apps", target.id);
@@ -139,11 +145,14 @@ export async function enableRule(raw: unknown, now = Date.now(), inspect: Observ
       draft.revision = old.revision + 1;
       draft.created = old.created;
       draft.last = old.last;
+      // A new grant never consumes content that was queued under old terms.
+      db.prepare("DELETE FROM relay_queue WHERE rule=?").run(draft.id);
     }
     if (latest.spec.steps.some(s => s.kind === "search") || trigger.kind === "source") requireSources(db, latest.binding.sources);
     const active = listRules(db, true).filter(r => r.id !== draft.id);
     requireThat(active.length < 50, "Up to 50 active rules");
-    checkEntryChain(draft, active);
+    checkChain(draft, active);
+    if (trigger.kind === "completed") validateRelay(db,latest,trigger);
     return save(db, draft);
   });
 }
@@ -158,13 +167,16 @@ function commitObservation(db: StudioDb, snapshot: Rule, change: Observation, no
   if (app.revision !== rule.appRevision || app.archived) {
     return save(db, { ...rule, enabled: false, issue: "appChanged", revision: rule.revision + 1 });
   }
-  const due = rule.trigger.kind === "time" ? !!rule.next && now >= rule.next : change.stamp !== rule.observed;
+  const head = rule.trigger.kind === "completed" ? firstResult(db,rule.id) : undefined;
+  const due = rule.trigger.kind === "completed" ? !!head && !head.problem :
+    rule.trigger.kind === "time" ? !!rule.next && now >= rule.next : change.stamp !== rule.observed;
   if (!due) {
     if (rule.issue) save(db, { ...rule, issue: undefined, revision: rule.revision + 1 });
     return;
   }
   if (db.prepare("SELECT 1 FROM runs WHERE rule=? AND state NOT IN ('cancelled','completed') LIMIT 1").get(rule.id)) {
-    if (rule.issue !== "unfinished") save(db, { ...rule, issue: "unfinished", revision: rule.revision + 1 });
+    const issue = head ? "relayWaiting" : "unfinished";
+    if (rule.issue !== issue) save(db, { ...rule, issue, revision: rule.revision + 1 });
     return;
   }
   const dayStart = new Date(now);
@@ -177,6 +189,16 @@ function commitObservation(db: StudioDb, snapshot: Rule, change: Observation, no
     if (rule.issue !== "dailyLimit") save(db, { ...rule, issue: "dailyLimit", revision: rule.revision + 1 });
     return;
   }
+  if (rule.trigger.kind === "completed") {
+    if (!head) return;
+    const relay = prepareRelay(db,app,rule,rule.trigger,head.runId);
+    if (relay) {
+      admit(db, { appId:app.id,revision:app.revision,key:rule.id+":"+rule.revision,
+        inputs:relay.inputs, handoff:relay.handoff }, "trigger",relay.event,now);
+      db.prepare("DELETE FROM relay_queue WHERE rule=? AND run=?").run(rule.id,head.runId);
+    }
+    return save(db,{...rule,revision:rule.revision+1,issue:undefined,...(relay ? {last:now} : {})});
+  }
   if (rule.trigger.kind !== "time" && rule.last && now < rule.last + 60_000) return;
   const event = rule.trigger.kind === "time" ? new Date(rule.next!).toISOString() : change.event;
   admit(db, { appId: app.id, revision: app.revision, inputs: rule.inputs, key: rule.id + ":" + rule.revision },
@@ -184,11 +206,19 @@ function commitObservation(db: StudioDb, snapshot: Rule, change: Observation, no
   return save(db, { ...rule, revision: rule.revision + 1, last: now, next: nextTick(rule.trigger, now),
     observed: change.stamp, issue: undefined });
 }
-export async function tickRules(now = Date.now(), inspect: Observe = observe) {
-  const rows = transact(db => listRules(db, true));
+export async function tickRules(now = Date.now(), inspect: Observe = observe, pendingOnly = false) {
+  const rows = transact(db => pendingOnly ? all<Rule>(db,"SELECT data FROM rules WHERE active=1 " +
+    "AND json_extract(data,'$.trigger.kind')='completed' AND EXISTS(SELECT 1 FROM relay_queue WHERE rule=rules.id)") :
+    listRules(db,true));
   for (const snapshot of rows) {
     if (snapshot.trigger.kind === "time" && snapshot.next && now < snapshot.next) continue;
     try {
+      if (snapshot.trigger.kind === "completed") {
+        // Queue inspection and claiming are synchronous. Do not observe external
+        // files or depend on wall-clock ordering for sequential completions.
+        write(db => commitObservation(db,snapshot,{stamp:"",event:""},now));
+        continue;
+      }
       const app = transact(db => read<StudioApp>(db, "apps", snapshot.appId));
       const change = await inspect(snapshot.trigger, app);
       write(db => commitObservation(db, snapshot, change, now));

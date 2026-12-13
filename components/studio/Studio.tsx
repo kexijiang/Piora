@@ -140,14 +140,14 @@ export default function Studio({ request, close, sessions, settings, jump, proje
     <div className={layout.frame}>
       <header className={layout.header}>
         <div className={layout.home}>
-          <button type="button" className={layout.brand} onClick={() => setHistory([visit({ view: "today" })])}>
+          <button type="button" className={layout.brand} onClick={() => { setHistory([visit({ view: "today" })]); refresh(); }}>
             <AliIcon name="layers" size={19} /><strong>{title}</strong>
           </button>
         </div>
         <nav className={layout.navigation} aria-label={title}>
           {navigation.map(([key, icon, zh, en]) => <button type="button" key={key} data-studio-section={key}
             aria-current={current === key ? "page" : undefined} onClick={e => {
-              setHistory([visit({ view: key })]); setJumpError("");
+              setHistory([visit({ view: key })]); setJumpError(""); refresh();
               e.currentTarget.scrollIntoView({ inline: "nearest", block: "nearest" });
             }}>
             <AliIcon name={icon} size={16} /><span>{c(zh, en)}</span>

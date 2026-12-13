@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { Binding, Blueprint, ContextSeed, Handoff, StudioState, Values } from "@/lib/studio/types";
+import type { Binding, Blueprint, CompletionTrigger, ContextSeed, Handoff, StudioState, Values } from "@/lib/studio/types";
 import type { TaskRuntimeSnapshot } from "@/lib/task-status";
 import type { Entrance } from "./events";
 import { download, readStudio, query, type Params } from "./client";
@@ -13,6 +13,7 @@ export interface Transfer {
   title: string;
   text: string;
   source?: Omit<Handoff,"field">;
+  fromApp?: Pick<CompletionTrigger,"appId"|"sourceRevision">;
 }
 export interface Prefill extends Omit<Transfer,"text"> {
   appRevision: number;
@@ -40,7 +41,7 @@ export type Page =
   | { view: "usage"; appId?: string }
   | { view: "source"; id: string; offset?: number; digest?: string }
   | { view: "add-source"; seed?: ContextSeed; kind?: "note" | "file" | "upload" }
-  | { view: "rule"; appId?: string; id?: string };
+  | { view: "rule"; appId?: string; id?: string; relay?: CompletionTrigger };
 export interface HostProps {
   request: Entrance;
   composerKey?: string;

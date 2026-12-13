@@ -20,13 +20,15 @@ export class StudioRunner {
   private readonly active = new Map<string, AbortController>();
   private readonly perform: Performer;
   private readonly onTick: () => Promise<void>;
+  private readonly onPending?: () => Promise<void>;
   private timer?: NodeJS.Timeout;
   private ticking = false;
   private scheduled = false;
   private disposed = false;
-  constructor(perform: Performer, onTick: () => Promise<void> = async () => {}) {
+  constructor(perform: Performer, onTick: () => Promise<void> = async () => {}, onPending?: () => Promise<void>) {
     this.perform = perform;
     this.onTick = onTick;
+    this.onPending = onPending;
   }
 
   start() {
@@ -61,8 +63,16 @@ export class StudioRunner {
   wake() {
     if (this.scheduled || this.disposed) return;
     this.scheduled = true;
-    setImmediate(() => {
+    setImmediate(async () => {
       this.scheduled = false;
+      if (this.disposed || this.active.size >= 3 || hasPendingApplicationRestore()) return;
+      // Completing one task or releasing a review should immediately unblock
+      // the next receipt. No filesystem observation on this fast path.
+      try {
+        if (this.onPending && transact(db=>db.prepare("SELECT 1 FROM relay_queue LIMIT 1").get())) await this.onPending();
+      } catch (error) {
+        console.error("[studio] handoff:",errorText(error));
+      }
       if (this.disposed || this.active.size >= 3 || hasPendingApplicationRestore()) return;
       try {
         for (const key of transact(db => queue(db))) {

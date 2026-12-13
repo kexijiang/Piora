@@ -34,7 +34,7 @@ export function origin(kind: Origin, c: Copy) {
 }
 export function triggerLabel(kind: Trigger["kind"], c: Copy) {
   return { time: c("按时间", "Schedule"), git: c("Git 提交变化", "Git HEAD changes"), file: c("文件或目录变化", "File or folder changes"),
-    source: c("资料更新", "Source updates"), entries: c("其他应用的记录变化", "Another app’s entries"), harmony: c("新的鸿蒙场景记录", "New Harmony record") }[kind];
+    source: c("资料更新", "Source updates"), completed:c("接收其他应用的结果","Receive another app’s result"), entries: c("其他应用的记录变化", "Another app’s entries"), harmony: c("新的鸿蒙场景记录", "New Harmony record") }[kind];
 }
 export function stateLabel(status: RunState | "done" | "skipped", c: Copy) {
   return { queued: c("排队中", "Queued"), running: c("执行中", "Running"), paused: c("已暂停", "Paused"),
@@ -55,6 +55,14 @@ export function engine(spec: Blueprint, c: Copy) {
 }
 
 const codes: Record<string, [string, string]> = {
+  relayReview: ["请先核对传入的结果。","Review the incoming result first."],
+  relaySourceChanged: ["来源应用已更新或归档。请重新选择并核对来源。","The source app changed or was archived. Select and review it again."],
+  relayOutputRequired: ["来源应用最后一步需要输出正文、报告、计算结果或记录说明。","Choose a source ending in text, a report, calculation or entry note."],
+  relayFieldRequired: ["接收结果的应用需要一个长文本参数。","Choose a destination with a paragraph input."],
+  relayReviewRequired: ["此任务需要在电脑上逐次核对。","Review each handoff on the computer."],
+  relayWaiting: ["正在等上一条结束。新结果已按完成顺序排队。","Waiting for the previous task. New results are queued in completion order."],
+  relayQueueChanged: ["这条结果已处理或不再排队，请刷新。","This result is no longer pending. Refresh and try again."],
+  relayTooLong: ["完整结果无法放入表单，队列已暂停。可打开原任务，手动选取需要的段落，处理后跳过此条。","The full result does not fit the form. Open the source task, hand off the part you need, then skip this item to continue."],
   appChanged: ["应用已更新或归档，请重新核对后启用。", "App changed or archived. Review it before enabling this rule."],
   sourceDeleted: ["资料已移除，请重新选择。", "This source was removed. Choose another."],
   watchedAppRemoved: ["观察的应用已删除，请选择其他应用。", "The watched app was deleted. Choose another."],

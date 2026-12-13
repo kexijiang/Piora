@@ -15,6 +15,7 @@ import { parseHandoff, runDetail } from "./handoffs.ts";
 import { sources, sourceText } from "./library.ts";
 import { phoneState, studioRuntime } from "./registry.ts";
 import { removalImpact, removeApp, removeRun } from "./retention.ts";
+import { describeQueue, skipResult } from "./relay.ts";
 import { disableRule, enableRule, listRules } from "./rules.ts";
 import { admit, control, getRun, recentRuns } from "./runs.ts";
 import { sourceAction } from "./sources.ts";
@@ -44,7 +45,7 @@ function overview(db: StudioDb, request: Request): StudioState {
     .map(({ id, name, specialty }) => ({ id, name, specialty }));
   return {
     desktop: desktop(request), phone: desktop(request) ? phoneState() : undefined,
-    apps: appList(db), identities, rules: listRules(db), sources: sources(db), runs: recentRuns(db, 20).map(homeRun),
+    apps: appList(db), identities, rules: listRules(db).map(rule => describeQueue(db,rule)), sources: sources(db), runs: recentRuns(db, 20).map(homeRun),
     open: recentRuns(db, 10, undefined, 0, "open").map(homeRun),
     today: {
       date: localDate(now.getTime()),
@@ -185,12 +186,15 @@ export async function studioAction(request: Request, raw: unknown) {
       return run;
     }
     case "run.control": {
-      const operation = option(input.operation, ["pause","resume","cancel","answer","retry","extend"] as const);
+      const operation = option(input.operation, ["pause","resume","cancel","answer","retry","extend","approve"] as const);
       const run = write(db => {
         const key = id(input.id);
         const prior = getRun(db, key);
         if (prior.app.spec.steps.some(s => s.kind === "harmony")) requireDesktop(request);
-        return control(db, key, integer(input.revision), operation, str(input.answer, 4000, false));
+        if (operation === "approve" && prior.app.spec.steps.some(s => s.kind === "agent")) {
+          requireThat(input.allowTools === true, "Confirm using project tools before starting", 409);
+        }
+        return control(db, key, integer(input.revision), operation, str(input.answer, operation === "approve" ? 12000 : 4000, false));
       });
       const runtime = studioRuntime();
       if (operation === "cancel") runtime.cancel(run.id);
@@ -203,6 +207,11 @@ export async function studioAction(request: Request, raw: unknown) {
       const result = await enableRule(input);
       studioRuntime();
       return result;
+    }
+    case "rule.skip": {
+      write(db => skipResult(db,id(input.id),integer(input.revision),id(input.runId)));
+      studioRuntime().wake();
+      return { ok:true };
     }
     case "rule.disable":
     case "rule.remove": {

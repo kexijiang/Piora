@@ -24,7 +24,7 @@ const schema = [
   "PRAGMA user_version=1",
 ].join(";\n");
 
-const currentSchema = 9;
+const currentSchema = 10;
 
 // A date can be a historical field that becomes visible again when restoring
 // an older app definition. Record literal civil dates, never expressions or
@@ -115,6 +115,15 @@ function initialize(db: StudioDb, file: string) {
   if (found < 9) {
     calendarSchema(db);
     db.exec("PRAGMA user_version=9");
+  }
+  if (found < 10) {
+    // A queue item is a pair of foreign keys. Never copy unapproved results
+    // into a rule. Removing a source receipt or grant also removes its place.
+    db.exec("CREATE TABLE relay_queue (seq INTEGER PRIMARY KEY, rule TEXT NOT NULL REFERENCES rules(id) ON DELETE CASCADE, " +
+      "run TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE, problem TEXT, UNIQUE(rule,run))");
+    db.exec("CREATE INDEX relay_source ON relay_queue(run); CREATE INDEX relay_order ON relay_queue(rule,seq)");
+    db.exec("CREATE TRIGGER relay_pause AFTER UPDATE OF active ON rules WHEN NEW.active=0 BEGIN DELETE FROM relay_queue WHERE rule=NEW.id; END");
+    db.exec("PRAGMA user_version=10");
   }
   db.exec("COMMIT");
 }

@@ -8,6 +8,10 @@ export class StudioRuntime {
   private readonly actions = new StudioRunner(
     async ctx => (await import("./perform")).performStep(ctx),
     async () => { if (!hasPendingApplicationRestore()) await (await import("./rules")).tickRules(); },
+    async () => {
+      const { tickRules } = await import("./rules");
+      if (!hasPendingApplicationRestore()) await tickRules(Date.now(),undefined,true);
+    },
   );
   private phone?: PhoneLink;
   private pairing = false;

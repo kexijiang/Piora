@@ -1,18 +1,21 @@
 "use client";
 
 import { useState } from "react";
-import type { Rule, StudioApp, Trigger } from "@/lib/studio/types";
+import { localReceiver, relayFields, shareableResult } from "@/lib/studio/relay-policy";
+import type { CompletionTrigger, Rule, RuleView, StudioApp, Trigger } from "@/lib/studio/types";
 import { post } from "./client";
 import { freshValues, useRequest, useStudio, type Copy, type Page } from "./state";
 import { localError, stamp, triggerLabel } from "./labels";
 import { Button, Choice, Confirm, Empty, Glyph, Heading, Notice, Problem, Title, s } from "./UI";
 import { ExecutionInfo, InputFields, needsProject, uses } from "./Forms";
+import { RelaySettings, RelayStatus } from "./Relay";
 import { History } from "./Tasks";
 
 type Schedule = Extract<Trigger, { kind:"time" }>;
 function defaultTrigger(kind: Trigger["kind"], app: StudioApp): Trigger {
   if (kind === "time") return { kind, frequency: "daily", time: "09:00", timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" };
   if (kind === "file") return { kind, path: "" };
+  if (kind === "completed") return { kind, appId:"", sourceRevision:0,field:relayFields(app.spec)[0]?.name ?? "",mode:"review" };
   if (kind === "entries") return { kind, appId: "" };
   if (kind === "source") return { kind, sourceId: app.binding.sources[0] || "" };
   return { kind };
@@ -24,7 +27,7 @@ function describe(t: Trigger, c: Copy) {
   if (t.kind === "time") return frequency(t.frequency,c) + " · " + (t.frequency === "hourly" ? t.time.slice(3) + c(" 分", " min") : t.time) + " · " + t.timezone;
   return triggerLabel(t.kind,c) + (t.kind === "file" ? " · " + t.path : "");
 }
-function RuleItem({ rule }: { rule: Rule }) {
+function RuleItem({ rule }: { rule: RuleView }) {
   const { c, lang, state, go } = useStudio();
   const [expand, toggle] = useState(false);
   const op = useRequest();
@@ -45,14 +48,18 @@ function RuleItem({ rule }: { rule: Rule }) {
       {!!rule.next && rule.enabled && <span className={s.hint}>{c("下次", "Next")} · {stamp(rule.next,lang)}</span>}
       <span className={s.meta}>{c("每天最多 ", "Daily limit ")}{rule.dayLimit}{c(" 次", "")}</span>
     </div>
-    {rule.issue && <Notice warning>{localError(rule.issue,c)}</Notice>}
+    <RelayStatus rule={rule} />
+    {rule.issue && <Notice warning={rule.issue!=="relayWaiting"}>{localError(rule.issue,c)}</Notice>}
     <Problem error={op.error} />
     <div className={s.row}>
       <Button small variant="plain" icon="history" aria-expanded={expand} onClick={() => toggle(!expand)}>{c("执行记录", "History")}</Button>
       <span className={s.grow} />
       <Confirm variant="danger" small icon="delete" disabled={op.busy} onConfirm={() => change("rule.remove")}
-        prompt={c("移除规则？已产生的任务会保留。", "Remove this trigger? Existing runs will stay.")}>{c("移除", "Remove")}</Confirm>
-      {rule.enabled && <Button small icon="pause" disabled={op.busy} onClick={() => change("rule.disable")}>{c("暂停规则", "Pause trigger")}</Button>}
+        prompt={rule.pending ? c("移除规则并清空等待传递的结果？已有任务会保留。","Remove the trigger and clear its queue? Existing runs will stay.") :
+          c("移除规则？已产生的任务会保留。", "Remove this trigger? Existing runs will stay.")}>{c("移除", "Remove")}</Confirm>
+      {rule.enabled && (rule.pending ?
+        <Confirm small icon="pause" disabled={op.busy} onConfirm={()=>change("rule.disable")} prompt={c("暂停并清空等待传递的结果？已生成的任务会保留。","Pause and clear pending transfers? Existing tasks stay.")}>{c("暂停规则","Pause trigger")}</Confirm> :
+        <Button small icon="pause" disabled={op.busy} onClick={() => change("rule.disable")}>{c("暂停规则", "Pause trigger")}</Button>)}
       <Button small icon="edit" disabled={app?.archived || op.busy} onClick={() => go({ view:"rule", id:rule.id, appId: rule.appId })}>
         {rule.enabled ? c("编辑规则", "Edit trigger") : c("核对并启用", "Review and enable")}
       </Button>
@@ -81,7 +88,7 @@ export function Rules() {
 
 function TriggerSettings({ app, trigger, change }: { app: StudioApp; trigger: Trigger; change: (value: Trigger) => void }) {
   const { c, state } = useStudio();
-  const kinds: Trigger["kind"][] = ["time","file","git","source","entries","harmony"];
+  const kinds: Trigger["kind"][] = ["time","completed","file","git","source","entries","harmony"];
   const sources = state.sources.filter(s => app.binding.sources.includes(s.id));
   const others = state.apps.filter(a => a.id !== app.id && !a.archived);
   return <div className={s.stack}>
@@ -107,7 +114,7 @@ function TriggerSettings({ app, trigger, change }: { app: StudioApp; trigger: Tr
         </label>
       </div>
       <span className={s.meta}>{trigger.timezone} · {c("错过多个时间点时，下次启动只补一次。", "Missed occurrences are combined into one catch-up run.")}</span>
-    </> : <>
+    </> : trigger.kind === "completed" ? <RelaySettings app={app} trigger={trigger} change={change} /> : <>
       {trigger.kind === "file" && <label className={s.field}><span>{c("文件或目录相对路径", "Relative file or folder path")}</span>
         <input required value={trigger.path} placeholder="docs/guide.md" onChange={e => change({ ...trigger,path:e.target.value })} maxLength={1024} />
         <span className={s.meta}>{c("目录只检查直接子项。", "Only direct children of a folder are checked.")}</span>
@@ -130,12 +137,15 @@ function TriggerSettings({ app, trigger, change }: { app: StudioApp; trigger: Tr
   </div>;
 }
 
-function RuleForm({ selected, rule }: { selected: StudioApp; rule?: Rule }) {
-  const { c, go, toast } = useStudio();
+function RuleForm({ selected, rule, relay }: { selected: StudioApp; rule?: RuleView; relay?: CompletionTrigger }) {
+  const { c, go, toast, state } = useStudio();
   const [app] = useState(selected);
   const [existing] = useState(rule);
   const [name, rename] = useState(existing?.name ?? app.spec.title);
-  const [trigger, setTrigger] = useState<Trigger>(() => existing?.trigger ?? defaultTrigger("time",app));
+  const [trigger, setTrigger] = useState<Trigger>(() => {
+    const t=existing?.trigger ?? relay ?? defaultTrigger("time",app);
+    return t.kind==="completed" && t.mode==="local" && !localReceiver(app.spec) ? {...t,mode:"review"} : t;
+  });
   const [inputs, set] = useState(() => freshValues(app.spec, existing?.inputs));
   const [limit, setLimit] = useState(existing?.dayLimit ?? 4);
   const [ack, approve] = useState(false);
@@ -143,9 +153,15 @@ function RuleForm({ selected, rule }: { selected: StudioApp; rule?: Rule }) {
   const missingProject = (!app.binding.project && (needsProject(app.spec) || ["git","file"].includes(trigger.kind)));
   const missingSources = (!app.binding.sources.length && (uses(app.spec,"search") || trigger.kind === "source"));
   const conflict = selected.revision !== app.revision || rule?.revision !== existing?.revision;
+  const receiver = trigger.kind === "completed" ? trigger : undefined;
+  const invalidRelay = receiver && (!state.apps.some(a=>!a.archived && a.id!==app.id && a.id===receiver.appId &&
+    a.revision===receiver.sourceRevision && shareableResult(a.spec)) || !relayFields(app.spec).some(f=>f.name===receiver.field));
+  const fields = app.spec.fields.filter(f=>f.name!==receiver?.field);
   function submit() {
+    if (invalidRelay || conflict || !ack) return;
     void request.execute(signal => post<Rule>("rule.enable", {
-      id: existing?.id, revision:existing?.revision, appId: app.id,appRevision:app.revision, authorize:ack, inputs, name, trigger, dayLimit:limit,
+      id: existing?.id, revision:existing?.revision, appId: app.id,appRevision:app.revision, authorize:ack, name, trigger, dayLimit:limit,
+      inputs:Object.fromEntries(Object.entries(inputs).filter(([key])=>key!==receiver?.field)),
     }, signal), () => { toast(c("规则已启用", "Trigger enabled")); go({ view:"rules" },true); });
   }
   return <form className={s.section} onSubmit={e => { e.preventDefault(); submit(); }} onChange={() => approve(false)}>
@@ -157,13 +173,16 @@ function RuleForm({ selected, rule }: { selected: StudioApp; rule?: Rule }) {
     </div>
     <TriggerSettings app={app} trigger={trigger} change={setTrigger} />
     <section className={s.stack}>
-      <Heading>{c("每次使用的输入", "Inputs for each run")}</Heading>
-      <InputFields spec={app.spec} values={inputs} change={set} />
+      {(!receiver || fields.length>0) && <>
+        <Heading>{receiver ? c("其余固定输入","Other fixed inputs") : c("每次使用的输入", "Inputs for each run")}</Heading>
+        <InputFields spec={{...app.spec,fields}} values={inputs} change={set} />
+      </>}
       <p className={s.hint}>{c("可在应用步骤中使用 {{@event}} 读取触发时间、相对路径、提交号、资料名、应用名或场景 ID。", "Use {{@event}} in steps to read the time, relative path, commit, source title, app name or scenario ID.")}</p>
     </section>
     <div className={s.box + " " + s.stack}>
       <Heading>{c("核对执行内容", "Review execution")} · v{app.revision}</Heading>
       <ExecutionInfo spec={app.spec} binding={app.binding} expanded />
+      {rule?.pending && <Notice warning>{c("重新启用将清空等待传递的结果。已有任务会保留。","Re-enabling clears pending transfers. Existing tasks will stay.")}</Notice>}
       {conflict && <Notice warning>{c("应用或规则已经更新，请返回后重新打开。", "The app or trigger changed. Reopen this form.")}</Notice>}
       {(missingProject || missingSources) && <Notice warning>
         {c("请先打开应用补全项目或资料关联。", "Link a project or sources first.")}
@@ -171,11 +190,11 @@ function RuleForm({ selected, rule }: { selected: StudioApp; rule?: Rule }) {
       </Notice>}
       <Notice>{c("上一项任务没有完成或停止时，下一次触发会等待。人工确认和工具审批仍然生效。", "New runs wait for earlier ones to finish or stop. User decisions and tool permissions still apply.")}</Notice>
       <div onChange={e => e.stopPropagation()}>
-        <Choice checked={ack} onChange={approve}>{c("已核对输入和所有步骤，允许在上述条件下自动执行。", "I reviewed all inputs and steps and allow automatic execution under these conditions.")}</Choice>
+        <Choice checked={ack} onChange={approve}>{receiver?.mode==="review" ? c("已核对来源和接收步骤，允许生成待确认的任务。","I reviewed the source and destination and allow tasks to be prepared for my review.") : c("已核对输入和所有步骤，允许在上述条件下自动执行。", "I reviewed all inputs and steps and allow automatic execution under these conditions.")}</Choice>
       </div>
       <Problem error={request.error} />
       <div className={s.row + " " + s.end}>
-        <Button type="submit" icon="zap" variant="primary" disabled={!ack || missingProject || missingSources || conflict || request.busy}>{c("启用规则", "Enable trigger")}</Button>
+        <Button type="submit" icon="zap" variant="primary" disabled={!ack || invalidRelay || missingProject || missingSources || conflict || request.busy}>{c("启用规则", "Enable trigger")}</Button>
       </div>
     </div>
   </form>;
@@ -194,6 +213,6 @@ export function RuleEditor({ page }: { page: Extract<Page,{ view:"rule" }> }) {
       </select>
     </label>
     {!selected || page.id && !rule ? <Notice warning>{c("应用或规则已不可用。", "The app or trigger is no longer available.")}</Notice> :
-      <RuleForm key={selected.id} selected={selected} rule={rule} />}
+      <RuleForm key={selected.id} selected={selected} rule={rule} relay={selected.id===page.appId ? page.relay : undefined} />}
   </div>;
 }

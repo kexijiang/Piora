@@ -1,6 +1,7 @@
 "use client";
 
 import type { RefObject } from "react";
+import { shareableResult } from "@/lib/studio/relay-policy";
 import type { Field, RelatedRun, RunDetail } from "@/lib/studio/types";
 import { parseInputs } from "@/lib/studio/validation";
 import { useExcerpt } from "./Quote";
@@ -8,7 +9,7 @@ import { usePageState, useStudio, type Transfer } from "./state";
 import { engine, fieldName, stamp } from "./labels";
 import { Badge, Button, Empty, Glyph, Heading, Notice, SearchBox, Title, s } from "./UI";
 
-export function ContinueWith({ title, text, source, reader, label }: Transfer & {
+export function ContinueWith({ title, text, source, reader, label, fromApp }: Transfer & {
   reader?: RefObject<HTMLElement | null>; label?: string;
 }) {
   const { c, go, state } = useStudio();
@@ -16,7 +17,7 @@ export function ContinueWith({ title, text, source, reader, label }: Transfer & 
   const value = excerpt || text;
   if (!value.trim() || !state.apps.some(a => !a.archived && a.spec.fields.length)) return null;
   return <Button small icon="arrowright" data-continue-with="" onMouseDown={e => e.preventDefault()}
-    onClick={() => go({ view:"handoff",item:{title,text:value,source} })}>
+    onClick={() => go({ view:"handoff",item:{title,text:value,source,fromApp} })}>
     {label ?? (excerpt ? c("用选中内容填表","Use selection in an app") : c("交给应用","Use in an app"))}
   </Button>;
 }
@@ -31,6 +32,8 @@ function accepts(field: Field, value: string) {
 
 export function HandoffPage({ item }: {item: Transfer}) {
   const { c, go, state } = useStudio();
+  const source=state.apps.find(a=>a.id===item.fromApp?.appId && a.revision===item.fromApp.sourceRevision &&
+    !a.archived && shareableResult(a.spec));
   const [query, search] = usePageState("query","");
   const list = state.apps.filter(a => !a.archived && a.spec.fields.length);
   const [appId, select] = usePageState("app",() => {
@@ -93,6 +96,11 @@ export function HandoffPage({ item }: {item: Transfer}) {
             }</Notice>}
             <Notice>{c("下一步只预填表单。你可以继续编辑，点击「运行应用」后才会执行。","This only fills a form. Edit the inputs and choose Run app when ready.")}</Notice>
             <div className={s.row+" "+s.end}>
+              {source && source.id!==app.id && field?.kind==="multiline" &&
+                <Button icon="zap" onClick={()=>go({view:"rule",appId:app.id,relay:{kind:"completed",appId:source.id,
+                  sourceRevision:source.revision,field:field.name,mode:"review"}})}>
+                  {c("设置今后自动接收","Set up future transfers")}
+                </Button>}
               <Button variant="primary" icon="arrowright" disabled={!compatible} onClick={() => {
                 if (!field || !compatible) return;
                 go({view:"app",id:app.id,inputs:{[field.name]:text},

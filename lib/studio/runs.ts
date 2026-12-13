@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { requireSources } from "./library.ts";
 import { appVersion, recordStep } from "./catalog.ts";
 import { matches } from "./conditions.ts";
+import { enqueueResults, reviewResult } from "./relay.ts";
 import { connectRuns } from "./handoffs.ts";
 import { render } from "./template.ts";
 import { requireNewRequest } from "./retention.ts";
@@ -9,7 +10,7 @@ import { summary } from "./summary.ts";
 export { summary } from "./summary.ts";
 import { all, read, unpack, type StudioDb } from "./database.ts";
 import { id, integer, parseInputs, requireThat, stamp, str } from "./validation.ts";
-import { modelStep, terminal, type Attempt, type Control, type Origin, type Run, type RunRequest, type RunSummary, type StudioApp } from "./types.ts";
+import { modelStep, terminal, type Attempt, type Control, type Origin, type Relay, type Run, type RunRequest, type RunSummary, type StudioApp } from "./types.ts";
 
 export const LEASE_MS = 90_000;
 const MAX_ATTEMPTS = 80;
@@ -46,7 +47,7 @@ export function recentRuns(db: StudioDb, limit = 60, appId?: string, offset = 0,
 export function getRun(db: StudioDb, key: string): Run {
   return read<Run>(db, "runs", id(key));
 }
-export function admit(db: StudioDb, request: RunRequest, origin: Origin = "manual", event?: { id: string; text: string }, now = Date.now()): Run {
+export function admit(db: StudioDb, request: RunRequest, origin: Origin = "manual", event?: { id: string; text: string; relay?: Relay }, now = Date.now()): Run {
   const reqKey = origin + ":" + id(request.key);
   requireNewRequest(db,reqKey);
   const fingerprint = createHash("sha256").update(JSON.stringify([request.appId, request.revision, request.inputs,
@@ -61,10 +62,12 @@ export function admit(db: StudioDb, request: RunRequest, origin: Origin = "manua
   requireThat(!app.archived, "This app has been archived", 409);
   if (app.spec.steps.some(s => s.kind === "search")) requireSources(db, app.binding.sources);
   const inputs = parseInputs(app.spec.fields, request.inputs);
+  if (event?.relay) requireThat(origin === "trigger" && request.handoff,"handoffFieldInvalid");
   const run: Run = {
     id: randomUUID(), app: appVersion(app), inputs, origin,
     ...(event ? { ruleId: event.id, event: event.text } : {}),
-    state: "queued", cursor: 0, attempts: [], started: now, updated: now, revision: 1,
+    state: event?.relay?.mode === "review" ? "paused" : "queued", cursor: 0, attempts: [], started: now, updated: now, revision: 1,
+    ...(event?.relay ? {relay:event.relay, ...(event.relay.mode === "review" ? {reason:"relayReview"} : {})} : {}),
   };
   db.prepare("INSERT INTO runs (id,app,request,fingerprint,rule,state,updated,data,brief) VALUES (?,?,?,?,?,?,?,?,?)")
     .run(run.id, app.id, reqKey, fingerprint, event?.id ?? null, run.state, now, JSON.stringify(run), JSON.stringify(summary(run)));
@@ -77,6 +80,7 @@ function persist(db: StudioDb, run: Run, now: number, owner?: string, lease = no
   run.revision++;
   db.prepare("UPDATE runs SET data=?, brief=?, state=?, updated=?, owner=?, lease=? WHERE id=?")
     .run(JSON.stringify(run), JSON.stringify(summary(run)), run.state, now, owner ?? null, owner ? lease : null, run.id);
+  if (run.state === "completed") enqueueResults(db,run);
   return run;
 }
 export function renew(db: StudioDb, key: string, owner: string, now = Date.now()) {
@@ -199,11 +203,14 @@ export function stopForRestore(db: StudioDb) {
   }
 }
 
-export function control(db: StudioDb, key: string, revision: number, action: Control, answer = "", now = Date.now()) {
+export function control(db: StudioDb, key: string, revision: number, action: Control, answer = "", now = Date.now(), viaPhone = false) {
   const run = getRun(db, key);
   stamp(revision, run.revision);
   requireThat(!terminal(run.state), "This task has finished", 409);
-  if (action === "cancel") {
+  requireThat(!viaPhone || !run.relay && action !== "approve","relayReviewRequired",403);
+  if (action === "approve") {
+    reviewResult(db,run,answer,now);
+  } else if (action === "cancel") {
     if (run.state === "running" || run.state === "waiting") {
       const last = run.attempts.at(-1)!;
       last.state = "cancelled";
@@ -220,7 +227,7 @@ export function control(db: StudioDb, key: string, revision: number, action: Con
       return persist(db, run, now, worker.owner, Number(worker.lease));
     }
     run.state = "paused";
-  } else if (action === "resume" && run.state === "paused" && run.reason !== "budget") {
+  } else if (action === "resume" && run.state === "paused" && !run.reason) {
     run.state = "queued";
   } else if (action === "extend" && run.state === "paused" && run.reason === "budget") {
     run.extraBudget = (run.extraBudget ?? 0) + 1;
@@ -233,6 +240,7 @@ export function control(db: StudioDb, key: string, revision: number, action: Con
     last.ended = now;
     last.proofs.push({ kind: "human", label: "confirmed", detail: last.output, at: now });
     last.output = str(answer, 4000);
+    if (viaPhone) run.mobileInput = true;
     advance(run);
   } else {
     requireThat(false, "This action is no longer available", 409);

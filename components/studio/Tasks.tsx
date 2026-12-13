@@ -8,6 +8,7 @@ import { AliIcon } from "../AliIcon";
 import { post } from "./client";
 import { useDownload, usePageState, useRequest, useStudio, useView, type Copy } from "./state";
 import { Quote } from "./Quote";
+import { relayLabel, ReviewRelay } from "./Relay";
 import { ContinueWith, RelatedTasks } from "./Handoff";
 import { CitedOutput } from "./CitedOutput";
 import { ReportFiles } from "./Office";
@@ -54,10 +55,11 @@ export function RunList({ list }: { list: RunSummary[] }) {
       <Glyph icon={run.icon} />
       <span className={s.grow + " " + s.short} style={{ gap: 2 }}>
         <strong className={s.cut}>{run.title}</strong>
-        <span className={s.cut + " " + s.meta}>{origin(run.origin,c)} · {run.step || localError(run.preview,c) || (run.total+c(" 步"," steps"))}</span>
+        <span className={s.cut + " " + s.meta}>{run.relay ? c("应用接力","Handoff") : origin(run.origin,c)} · {run.relay && run.preview ? run.preview : run.step || localError(run.preview,c) || (run.total+c(" 步"," steps"))}</span>
       </span>
       <div className={t.progress}><progress value={run.cursor} max={run.total} />{run.cursor}/{run.total}</div>
-      {wait ? <span className={s.badge} data-status="waiting"><i />{wait.kind === "approval" ? c("等你审批", "Approval needed") : c("对话待处理", "Check chat")}</span> :
+      {run.reason==="relayReview" ? <span className={s.badge} data-status="waiting"><i />{c("待核对结果","Review result")}</span> :
+        wait ? <span className={s.badge} data-status="waiting"><i />{wait.kind === "approval" ? c("等你审批", "Approval needed") : c("对话待处理", "Check chat")}</span> :
         <Badge status={run.state} />}
       <span className={s.meta + " " + t.time}>{stamp(run.updated,lang)}</span>
       <AliIcon name="chevron-right" size={14} />
@@ -219,8 +221,9 @@ function AttemptView({ attempt, n, passages }: { attempt: Attempt; n: number; pa
   </div>;
 }
 
-function timeline(run: Run, c: Copy) {
+function timeline(run: Run, c: Copy, lang:string) {
   return ["# " + run.app.spec.title + " · v" + run.app.revision, run.id + " · " + stateLabel(run.state,c) + " · " + new Date(run.updated).toISOString(),
+    relayLabel(run,c,lang),
     ...Object.entries(run.inputs).map(([k,v]) => "- " + k + " · " + v),
     ...run.attempts.flatMap(a => [
       "## " + (a.index + 1) + ". " + run.app.spec.steps[a.index].title + " · " + stateLabel(a.state,c),
@@ -240,6 +243,16 @@ export function RunDetail({ id }: { id: string }) {
   const [exporting, showExport] = useState(false);
   const run = result.data;
   const status = run?.state;
+  // A completed source is immutable but its links are live while receivers
+  // run. Use the small overview to invalidate details only when links change.
+  const handoffRevision = state.rules.filter(rule=>rule.trigger.kind==="completed" && rule.trigger.appId===run?.app.id)
+    .map(rule=>[rule.id,rule.revision,rule.inFlight,state.runs.find(item=>item.id===rule.inFlight)?.revision].join(".")).join("/");
+  const { refresh:readDetails } = result;
+  const seen = useRef("");
+  useEffect(()=>{
+    if (settled && handoffRevision!==seen.current) readDetails();
+    seen.current=handoffRevision;
+  },[settled,handoffRevision,readDetails]);
   useEffect(() => {
     if (status && terminal(status)) stop(true);
     if (status && (terminal(status) || needsAttention(status))) refresh();
@@ -257,17 +270,19 @@ export function RunDetail({ id }: { id: string }) {
   const checks = evidence.filter(p => p.kind === "command" || p.kind === "device" && p.label === "scenarioPassed" || p.kind === "local" && p.label === "fileChecked");
   return <div className={s.section} data-run-state={run.state}>
     <Title icon={spec.icon} title={spec.title} subtitle={<div className={s.row}>
-      <Badge status={run.state} /><span>v{run.app.revision} · {origin(run.origin,c)} · {stamp(run.started,lang,true)}</span>
+      <Badge status={run.reason==="relayReview" ? "waiting" : run.state} /><span>v{run.app.revision} · {run.relay ? c("应用接力","Handoff") : origin(run.origin,c)} · {stamp(run.started,lang,true)}</span>
       <span>{run.cursor}/{spec.steps.length}{c(" 步", " steps")}</span>
       {!!skipped.length && <span>{c("跳过 ","Skipped ")}{skipped.length}</span>}
     </div>} actions={<>
-      <Button small icon="download" onClick={() => download(spec.title + "-" + id.slice(0,8) + ".md", timeline(run,c), "text/markdown")}>
+      <Button small icon="download" onClick={() => download(spec.title + "-" + id.slice(0,8) + ".md", timeline(run,c,lang), "text/markdown")}>
         {c("导出过程", "Export trace")}
       </Button>
       {current && <Button small icon="layout" onClick={() => go({ view: "app", id: current.id })}>{c("打开应用", "Open app")}</Button>}
     </>} />
     <Problem error={result.error} retry={result.refresh} />
-    {!terminal(run.state) && <ActionBox key={run.cursor} run={run} refresh={result.refresh} />}
+    {run.relay && run.reason!=="relayReview" && <div className={s.hint} data-relay-receipt="">{relayLabel(run,c,lang)}</div>}
+    {run.reason==="relayReview" && run.relay ? <ReviewRelay run={run} refresh={result.refresh} /> :
+      !terminal(run.state) && <ActionBox key={run.cursor} run={run} refresh={result.refresh} />}
     {run.state === "cancelled" && run.reason && <Notice warning>{localError(run.reason,c)}</Notice>}
     {run.state === "completed" && !last && <Notice>{c("所有步骤的条件均未满足，本次没有执行操作。","No conditions matched. No actions ran.")}</Notice>}
     {run.state === "completed" && last && <section className={s.box + " " + s.stack}>
@@ -278,7 +293,8 @@ export function RunDetail({ id }: { id: string }) {
       <div className={s.row}>
         {last.output && <>
           <CopyButton text={last.output} />
-          <ContinueWith title={spec.title} text={last.output} reader={reader} source={{runId:run.id,revision:run.revision}} />
+          <ContinueWith title={spec.title} text={last.output} reader={reader} source={{runId:run.id,revision:run.revision}}
+            fromApp={{appId:run.app.id,sourceRevision:run.app.revision}} />
           <Quote title={spec.title + " · v" + run.app.revision} text={last.output} reader={reader} />
           <Button small icon="download" aria-expanded={exporting} onClick={() => showExport(!exporting)}>{c("导出结果", "Export result")}</Button>
           <Button small icon="database" onClick={() => go({ view: "add-source", seed: { title: spec.title, text: last.output } })}>{c("存入资料库", "Save to library")}</Button>

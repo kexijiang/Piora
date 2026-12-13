@@ -24,7 +24,7 @@ export function removeRun(db: StudioDb, key: string, revision: number) {
 }
 
 function watching(db:StudioDb, appId:string) {
-  return all<Rule>(db,"SELECT data FROM rules WHERE app<>? AND json_extract(data,'$.trigger.kind')='entries'" +
+  return all<Rule>(db,"SELECT data FROM rules WHERE app<>? AND json_extract(data,'$.trigger.kind') IN ('entries','completed')" +
     " AND json_extract(data,'$.trigger.appId')=? ORDER BY id",appId,appId);
 }
 function archived(db: StudioDb, key: string) {

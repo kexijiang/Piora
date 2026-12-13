@@ -182,7 +182,19 @@ export interface Attempt {
 }
 export type RunState = "queued" | "running" | "paused" | "waiting" | "failed" | "interrupted" | "completed" | "cancelled";
 export type Origin = "manual" | "trigger" | "mobile";
+export interface Relay {
+  field: string;
+  sourceRevision: number;
+  mode: "review" | "local";
+  mobileInput?: boolean;
+  reviewedAt?: number;
+  edited?: boolean;
+}
 export interface Run {
+  /** Kept on the child even when the original receipt is later removed. */
+  relay?: Relay;
+  /** An answer to a normal desktop run may also come from a paired phone. */
+  mobileInput?: boolean;
   id: string;
   app: AppVersion;
   inputs: Values;
@@ -203,6 +215,7 @@ export interface Run {
 export interface RunSummary extends Pick<Run, "id" | "state" | "origin" | "cursor" | "started" | "updated" | "revision" | "reason" | "ruleId"> {
   appId: string;
   skipped?: number[];
+  relay?: boolean;
   /** Correlate an active chat with its owning Studio run on the desktop only. */
   agentSession?: string;
   title: string;
@@ -213,7 +226,7 @@ export interface RunSummary extends Pick<Run, "id" | "state" | "origin" | "curso
   tokens: number;
   cost?: number;
 }
-export type Control = "pause" | "resume" | "cancel" | "answer" | "retry" | "extend";
+export type Control = "pause" | "resume" | "cancel" | "answer" | "retry" | "extend" | "approve";
 export type SourceType = "note" | "file" | "chat" | "upload";
 export interface Source {
   id: string;
@@ -250,6 +263,12 @@ export type Trigger = {
   kind: "entries";
   appId: string;
 } | {
+  kind: "completed";
+  appId: string;
+  sourceRevision: number;
+  field: string;
+  mode: Relay["mode"];
+} | {
   kind: "git" | "harmony";
 };
 export interface Rule {
@@ -268,6 +287,11 @@ export interface Rule {
   observed?: string;
   issue?: string;
 }
+export type CompletionTrigger = Extract<Trigger,{kind:"completed"}>;
+export interface RuleView extends Rule {
+  pending?: { count: number; runId: string; problem?: string };
+  inFlight?: string;
+}
 export interface RemovalImpact {
   versions: number;
   entries: number;
@@ -282,7 +306,7 @@ export interface StudioState {
   sources: Source[];
   runs: RunSummary[];
   open: RunSummary[];
-  rules: Rule[];
+  rules: RuleView[];
   desktop: boolean;
   phone?: "off" | "pairing" | "pending" | "active";
   identities: { id: string; name: string; specialty: string }[];

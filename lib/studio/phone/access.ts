@@ -75,7 +75,9 @@ function overview(db: StudioDb, grant: PhoneOptions, pages: Record<string, unkno
   const args = apps.flatMap(app => [app.id,app.revision]);
   const paging: Record<string,{page:number;count:number;more:boolean}> = {};
   const runs = Object.entries(sections).flatMap(([key,states]) => {
-    const where = " FROM runs WHERE (" + filter + ") AND state IN (" + states + ")";
+    // A grant for the destination app never shares another app's automated
+    // handoff. Filter before counting and paginating, including old receipts.
+    const where = " FROM runs WHERE (" + filter + ") AND state IN (" + states + ") AND json_extract(brief,'$.relay') IS NULL";
     const count = Number(db.prepare("SELECT count(*) AS n" + where).get(...args)?.n);
     const page = Math.min(integer(pages[key] ?? 0,0), Math.max(0, Math.ceil(count / PAGE)-1));
     paging[key] = {page,count,more:(page+1)*PAGE<count};
@@ -112,10 +114,11 @@ export function phoneCommand(grant: PhoneOptions, raw: unknown, runner: Wake) {
   write(db => {
     const run = getRun(db, key);
     const app = selected(db, grant, run.app.id);
+    requireThat(!run.relay,"Review this handoff on the computer",403);
     requireThat(run.app.revision === app.revision, "This task belongs to another app version", 403);
     if (action === "answer") requireThat((run.attempts.at(-1)?.output.length ?? 0) <= EXCERPT, "Reply on the desktop", 409);
     if (action === "answer" || action === "resume") requireThat(!usesTools(app) || data.allowTools === true, "Confirm agent tools", 409);
-    control(db, key, integer(data.revision), action, str(data.answer, 4000, false));
+    control(db, key, integer(data.revision), action, str(data.answer, 4000, false), Date.now(), true);
   });
   if (action === "cancel") runner.cancel(key);
   runner.wake();
