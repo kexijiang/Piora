@@ -2,7 +2,15 @@ import { read, all, type StudioDb } from "./database.ts";
 import { calendarFilter, type CalendarQuery } from "./entry-calendar.ts";
 import { undoInfo } from "./changes.ts";
 import { type Entry, type EntryPage, type StudioApp } from "./types.ts";
-import { integer, option, requireThat, stamp, str } from "./validation.ts";
+import { id, integer, option, requireThat, stamp, str } from "./validation.ts";
+
+/** Home needs totals and times, never actual values. Read the covering
+ * entry_list index for the displayed apps only, outside the global poll. */
+export function entryActivity(db: StudioDb, ids: string[]) {
+  requireThat(ids.length > 0 && ids.length <= 6,"Invalid app count");
+  const stats = db.prepare("SELECT count(*) AS count,max(updated) AS updated FROM entries WHERE app=?");
+  return Object.fromEntries(ids.map(key => [key, stats.get(id(key))]));
+}
 
 export function entryRevision(db:StudioDb, appId:string) {
   return Number(db.prepare("SELECT revision FROM entry_sets WHERE app=?").get(appId)?.revision ?? 0);

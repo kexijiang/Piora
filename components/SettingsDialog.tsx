@@ -18,6 +18,7 @@ import styles from "./SettingsDialog.module.css";
 interface Props {
   open: boolean;
   onClose: () => void;
+  backLabel?: string;
   activeKey: SettingsKey;
   focusedItemId?: string;
   onActiveKeyChange: (key: SettingsKey) => void;
@@ -100,6 +101,7 @@ function SettingsWorkspace({ showDirectory, navigation, children }: {
 export function SettingsDialog({
   open,
   onClose,
+  backLabel,
   activeKey: requestedKey,
   focusedItemId,
   onActiveKeyChange,
@@ -209,11 +211,11 @@ export function SettingsDialog({
               className={styles.backButton}
               type="button"
               onClick={onClose}
-              title={t("settings.back")}
-              aria-label={t("settings.back")}
+              title={backLabel ?? t("settings.back")}
+              aria-label={backLabel ?? t("settings.back")}
             >
               <AliIcon name="arrowleft" size={17} strokeWidth={1.7} />
-              <span className={styles.backLabel}>{t("settings.back")}</span>
+              <span className={styles.backLabel}>{backLabel ?? t("settings.back")}</span>
             </button>
             <button type="button" className={styles.directoryButton} aria-controls={directoryId}
               aria-expanded={showDirectory} onClick={() => { setSearchQuery(""); setShowDirectory((value) => !value); }}>

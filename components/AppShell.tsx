@@ -306,7 +306,7 @@ export function AppShell({ startInStudio = false }: { startInStudio?: boolean } 
   const [onboardingProjectCwd, setOnboardingProjectCwd] = useState<string | null>(null);
   const [onboardingPromptSubmittedKey, setOnboardingPromptSubmittedKey] = useState(0);
   const [settingsDialogOpen, setSettingsDialogOpen] = useState(false);
-  const studio = useStudioEntrance(startInStudio);
+  const studio = useStudioEntrance(startInStudio, setSettingsDialogOpen);
   const [mcpToolsFocus, setMcpToolsFocus] = useState<{ name: string; toolNames: string[] } | null>(null);
   const [modelsFocus, setModelsFocus] = useState<ModelSettingsFocusTarget | null>(null);
   const [settingsKey, setSettingsKey] = useState<SettingsKey>("general");
@@ -2267,11 +2267,13 @@ export function AppShell({ startInStudio = false }: { startInStudio?: boolean } 
   const settingsPage = settingsDialogOpen ? (
     <SettingsDialog
       open={settingsDialogOpen}
+      backLabel={studio.request ? (locale === "zh-CN" ? "返回工作室" : "Back to Studio") : undefined}
       onClose={() => setSettingsDialogOpen(false)}
       activeKey={settingsKey}
       focusedItemId={settingsItemId}
       onActiveKeyChange={(key) => { setMcpToolsFocus(null); setSettingsKey(key); }}
       onOpenOnboarding={() => {
+        if (studio.request) studio.close();
         setSettingsDialogOpen(false);
         setOnboardingRestartKey((key) => key + 1);
       }}
@@ -3405,7 +3407,7 @@ export function AppShell({ startInStudio = false }: { startInStudio?: boolean } 
         chatInputRef.current.insertQuotedText(text);
         return true;
       }}
-      sessions={runningTaskSnapshots} settings={openSettings} jump={async id => {
+      sessions={runningTaskSnapshots} settings={openSettings} settingsOpen={settingsDialogOpen} jump={async id => {
         const session = await resolveNavigationSession(id);
         return session ? Boolean(await handleSelectSession(session)) : false;
       }} />}

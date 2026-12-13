@@ -1,18 +1,19 @@
 "use client";
 import { UseTables } from "./CollectTable";
 import { ContinueWith } from "./Handoff";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { fromConversation, templates } from "@/lib/studio/templates";
-import { parsePortable } from "@/lib/studio/validation";
+import { FromTable, ImportApp, Start } from "./Start";
 import type { Blueprint, ContextSeed, StudioApp, Usage } from "@/lib/studio/types";
 import { AliIcon } from "../AliIcon";
 import { post } from "./client";
 import { bindingFor, usePageState, useRequest, useStudio, type Draft } from "./state";
-import { engine, localError, money } from "./labels";
+import { engine, money } from "./labels";
 import { Button, Confirm, Empty, Glyph, Heading, Notice, Problem, SearchBox, Switcher, Title, s } from "./UI";
-import { needsProject } from "./Forms";
+import { needsProject, uses } from "./Forms";
 import { ActiveSessions, RunList } from "./Tasks";
 import { Agenda } from "./Agenda";
+import { QuickApps } from "./QuickApps";
 import { tokenCount } from "./Usage";
 import { drafts, forgetDraft } from "./drafts";
 import home from "./home.module.css";
@@ -35,11 +36,21 @@ function AppTiles({ apps }: { apps: StudioApp[] }) {
 function Templates({ count }: { count?: number }) {
   const { c, lang, go, project } = useStudio();
   const items = useMemo(() => templates(lang), [lang]);
+  const [scope,select] = usePageState<"all"|"local"|"model"|"project">("template-scope","all");
+  const available = items.filter(spec => {
+    if (count) return ["pen","calendar","list"].includes(spec.icon);
+    const project = needsProject(spec) || uses(spec,"harmony");
+    const model = uses(spec,"prompt") || uses(spec,"agent");
+    return scope==="all" || (scope==="local" ? !model && !project : scope==="model" ? model : project);
+  });
   return <section className={s.stack}>
     <Heading actions={count && <Button variant="plain" small onClick={() => go({ view: "new" })}>{c("全部模板", "All templates")} <AliIcon name="chevron-right" size={13} /></Button>}>
       {c("从模板开始", "Start with a template")}
     </Heading>
-    <div className={s.grid}>{items.slice(0, count).map(spec => <button type="button" key={spec.title} className={home.tile} data-template={spec.icon}
+    {!count && <div className={s.row}><Switcher value={scope} onChange={select} label={c("模板类型","Template type")}
+      items={[["all",c("不限","All")],["local",c("本地即可","Local only")],["model",c("使用模型","Model")],["project",c("项目与设备","Projects & devices")]]}/>
+    </div>}
+    <div className={s.grid}>{available.slice(0, count).map(spec => <button type="button" key={spec.title} className={home.tile} data-template={spec.icon}
       onClick={() => go({ view: "editor", draft: { spec, binding: bindingFor(lang, needsProject(spec) ? project : undefined), from: "template" } })}>
       <span className={s.row}>
         <Glyph icon={spec.icon} />
@@ -61,80 +72,6 @@ function DraftLink() {
       {c("放弃", "Discard")}
     </Confirm>
   </div>)}</>;
-}
-
-function FromTable() {
-  const { c, go } = useStudio();
-  return <Button small variant="plain" icon="database" onClick={()=>go({view:"table"})}>{c("从表格创建","From a table")}</Button>;
-}
-function ImportApp() {
-  const { c, go, lang } = useStudio();
-  const file = useRef<HTMLInputElement>(null);
-  const [error, setError] = useState("");
-  return <>
-    <input ref={file} type="file" accept=".json,application/json" aria-label={c("应用文件", "App file")} style={{ display: "none" }}
-      onChange={async event => {
-        const item = event.target.files?.[0];
-        event.target.value = "";
-        if (!item) return;
-        try {
-          if (item.size > 512 * 1024) throw new Error(c("应用文件过大", "The app file is too large"));
-          const spec = parsePortable(JSON.parse(await item.text()));
-          go({ view: "editor", draft: { spec, binding: bindingFor(lang), from: "import" } });
-        } catch (err) { setError(err instanceof SyntaxError ? c("请选择 JSON 应用文件。", "Choose a JSON app file.") : localError(err, c)); }
-      }} />
-    <Button variant="plain" small icon="import" onClick={() => { setError(""); file.current?.click(); }}>{c("导入应用", "Import")}</Button>
-    <Problem error={error} />
-  </>;
-}
-function Start({ initial }: { initial?: string }) {
-  const { c, go, lang, settings, toast } = useStudio();
-  const [value, setValue] = useState(initial || "");
-  const { execute, error, busy, cancel } = useRequest();
-  const binding = bindingFor(lang);
-  function blank() {
-    const spec: Blueprint = {
-      title: "", description: "", icon: "list",
-      fields: [{ name: c("内容", "Content"), kind: "multiline", required: true }],
-      steps: [{ kind: "record", title: c("保存记录", "Save entry"), text: "" }],
-    };
-    go({ view: "editor", draft: { spec, binding }, prompt: value });
-  }
-  function submit() {
-    if (!value.trim() || busy) return;
-    void execute(signal => post<{ spec: Blueprint; usage: Usage }>("app.design", { request: value, binding }, signal),
-      ({ spec, usage }) => {
-        toast(c("已生成草稿", "Draft ready") + " · " + usage.model);
-        go({ view: "editor", draft: { spec, binding, from: "model" } });
-      }, false);
-  }
-  return <div className={s.short}>
-    <div className={home.compose}>
-      <textarea rows={2} aria-label={c("描述要做的应用", "Describe your app")} readOnly={busy}
-        placeholder={c("比如，帮我做一个写作进度表，每次填章节和字数，自动计算稿费。", "For example, track each chapter, word count and estimated writing fee.")}
-        value={value} maxLength={14000} onChange={e => setValue(e.target.value)}
-        onKeyDown={e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submit(); } }} />
-      <div className={s.row}>
-        <Button small variant="plain" icon="plus" onClick={blank} disabled={busy}>{c("空白应用", "Blank app")}</Button>
-        <FromTable />
-        <ImportApp />
-        <span className={s.grow} />
-        {busy ? <Button icon="stop" onClick={cancel}>{c("停止生成", "Stop")}</Button> :
-          <Button variant="primary" icon="sparkles" disabled={!value.trim()} onClick={submit} title={c("使用默认模型生成草稿", "Generate with the default model")}>
-            {c("生成草稿", "Generate draft")}
-          </Button>}
-      </div>
-    </div>
-    {!busy && !error && <div className={s.row}>
-      <span className={s.meta+" "+s.grow}>{c("生成草稿时，描述会发送给默认模型。从表格、模板或空白应用开始无需模型。","Drafting sends your description to the default model. Tables, templates and blank apps can be created locally.")}</span>
-      <Button small variant="plain" onClick={() => settings("models")}>{c("模型设置", "Model settings")}</Button>
-    </div>}
-    {busy && <span className={s.hint} role="status">{c("正在设计参数和步骤…", "Designing inputs and steps…")}</span>}
-    {error && <div className={s.row}>
-      <Problem error={error} />
-      <Button small variant="plain" onClick={() => settings("models")}>{c("模型设置", "Model settings")}</Button>
-    </div>}
-  </div>;
 }
 
 function DeskSketch() {
@@ -183,7 +120,7 @@ export function Today() {
           <span className={home.date}>{new Date(day.date).toLocaleDateString(lang, { timeZone:"UTC", month: "long", day: "numeric", weekday: "long" })}</span>
           <h1>{apps.length ? c("今天的工作", "Today’s work") : c("把常做的事变成应用", "Turn repeat work into an app")}</h1>
           <p className={s.hint}>{apps.length ? c("打开应用开始工作，或查看正在等你处理的任务。", "Open an app or pick up a task that needs you.") :
-            c("描述一次工作，或从模板开始。以后只需填写变化的内容。", "Describe a task or choose a template. Next time, fill in just what changed.")}</p>
+            c("写下应用名和列名，或请 AI 设计。下次只需填写有变化的内容。", "List the columns you need or ask AI to design an app. Next time, fill in just what changed.")}</p>
         </div>
         {apps.length ? <Button variant="primary" icon="plus" onClick={() => go({ view: "new" })}>{c("新建应用", "New app")}</Button> : <DeskSketch />}
       </div>
@@ -202,7 +139,7 @@ export function Today() {
       <Heading actions={<Button variant="plain" small onClick={() => go({ view: "apps" })}>{c("全部应用", "All apps")} <AliIcon name="chevron-right" size={13} /></Button>}>
         {c("常用应用", "Quick access")}
       </Heading>
-      <AppTiles apps={preferred} />
+      <QuickApps apps={preferred} />
     </section>}
     {(day.count > 0 || day.hasUsage) && <section className={s.short}>
       <Heading actions={<Button variant="plain" small onClick={()=>go({view:"usage"})}>
@@ -256,7 +193,7 @@ export function Create({ initial }: { initial?: string }) {
   const { c } = useStudio();
   return <div className={s.section}>
     <div className={s.stack}>
-      <Title title={c("新建应用", "New app")} subtitle={c("使用默认模型生成可编辑的草稿，或直接选用下方模板。", "Generate an editable draft using the default model, or start from a template.")} />
+      <Title title={c("新建应用", "New app")} subtitle={c("本地建表、使用 AI 设计，或选用下方模板。草稿随时可改。", "Build a table, design with AI or use a template below. Edit your draft before saving.")} />
       <Start initial={initial} />
     </div>
     <Templates />
@@ -264,7 +201,7 @@ export function Create({ initial }: { initial?: string }) {
 }
 
 export function Capture({ seed }: { seed: ContextSeed }) {
-  const { c, go, lang, toast, openSession } = useStudio();
+  const { c, go, lang, toast, openSession, settings } = useStudio();
   const [text, setText] = usePageState("question",seed.text.slice(0, 12000));
   const [reply, setReply] = usePageState("reply",(seed.reply ?? "").slice(0, 12000));
   const [title, setTitle] = usePageState("name",(seed.text || seed.reply || "").trim().split(/\r?\n/)[0].slice(0, 48));
@@ -284,6 +221,7 @@ export function Capture({ seed }: { seed: ContextSeed }) {
     <div className={s.hint}>{c("模型提取会发送上面的文本。手动创建只使用名称和提问，不调用模型。", "Extraction sends the text above to your model. Manual creation uses just the name and question locally.")}</div>
     {request.length > 14000 && <Notice warning>{c("模型提取最多 14,000 字，请精简上方内容。", "Shorten the text to 14,000 characters to use extraction.")}</Notice>}
     <Problem error={error} />
+    {error && <div><Button variant="plain" small icon="setting" onClick={()=>settings("models")}>{c("模型设置","Model settings")}</Button></div>}
     <div className={s.row}>
       <Button icon="database" disabled={busy || !(text || reply)} onClick={() => go({ view: "add-source", seed: current })}>{c("存入资料库", "Save to library")}</Button>
       {!busy && <UseTables text={reply} title={title || c("对话回复","Chat reply")} clipped={clipped} />}

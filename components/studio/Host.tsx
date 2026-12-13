@@ -7,13 +7,16 @@ import { getStudio } from "./client";
 import { OPEN, openStudio, type Entrance } from "./events";
 import type { HostProps } from "./state";
 
-export function useStudioEntrance(startInStudio = false) {
+export function useStudioEntrance(startInStudio = false, setSettingsOpen?: (open: boolean) => void) {
   const [request, set] = useState<Entrance | null>(startInStudio ? {} : null);
   useEffect(() => {
-    const show = (event: Event) => set((event as CustomEvent<Entrance>).detail);
+    const show = (event: Event) => {
+      setSettingsOpen?.(false);
+      set((event as CustomEvent<Entrance>).detail);
+    };
     window.addEventListener(OPEN, show);
     return () => window.removeEventListener(OPEN, show);
-  }, []);
+  }, [setSettingsOpen]);
   return { request, close: () => set(null) };
 }
 

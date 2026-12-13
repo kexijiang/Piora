@@ -8,7 +8,7 @@ import { appList, setFlag, versions } from "./catalog.ts";
 import { changeEntry, saveApp, undoChange } from "./changes.ts";
 import { importEntries } from "./import-entries.ts";
 import { createTable, sheetAction } from "./table-create.ts";
-import { entryFilters, entryPage } from "./entries.ts";
+import { entryActivity, entryFilters, entryPage } from "./entries.ts";
 import { databasePath, read, transact, write, type StudioDb } from "./database.ts";
 import { allowedProject } from "./files.ts";
 import { parseHandoff, runDetail } from "./handoffs.ts";
@@ -76,6 +76,8 @@ export async function studioView(request: Request) {
   const params = new URL(request.url).searchParams;
   const key = () => id(params.get("id"));
   switch (params.get("view")) {
+    case "activity":
+      return transact(db => entryActivity(db,(params.get("apps") ?? "").split(",")));
     case "launcher":
       if (!existsSync(databasePath())) return [];
       return transact(db => db.prepare("SELECT id, json_extract(data, '$.spec.title') AS title FROM apps" +

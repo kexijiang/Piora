@@ -95,7 +95,7 @@ function clean(spec: Blueprint) {
 }
 type Tab = "form" | "steps" | "connect";
 export function Editor({ draft, initial }: { draft: Draft; initial?: string }) {
-  const { c, go, toast, state, back } = useStudio();
+  const { c, go, toast, state, back, settings } = useStudio();
   const [recalled] = useState(() => draft.draftKey ? recalledDraft(draft.draftKey) : undefined);
   const [current, set] = useState<Draft>(recalled?.draft ?? draft);
   const [prompt, setPrompt] = useState(recalled?.prompt ?? initial ?? "");
@@ -165,6 +165,7 @@ export function Editor({ draft, initial }: { draft: Draft; initial?: string }) {
         }} aria-label={c("修改要求", "Changes to make")} placeholder={c("例如，在保存前增加一次人工核对", "For example, ask for review before saving")} />
         <div className={s.row}>
           <span className={s.meta + " " + s.grow}>{c("向选定模型发送表单、默认值、步骤和修改要求。", "Sends fields, defaults, steps and your request to the selected model.")}</span>
+          {!design.busy && <Button variant="plain" small icon="setting" onClick={()=>settings("models")}>{c("模型设置","Model settings")}</Button>}
           {design.busy ? <Button onClick={design.cancel}>{c("停止生成", "Stop")}</Button> :
             <Button icon="sparkles" disabled={!prompt.trim()} onClick={() => {
               setProposal(undefined);

@@ -18,7 +18,9 @@ export const studioStart = {
     await step("launch-directly-to-studio",async()=>{
       assert.equal(await guide().count(),0);
       assert.equal(await dialog().locator("[data-template]").count(),3);
-      await dialog().locator("textarea").fill("Start at home");
+      await dialog().getByRole("button",{name:/^(填入示例|Try example)$/}).click();
+      await dialog().locator("[data-outline-preview]").waitFor();
+      assert.ok(await dialog().locator("textarea").evaluate(el=>document.activeElement===el));
       await page.keyboard.press("Tab");
       assert.equal(await dialog().evaluate(el=>el.contains(document.activeElement)),true);
       await page.screenshot({path:join(directory,"01-start.png"),animations:"disabled"});

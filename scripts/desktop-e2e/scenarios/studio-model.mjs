@@ -43,11 +43,17 @@ export const studioModel = {
       runId = (await action("run.start",dialog().locator("[data-run-app]"))).id;
     };
     await step("reject-invalid-draft",async () => {
+      await button("AI 设计").click();
       await fill("描述要做的应用","无效草稿");
+      await dialog().locator("[data-studio-design-model]").waitFor();
+      assert.equal(await button("生成草稿").isEnabled(),true);
+      assert.equal(calls("invalid").length,0);
       const response = page.waitForResponse(r => r.url().includes("/api/studio") &&
         r.request().method() === "POST" && r.request().postDataJSON()?.action === "app.design");
       await button("生成草稿").click();
       const rejected = await response;
+      assert.equal(rejected.request().postDataJSON().binding.model,
+        await dialog().locator("[data-studio-design-model]").getAttribute("data-studio-design-model"));
       assert.equal(calls("invalid").length,1);
       assert.equal(rejected.status(),400);
       await dialog().getByRole("alert").waitFor();

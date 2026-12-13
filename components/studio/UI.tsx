@@ -82,11 +82,11 @@ export function Cost({ usage }: { usage: Usage }) {
   return <span className={s.meta}>{usage.model} · {usage.tokens ? usage.tokens.toLocaleString(lang) + " tokens" :
     c("用量未知", "Usage unavailable")}{usage.cost ? " · ≈" + money(usage.cost) : ""}</span>;
 }
-export function Switcher<T extends string>({ items, value, onChange, label }: {
-  items: readonly (readonly [T, ReactNode])[]; value: T; onChange: (value: T) => void; label: string;
+export function Switcher<T extends string>({ items, value, onChange, label, disabled }: {
+  items: readonly (readonly [T, ReactNode])[]; value: T; onChange: (value: T) => void; label: string; disabled?: boolean;
 }) {
   return <div className={s.switcher} role="group" aria-label={label}>{items.map(([key, text]) =>
-    <button key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)}>{text}</button>)}</div>;
+    <button key={key} type="button" disabled={disabled} aria-pressed={value === key} onClick={() => onChange(key)}>{text}</button>)}</div>;
 }
 export function Choice({ checked, onChange, children, disabled }: {
   checked: boolean; onChange: (value: boolean) => void; children: ReactNode; disabled?: boolean;

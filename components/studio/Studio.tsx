@@ -65,7 +65,7 @@ function initialNavigation(request: HostProps["request"]) {
   return [visit({ view:request.section ?? "today" })];
 }
 
-export default function Studio({ request, close, sessions, settings, jump, project, composerKey, insertQuote }: HostProps) {
+export default function Studio({ request, close, sessions, settings, settingsOpen: suspended = false, jump, project, composerKey, insertQuote }: HostProps) {
   const { locale } = useI18n();
   const lang = locale === "zh-CN" ? "zh-CN" : "en";
   const c: Copy = (zh, en) => lang === "zh-CN" ? zh : en;
@@ -75,9 +75,10 @@ export default function Studio({ request, close, sessions, settings, jump, proje
   const [transition, setTransition] = useState(0);
   const modal = useRef<HTMLDialogElement>(null);
   const main = useRef<HTMLElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
   const { page, memory } = history[history.length - 1];
   const current = section(page.view);
-  const { data, error, refresh } = useRead<StudioState>("/api/studio", 7000);
+  const { data, error, refresh } = useRead<StudioState>("/api/studio", 7000, suspended);
   const [jumpError, setJumpError] = useState("");
   const go = useCallback((next: Page, replace = false) => {
     setJumpError("");
@@ -97,23 +98,29 @@ export default function Studio({ request, close, sessions, settings, jump, proje
     else close();
     setJumpError("");
   }
+  // Settings is a separate focus trap. Release the modal layer while retaining
+  // this visit's in-memory drafts and scroll position, even inside an editor.
   useLayoutEffect(() => {
+    if (suspended) return;
     const dialog = modal.current!;
     dialog.showModal();
     return () => {
       dialog.close();
       window.dispatchEvent(new Event(BADGE));
     };
-  }, []);
+  }, [suspended]);
   useLayoutEffect(() => {
     const root = main.current;
-    if (!root) return;
+    if (!root || suspended) return;
     root.scrollTo(0,Number(memory.get("scroll")) || 0);
-    root.focus({ preventScroll: true });
+    const target = returnFocus.current;
+    returnFocus.current = null;
+    if (target && root.contains(target)) target.focus({ preventScroll: true });
+    if (!root.contains(document.activeElement)) root.focus({ preventScroll: true });
     const remember = () => memory.set("scroll",root.scrollTop);
     root.addEventListener("scroll",remember);
     return () => root.removeEventListener("scroll",remember);
-  }, [memory]);
+  }, [memory, suspended]);
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(""), 2600);
@@ -175,7 +182,11 @@ export default function Studio({ request, close, sessions, settings, jump, proje
           </div>}
           {data ? <StudioContext.Provider value={{ state: data, memory, quote, c, lang, projects, project: project || undefined, sessions, openSession, go, back, refresh, toast: setToast,
             reset: view => { setHistory([visit({ view })]); setJumpError(""); },
-            settings: key => { close(); settings(key); } }}>
+            suspended, settings: key => {
+              if (main.current) memory.set("scroll",main.current.scrollTop);
+              if (document.activeElement instanceof HTMLElement) returnFocus.current = document.activeElement;
+              settings(key);
+            } }}>
             <Screen key={transition + ":" + history.length + ":" + page.view + ("id" in page ? ":" + page.id : "")} page={page} />
           </StudioContext.Provider> : !error && <div role="status" className={s.hint}>{c("正在打开工作室…", "Opening Studio…")}</div>}
         </div>

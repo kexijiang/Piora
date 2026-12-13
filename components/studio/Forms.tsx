@@ -75,14 +75,19 @@ export function ProjectSelect({ value, change, required }: { value?: string; cha
 
 type ModelItem = { id: string; provider: string; name: string; providerName?: string; isDefault?: boolean };
 const modelId = (m: ModelItem) => m.provider + "/" + m.id;
+/** Read the same local catalog used by the chat selector, without testing credentials. */
+export function useAvailableModels(enabled: boolean, cwd?: string) {
+  const result = useRead<{ modelList: ModelItem[]; modelError?: string }>(enabled ? "/api/models?" + query({ cwd }) : undefined);
+  const list = result.data?.modelList ?? [];
+  return { ...result, list, current: list.find(m => m.isDefault) ?? list[0] };
+}
+
 export function ModelSelect({ binding, update, people = true }: {
   binding: Binding; update: (change: Partial<Binding>) => void; people?: boolean;
 }) {
   const { c, state, settings } = useStudio();
-  const { data, error, refresh } = useRead<{ modelList: ModelItem[]; modelError?: string }>("/api/models?" + query({ cwd: binding.project }));
-  const list = data?.modelList ?? [];
+  const { data, error, refresh, list, current } = useAvailableModels(true, binding.project);
   const chosen = binding.model;
-  const current = list.find(m => m.isDefault);
   return <div className={s.short}>
     {people && !!state.identities.length && <label className={s.field}>
       <span>{c("助手", "Assistant")}</span>

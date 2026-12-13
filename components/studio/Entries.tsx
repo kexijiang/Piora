@@ -102,13 +102,13 @@ function midnight(date:string, next=false) {
   return local.getTime();
 }
 type EntryMode = "table" | "board" | "calendar";
-export function Entries({ app, calendar }: { app: StudioApp; calendar?:CalendarSelection }) {
+export function Entries({ app, calendar, board }: { app: StudioApp; calendar?:CalendarSelection; board?:boolean }) {
   const { c, lang, go, state } = useStudio();
   const download = useDownload();
   const [text, setText] = usePageState("entries-query","");
   const q = useDeferredValue(text.trim().slice(0,250));
   const [page, setPage] = usePageState("entries-page",0);
-  const [displayMode,display] = usePageState<EntryMode>("entries-mode",calendar ? "calendar" : "table");
+  const [displayMode,display] = usePageState<EntryMode>("entries-mode",calendar ? "calendar" : board ? "board" : "table");
   const dates = app.spec.fields.filter(f=>f.kind==="date");
   const [viewDate,viewMonth] = usePageState<CalendarSelection>("entry-calendar",()=>calendar ?? {
     dateField:app.agenda?.date ?? dates[0]?.name ?? "",month:state.today.date.slice(0,7),

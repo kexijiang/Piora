@@ -40,7 +40,7 @@ export type Page =
   | { view: "collect"; tables:TextTable[]; title:string; appId?:string; clipped?:boolean; receipt?:{runId:string;revision:number} }
   | { view: "handoff"; item: Transfer }
   | { view: "app"; id: string; inputs?: Values; prefill?: Prefill; tab?: "use" | "entries" | "history" | "versions";
-      calendar?: { dateField:string; month:string; day?:string } }
+      board?: boolean; calendar?: { dateField:string; month:string; day?:string } }
   | { view:"agenda-entry"; appId:string; id:string; revision:number; version:number }
   | { view: "run"; id: string; focus?:TableOrigin }
   | { view: "usage"; appId?: string }
@@ -55,6 +55,7 @@ export interface HostProps {
   project?: string | null;
   sessions: readonly TaskRuntimeSnapshot[];
   jump: (id: string) => Promise<boolean>;
+  settingsOpen?: boolean;
   settings: (destination: "models" | "automations") => void;
 }
 export interface StudioContextValue {
@@ -66,6 +67,7 @@ export interface StudioContextValue {
   projects: string[];
   project?: string;
   sessions: HostProps["sessions"];
+  suspended: boolean;
   settings: HostProps["settings"];
   openSession: (id: string) => void;
   go: (page: Page, replace?: boolean) => void;
@@ -144,12 +146,13 @@ export function useRequest() {
 }
 
 /** Ignore late responses when navigating between records. Keep the last value visible on poll failure. */
-export function useRead<T>(url: string | undefined, interval = 0) {
+export function useRead<T>(url: string | undefined, interval = 0, pause = false) {
+  const suspended = !!useContext(StudioContext)?.suspended || pause;
   const [current, setCurrent] = useState<{ url: string; value?: T; error?: string }>();
   const [rev, setRev] = useState(0);
   const refresh = useCallback(() => setRev(v => v + 1), []);
   useEffect(() => {
-    if (!url) return;
+    if (!url || suspended) return;
     const controller = new AbortController();
     let timer = 0;
     let fetching = false;
@@ -178,7 +181,7 @@ export function useRead<T>(url: string | undefined, interval = 0) {
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", visible);
     };
-  }, [url, interval, rev]);
+  }, [url, interval, rev, suspended]);
   const match = current?.url === url ? current : undefined;
   return { data: match?.value, error: match?.error, refresh };
 }
