@@ -152,3 +152,28 @@ test("laboratory settings store supports explicit refresh and setPlanGoalEnabled
     assert.equal(mock.getFetchCalls(), 2);
   });
 });
+
+test("turn flow saves only its own preference and requires an explicit server acknowledgement", async () => {
+  const mock = createBrowserMock();
+  const writes = [];
+  mock.fetchFn = async (url, options) => {
+    assert.equal(url, "/api/settings/laboratory");
+    const settings = { planGoalEnabled: false, intelligentUiEnabled: true };
+    if (options.method === "PUT") {
+      const update = JSON.parse(options.body);
+      writes.push(update);
+      if (writes.length > 1) Object.assign(settings, update);
+    }
+    return Response.json(settings);
+  };
+  await withMockedEnv(mock, async () => {
+    const { getResult } = await mountHook("./useLaboratorySettings.ts", "useLaboratorySettings");
+    const api = getResult();
+    assert.equal(api.turnFlowEnabled, false);
+    await api.refresh();
+    assert.equal(await api.setTurnFlowEnabled(false), false, "legacy responses must not acknowledge a save");
+    assert.equal(await api.setTurnFlowEnabled(true), true);
+    assert.equal(await api.setTurnFlowEnabled(false), true);
+    assert.deepEqual(writes, [{ turnFlowEnabled: false }, { turnFlowEnabled: true }, { turnFlowEnabled: false }]);
+  });
+});

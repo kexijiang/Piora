@@ -112,6 +112,8 @@ export interface ToolResultMessage extends DeferredHistoryContent {
   deferredPayload?: boolean;
   nestedCalls?: import("./nested-tool-calls").NestedCallsSnapshot;
   role: "toolResult";
+  /** Execution time measured by the SDK, when available. */
+  durationMs?: number;
   /** Transient output snapshot; never persisted to session history. */
   isStreaming?: boolean;
   toolCallId: string;
