@@ -35,6 +35,7 @@ import { DirectWelcome } from "./identities/ConversationIdentity";
 import { useI18n } from "@/hooks/useI18n";
 import { useAgentSession, type AgentPhase, type NoticeItem, type SlashCommandInfo } from "@/hooks/useAgentSession";
 import { TaskDuration } from "./TaskDuration";
+import { TurnFlow } from "./workflow/TurnFlow";
 import { InterruptionNotice } from "./message-view/InterruptionNotice";
 import { hasTurnToolProgress, shouldShowTailInterruptionBanner } from "@/lib/prompt-interruption";
 import type { ModelSettingsFocusTarget } from "@/lib/model-image-error";
@@ -538,11 +539,15 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
   }, [sessionBusy, backgroundSubagents, handleAbort, historyVisible, visible]);
 
   const [highlightedEntryId, setHighlightedEntryId] = useState<string | null>(null);
+  const flowEnabled = laboratory.ready && laboratory.turnFlowEnabled;
+  const [flowOpen, setFlowOpen] = useState(false);
+  if (!flowEnabled && flowOpen) setFlowOpen(false);
   const [pendingHistoryFocus, setPendingHistoryFocus] = useState<string | null>(null);
   const handledFocusEntryRef = useRef<string | null>(null);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const focusHistoryEntry = useCallback((id: string) => {
     if (!historyEntryIds.includes(id) && !historyPage) return false;
+    setFlowOpen(false);
     pauseHistoryFollow();
     void jumpToEntry(id).then(found => { if (found) setPendingHistoryFocus(id); });
     return true;
@@ -935,6 +940,7 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
 
   const aboveEditorWidgets = extensionWidgets.filter((widget) => widget.placement !== "belowEditor");
   const belowEditorWidgets = extensionWidgets.filter((widget) => widget.placement === "belowEditor");
+  const taskPhase = isCompacting ? t("chat.compacting") : extensionDialog ? t("chat.taskDuration.waitingInput") : retryInfo ? t("chat.retrying", { attempt: retryInfo.attempt, max: retryInfo.maxAttempts }) : workflow.snapshot?.mode === "plan" && agentPhase?.kind !== "stopping" && agentPhase?.kind !== "running_tools" ? t("workflow.plan.planningShimmer") : phaseLabel(agentPhase, t);
 
   const loadError = error ? (
     <div className="session-history-status">
@@ -1002,7 +1008,7 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
         />
       )}
 
-      {!isMobile ? (
+      {!isMobile && !flowOpen ? (
         <div
           {...chatColumnResizer.separatorProps}
           aria-label={t("layout.resizeChatColumnLeft")}
@@ -1026,6 +1032,10 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
         </NewSessionLauncher>
       ) : (
       <>
+      <TurnFlow enabled={flowEnabled} open={flowOpen} onChange={setFlowOpen} sessionId={session?.id ?? sessionIdRef.current ?? undefined}
+        messages={messages} entryIds={entryIds} timeline={historyTimeline} loadTimeline={loadTimeline} leafId={data?.leafId}
+        active={agentRunning} phase={taskPhase} agentPhase={agentPhase} timings={chatCommands.taskTimings}
+        live={streamState.isStreaming ? streamState.streamingMessage as AgentMessage : null}>
       <div className="relative flex flex-1 overflow-hidden">
         <div id="chat-scroll-container" ref={scrollContainerRef} className="chat-scroll-container flex-1 overflow-y-auto pt-4">
           <SideChatSelectionMenu
@@ -1167,6 +1177,7 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
         ) : null}
       </div>
 
+      </TurnFlow>
       <div className="relative" data-chat-composer-area>
         <div
           style={{
@@ -1186,7 +1197,7 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
               tokensPerSecond={agentRunning && streamState.isStreaming && streamState.streamingMessage?.role === "assistant"
                 && !isCompacting && !retryInfo && agentPhase?.kind !== "stopping"
                 ? streamState.streamingMessage.streamingMetrics?.tokensPerSecond : null}
-              phase={isCompacting ? t("chat.compacting") : extensionDialog ? t("chat.taskDuration.waitingInput") : retryInfo ? t("chat.retrying", { attempt: retryInfo.attempt, max: retryInfo.maxAttempts }) : workflow.snapshot?.mode === "plan" && agentPhase?.kind !== "stopping" && agentPhase?.kind !== "running_tools" ? t("workflow.plan.planningShimmer") : phaseLabel(agentPhase, t)}
+              phase={taskPhase}
               t={t}
             />
             <ExtensionWidgets widgets={belowEditorWidgets} />

@@ -1,10 +1,9 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import type { LaboratorySettings } from "@/lib/laboratory-settings";
 
-interface LaboratoryState {
-  planGoalEnabled: boolean;
-  intelligentUiEnabled: boolean;
+interface LaboratoryState extends LaboratorySettings {
   loading: boolean;
   ready: boolean;
   saving: boolean;
@@ -13,7 +12,7 @@ interface LaboratoryState {
 const PASSIVE_FRESHNESS_MS = 15_000;
 const BACKGROUND_FRESHNESS_MS = 60_000;
 const BACKGROUND_POLL_MS = 5_000;
-const initial: LaboratoryState = { planGoalEnabled: false, intelligentUiEnabled: false, loading: true, ready: false, saving: false, error: null };
+const initial: LaboratoryState = { planGoalEnabled: false, intelligentUiEnabled: false, turnFlowEnabled: false, loading: true, ready: false, saving: false, error: null };
 let state = initial;
 let revision = 0;
 let lastFetchedAt = 0;
@@ -23,6 +22,18 @@ const listeners = new Set<() => void>();
 const changeKey = "piora-laboratory-settings-changed";
 function publish(next: LaboratoryState) { state = next; listeners.forEach(listener => listener()); }
 
+async function readPreferences(response: Response, expected?: { key: keyof LaboratorySettings; enabled: boolean }): Promise<LaboratorySettings> {
+  const data = await response.json() as Partial<LaboratorySettings> & { error?: string };
+  if (!response.ok || typeof data.planGoalEnabled !== "boolean" || (expected && data[expected.key] !== expected.enabled)) {
+    throw new Error(data.error ?? `HTTP ${response.status}`);
+  }
+  return {
+    planGoalEnabled: data.planGoalEnabled,
+    intelligentUiEnabled: data.intelligentUiEnabled === true,
+    turnFlowEnabled: data.turnFlowEnabled === true,
+  };
+}
+
 async function refresh(force = true, freshnessMs = PASSIVE_FRESHNESS_MS) {
   if (state.saving || request) return;
   if (!force && state.ready && !state.error && Date.now() - lastFetchedAt < freshnessMs) return;
@@ -31,11 +42,10 @@ async function refresh(force = true, freshnessMs = PASSIVE_FRESHNESS_MS) {
   const version = revision;
   try {
     const response = await fetch("/api/settings/laboratory", { cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]) });
-    const data = await response.json() as { planGoalEnabled?: boolean; intelligentUiEnabled?: boolean; error?: string };
-    if (!response.ok || typeof data.planGoalEnabled !== "boolean") throw new Error(data.error ?? `HTTP ${response.status}`);
+    const preferences = await readPreferences(response);
     if (version === revision && !controller.signal.aborted) {
       lastFetchedAt = Date.now();
-      publish({ ...state, planGoalEnabled: data.planGoalEnabled, intelligentUiEnabled: data.intelligentUiEnabled === true, loading: false, ready: true, error: null });
+      publish({ ...state, ...preferences, loading: false, ready: true, error: null });
     }
   } catch (error) {
     if (version === revision && !controller.signal.aborted) publish({ ...state, loading: false, error: error instanceof Error ? error.message : String(error) });
@@ -45,9 +55,7 @@ async function refresh(force = true, freshnessMs = PASSIVE_FRESHNESS_MS) {
 const refreshIfStale = (freshnessMs = PASSIVE_FRESHNESS_MS) => refresh(false, freshnessMs);
 const forceRefresh = () => refresh(true);
 
-type LaboratoryPreference = "planGoalEnabled" | "intelligentUiEnabled";
-
-async function setPreference(key: LaboratoryPreference, enabled: boolean): Promise<boolean> {
+async function setPreference(key: keyof LaboratorySettings, enabled: boolean): Promise<boolean> {
   if (state.saving) return false;
   revision++;
   request?.abort(); request = null;
@@ -56,10 +64,9 @@ async function setPreference(key: LaboratoryPreference, enabled: boolean): Promi
     const response = await fetch("/api/settings/laboratory", {
       method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [key]: enabled }), signal: AbortSignal.timeout(10_000),
     });
-    const data = await response.json() as { planGoalEnabled?: boolean; intelligentUiEnabled?: boolean; error?: string };
-    if (!response.ok || typeof data.planGoalEnabled !== "boolean" || data[key] !== enabled) throw new Error(data.error ?? `HTTP ${response.status}`);
+    const preferences = await readPreferences(response, { key, enabled });
     lastFetchedAt = Date.now();
-    publish({ planGoalEnabled: data.planGoalEnabled, intelligentUiEnabled: data.intelligentUiEnabled === true, loading: false, ready: true, saving: false, error: null });
+    publish({ ...preferences, loading: false, ready: true, saving: false, error: null });
     // This is only an invalidation signal. Every window reads the server value.
     try { localStorage.setItem(changeKey, `${Date.now()}:${Math.random()}`); } catch { /* Polling still synchronizes windows. */ }
     return true;
@@ -71,6 +78,7 @@ async function setPreference(key: LaboratoryPreference, enabled: boolean): Promi
 
 const setPlanGoalEnabled = (enabled: boolean) => setPreference("planGoalEnabled", enabled);
 const setIntelligentUiEnabled = (enabled: boolean) => setPreference("intelligentUiEnabled", enabled);
+const setTurnFlowEnabled = (enabled: boolean) => setPreference("turnFlowEnabled", enabled);
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
@@ -103,5 +111,5 @@ function subscribe(listener: () => void) {
 
 export function useLaboratorySettings() {
   const current = useSyncExternalStore(subscribe, () => state, () => initial);
-  return { ...current, refresh: forceRefresh, setPlanGoalEnabled, setIntelligentUiEnabled };
+  return { ...current, refresh: forceRefresh, setPlanGoalEnabled, setIntelligentUiEnabled, setTurnFlowEnabled };
 }

@@ -14,6 +14,7 @@ export function LaboratorySettings({ cwd }: { cwd?: string }) {
   const sideChat = useSideChatSettings();
   const descriptionId = useId();
   const sideChatDescriptionId = useId();
+  const turnFlowDescriptionId = useId();
   const intelligentUiDescriptionId = useId();
 
   return (
@@ -34,6 +35,22 @@ export function LaboratorySettings({ cwd }: { cwd?: string }) {
             testId="laboratory-plan-goal-toggle"
             disabled={settings.loading || settings.saving}
             onToggle={() => { void settings.setPlanGoalEnabled(!settings.planGoalEnabled); }}
+          />
+        </SettingsRow>
+        <SettingsRow
+          title={t("laboratory.turnFlow")}
+          description={t("laboratory.turnFlowDescription")}
+          settingsId="laboratory.turnFlow"
+          descriptionId={turnFlowDescriptionId}
+        >
+          <SettingsSwitch
+            checked={settings.turnFlowEnabled}
+            label={t("laboratory.turnFlow")}
+            describedBy={turnFlowDescriptionId}
+            busy={settings.saving}
+            testId="laboratory-turn-flow-toggle"
+            disabled={settings.loading || settings.saving}
+            onToggle={() => { void settings.setTurnFlowEnabled(!settings.turnFlowEnabled); }}
           />
         </SettingsRow>
         <SettingsRow

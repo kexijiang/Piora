@@ -16,7 +16,7 @@ function createStopShell(shell) { return {
   id: shell === 'powershell' ? 'stop-shell' : 'stop-bash',
   mode: 'local-model-fixture',
   scope: 'real Electron chat send and Stop; local deterministic model; real SDK shell process',
-  coverage: ['UI send and Stop', 'cancellation HTTP receipt', 'OS process liveness before harness cleanup', 'server idle and composer state'],
+  coverage: ['UI send and Stop', 'opt-in workflow canvas and reload', 'live workflow and stopped turn', 'cancellation HTTP receipt', 'OS process liveness before harness cleanup', 'server idle and composer state'],
   limits: ['real model providers', 'packaged builds', 'non-Windows platforms', 'manual bang-command cancellation'],
   async prepare({ paths, directory, registerCleanup, report }) {
     assert.equal(process.platform, 'win32', 'This scenario currently exercises Windows shell cancellation');
@@ -58,7 +58,7 @@ function createStopShell(shell) { return {
     const settings = JSON.parse(await readFile(settingsPath, 'utf8'));
     await writeFile(settingsPath, JSON.stringify({ ...settings, defaultProvider: provider, defaultModel: model, enabledModels: [`${provider}/${model}`] }));
   },
-  async run({ page, directory, step, waitUntil, screenshot, signal }) {
+  async run({ page, directory, step, waitUntil, reload, screenshot, signal }) {
     const evidence = { requests: [], responses: [], observations: [] };
     let sid;
     page.on('request', request => {
@@ -74,6 +74,20 @@ function createStopShell(shell) { return {
     });
     const stop = page.getByRole('button', { name: /^(Stop agent|停止智能体)$/ });
     const send = page.getByRole('button', { name: /^(Send|发送)$/ });
+    const setFlowEnabled = async enabled => {
+      await page.locator('[data-app-hydrated]').waitFor();
+      await page.getByRole('button', { name: /^(Settings|设置)$/ }).click();
+      const dialog = page.getByRole('dialog', { name: /^(Settings|设置)$/ });
+      await dialog.getByTestId('settings-laboratory').click();
+      const toggle = dialog.getByTestId('laboratory-turn-flow-toggle');
+      await waitUntil(() => toggle.isEnabled(), 'laboratory settings to load');
+      assert.equal(await toggle.isChecked(), !enabled, 'workflow preference before toggling');
+      await toggle.click();
+      await waitUntil(async () => await toggle.isEnabled() && await toggle.isChecked() === enabled, 'workflow preference to save');
+      if (enabled && !sid) await screenshot('laboratory-turn-flow.png');
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({ state: 'hidden' });
+    };
     let pid;
     let trackedPids = [];
     let priorSleepPids = new Set();
@@ -83,6 +97,10 @@ function createStopShell(shell) { return {
       return Array.isArray(rows) ? rows : [rows];
     };
     try {
+      await step('enable-workflow-and-reload', async () => {
+        await setFlowEnabled(true);
+        await reload();
+      });
       await step('send-sleep-prompt', async () => {
         if (shell === 'bash') priorSleepPids = new Set((await sleepProcesses()).map(row => row.ProcessId));
         const composer = page.locator('textarea').first();
@@ -107,7 +125,21 @@ function createStopShell(shell) { return {
           trackedPids.push(sleepers[0].ProcessId);
         }
         evidence.trackedPids = trackedPids;
+        const flow = page.locator('[data-flow-toggle]');
+        await flow.click();
+        const graph = page.getByRole('region', { name: /^(Workflow|工作流)$/ });
+        await graph.locator('[data-flow-kind="tool"][data-state="running"]').click();
+        assert.match(await graph.locator('[data-flow-details]').innerText(), /sleep/i);
+        await graph.locator('[data-flow-output]').getByText(/SLEEP_STARTED/).waitFor();
         await screenshot('sleep-running.png');
+        await setFlowEnabled(false);
+        await flow.waitFor({ state: 'detached' });
+        await page.locator('#chat-scroll-container').waitFor({ state: 'visible' });
+        assert.ok(alive(pid), 'disabling the canvas must not stop the shell');
+        await setFlowEnabled(true);
+        await page.locator('#chat-scroll-container').waitFor({ state: 'visible' });
+        await flow.click();
+        await graph.locator('[data-flow-kind="tool"][data-state="running"]').waitFor();
       });
       await step('click-stop-and-observe', async () => {
         assert.ok(alive(pid), 'Process must still be running at click');
@@ -144,6 +176,13 @@ function createStopShell(shell) { return {
           return !state.running || state.state?.runtime === 'idle';
         }, 'server to become idle');
         await waitUntil(() => send.isVisible(), 'composer send button');
+        const graph = page.getByRole('region', { name: /^(Workflow|工作流)$/ });
+        await graph.locator('[data-state="cancelled"], [data-state="unknown"], [data-state="interrupted"]').waitFor();
+        await page.locator('[data-turn-flow]').getByText(/^(已停止|Stopped)$/).first().waitFor();
+        assert.equal(await graph.locator('[data-state="running"]').count(), 0);
+        await screenshot('workflow-stopped.png');
+        await page.locator('[data-turn-flow]').getByRole('button', { name: /^(对话|Conversation)$/ }).click();
+        await page.locator('#chat-scroll-container').waitFor({ state: 'visible' });
       });
     } finally {
       await writeFile(join(directory, 'stop-evidence.json'), JSON.stringify(evidence, null, 2));

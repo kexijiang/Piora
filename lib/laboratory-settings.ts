@@ -6,8 +6,9 @@ import { writePrivateFileAtomicSync } from "./atomic-file.ts";
 export interface LaboratorySettings {
   planGoalEnabled: boolean;
   intelligentUiEnabled: boolean;
+  turnFlowEnabled: boolean;
 }
-const defaults: LaboratorySettings = { planGoalEnabled: true, intelligentUiEnabled: false };
+const defaults: LaboratorySettings = { planGoalEnabled: true, intelligentUiEnabled: false, turnFlowEnabled: false };
 export function getLaboratorySettingsPath(): string { return join(getAgentDir(), "piora", "laboratory.json"); }
 
 export function parseLaboratorySettings(value: unknown, previous = defaults): LaboratorySettings {
@@ -20,6 +21,7 @@ export function parseLaboratorySettings(value: unknown, previous = defaults): La
   return {
     planGoalEnabled: settings.planGoalEnabled ?? previous.planGoalEnabled,
     intelligentUiEnabled: settings.intelligentUiEnabled ?? previous.intelligentUiEnabled,
+    turnFlowEnabled: settings.turnFlowEnabled ?? previous.turnFlowEnabled,
   };
 }
 

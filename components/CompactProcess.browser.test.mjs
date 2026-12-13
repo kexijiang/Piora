@@ -45,6 +45,7 @@ import {useEffect,useMemo,useRef,useState} from "react";
 import {createRoot} from "react-dom/client";
 import {I18nProvider} from "@/hooks/useI18n";
 import {ChatHistory} from "@/components/ChatHistory";
+import {TurnFlow} from "@/components/workflow/TurnFlow";
 import {ChatMinimap} from "@/components/ChatMinimap";
 import {usePagedChatHistory} from "@/hooks/session/usePagedChatHistory";
 const makePage=(start,end,older,newer)=>({sessionId:"paged",leafId:"12100",filePath:"fixture.jsonl",tree:[],
@@ -73,6 +74,33 @@ function PagedApp(){
       streamingMessage={rejoined?{role:"assistant",provider:"fixture",model:"fixture",content:[{type:"text",text:"REATTACHED_LIVE_RESPONSE"}]}:null} isNew={false} forkingEntryId={null}
       highlightedEntryId={target} lastUserMsgRef={last} pendingScrollToUserRef={pending} scrollContainer={scroll} handleRef={history} sessionId="paged" />
     </div></div>{pinned&&<ChatMinimap messages={paged.messages} entryIds={paged.entryIds} timeline={paged.timeline} scrollContainer={scroll} onOpenTimeline={paged.loadTimeline}/>}</main></I18nProvider>;
+}
+function FlowFixture(){
+  const [enabled,setEnabled]=useState(false);
+  window.enableFlow=setEnabled;
+  const [open,setOpen]=useState(false);
+  const [done,setDone]=useState(false);
+  const [next,setNext]=useState(false);
+  const [live,setLive]=useState(null);
+  const call=(toolCallId,toolName,input)=>({type:"toolCall",toolCallId,toolName,input});
+  const result=(toolCallId,text,extra)=>({role:"toolResult",toolCallId,content:[{type:"text",text}],...extra});
+  const agent={agentId:"child",parentSessionId:"fixture",parentToolCallId:"agent",agentType:"reviewer",description:"检查移动端布局",
+    startedAt:1,attempt:1,revision:1,background:true,totalToolUseCount:1,totalTokens:80,status:"running",currentActivity:"读取样式表",result:""};
+  const messages=[{role:"user",content:"先看看项目结构"},{role:"assistant",content:[{type:"text",text:"项目目录已确认"}]},
+    {role:"user",content:"检查聊天窗口在手机上的显示效果",clientPromptId:"current"},
+    {role:"assistant",content:[{type:"text",text:"先核对窗口结构和移动端布局。"},call("read","read",{path:"components/ChatWindow.tsx"}),call("agent","Agent",{description:agent.description})]},
+    result("read","已读取窗口组件"),result("agent","launched",{details:{subagent:agent}}),
+    {role:"assistant",timestamp:2000,content:[{type:"text",text:"接下来运行界面测试。"},call("test","bash",{command:"npm run test"})]},
+    result("test",done?"exit 1":"运行界面测试…",{isStreaming:!done,isError:done,timestamp:7000,durationMs:123})];
+  if(done) messages.push({role:"custom",customType:"piora-subagent-completion",details:{subagent:{...agent,revision:2,status:"completed",endedAt:12001,result:"布局正常"}}});
+  if(next) messages.push({role:"user",content:"继续",clientPromptId:"next",sendUnconfirmed:true,sendError:"等待发送回执"});
+  window.reply=()=>setLive({role:"assistant",content:[{type:"text",text:"正在生成回复"}]});
+  window.finish=()=>setDone(true);
+  window.next=()=>setNext(true);
+  return <I18nProvider><main><TurnFlow enabled={enabled} open={open} onChange={setOpen} messages={messages}
+    entryIds={messages.map((_,i)=>String(i))} active={!done||!!live} live={live} phase="正在运行命令" sessionId="fixture">
+    <div id="original" style={{height:"100%",overflow:"auto"}}><div style={{height:1800}}>会话内容</div></div>
+  </TurnFlow></main></I18nProvider>;
 }
 function App(){
   const [done,finish]=useState(false), [output,setOutput]=useState("old line\\none\\ntwo\\nthree"), [attention,setAttention]=useState(false), [draft,setDraft]=useState(null);
@@ -122,7 +150,7 @@ function App(){
         pendingScrollToUserRef={pending} scrollContainer={scroll} handleRef={history} sessionId="fixture" cwd="Z:/workspace/CreateMyCard" onOpenFile={path=>window.openedFile=path} onDeleteMessage={async()=>{}} />
     </div></div><footer>发送消息…</footer></main></I18nProvider>;
 }
-createRoot(document.getElementById("root")).render(location.search.includes("paged")?<PagedApp/>:<App/>);`);
+createRoot(document.getElementById("root")).render(location.search.includes("flow")?<FlowFixture/>:location.search.includes("paged")?<PagedApp/>:<App/>);`);
     const compiler = webpack({ mode: "development", target: "web", devtool: false,
       entry: path.join(directory, "entry.tsx"), output: { path: directory, filename: "bundle.js", publicPath: "/" },
       resolve: { extensions: [".tsx", ".ts", ".js"], modules: [path.join(repo, "node_modules"), "node_modules"], alias: { "@": repo } },
@@ -182,6 +210,9 @@ createRoot(document.getElementById("root")).render(location.search.includes("pag
         thinkingRequests.push(route.request().url());
         return route.fulfill({json:{thinking:"历史完整思考内容"}});
       }
+      if (pathname.endsWith("/subagents")) return route.fulfill({ json: searchParams.get("transcript") ? {
+        records: [{ agentId: "child", attempt: 1 }], transcript: { before: null, entries: [{id:"sub1",role:"assistant",text:"子代理记录已载入"}] },
+      } : { records: [] } });
       if (pathname.startsWith("/api/")) return route.fulfill({ json: { success: true, data: {} } });
       if (pathname.endsWith(".js")) return route.fulfill({ contentType: "text/javascript", body: await readFile(path.join(directory, path.basename(pathname))) });
       return route.fulfill({ contentType: "text/html", body: `<!doctype html><html><meta charset="utf-8"><style>${css}
@@ -190,6 +221,110 @@ createRoot(document.getElementById("root")).render(location.search.includes("pag
         #scroll{overflow:auto;flex:1;min-height:0;padding:24px}.chat-column{max-width:760px;margin:auto}footer{margin:16px;padding:16px;border:1px solid var(--border);border-radius:12px;color:var(--text-muted)}
         </style><div id="root"></div><script src="/bundle.js"></script></html>` });
     });
+    const flow = await context.newPage();
+    flow.setDefaultTimeout(6000);
+    flow.on("pageerror", error => errors.push(error.message));
+    await flow.goto("http://compact.test/?flow");
+    await flow.addStyleTag({ path: path.join(repo, "components/SubagentTaskCard.module.css") });
+    for (const name of ["TurnFlow","FlowDetails","FlowViewport"]) {
+      await flow.addStyleTag({ path: path.join(repo, "components/workflow", name + ".module.css") });
+    }
+    await flow.locator("#original").evaluate(el => { el.scrollTop = 420; });
+    const trigger = flow.getByRole("button", { name: /^工作流/ });
+    assert.equal(await flow.locator("[data-turn-flow], [data-flow-toggle]").count(), 0);
+    assert.equal(await flow.locator("#original").isVisible(), true);
+    await flow.evaluate(() => window.enableFlow(true));
+    await trigger.click();
+    const graph = flow.getByRole("region", { name: "工作流" });
+    await graph.getByText("读取样式表").waitFor();
+    assert.equal(await flow.locator("#original").isVisible(), false);
+    assert.equal(await graph.locator('[data-state="running"]').count(), 2);
+    assert.deepEqual(await graph.locator("[data-flow-kind]").evaluateAll(nodes => nodes.map(node=>node.dataset.flowKind)),
+      ["user","assistant","tool","agent","assistant","tool"]);
+    const world = graph.locator("[data-flow-world]");
+    assert.equal(await world.locator("svg.edges > path").count(), 6);
+    assert.equal(await world.locator("svg.edges > path.running").count(), 1);
+    await flow.locator("[data-turn-flow]").screenshot({ path: path.join(repo, ".verification/turn-flow.png") });
+    const scaleFlow = size => flow.evaluate(size => window.dispatchEvent(new StorageEvent("storage", {
+      key: "pi-font-preference:v1", newValue: JSON.stringify({ size }),
+    })), size);
+    const firstTool = graph.locator('[data-flow-kind="tool"]').first();
+    const originalHeight = await firstTool.evaluate(node => node.offsetHeight);
+    const originalFont = await firstTool.evaluate(node => parseFloat(getComputedStyle(node).fontSize));
+    for (const size of [24, 48]) {
+      await scaleFlow(size);
+      await flow.waitForFunction(size => document.documentElement.dataset.uiFontSize === String(size), size);
+      assert.ok(await firstTool.evaluate(node => parseFloat(getComputedStyle(node).fontSize)) > originalFont);
+      assert.ok(await firstTool.evaluate(node => node.offsetHeight) > originalHeight);
+      assert.ok(await world.locator("[data-flow-kind]").evaluateAll(nodes => nodes.every(node =>
+        node.scrollHeight <= node.clientHeight && [...node.children].every(child => child.scrollHeight <= child.clientHeight + 1)
+      )), "node labels and outputs must fit vertically at UI size " + size);
+    }
+    await scaleFlow(14);
+    await flow.waitForFunction(height => document.querySelector('[data-flow-kind="tool"]').offsetHeight === height, originalHeight);
+    const transform = () => world.evaluate(el => el.style.transform);
+    const initial = await transform();
+    await graph.locator('[data-flow-action="in"]').click();
+    assert.notEqual(await transform(), initial);
+    const zoomed = await transform();
+    const bounds = await graph.locator("[data-flow-viewport]").boundingBox();
+    await flow.mouse.move(bounds.x+14,bounds.y+80);
+    await flow.mouse.down();
+    await flow.mouse.move(bounds.x+70,bounds.y+135,{steps:5});
+    await flow.mouse.up();
+    assert.notEqual(await transform(), zoomed);
+    await graph.locator('[data-flow-action="follow"]').click();
+    assert.equal(await transform(), initial);
+    await graph.getByText("npm run test").click();
+    const inspector = graph.locator("[data-flow-details]");
+    await inspector.getByText("运行界面测试…").waitFor();
+    assert.equal(await inspector.getByText("123 ms").count(), 0);
+    await flow.evaluate(() => window.finish());
+    await inspector.getByText("exit 1").waitFor();
+    assert.equal(await inspector.getByText("123 ms").count(), 1, "show only the SDK duration, excluding queue and generation time");
+    assert.equal(await graph.locator('[data-state="failed"]').count(), 1);
+    await flow.keyboard.press("Escape");
+    await inspector.waitFor({state:"detached"});
+    await graph.locator('[data-flow-action="fit"]').click();
+    await graph.getByText("检查移动端布局").click();
+    await inspector.getByText("布局正常").waitFor();
+    assert.equal(await inspector.getByText("12s", { exact: true }).count(), 1);
+    await inspector.locator("[data-flow-transcript]").click();
+    await inspector.getByText("子代理记录已载入").waitFor();
+    assert.ok(await graph.locator("[data-flow-viewport]").evaluate(el => {
+      const bounds = el.getBoundingClientRect();
+      return [...el.querySelectorAll("[data-flow-kind]")].every(node => {
+        const rect = node.getBoundingClientRect();
+        return rect.left >= bounds.left && rect.right <= bounds.right;
+      });
+    }), "when the graph fits, the inspector should leave both branches visible");
+    await flow.locator("[data-turn-flow]").screenshot({ path: path.join(repo, ".verification/turn-flow-agent.png") });
+    await flow.evaluate(() => document.documentElement.classList.add("dark"));
+    await flow.locator("[data-turn-flow]").screenshot({ path: path.join(repo, ".verification/turn-flow-dark.png") });
+    await flow.setViewportSize({ width: 340, height: 720 });
+    assert.ok(await graph.evaluate(el => el.scrollWidth <= el.clientWidth && el.querySelector("[data-flow-details]").scrollWidth <= el.clientWidth));
+    await flow.keyboard.press("Escape");
+    await inspector.waitFor({state:"detached"});
+    const picker = flow.getByRole("combobox",{name:"选择对话轮次"});
+    await picker.selectOption("0");
+    await graph.getByText("项目目录已确认").waitFor();
+    await flow.evaluate(() => window.next());
+    await graph.getByText("项目目录已确认").waitFor();
+    await picker.selectOption("");
+    await flow.evaluate(() => window.reply());
+    await graph.getByText("正在生成回复").waitFor();
+    assert.equal(await graph.locator('[data-flow-kind="user"]').getAttribute("data-state"),"pending");
+    assert.equal(await graph.locator('[data-flow-kind="tool"]').count(), 0);
+    await flow.getByRole("button", { name:"对话", exact:true }).click();
+    assert.equal(await flow.locator("#original").evaluate(el=>el.scrollTop),420);
+    await trigger.click();
+    await graph.waitFor();
+    await flow.evaluate(() => window.enableFlow(false));
+    await graph.waitFor({ state: "detached" });
+    assert.equal(await trigger.count(), 0);
+    assert.equal(await flow.locator("#original").isVisible(), true);
+    assert.equal(await flow.locator("#original").evaluate(el=>el.scrollTop),420);
+    await flow.close();
     const paged = await context.newPage();
     paged.on("pageerror", error => errors.push(error.message));
     await paged.goto("http://compact.test/?paged");
