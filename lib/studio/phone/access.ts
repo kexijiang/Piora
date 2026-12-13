@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+import { agendaCommand, checkAgendaAccess } from "./agenda.ts";
 import { hasPendingApplicationRestore } from "../../app-backup-state.ts";
 import { all, read, transact, write, type StudioDb } from "../database.ts";
 import { admit, control, getRun } from "../runs.ts";
@@ -25,6 +27,7 @@ function selected(db: StudioDb, grant: PhoneOptions, key: string) {
   const app = read<StudioApp>(db, "apps", key);
   requireThat(!app.archived && ref.revision === app.revision && (ref.epoch ?? 0) === (app.shareEpoch ?? 0),
     "This application has changed", 403);
+  if (grant.agenda) checkAgendaAccess(db,grant,app,ref);
   if ((grant.control || grant.launch) && usesTools(app)) {
     requireThat(grant.tools === true, "Confirm access to apps with project tools on the desktop", 403);
   }
@@ -35,7 +38,7 @@ function selected(db: StudioDb, grant: PhoneOptions, key: string) {
 export function bindPhone(grant: PhoneOptions) {
   return transact(db => {
     const apps = grant.apps.map(ref => ({ ...ref, epoch: read<StudioApp>(db,"apps",ref.id).shareEpoch ?? 0 }));
-    const bound = { ...grant, apps };
+    const bound = { ...grant, apps, agendaSecret: grant.agenda === "complete" ? randomBytes(32).toString("hex") : undefined };
     for (const ref of apps) selected(db,bound,ref.id);
     return bound;
   });
@@ -97,6 +100,10 @@ function overview(db: StudioDb, grant: PhoneOptions, pages: Record<string, unkno
 export function phoneCommand(grant: PhoneOptions, raw: unknown, runner: Wake) {
   requireThat(!hasPendingApplicationRestore(), "Restart the desktop after the pending restore", 503);
   const data = object(raw);
+  if (grant.agenda) return transact(db => {
+    const apps = grant.apps.map(ref=>selected(db,grant,ref.id));
+    return agendaCommand(db,grant,apps,data);
+  }, data.action !== "overview");
   if (data.action === "overview") return transact(db => overview(db,grant,object(data.pages ?? {})));
   if (data.action === "run") {
     requireThat(grant.launch, "Starting tasks is disabled", 403);

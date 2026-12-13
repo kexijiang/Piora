@@ -9,7 +9,7 @@ import style from "./calendar.module.css";
 export function Agenda() {
   const { c, lang, state, go } = useStudio();
   const [selection,select] = usePageState<{period?:AgendaPeriod;offset:number}>("agenda",{offset:0});
-  const { data, error, refresh } = useView<AgendaPage>("agenda",selection,30000);
+  const { data, error, refresh } = useView<AgendaPage>("agenda",selection,state.phone==="active" ? 3000 : 30000);
   if (!data) return error ? <Problem error={error} retry={refresh} /> : <Loading />;
   const apps = state.apps.filter(item=>!!item.agenda && !item.archived);
   const rows = data.rows.flatMap(row=>{

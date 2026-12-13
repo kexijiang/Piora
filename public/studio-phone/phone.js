@@ -76,14 +76,17 @@
   function end() {
     closed = true;
     token = claim = challenge = last = "";
-    latest = undefined;
+    latest = checked = undefined;
+    clearTimeout(toastTimer);
+    toast.textContent = "";
+    toast.hidden = true;
     remember(); clearTimeout(timer);
     if (sheet.open) sheet.close();
     sheet.replaceChildren();
     disconnect.hidden = true;
     connection.className = "";
     connection.textContent = "";
-    intro(t("已断开连接", "Link closed"), t("若要再次查看任务，请在电脑端重新配对。", "Pair again from your computer to see tasks."));
+    intro(t("已断开连接", "Link closed"), t("若要再次查看，请在电脑端重新配对。", "Pair again from your computer."));
   }
   function pair() {
     const section = intro(t("连接到电脑", "Link to your computer"),
@@ -216,6 +219,104 @@
     article.append(actions);
     return article;
   }
+  let checked;
+  async function changeAgenda(action,row) {
+    if (closed || busy) return;
+    busy=true;
+    if (sheet.open) sheet.querySelectorAll("button").forEach(b=>{b.disabled=true;});
+    try {
+      const result=await request({ action,appId:row.appId,id:row.id,revision:row.revision,permit:row.permit });
+      if (closed) return;
+      if (action==="complete") checked={appId:row.appId,permit:result.undo,title:row.title};
+      else {
+        checked=undefined;
+        flash(t("已撤销勾选","Check-off undone"));
+      }
+    } catch (error) {
+      if (!closed) {
+        if (action==="undo") checked=undefined;
+        flash(error.name==="Error" ? error.message : t("未收到回执，请核对清单。","No receipt. Check the list."));
+      }
+    } finally {
+      busy=false;
+      if (sheet.open) sheet.close();
+      sheet.replaceChildren();
+      if (!closed) { last=""; await poll(); }
+    }
+  }
+  function checkOff(row) {
+    if (busy || !row.permit || sheet.open || closed) return;
+    const heading=el("h2",t("确认完成这件事？","Mark this as done?"));
+    heading.id="agenda-heading";
+    const panel=el("div",undefined,"confirm-item");
+    const label=row.status || t("未选择","No status");
+    panel.append(el("p",row.app+" · "+row.day),el("strong",row.title),el("p",label+" → "+row.done));
+    const actions=el("div",undefined,"row");
+    actions.append(button(t("取消","Cancel"),()=>sheet.close()),
+      button(t("确认完成","Mark as done"),()=>changeAgenda("complete",row),"primary"));
+    sheet.replaceChildren(heading,panel,el("p",t("会同步修改电脑上的进度，替换这份清单的上一次撤销记录。",
+      "This updates progress on your computer and replaces the last undo in this list.")),actions);
+    sheet.setAttribute("aria-labelledby",heading.id);
+    sheet.showModal();
+  }
+  function drawAgenda(data) {
+    const editable=data.agenda==="complete";
+    const top=el("div",undefined,"top agenda-top"),title=el("div");
+    title.append(el("h1",t("我的日程","My agenda")),
+      el("p",t("电脑日期","Computer date")+" · "+data.today));
+    top.append(title,el("span",editable ? t("可勾选","Check-off") : t("只读","View only"),editable ? "badge done" : "badge"));
+    const periods=el("div",undefined,"periods");
+    periods.setAttribute("role","group");
+    periods.setAttribute("aria-label",t("选择日期范围","Select period"));
+    pages={period:data.active,offset:data.offset};
+    const go=async(period,offset=0)=>{
+      if (busy) return;
+      pages={period,offset};
+      await poll();
+      main.scrollIntoView({block:"start"});
+    };
+    for (const [key,label] of [["late",t("逾期","Overdue")],["today",t("今天","Today")],["week",t("未来 7 天","Next 7 days")]]) {
+      const tab=button(label,()=>go(key));
+      tab.setAttribute("aria-pressed",String(data.active===key));
+      tab.dataset.period=key;
+      tab.append(el("span",String(data.counts[key])));
+      periods.append(tab);
+    }
+    const nodes=[top,periods];
+    if (checked) {
+      const receipt=el("div",undefined,"checked");
+      const text=el("div");
+      text.setAttribute("role","status");
+      text.append(el("strong",t("已同步到电脑","Saved on computer")),el("p",checked.title));
+      receipt.append(text,button(t("撤销","Undo"),()=>changeAgenda("undo",checked)));
+      nodes.push(receipt);
+    }
+    for (const row of data.rows) {
+      const item=el("article",undefined,"agenda-item");
+      const content=el("div");
+      const info=el("div",undefined,"agenda-info");
+      info.append(el("span",row.day,data.active==="late" ? "overdue" : undefined),el("span",row.app));
+      const text=(row.title || t("未指定标题","Untitled")) + (row.clipped ? "…" : "");
+      content.append(info,el("h2",text));
+      if (row.status) content.append(el("span",row.status,"badge"));
+      item.append(content);
+      if (row.permit) {
+        const done=button(t("完成","Done"),()=>checkOff(row),"finish");
+        done.setAttribute("aria-label",t("完成","Done")+" · "+row.title);
+        item.append(done);
+      } else if (editable) content.append(el("p",t("请在电脑上核对完整标题。","Check the full title on your computer."),"meta"));
+      nodes.push(item);
+    }
+    if (!data.rows.length) nodes.push(el("div",t("这个时间段没有待办。","Nothing due in this period."),"empty"));
+    if (data.counts[data.active]>data.limit) {
+      const bar=el("div",undefined,"row paging");
+      bar.append(el("p",String(Math.floor(data.offset/data.limit)+1)+" / "+Math.ceil(data.counts[data.active]/data.limit)));
+      if (data.offset) bar.append(button(t("上一页","Previous"),()=>go(data.active,data.offset-data.limit),"muted"));
+      if (data.offset+data.limit<data.counts[data.active]) bar.append(button(t("下一页","Next"),()=>go(data.active,data.offset+data.limit),"muted"));
+      nodes.push(bar);
+    }
+    main.replaceChildren(...nodes);
+  }
   function overview(data) {
     latest = data;
     const signature = JSON.stringify(data);
@@ -223,7 +324,11 @@
     last = signature;
     disconnect.hidden = false;
     disconnect.textContent = t("断开", "Disconnect");
-    disconnect.onclick = async () => { try { await request({ action: "leave" }); } finally { end(); } };
+    disconnect.onclick = async () => {
+      try { await request({action:"leave"}); } catch { /* The computer may have closed the link first. */ }
+      finally { end(); }
+    };
+    if (data.agenda) return drawAgenda(data);
     const top = el("div", undefined, "top"), title = el("div");
     title.append(el("h1", t("我的任务", "My tasks")),
       el("p", zh ? "已连接 " + data.apps.length + " 个应用" : data.apps.length + " apps connected"));

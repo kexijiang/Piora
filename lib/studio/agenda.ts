@@ -68,7 +68,12 @@ export function setAgenda(db: StudioDb, value: unknown) {
   return app;
 }
 
-export function agendaPage(db: StudioDb, now: number, period?: string, offset = 0): AgendaPage {
+export function agendaPage(db: StudioDb, now: number, period?: string, offset = 0, scope?: string[]): AgendaPage {
+  // Apply the optional app filter to counts and pagination as well as rows.
+  // An empty selection must never turn into a global view.
+  requireThat(!scope || (scope.length > 0 && scope.length <= 8),"Select one to eight applications");
+  const within = scope ? " AND d.app IN (" + scope.map(()=>"?").join(",") + ")" : "";
+  const ids = scope ?? [];
   const today = localDate(now);
   const last = shiftDay(today,7);
   const ranges = {
@@ -76,8 +81,8 @@ export function agendaPage(db: StudioDb, now: number, period?: string, offset = 
     today:{clause:"day = ?", args:[today]},
     week:{clause:"day > ? AND day <= ?", args:[today,last]},
   };
-  const count = (key: AgendaPeriod) => Number(db.prepare("SELECT count(*) AS n FROM agenda_due WHERE " +
-    ranges[key].clause).get(...ranges[key].args)?.n ?? 0);
+  const count = (key: AgendaPeriod) => Number(db.prepare("SELECT count(*) AS n FROM agenda_due d WHERE " +
+    ranges[key].clause + within).get(...ranges[key].args,...ids)?.n ?? 0);
   const counts = { late:count("late"), today:count("today"), week:count("week") };
   const active = period ? option(period,["late","today","week"] as const) : counts.today ? "today" : counts.late ? "late" : counts.week ? "week" : "today";
   const {clause,args} = ranges[active];
@@ -85,14 +90,15 @@ export function agendaPage(db: StudioDb, now: number, period?: string, offset = 
   const index = Math.min(integer(offset,0), Math.max(0,Math.ceil(counts[active]/limit)-1)*limit);
   const apps = new Map<string,StudioApp>();
   const rows = db.prepare("SELECT d.day,e.data FROM agenda_due d JOIN entries e ON d.entry=e.id AND d.app=e.app WHERE " +
-    clause + " ORDER BY d.day,d.entry LIMIT ? OFFSET ?").all(...args,limit,index).map(item => {
+    clause + within + " ORDER BY d.day,d.entry LIMIT ? OFFSET ?").all(...args,...ids,limit,index).map(item => {
     const row = unpack<Entry>(item);
     if (!apps.has(row.appId)) apps.set(row.appId,read<StudioApp>(db,"apps",row.appId));
     const app = apps.get(row.appId)!;
     requireThat(!app.archived && app.agenda && activeDate(app.agenda,row) === item.day,"agendaFields",409);
     return {
       appId:app.id, id:row.id, day:String(item.day), title:calendarTitle(row,app.agenda.title),
-      appRevision:app.revision, agendaRevision:app.agendaRevision!,
+      appRevision:app.revision, agendaRevision:app.agendaRevision!,entryRevision:row.revision,
+      ...(app.agenda.title && (row.values[app.agenda.title] ?? "").replace(/\s+/g," ").trim().length>140 && {clipped:true}),
       status:app.agenda.status ? row.values[app.agenda.status] : undefined,
     };
   });

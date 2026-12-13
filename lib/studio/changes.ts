@@ -57,7 +57,7 @@ export function undoInfo(db: StudioDb, appId: string): TableAction | undefined {
   const {key,type,count,at} = saved;
   return {key,type,count,at};
 }
-export function changeEntry(db: StudioDb, action: "entry.save" | "entry.delete" | "entry.move" | "entry.reschedule", data:Payload) {
+export function changeEntry(db: StudioDb, action: "entry.save" | "entry.delete" | "entry.move" | "entry.reschedule", data:Payload, origin?: "phone") {
   if (action === "entry.save" && !data.id && data.requestKey) requireNewRequest(db,"entries:" + id(data.requestKey));
   const app = editableApp(db,data);
   const before = data.id ? read<Entry>(db,"entries",id(data.id)) : undefined;
@@ -84,7 +84,7 @@ export function changeEntry(db: StudioDb, action: "entry.save" | "entry.delete" 
     const row = putEntry(db,{...before,updated:Date.now(),revision:before.revision+1,
       ...(before.fromTable ? {fromTable:{...before.fromTable,edited:true as const}} : {}),
       values:{...before.values,[field.name]:value}},app);
-    rememberChange(db,app,"move",[row],before);
+    rememberChange(db,app,origin === "phone" ? "phone" : "move",[row],before);
     return row;
   }
   return once(db,"entries",data,() => {

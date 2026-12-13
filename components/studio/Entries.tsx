@@ -139,7 +139,7 @@ export function Entries({ app, calendar, board, initialScope }: {
   };
   const filtered = !!(scope || q || choice || filter.from || filter.until);
   const filterBy = (patch:Partial<typeof filter>) => { setFilter(prior=>({...prior,...patch}));setPage(0); };
-  const { data, error, refresh } = useView<EntryPage>("entries", { id: app.id, offset: page * 100, ...conditions }, editing || importing ? 0 : 15000);
+  const { data, error, refresh } = useView<EntryPage>("entries", { id: app.id, offset: page * 100, ...conditions }, editing || importing ? 0 : app.agenda && state.phone === "active" ? 4000 : 15000);
   const exporter = useRequest();
   useEffect(() => {
     if (data && page > 0 && !data.rows.length) setPage(0);

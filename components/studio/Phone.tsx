@@ -7,7 +7,7 @@ import { post } from "./client";
 import { useRequest, useStudio } from "./state";
 import { engine, stamp } from "./labels";
 import { uses } from "./Forms";
-import { Button, Choice, CopyButton, Empty, Glyph, Heading, Loading, Notice, Problem, Title, s } from "./UI";
+import { Button, Choice, CopyButton, Empty, Glyph, Heading, Loading, Notice, Problem, Switcher, Title, s } from "./UI";
 import p from "./phone.module.css";
 
 function QR({ url, label }: { url: string; label: string }) {
@@ -67,10 +67,10 @@ function usePhone() {
       document.removeEventListener("visibilitychange", visible);
     };
   }, [refresh,link?.state]);
-  const act = (action: string, args?: object) => {
+  const act = (action: string, args?: object, onSuccess?: () => void) => {
     ++tick.current;
     void request.execute(signal => post<PhoneState>("phone." + action,args,signal),
-      next => { ++tick.current; set(next); fail(""); }, false).finally(() => update(r => r+1));
+      next => { ++tick.current; set(next); fail(""); onSuccess?.(); }, false).finally(() => update(r => r+1));
   };
   return { link, act, busy: request.busy, error: request.error || error, refresh: () => update(r => r+1) };
 }
@@ -80,6 +80,8 @@ function Connect() {
   const { link, act, busy, error, refresh } = usePhone();
   const [grants, grant] = useState<SharedApp[]>([]);
   const [host, choose] = useState("127.0.0.1");
+  const [section, chooseSection] = useState<"tasks"|"agenda">("tasks");
+  const [complete, allowComplete] = useState(false);
   const [control, setControl] = useState(false);
   const [launch, setLaunch] = useState(false);
   const [tools, setTools] = useState(false);
@@ -87,16 +89,28 @@ function Connect() {
   const active = link && link.state !== "off";
   const apps = state.apps.filter(a => !a.archived);
   const shared = active ? link.apps ?? [] : grants;
-  const resolved = apps.filter(a => shared.some(item => item.id === a.id && item.revision === a.revision));
+  const agenda = active ? !!link.agenda : section==="agenda";
+  const available = agenda ? apps.filter(app=>app.agenda) : apps;
+  const resolved = available.filter(a => shared.some(item => item.id === a.id && item.revision === a.revision &&
+    (!agenda || item.agendaRevision===a.agendaRevision)));
+  const missingFields = resolved.some(({agenda:a})=>!a?.title || !a.status || !a.done || a.status===a.title);
+  const entryRules = state.rules.filter(rule=>rule.enabled && rule.trigger.kind==="entries")
+    .filter(({trigger})=>trigger.kind==="entries" && resolved.some(a=>a.id===trigger.appId));
+  const canComplete = !missingFields && !!resolved.length && !entryRules.length;
+  function resetSelection() {
+    grant([]); setTools(false); setLaunch(false); setControl(false); allowComplete(false);
+  }
   const changed = resolved.length !== shared.length;
-  const needsTools = (control || launch) && resolved.some(a => uses(a.spec,"agent"));
+  const needsTools = !agenda && (control || launch) && resolved.some(a => uses(a.spec,"agent"));
   if (!link) return error ? <Problem error={error} retry={refresh} /> : <Loading />;
   if (!active && !apps.length) return <Empty icon="mobile" title={c("先创建一个可以在手机上使用的应用", "Create an app to use on your phone")}
     action={<Button variant="primary" icon="plus" onClick={() => go({ view: "new" })}>{c("新建应用", "New app")}</Button>}>
     {c("例如「每日复盘」，用手机填写进展，在电脑上看完整记录。", "Try Daily review. Enter progress on your phone and check the log on your computer.")}
   </Empty>;
   const usb = active ? !link.fingerprint : host === "127.0.0.1";
-  const permission = [
+  const permission = link.agenda ? link.agenda==="complete" ?
+    c("仅日程 · 查看、勾选和撤销最近一次勾选","Agenda only · View, complete and undo last check-off") :
+    c("仅日程 · 只读","Agenda only · Read only") : [
     c("查看任务状态和结果摘要", "View task status and result excerpts"),
     link.control && c("答复、暂停、继续和停止", "Reply, pause, resume and stop"),
     link.launch && c("发起新任务", "Start new tasks"),
@@ -105,8 +119,11 @@ function Connect() {
   return <div className={s.stack}>
     <Problem error={pickerError || error} retry={() => { setPickerError(""); refresh(); }} />
     {changed && <Notice warning>{c("所选应用已变更，请重新选择并配对。", "The app selection changed. Select again and reconnect.")}
-      {!active && <Button small onClick={() => grant([])}>{c("重新选择", "Reset selection")}</Button>}
+      {!active && <Button small onClick={resetSelection}>{c("重新选择", "Reset selection")}</Button>}
     </Notice>}
+    {!active && <Switcher label={c("共享内容","Share")} value={section} disabled={busy}
+      items={[["tasks",c("应用任务","App tasks")],["agenda",c("仅日程","Agenda only")]]}
+      onChange={value=>{ if (value!==section) { resetSelection(); chooseSection(value); }}}/>}
     {active ? <div className={s.split} data-phone-state={link.state}>
       <div className={s.box + " " + s.stack}>
         {link.state === "pairing" && <>
@@ -157,7 +174,9 @@ function Connect() {
       <aside className={s.stack}>
         <Heading>{c("授权范围", "Access")}</Heading>
         {resolved.map(a => <div key={a.id} className={s.line}><Glyph icon={a.spec.icon} /><strong>{a.spec.title}</strong><span className={s.meta}>v{a.revision}</span></div>)}
-        <p className={s.hint}>{permission}</p>
+        <p className={s.hint} data-phone-scope="">{permission}</p>
+        {agenda && <Notice>{c("不共享任务、表单和记录备注。更改任一所选应用的日程显示列会断开连接。",
+          "No runs, forms or entry notes. Changing the agenda columns disconnects this link.")}</Notice>}
         <div className={s.divider} />
         <div className={s.short}>
           <span className={s.meta}>{usb ? c("本机地址", "Local address") : c("局域网地址", "LAN address")}</span>
@@ -168,22 +187,32 @@ function Connect() {
       </aside>
     </div> : <div className={s.split} data-phone-state="off">
       <div className={s.stack}>
-        <Heading>{c("选择共享的应用", "Choose apps")} · {grants.length}/8</Heading>
+        <Heading>{agenda ? c("选择共享的日程","Choose calendars") : c("选择共享的应用", "Choose apps")} · {grants.length}/8</Heading>
+        {agenda && !available.length && <Empty icon="calendar" title={c("先把清单放到「今天」","Set up a list on Today first")}
+          action={<Button small onClick={()=>go({view:"apps"})}>{c("我的应用","My apps")}</Button>}>
+          {c("打开带日期的应用，在「记录 → 日历」选择日期、标题和完成条件，再开启「今天」显示。",
+            "Open a dated app, go to Records → Calendar and choose which dates and titles to show on Today.")}
+        </Empty>}
         <div className={s.list}>
-          {apps.map(app => {
+          {available.map(app => {
             const checked = grants.some(item => item.id === app.id);
             return <div key={app.id} className={s.item}>
               <Choice checked={checked} disabled={!checked && grants.length >= 8} onChange={yes => {
-                setTools(false);
-                grant(yes ? [...grants,{ id: app.id, revision: app.revision }] : grants.filter(g => g.id !== app.id));
+                setTools(false); allowComplete(false);
+                grant(yes ? [...grants,{ id: app.id, revision: app.revision,
+                  ...(agenda && {agendaRevision:app.agendaRevision}) }] : grants.filter(g => g.id !== app.id));
               }}>
-                <strong>{app.spec.title}</strong> <span className={s.meta}>v{app.revision} · {engine(app.spec,c)}</span>
-                <span className={s.hint} style={{ display: "block" }}>{app.spec.description}</span>
+                <strong>{app.spec.title}</strong> <span className={s.meta}>v{app.revision}{!agenda && " · "+engine(app.spec,c)}</span>
+                <span className={s.hint} style={{ display: "block" }}>{agenda && app.agenda ?
+                  [app.agenda.title || c("不显示标题","Titles off"),app.agenda.date,app.agenda.status && app.agenda.status+" → "+app.agenda.done]
+                    .filter(Boolean).join(" · ") : app.spec.description}</span>
               </Choice>
             </div>;
           })}
         </div>
-        <Notice>{c("共享所选版本的任务状态和最终结果摘要，内容可能包含个人资料。允许答复后还会显示待回答的问题。编辑或归档任一共享应用都会断开本次连接。", "Shares task status and final result excerpts from these versions. These can contain personal data. Reply access also shows pending questions. Editing or archiving any shared app disconnects this link.")}</Notice>
+        {agenda ? <Notice>{c("手机只看所选清单中的逾期、今天和未来七天。共享清单名、事项标题（前 140 字）、日期和进度，含之前的记录和以后新增的事项。不会共享其他列、任务和记录备注。请核对标题列。",
+          "Share only selected overdue, today and next seven days. List names, titles (first 140 characters), dates and progress include existing and new entries. No other columns, tasks or entry notes. Check the title field.")}</Notice> :
+        <Notice>{c("共享所选版本的任务状态和最终结果摘要，内容可能包含个人资料。允许答复后还会显示待回答的问题。编辑或归档任一共享应用都会断开本次连接。", "Shares task status and final result excerpts from these versions. These can contain personal data. Reply access also shows pending questions. Editing or archiving any shared app disconnects this link.")}</Notice>}
       </div>
       <aside className={s.box + " " + s.stack}>
         <Heading>{c("连接与权限", "Connection and access")}</Heading>
@@ -197,14 +226,24 @@ function Connect() {
           c("只在所选局域网地址临时提供加密连接。请使用可信的私人网络。", "A temporary HTTPS link on this address. Use a trusted private network.")}</p>
         <div className={s.divider} />
         <h3>{c("默认只读，可另外允许", "Read-only by default")}</h3>
+        {agenda ? <>
+          <Choice checked={canComplete && complete} disabled={!canComplete || busy} onChange={allowComplete}>
+            {c("允许勾选完成和撤销最近一次勾选","Allow check-off and undoing the latest check-off")}
+          </Choice>
+          {missingFields && <Notice>{c("请先在日历里分别选择标题和进度列，指定代表完成的选项。","Choose separate title and progress fields and a done value in Calendar.")}</Notice>}
+          {!!entryRules.length && <Notice warning>{c("有规则会在记录变化时运行，只能以只读方式共享。","Entry rules are active. Read only for these calendars.")} {entryRules.map(r=>r.name).join("、")}</Notice>}
+          {canComplete && complete && <Notice warning>{c("确认勾选后会修改这条记录的进度，并替换该清单上一次可撤销的操作。其他列不会改动。","A confirmed check-off changes only the progress field. It replaces the previous undo in that list.")}</Notice>}
+        </> : <>
         <Choice checked={control} onChange={yes => { setControl(yes); setTools(false); }}>{c("答复、暂停、继续和停止任务", "Reply, pause, resume and stop tasks")}</Choice>
         <Choice checked={launch} onChange={yes => { setLaunch(yes); setTools(false); }}>{c("发起新任务", "Start new tasks")}</Choice>
         {launch && <Notice warning>{c("手机会看到所选应用的表单默认值。", "Your phone can see form defaults.")}</Notice>}
         {needsTools && <Notice warning>
           <Choice checked={tools} onChange={setTools}>{c("允许手机输入交给智能体。它能按桌面权限使用项目工具，包括修改文件。工具审批仍在电脑上处理。", "Allow mobile input to reach agents. Agents can use project tools, including file edits, subject to desktop permissions. Tool approvals stay on the computer.")}</Choice>
         </Notice>}
+        </>}
         <Button variant="primary" icon="link" disabled={!grants.length || changed || busy || (needsTools && !tools)} data-start-phone=""
-          onClick={() => act("start", { host, apps: grants, control, launch, tools: needsTools && tools, language: lang })}>
+          onClick={() => act("start", { host, apps: grants, language: lang, ...(agenda ?
+            {agenda:complete && canComplete ? "complete" : "view"} : {control,launch,tools:needsTools && tools}) },resetSelection)}>
           {c("开始配对", "Start pairing")}
         </Button>
       </aside>

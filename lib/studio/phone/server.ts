@@ -30,13 +30,15 @@ export function idlePhone(): PhoneState {
 }
 export function parseGrant(raw: unknown): PhoneOptions {
   const data = object(raw);
+  const agenda = data.agenda === undefined ? undefined : option(data.agenda,["view","complete"] as const);
+  requireThat(!agenda || !(data.control || data.launch || data.tools), "Choose either tasks or agenda",403);
   const apps = array(data.apps, 8, v => {
     const app = object(v);
-    return { id: id(app.id), revision: integer(app.revision) };
+    return { id: id(app.id), revision: integer(app.revision), ...(agenda && {agendaRevision:integer(app.agendaRevision)}) };
   });
   requireThat(apps.length && new Set(apps.map(app => app.id)).size === apps.length, "Select one to eight applications");
   return {
-    host: option(data.host, hosts()), apps, control: data.control === true, launch: data.launch === true,
+    host: option(data.host, hosts()), apps, ...(agenda && {agenda}), control: data.control === true, launch: data.launch === true,
     language: option(data.language, ["zh-CN", "en"] as const), tools: data.tools === true,
   };
 }
@@ -161,7 +163,7 @@ export class PhoneLink {
       ...idlePhone(), state, url: this.origin + "/", expires: this.expires, fingerprint: this.fingerprint,
       forwarded: !!this.removeForward,
       code: state === "pairing" ? this.pin : undefined, challenge: this.challenge,
-      control: this.grant.control, launch: this.grant.launch, tools: this.grant.tools, apps: this.grant.apps,
+      agenda: this.grant.agenda, control: this.grant.control, launch: this.grant.launch, tools: this.grant.tools, apps: this.grant.apps,
     };
   }
   close() {
@@ -229,7 +231,7 @@ export class PhoneLink {
     }
     const minute = Math.floor(Date.now() / 60_000);
     if (minute !== this.minute) { this.minute = minute; this.launches = this.requests = 0; }
-    requireThat(++this.requests <= 120 && (data.action !== "run" || ++this.launches <= 30), "Please wait a minute", 429);
+    requireThat(++this.requests <= 120 && (!["run","complete","undo"].includes(String(data.action)) || ++this.launches <= 30), "Please wait a minute", 429);
     requireThat(this.valid(), "Disconnected", 403);
     send(phoneCommand(this.grant, data, this.runner));
   }

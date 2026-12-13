@@ -81,12 +81,12 @@ export interface AgendaPage {
   limit: number;
   rows: {
     appId: string; id: string; title: string; day: string; status?: string;
-    appRevision: number; agendaRevision: number;
+    appRevision: number; agendaRevision: number; entryRevision: number; clipped?: boolean;
   }[];
 }
 export interface CalendarDay { day: string; count: number; title: string }
 export interface StudioApp extends AppVersion {
-  /** Local home preferences never enter exported apps, tasks or the phone. */
+  /** Home preferences are local. A separate temporary phone grant can expose a narrow agenda projection. */
   agenda?: Agenda;
   agendaRevision?: number;
   insight?: import("./insight-options.ts").InsightSettings;
@@ -126,7 +126,7 @@ export interface EntryPage {
 }
 export interface TableAction {
   key: string;
-  type: "create" | "edit" | "delete" | "import" | "move";
+  type: "create" | "edit" | "delete" | "import" | "move" | "phone";
   count: number;
   at: number;
 }

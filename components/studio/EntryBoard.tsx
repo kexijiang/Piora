@@ -89,7 +89,7 @@ export function UndoEntry({ app, change, refresh }: {app:StudioApp;change:TableA
   const {c,lang,toast} = useStudio();
   const request = useRequest();
   const name = {
-    import:c("导入","Import"),move:c("移动","Move"),delete:c("删除","Delete"),edit:c("修改","Edit"),create:c("添加","Add"),
+    phone:c("手机勾选","Checked off on phone"),import:c("导入","Import"),move:c("移动","Move"),delete:c("删除","Delete"),edit:c("修改","Edit"),create:c("添加","Add"),
   }[change.type];
   function submit(discard=false) {
     void request.execute(signal=>post(discard ? "entry.forget":"entry.undo",{

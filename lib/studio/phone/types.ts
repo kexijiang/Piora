@@ -1,4 +1,4 @@
-export interface SharedApp { id: string; revision: number; epoch?: number }
+export interface SharedApp { id: string; revision: number; epoch?: number; agendaRevision?: number }
 export interface PhoneOptions {
   host: string;
   apps: SharedApp[];
@@ -6,6 +6,10 @@ export interface PhoneOptions {
   launch: boolean;
   tools?: boolean;
   language: "zh-CN" | "en";
+  /** A separate grant. In this mode no task endpoints or summaries are exposed. */
+  agenda?: "view" | "complete";
+  /** Created in memory by bindPhone. Never accepted from clients or included in status. */
+  agendaSecret?: string;
 }
 export type PhoneState = {
   state: "off" | "pairing" | "pending" | "active";
@@ -21,4 +25,5 @@ export type PhoneState = {
   launch?: boolean;
   tools?: boolean;
   apps?: SharedApp[];
+  agenda?: PhoneOptions["agenda"];
 };
