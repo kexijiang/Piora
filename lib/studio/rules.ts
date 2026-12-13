@@ -1,3 +1,4 @@
+import { holdBatches } from "./batches/gate.ts";
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -153,6 +154,7 @@ export async function enableRule(raw: unknown, now = Date.now(), inspect: Observ
     requireThat(active.length < 50, "Up to 50 active rules");
     checkChain(draft, active);
     if (trigger.kind === "completed") validateRelay(db,latest,trigger);
+    if (trigger.kind === "completed" || trigger.kind === "entries") holdBatches(db,trigger.appId);
     return save(db, draft);
   });
 }

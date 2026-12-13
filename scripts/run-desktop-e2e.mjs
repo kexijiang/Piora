@@ -39,6 +39,7 @@ import { studioData } from './desktop-e2e/scenarios/studio-data.mjs';
 import { studioDocuments } from './desktop-e2e/scenarios/studio-documents.mjs';
 import { studioTable } from './desktop-e2e/scenarios/studio-table.mjs';
 import { studioPhoneCalendar, studioAndroidCalendar } from './desktop-e2e/scenarios/studio-phone-calendar.mjs';
+import { studioBatch } from './desktop-e2e/scenarios/studio-batch.mjs';
 import { studioConsent } from './desktop-e2e/scenarios/studio-consent.mjs';
 import { studioExtract } from './desktop-e2e/scenarios/studio-extract.mjs';
 import { studioInsight } from './desktop-e2e/scenarios/studio-insight.mjs';
@@ -52,7 +53,7 @@ import { studioHandoff } from './desktop-e2e/scenarios/studio-handoff.mjs';
 const scenarios = [sendPredictionNavigation, companionScaling, settingsTheme, stopShell, stopBash, desktopExtensions, browserHome, browserPersistence, browserMenu, browserMenuNative, browserMenuAppearance, browserLogin, browserUpload, browserSettings, harmonyMirror, companionPanel, harmonyLogs, planGoal, usageDashboard, identityAgents, subagents, subagentsReal, chatContextMenu, chatHistoryFull, workspaceIssueFixes, worktreeChatLayout];
 
 scenarios.push(browserSessionNavigation, workspaceAppearance, trashRestore, activityView, chatTimelineNavigation, speechManualImport, intelligentUi);
-scenarios.push(studio, studioAndroid, studioAndroidPicker, studioFlow, studioModel, studioInterface, studioData, studioDocuments, studioTable, studioStart, studioOnboard, studioInsight, studioExtract, studioConsent, studioPhoneCalendar, studioAndroidCalendar, studioHandoff, studioCalendar, studioRelay, studioCollect);
+scenarios.push(studio, studioAndroid, studioAndroidPicker, studioFlow, studioModel, studioInterface, studioData, studioDocuments, studioTable, studioStart, studioOnboard, studioInsight, studioExtract, studioConsent, studioBatch, studioPhoneCalendar, studioAndroidCalendar, studioHandoff, studioCalendar, studioRelay, studioCollect);
 
 export function parseOptions(args) {
   const options = { scenario: 'settings-theme' };

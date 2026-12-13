@@ -19,7 +19,7 @@ function column(i: number): string {
 }
 const letters = Array.from({length:128},(_,i)=>column(i));
 
-function cellValue(raw: string, numeric: boolean): string | number {
+export function cellValue(raw: string, numeric: boolean): string | number {
   // Preserve codes, precision beyond Excel's 15 significant digits, and
   // text beginning with = + - @. No imported content ever becomes a formula.
   if (numeric && /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(raw) &&
@@ -35,7 +35,7 @@ function cell(value: string | number, row:number, col:number) {
   return base+' t="inlineStr"><is><t xml:space="preserve">'+content+'</t></is></c>';
 }
 
-type Row = (string | number)[];
+export type Row = (string | number)[];
 function sheet(header: string[], rows: Row[], widths: number[], autoFilter: boolean) {
   const last = rows.length+1, dim = 'A1:'+letters[header.length-1]+last;
   const columns = widths.map((n,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+n+'" customWidth="1"/>');
@@ -81,9 +81,15 @@ export function excelFile(app:StudioApp,data:EntryPage,zh:boolean,signal?:AbortS
     ...(data.invalidTotals ?? []).map(name=>[name,"",c("非数值不计入汇总","Non-numeric entries excluded")]),
     ...data.groups.map(g=>[g.label,g.count,(g.count/data.count*100).toFixed(1)+"%"]),
   ];
+  return workbookFile(zh ? "记录" : "Entries",header,rows,widths,summary,zh,signal);
+}
+
+/** Sheet names are fixed by Piora. User content is limited to passive cells. */
+export function workbookFile(first:"记录"|"Entries"|"结果"|"Results",header:string[],rows:Row[],widths:number[],summary:Row[],zh:boolean,signal?:AbortSignal) {
+  const c=(cn:string,en:string)=>zh ? cn : en;
   const workbook = '<workbook xmlns="'+main+'" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'+
     '<bookViews><workbookView activeTab="0"/></bookViews><sheets>'+
-    '<sheet name="'+c("记录","Entries")+'" sheetId="1" r:id="rId1"/>'+
+    '<sheet name="'+first+'" sheetId="1" r:id="rId1"/>'+
     '<sheet name="'+c("汇总","Summary")+'" sheetId="2" r:id="rId2"/></sheets></workbook>';
   return packageOffice("xl/workbook.xml",{
     "xl/workbook.xml":["spreadsheetml.sheet.main",workbook],

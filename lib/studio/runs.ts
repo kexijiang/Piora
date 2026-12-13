@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { canStart, dispatchable } from "./batches/gate.ts";
 import { requireSources } from "./library.ts";
 import { appVersion, recordStep } from "./catalog.ts";
 import { matches } from "./conditions.ts";
@@ -24,6 +25,7 @@ export function recentRuns(db: StudioDb, limit = 60, appId?: string, offset = 0,
   options: { parent?: string; origin?: Origin; query?: string } = {}): RunSummary[] {
   const args = [...appId ? [id(appId)] : [], ...ruleId ? [id(ruleId)] : []];
   let where = runFilters[filter] + (appId ? " AND app=?" : "") + (ruleId ? " AND rule=?" : "");
+  if (filter==="queued") where += " AND "+dispatchable;
   if (options.parent) {
     where += " AND id IN (SELECT child FROM run_links WHERE parent=?)";
     args.push(id(options.parent));
@@ -45,17 +47,20 @@ export function recentRuns(db: StudioDb, limit = 60, appId?: string, offset = 0,
   const order = filter==="review"
     ? "CASE state WHEN 'waiting' THEN 1 WHEN 'interrupted' THEN 2 WHEN 'paused' THEN 3 ELSE 4 END, updated ASC,id ASC"
     : filter==="queued" ? "updated ASC,id ASC" : "updated DESC,id DESC";
-  return all<RunSummary>(db, "SELECT brief AS data FROM runs WHERE " + where + " ORDER BY " + order + " LIMIT ? OFFSET ?",
+  const brief = "CASE WHEN state='queued' AND NOT "+dispatchable+
+    " THEN json_set(brief,'$.batchBlocked',json('true')) ELSE brief END";
+  return all<RunSummary>(db, "SELECT "+brief+" AS data FROM runs WHERE " + where + " ORDER BY " + order + " LIMIT ? OFFSET ?",
     ...args, integer(limit, 1, 100), integer(offset, 0));
 }
 export function getRun(db: StudioDb, key: string): Run {
   return read<Run>(db, "runs", id(key));
 }
-export function admit(db: StudioDb, request: RunRequest, origin: Origin = "manual", event?: { id: string; text: string; relay?: Relay }, now = Date.now()): Run {
+export function admit(db: StudioDb, request: RunRequest, origin: Origin = "manual", event?: { id: string; text: string; relay?: Relay },
+  now = Date.now(), batch?: Run["batch"]): Run {
   const reqKey = origin + ":" + id(request.key);
   requireNewRequest(db,reqKey);
   const fingerprint = createHash("sha256").update(JSON.stringify([request.appId, request.revision, request.inputs,
-    ...(request.handoff ? [request.handoff] : [])])).digest("hex");
+    ...(request.handoff ? [request.handoff] : []), ...(batch ? [batch] : [])])).digest("hex");
   const existing = db.prepare("SELECT fingerprint,data FROM runs WHERE request=?").get(reqKey);
   if (existing) {
     requireThat(existing.fingerprint === fingerprint, "This action was already submitted with different inputs", 409);
@@ -69,6 +74,7 @@ export function admit(db: StudioDb, request: RunRequest, origin: Origin = "manua
   if (event?.relay) requireThat(origin === "trigger" && request.handoff,"handoffFieldInvalid");
   const run: Run = {
     id: randomUUID(), app: appVersion(app), inputs, origin,
+    ...(batch ? {batch} : {}),
     ...(event ? { ruleId: event.id, event: event.text } : {}),
     state: event?.relay?.mode === "review" ? "paused" : "queued", cursor: 0, attempts: [], started: now, updated: now, revision: 1,
     ...(event?.relay ? {relay:event.relay, ...(event.relay.mode === "review" ? {reason:"relayReview"} : {})} : {}),
@@ -96,7 +102,7 @@ export function usedBudget(run: Run) {
 }
 export function claim(db: StudioDb, key: string, owner: string, now = Date.now()): Run | undefined {
   const run = getRun(db, key);
-  if (run.state !== "queued") return;
+  if (run.state !== "queued" || (run.batch && !canStart(db,key))) return;
   let step = run.app.spec.steps[run.cursor];
   // Resolve branches on the frozen inputs and previous checkpoints inside the
   // claim transaction. A skipped action gets no lease, side effect or budget.
@@ -187,7 +193,7 @@ export function recover(db: StudioDb, now = Date.now()) {
   return stale.length;
 }
 export function queue(db: StudioDb) {
-  return db.prepare("SELECT id FROM runs WHERE state='queued' ORDER BY updated ASC LIMIT 10").all().map(r => String(r.id));
+  return db.prepare("SELECT id FROM runs WHERE state='queued' AND "+dispatchable+" ORDER BY updated ASC LIMIT 10").all().map(r => String(r.id));
 }
 
 /** Full profile imports move between hosts. Local restarts continue to use the lease recovery path. */
@@ -211,7 +217,7 @@ export function control(db: StudioDb, key: string, revision: number, action: Con
   const run = getRun(db, key);
   stamp(revision, run.revision);
   requireThat(!terminal(run.state), "This task has finished", 409);
-  requireThat(!viaPhone || !run.relay && action !== "approve","relayReviewRequired",403);
+  requireThat(!viaPhone || !run.batch && !run.relay && action !== "approve","relayReviewRequired",403);
   if (action === "approve") {
     reviewResult(db,run,answer,now);
   } else if (action === "cancel") {
@@ -223,6 +229,7 @@ export function control(db: StudioDb, key: string, revision: number, action: Con
     run.state = "cancelled";
     delete run.pauseRequested;
   } else if (action === "pause" && (run.state === "running" || run.state === "queued")) {
+    if (run.batch && run.state==="queued") requireThat(canStart(db,key),"batchHeld",409);
     if (run.state === "running") {
       // Pin the existing expiry. A late UI request must never renew a lost worker's lease.
       const worker = db.prepare("SELECT owner,lease FROM runs WHERE id=? AND lease>?").get(key,now);

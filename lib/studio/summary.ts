@@ -12,6 +12,7 @@ export function summary(run: Run, includeSession = true): RunSummary {
   return {
     id, started, updated, cursor, origin, state, ruleId, revision, reason, appId: app.id,
     ...(agentSession ? { agentSession } : {}),
+    ...(run.batch ? {batch:run.batch} : {}),
     ...(run.relay ? {relay:true} : {}),
     ...(skipped.length ? {skipped} : {}),
     title: app.spec.title, icon: app.spec.icon, step: app.spec.steps[cursor]?.title ?? "",

@@ -4,6 +4,9 @@ import { getAgentRuntimeProfile } from "../agent-runtime-profile.ts";
 import { readDirectory, requireIdentity } from "../identities/store.ts";
 import { PI_DESKTOP_TOKEN_HEADER, isValidDesktopToken } from "../web-auth.ts";
 import { agendaDetail, agendaPage, setAgenda } from "./agenda.ts";
+import { changeBatch, startBatch } from "./batches/actions.ts";
+import { previewBatch } from "./batches/preview.ts";
+import { batchList, batchPage, reviewCount } from "./batches/queries.ts";
 import { appList, setFlag, versions } from "./catalog.ts";
 import { changeEntry, saveApp, undoChange } from "./changes.ts";
 import { importEntries } from "./import-entries.ts";
@@ -42,9 +45,11 @@ function overview(db: StudioDb, request: Request): StudioState {
   now.setHours(0, 0, 0, 0);
   const day = db.prepare("SELECT count(*) AS count, sum(state='completed') AS completed FROM runs WHERE updated>=?").get(now.getTime());
   const attention = db.prepare("SELECT count(*) AS count FROM runs WHERE state IN ('paused','waiting','failed','interrupted')").get();
+  const held = reviewCount(db);
   const identities = readDirectory().identities.filter(p => !p.archived)
     .map(({ id, name, specialty }) => ({ id, name, specialty }));
   return {
+    ...(held ? {batchReview:{count:held,recent:batchList(db,0,true,4)}} : {}),
     desktop: desktop(request), phone: desktop(request) ? phoneState() : undefined,
     apps: appList(db), identities, rules: listRules(db).map(rule => describeQueue(db,rule)), sources: sources(db), runs: recentRuns(db, 20).map(homeRun),
     // A backlog of failed or newly queued jobs must not hide a live approval.
@@ -55,7 +60,7 @@ function overview(db: StudioDb, request: Request): StudioState {
     ].map(homeRun),
     today: {
       date: localDate(now.getTime()),
-      count: Number(day?.count || 0), completed: Number(day?.completed || 0), attention: Number(attention?.count ?? 0),
+      count: Number(day?.count || 0), completed: Number(day?.completed || 0), attention: Number(attention?.count ?? 0)+held,
       ...todayUsage(db,now.getTime()),
     },
   };
@@ -95,9 +100,11 @@ export async function studioView(request: Request) {
     case "badge":
       if (!existsSync(databasePath())) return { waiting: 0 };
       return {
-        ...transact(db => db.prepare("SELECT count(*) AS waiting FROM runs WHERE state IN ('waiting','paused','interrupted','failed')").get()),
+        waiting: transact(db=>reviewCount(db)+Number(db.prepare("SELECT count(*) AS n FROM runs WHERE state IN ('waiting','paused','interrupted','failed')").get()?.n)),
         phone: desktop(request) ? phoneState() : undefined,
       };
+    case "batch": return transact(db => batchPage(db,key()));
+    case "batches": return transact(db=>batchList(db,integer(Number(params.get("offset") || "0"),0),params.get("held")==="1"));
     case "agenda": return transact(db => agendaPage(db,Date.now(),params.get("period") || undefined,integer(Number(params.get("offset") || "0"),0)));
     case "agenda.entry": return transact(db => agendaDetail(db,key(),id(params.get("app")),
       integer(Number(params.get("revision"))),integer(Number(params.get("version")))));
@@ -190,6 +197,19 @@ export async function studioAction(request: Request, raw: unknown) {
     case "table.sheet": return sheetAction(input);
     case "table.preview": return createTable(input,false);
     case "table.create": return createTable(input,true);
+    case "batch.preview": return transact(db=>previewBatch(db,input,desktop(request)));
+    case "batch.start": {
+      const page=write(db=>startBatch(db,input,desktop(request)));
+      studioRuntime().wake();
+      return page;
+    }
+    case "batch.control": {
+      const {page,cancel}=write(db=>changeBatch(db,input,desktop(request)));
+      const runtime=studioRuntime();
+      for (const key of cancel) runtime.cancel(key);
+      runtime.wake();
+      return page;
+    }
     case "run.start": {
       const run = write(db => {
         const app = checkApp(db, input.appId, request);

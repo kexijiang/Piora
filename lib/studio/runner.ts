@@ -87,7 +87,9 @@ export class StudioRunner {
             console.error("[studio] claim:", errorText(error));
             continue;
           }
-          if (!run) continue;
+          // Claim may have quietly completed a chain of conditional steps.
+          // Rescan, including the next eligible row, even without execute().
+          if (!run) { this.wake(); continue; }
           const controller = new AbortController();
           this.active.set(run.id, controller);
           void this.execute(run, owner, controller).catch(error => console.error("[studio] checkpoint:", errorText(error)))

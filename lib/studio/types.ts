@@ -204,6 +204,7 @@ export interface Relay {
   edited?: boolean;
 }
 export interface Run {
+  batch?: import("./batches/contracts.ts").BatchTag;
   /** Kept on the child even when the original receipt is later removed. */
   relay?: Relay;
   /** An answer to a normal desktop run may also come from a paired phone. */
@@ -225,8 +226,10 @@ export interface Run {
   extraBudget?: number;
   reason?: string;
 }
-export interface RunSummary extends Pick<Run, "id" | "state" | "origin" | "cursor" | "started" | "updated" | "revision" | "reason" | "ruleId"> {
+export interface RunSummary extends Pick<Run, "id" | "state" | "origin" | "cursor" | "started" | "updated" | "revision" | "reason" | "ruleId" | "batch"> {
   appId: string;
+  /** Read projection for an unstarted row behind a release gate or another task. */
+  batchBlocked?: boolean;
   skipped?: number[];
   relay?: boolean;
   /** Correlate an active chat with its owning Studio run on the desktop only. */
@@ -315,6 +318,7 @@ export interface RemovalImpact {
   token: string;
 }
 export interface StudioState {
+  batchReview?: { count:number; recent:import("./batches/contracts.ts").BatchHeader[] };
   apps: StudioApp[];
   sources: Source[];
   runs: RunSummary[];
@@ -342,6 +346,7 @@ export interface RelatedRun extends Pick<RunSummary,"id" | "title" | "state" | "
   verbatim: boolean;
 }
 export interface RunDetail extends Run {
+  batchBlocked?: boolean;
   parent?: RelatedRun;
   children?: RelatedRun[];
   moreChildren?: boolean;

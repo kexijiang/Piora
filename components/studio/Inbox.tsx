@@ -5,6 +5,7 @@ import type { RunSummary } from "@/lib/studio/types";
 import { AliIcon } from "../AliIcon";
 import { usePageState, useStudio, useView } from "./state";
 import { Action, Button, Empty, Heading, Loading, Pager, Problem, Title, s } from "./UI";
+import { PendingBatches } from "./batches/List";
 import { RunList, SessionRows } from "./Tasks";
 
 export function HomeWork({work}:{work:ReturnType<typeof organizeWork>}) {
@@ -24,6 +25,7 @@ export function HomeWork({work}:{work:ReturnType<typeof organizeWork>}) {
       {!!approvals.length && <RunList list={approvals}/>}
       {!!chats.length && <SessionRows list={chats}/>}
       {!!review.length && <RunList list={review}/>}
+      <PendingBatches limit={2}/>
     </section>}
     {!!(running.length || active.length) && <section className={s.short}>
       <Heading actions={<Button variant="plain" small onClick={()=>go({view:"tasks"})}>
@@ -55,6 +57,7 @@ export function Inbox() {
       {!!linked.length && <RunList list={linked}/>}
       {!!waiting.length && <SessionRows list={waiting}/>}
     </section>}
+    <PendingBatches/>
     <section className={s.short}>
       <Problem error={error} retry={refresh}/>
       {!data && !error && <Loading/>}
@@ -64,7 +67,7 @@ export function Inbox() {
           "Replies come first. Within each state the oldest item comes first.")}</p>
         <RunList list={ready}/>
       </>}
-      {data && !ready.length && !error && (!live || page>0) && <Empty icon="list-check"
+      {data && !ready.length && !error && ((!live && !state.batchReview?.count) || page>0) && <Empty icon="list-check"
         title={page>0 ? c("本页已处理完","Nothing left on this page") : c("现在没有待处理事项","Nothing needs you right now")}
         action={page===0 && <Button small onClick={()=>go({view:"tasks"})}>{c("全部任务","All tasks")}</Button>}/>}
       <Pager page={page} more={data?.length===60} change={select}/>

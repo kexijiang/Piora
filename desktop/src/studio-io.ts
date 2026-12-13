@@ -16,7 +16,8 @@ export type StudioOfficeInput = {
   language: "zh-CN" | "en";
 } & (
   | { format: "docx"; includeSources: boolean }
-  | { format: "xlsx"; snapshot: number; count: number; params: string }
+  | { format: "xlsx"; batch: true; includeInputs: boolean }
+  | { format: "xlsx"; batch?: false; snapshot: number; count: number; params: string }
 );
 export type StudioSave = { name: string; text: string } | { name: string; office: StudioOfficeInput };
 export type StudioSaved = boolean | { error: string };
@@ -32,11 +33,13 @@ export function exportRequest(raw: unknown): StudioSave & {extension:string} {
     if (text !== undefined || office.format !== extension || !["docx","xlsx"].includes(extension) ||
       typeof office.id !== "string" || !/^[a-zA-Z0-9-]{1,128}$/.test(office.id) ||
       !Number.isSafeInteger(office.revision) || !["zh-CN","en"].includes(office.language) ||
-      (office.format === "xlsx" && (typeof office.params !== "string" || office.params.length>16384 ||
+      (office.format === "xlsx" && (office.batch === true ? typeof office.includeInputs !== "boolean" :
+        typeof office.params !== "string" || office.params.length>16384 ||
         !Number.isSafeInteger(office.snapshot) || !Number.isSafeInteger(office.count)))) throw new Error("Invalid Office export request");
     const source = { id:office.id,revision:office.revision,language:office.language };
     return { name:filename,extension,office:office.format === "docx"
       ? {...source,format:"docx",includeSources:office.includeSources === true}
+      : office.batch === true ? {...source,format:"xlsx",batch:true,includeInputs:office.includeInputs}
       : {...source,format:"xlsx",snapshot:office.snapshot,count:office.count,params:office.params} };
   }
   if (typeof text !== "string" || Buffer.byteLength(text) > 128 * 1024 * 1024) throw new Error("Invalid or oversized Studio export");

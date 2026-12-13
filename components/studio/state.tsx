@@ -33,6 +33,9 @@ export interface Draft {
 export type Page =
   | { view: Section }
   | { view: "inbox" }
+  | { view: "batch-new"; source:string; revision:number; conditions:Params; snapshot:number; count:number; page:number; filtered:boolean }
+  | { view: "batch"; id:string }
+  | { view: "batches"; held?:boolean }
   | { view: "capture"; seed: ContextSeed }
   | { view: "editor"; draft: Draft; prompt?: string }
   | { view: "new"; prompt?: string }

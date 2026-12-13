@@ -55,6 +55,12 @@ export function engine(spec: Blueprint, c: Copy) {
 }
 
 const codes: Record<string, [string, string]> = {
+  batchInvalid:["请选择 1 至 20 条不同的记录并检查每个输入栏。","Select 1–20 distinct records and check each mapped input."],
+  batchTooLarge:["这批文字太多，请减少条数或缩短文字。","Too much text. Try a smaller batch or shorter inputs."],
+  batchNeedsFields:["请选择带输入栏的应用。","Choose an app with form fields."],
+  batchEntryChanged:["选中的记录已经变化，请返回表格重新选择。","A selected entry changed. Return to the table and reselect."],
+  batchPreviewChanged:["输入、授权或进度已变化，请重新核对。","Inputs, grants or progress changed. Check again."],
+  batchHeld:["请在批次中处理等待放行的任务。","Open the batch to review a held task."],
   captureSize: ["原文和列定义过长。请减少文字或选用列较少的表格。","The source and columns are too long together. Shorten the text or use a smaller form."],
   captureLines: ["一次最多整理 40 条。请把文字分批粘贴。","Use at most 40 non-empty lines per batch."],
   captureColumn: ["本地按行整理需要文本列。","Local line splitting needs a text field."],

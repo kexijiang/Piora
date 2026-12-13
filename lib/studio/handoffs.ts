@@ -1,3 +1,4 @@
+import { canStart } from "./batches/gate.ts";
 import { read, unpack, type StudioDb } from "./database.ts";
 import type { Handoff, RelatedRun, Run, RunDetail, RunSummary } from "./types.ts";
 import { id, integer, object, requireThat, stamp, str } from "./validation.ts";
@@ -36,7 +37,8 @@ export function runDetail(db: StudioDb, key: string): RunDetail {
   const next = db.prepare("SELECT runs.brief AS data, field, verbatim FROM run_links JOIN runs ON runs.id=child WHERE parent=? " +
     "ORDER BY runs.updated DESC,runs.id DESC LIMIT 6").all(key);
   return {
-    ...run, ...(parent ? { parent: project(parent) } : {}),
+    ...run, ...(run.batch && run.state==="queued" && !canStart(db,key) ? {batchBlocked:true} : {}),
+    ...(parent ? { parent: project(parent) } : {}),
     ...(next.length ? { children: next.slice(0,5).map(project), moreChildren: next.length > 5 } : {}),
   };
 }

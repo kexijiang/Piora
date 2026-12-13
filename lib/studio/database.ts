@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { getRuntimeAgentDataDirectory } from "../runtime-home.ts";
 import { requireThat } from "./validation.ts";
+import { batchSchema } from "./batches/schema.ts";
 import { summary } from "./summary.ts";
 import type { Run } from "./types.ts";
 
@@ -24,7 +25,7 @@ const schema = [
   "PRAGMA user_version=1",
 ].join(";\n");
 
-const currentSchema = 11;
+const currentSchema = 12;
 
 // A date can be a historical field that becomes visible again when restoring
 // an older app definition. Record literal civil dates, never expressions or
@@ -129,6 +130,10 @@ function initialize(db: StudioDb, file: string) {
     // The time zone is chosen at read time. Index the instant, including
     // older imported records whose creation and update dates differ.
     db.exec("CREATE INDEX entry_created ON entries(app,json_extract(data,'$.created')); PRAGMA user_version=11");
+  }
+  if (found < 12) {
+    batchSchema(db);
+    db.exec("PRAGMA user_version=12");
   }
   db.exec("COMMIT");
 }

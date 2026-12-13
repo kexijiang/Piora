@@ -1,3 +1,4 @@
+import { holdBatches } from "./batches/gate.ts";
 import { randomUUID } from "node:crypto";
 import { all, read, type StudioDb } from "./database.ts";
 import { agendaWriter, matchingAgenda, rebuildAgenda } from "./agenda.ts";
@@ -17,6 +18,7 @@ function putApp(db: StudioDb, app: StudioApp) {
   return app;
 }
 function pauseRules(db: StudioDb, appId: string) {
+  holdBatches(db,appId);
   for (const rule of all<Rule>(db, "SELECT data FROM rules WHERE active=1 AND " +
     "(app=? OR (json_extract(data,'$.trigger.kind')='completed' AND json_extract(data,'$.trigger.appId')=?))",appId,appId)) {
     const next = { ...rule, revision: rule.revision + 1, enabled: false, issue: rule.appId === appId ? "appChanged" : "relaySourceChanged" };

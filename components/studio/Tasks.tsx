@@ -54,10 +54,11 @@ export function RunList({ list }: { list: RunSummary[] }) {
       <Glyph icon={run.icon} />
       <span className={s.grow + " " + s.short} style={{ gap: 2 }}>
         <strong className={s.cut}>{run.title}</strong>
-        <span className={s.cut + " " + s.meta}>{run.relay ? c("应用接力","Handoff") : origin(run.origin,c)} · {run.relay && run.preview ? run.preview : run.step || localError(run.preview,c) || (run.total+c(" 步"," steps"))}</span>
+        <span className={s.cut + " " + s.meta}>{run.batch ? c("批次 ","Batch ")+run.batch.position+"/"+run.batch.total : run.relay ? c("应用接力","Handoff") : origin(run.origin,c)} · {run.relay && run.preview ? run.preview : run.step || localError(run.preview,c) || (run.total+c(" 步"," steps"))}</span>
       </span>
       <div className={t.progress}><progress value={run.cursor} max={run.total} />{run.cursor}/{run.total}</div>
-      {run.reason==="relayReview" ? <span className={s.badge} data-status="waiting"><i />{c("待核对结果","Review result")}</span> :
+      {run.batchBlocked ? <span className={s.meta}>{c("等待轮到","In line")}</span> :
+        run.reason==="relayReview" ? <span className={s.badge} data-status="waiting"><i />{c("待核对结果","Review result")}</span> :
         wait ? <span className={s.badge} data-status="waiting"><i />{wait.kind === "approval" ? c("等你审批", "Approval needed") : c("对话待处理", "Check chat")}</span> :
         <Badge status={run.state} />}
       <span className={s.meta + " " + t.time}>{stamp(run.updated,lang)}</span>
@@ -108,9 +109,11 @@ export function Tasks() {
   const attention=state.today.attention+organizeWork(sessions,state.open).additional;
   const [app, set] = usePageState("filter-app","");
   return <div className={s.section}>
-    <Title title={c("任务", "Tasks")} actions={!!attention && <Button icon="list-check" onClick={()=>go({view:"inbox"})}>
+    <Title title={c("任务", "Tasks")} actions={<>
+      <Button icon="history" onClick={()=>go({view:"batches"})}>{c("运行批次","Batches")}</Button>
+      {!!attention && <Button icon="list-check" onClick={()=>go({view:"inbox"})}>
       {c("集中处理","Review queue")} · {attention}
-    </Button>} subtitle={c("原会话处理工具授权，应用任务保留每一步的结果和依据。", "Handle tool approvals in chat. App runs keep results and evidence at each step.")} />
+    </Button>}</>} subtitle={c("原会话处理工具授权，应用任务保留每一步的结果和依据。", "Handle tool approvals in chat. App runs keep results and evidence at each step.")} />
     <ActiveSessions />
     <section className={s.stack}>
       <Heading actions={<div style={{ maxWidth: 250 }}>
@@ -124,7 +127,7 @@ export function Tasks() {
   </div>;
 }
 
-function ActionBox({ run, refresh }: { run: Run; refresh: () => void }) {
+function ActionBox({ run, refresh }: { run: Task; refresh: () => void }) {
   const { c, openSession, sessions } = useStudio();
   const [answer, setAnswer] = usePageState("answer-"+run.id+"-"+run.cursor,"");
   const op = useRequest();
@@ -149,7 +152,9 @@ function ActionBox({ run, refresh }: { run: Run; refresh: () => void }) {
         <textarea aria-label={c("你的答复", "Your reply")} value={answer} rows={3} maxLength={4000} onChange={e => setAnswer(e.target.value)} />
       </label>
     </div>}
-    {active && <div className={s.short}>
+    {run.batchBlocked && <Notice>{c("这条记录按批次顺序等待。可打开批次查看前面的任务，或确认继续运行。",
+      "Waiting for preceding tasks or your review. Open the batch to check progress.")}</Notice>}
+    {active && !run.batchBlocked && <div className={s.short}>
       <h3>{run.pauseRequested ? c("将在当前步骤完成后暂停", "Pausing after this step") : run.app.spec.steps[run.cursor]?.title}</h3>
       {last?.sessionId && last.state === "running" && <div className={s.row}>
         <span className={s.hint}>{wait ? c("执行会话正在等你处理。请打开会话核对请求。", "The agent needs you. Check the request in its chat.") :
@@ -165,14 +170,15 @@ function ActionBox({ run, refresh }: { run: Run; refresh: () => void }) {
     <Problem error={op.error} retry={refresh} />
     <div className={s.row}>
       <Confirm variant="danger" icon="stop" disabled={op.busy} onConfirm={() => act("cancel")}
-        prompt={c("停止此任务？已产生的记录和外部改动会保留。", "Stop this task? Earlier entries and external changes will remain.")}>
+        prompt={run.batch ? c("仅停止这一条？已产生的改动会保留，后面已放行的任务会继续。","Stop this row only? Existing changes remain and released rows can continue.") :
+          c("停止此任务？已产生的记录和外部改动会保留。", "Stop this task? Earlier entries and external changes will remain.")}>
         {c("停止任务", "Stop task")}
       </Confirm>
       <span className={s.grow} />
       {run.state === "waiting" && <Button variant="primary" icon="check" disabled={op.busy || !answer.trim()} onClick={() => act("answer")}>
         {c("提交并继续", "Submit and continue")}
       </Button>}
-      {active && <Button disabled={op.busy || run.pauseRequested} icon="pause" onClick={() => act("pause")}>
+      {active && !run.batchBlocked && <Button disabled={op.busy || run.pauseRequested} icon="pause" onClick={() => act("pause")}>
         {run.state === "running" ? c("本步后暂停", "Pause after step") : c("暂停", "Pause")}
       </Button>}
       {run.state === "paused" && (run.reason === "budget" ?
@@ -272,7 +278,7 @@ export function RunDetail({ id,focus }: { id: string;focus?:TableOrigin }) {
   const checks = evidence.filter(p => p.kind === "command" || p.kind === "device" && p.label === "scenarioPassed" || p.kind === "local" && p.label === "fileChecked");
   return <div className={s.section} data-run-state={run.state}>
     <Title icon={spec.icon} title={spec.title} subtitle={<div className={s.row}>
-      <Badge status={run.reason==="relayReview" ? "waiting" : run.state} /><span>v{run.app.revision} · {run.relay ? c("应用接力","Handoff") : origin(run.origin,c)} · {stamp(run.started,lang,true)}</span>
+      {run.batchBlocked ? <span>{c("按顺序等待","In line")}</span> : <Badge status={run.reason==="relayReview" ? "waiting" : run.state} />}<span>v{run.app.revision} · {run.relay ? c("应用接力","Handoff") : origin(run.origin,c)} · {stamp(run.started,lang,true)}</span>
       <span>{run.cursor}/{spec.steps.length}{c(" 步", " steps")}</span>
       {!!skipped.length && <span>{c("跳过 ","Skipped ")}{skipped.length}</span>}
     </div>} actions={<>
@@ -282,6 +288,10 @@ export function RunDetail({ id,focus }: { id: string;focus?:TableOrigin }) {
       {current && <Button small icon="layout" onClick={() => go({ view: "app", id: current.id })}>{c("打开应用", "Open app")}</Button>}
     </>} />
     <Problem error={result.error} retry={result.refresh} />
+    {run.batch && <div className={s.shade+" "+s.row} data-task-batch="">
+      <span className={s.grow}>{c("批次任务","In batch")} · {run.batch.position} / {run.batch.total}</span>
+      <Button small icon="list-check" onClick={()=>go({view:"batch",id:run.batch!.id})}>{c("查看批次","Open batch")}</Button>
+    </div>}
     {run.relay && run.reason!=="relayReview" && <div className={s.hint} data-relay-receipt="">{relayLabel(run,c,lang)}</div>}
     {run.reason==="relayReview" && run.relay ? <ReviewRelay run={run} refresh={result.refresh} /> :
       !terminal(run.state) && <ActionBox key={run.cursor} run={run} refresh={result.refresh} />}

@@ -188,6 +188,11 @@ export function Entries({ app, calendar, board, initialScope }: {
       <Button icon="download" aria-expanded={exporting} disabled={!data?.count || text.trim()!==q || exporter.busy}
         onClick={() => showExport(!exporting)}>{c("导出表格", "Export table")}</Button>
       {!app.archived && !editing && !importing && <>
+        <Button icon="list-check" data-batch-start="" disabled={!data?.count || text.trim()!==q || !!error}
+          onClick={()=>data && go({view:"batch-new",source:app.id,revision:app.revision,conditions,
+            snapshot:data.snapshot,count:data.count,page,filtered:filtered || !!selection})}>
+          {c("批量运行","Run a batch")}
+        </Button>
         <Button icon="import" onClick={()=>showImport(true)}>{c("导入记录","Import entries")}</Button>
         <Button variant="primary" icon="plus" onClick={() => startEdit("new")}>{c("添加记录", "Add entry")}</Button>
       </>}
