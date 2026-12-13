@@ -43,7 +43,7 @@ npm run test:desktop:e2e -- --scenario studio --timeout-ms 900000 --step-timeout
 | `studio-collect` | 从聊天的多张表格选择行建看板，修正无效日期，按列导入已有清单，丢失回执后重试、日历核对、追溯高亮原行、撤销和粘贴带换行的表格 | 隔离会话和报告，模拟一次回执中断，390 像素桌面视口，不读取系统剪贴板 |
 | `studio-table` | 从多工作表文件建应用，隐藏数据不进入表格，保留编号、日期、数字，筛选后导出工作簿，清理时核对影响范围 | 预置 Excel，Windows 保存对话框 |
 | `studio-documents` | 批量读取 DOCX、XLSX、PDF 和一个不支持的文件，核对来源、失配编号、排版、导出、原文改变和删除 | 本机固定回复，Windows 保存对话框 |
-| `studio-model` | 生成与改写草稿、角色选模、预算暂停、取消与用量。打开原执行会话，通过桌面批准 PowerShell，运行隔离项目中的 Node 测试并核验实际证据 | 模型回复由本机服务提供，SDK、工具审批与命令实际执行 |
+| `studio-model` | 生成与改写草稿、角色选模、预算暂停、取消与用量。从「集中处理」打开原执行会话，通过桌面批准 PowerShell，返回原任务。检查未发送答复和隔离项目中 Node 测试的真实证据 | 模型回复由本机服务提供，SDK、工具审批与命令实际执行 |
 | `studio-android` | 桌面选择授权范围，手机发起、答复和查看结果，桌面核对记录，断开并验证旧连接失效 | 已授权 USB 的 Android 与 Chrome |
 | `studio-android-picker` | 在同一流程中使用 Windows 文件选择器指定 Android SDK 的 adb | 同上，另需 Win32 对话框 |
 

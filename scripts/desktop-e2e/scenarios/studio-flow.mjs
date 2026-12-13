@@ -102,7 +102,11 @@ export const studioFlow = {
       await button("原会话").click();
       await dialog().waitFor({state:"hidden"});
       await board.page().getByText(fixture.reply,{ exact:true }).waitFor();
-      await open();
+      await board.page().locator("[data-studio-resume]").click();
+      await dialog().locator("[data-page=source]").waitFor();
+      await button("原会话").waitFor();
+      assert.doesNotMatch(await dialog().innerText(),/PRIVATE_METADATA/);
+      await capture("02b-returned");
     });
     await step("link-project-and-reindex",async () => {
       await section("library");

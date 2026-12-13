@@ -12,7 +12,8 @@ export const studioModel = {
   scope:"Electron and Pi SDK using a loopback OpenAI-compatible provider with scripted replies, isolated profile, human permission mode",
   coverage:["malformed proposal rejection","natural language design and revision","model choice, budget and extension",
     "cancel in-flight SDK stream","extract from a chat","scoped Q&A with original citation",
-    "agent task, permission in the owning chat and a real PowerShell test"],
+    "app-run and approval deduplication in the review queue","agent task, permission in the owning chat and a real PowerShell test",
+    "return to the waiting run from the chat toolbar"],
   limits:["quality and availability of third-party models","credentials or payments","release package"],
   async prepare(context) {
     project = await studioProject(context);
@@ -26,7 +27,7 @@ export const studioModel = {
     });
     await context.reload();
     const board = await studioPage(context);
-    const { dialog, section, fill, capture, button, api, action, open } = board;
+    const { dialog, section, fill, capture, button, api, action } = board;
     const verify = () => assert.deepEqual(provider.failures,[]);
     const calls = kind => provider.calls.filter(r => r.kind === kind);
     let runId;
@@ -186,6 +187,17 @@ export const studioModel = {
         assert.equal(run.state,"running",JSON.stringify(run.attempts.at(-1)));
         return calls("terminal").length === 1;
       },"agent tool request");
+      await section("today");
+      const focus=dialog().locator("[data-home-attention]");
+      await focus.locator('[data-studio-run="'+runId+'"]').waitFor();
+      assert.equal(await focus.locator("[data-studio-chat]").count(),0);
+      await button("集中处理").click();
+      const inbox=dialog().locator("[data-studio-inbox]");
+      await inbox.locator('[data-studio-run="'+runId+'"]').waitFor();
+      assert.equal(await inbox.getByRole("button",{name:/项目巡检/}).count(),1);
+      assert.equal(calls("terminal-result").length,0);
+      await capture("06b-queue");
+      await inbox.locator('[data-studio-run="'+runId+'"]').click();
       await button("查看并接管").click();
       await dialog().waitFor({state:"hidden"});
       const approve = page.getByRole("button",{name:"允许本次",exact:true});
@@ -199,7 +211,11 @@ export const studioModel = {
       await waitUntil(() => { verify();return calls("terminal-result").length === 1; },"real proof.test.mjs result observed by SDK");
     });
     await step("distinguish-agent-proof",async () => {
-      await open();
+      await page.locator("[data-studio-resume]").click();
+      await dialog().locator("[data-page=run]").waitFor();
+      await state("waiting");
+      assert.equal(await button("提交并继续").isDisabled(),true);
+      await capture("07b-returned");
       await section("tasks");
       const task = dialog().locator('[data-studio-run="'+runId+'"]');
       await task.waitFor();
@@ -213,6 +229,10 @@ export const studioModel = {
       assert.deepEqual(proof.proofs.map(p => p.kind),["command","model"]);
       assert.equal(proof.proofs[0].label,"Node.js test suite");
       await fill("你的答复","已在原会话核对执行过程");
+      await button("打开应用").click();
+      await dialog().locator("[data-run-app]").waitFor();
+      await button("返回").click();
+      assert.equal(await dialog().getByLabel("你的答复",{exact:true}).inputValue(),"已在原会话核对执行过程");
       await action("run.control",button("提交并继续"));
       await state("completed");
       await dialog().getByText(/可核对的程序或设备检查/).waitFor();

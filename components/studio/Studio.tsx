@@ -13,6 +13,8 @@ import { Today, Catalog, Create, Capture } from "./Home";
 import { Editor } from "./Editor";
 import { AgendaEntry } from "./Agenda";
 import { AppPage } from "./AppPage";
+import { organizeWork } from "@/lib/studio/attention";
+import { Inbox } from "./Inbox";
 import { Tasks, RunDetail } from "./Tasks";
 import { Library, AddSource, ReadSource } from "./Library";
 import { Rules, RuleEditor } from "./Rules";
@@ -25,7 +27,7 @@ import layout from "./layout.module.css";
 function section(view: Page["view"]): Section {
   if (view === "usage" || view === "agenda-entry") return "today";
   if (view === "app" || view === "new" || view === "table" || view === "paste" || view === "collect" || view === "editor" || view === "capture" || view === "handoff") return "apps";
-  if (view === "run") return "tasks";
+  if (view === "run" || view === "inbox") return "tasks";
   if (view === "source" || view === "add-source") return "library";
   if (view === "rule") return "rules";
   return view;
@@ -44,6 +46,7 @@ function Screen({ page }: { page: Page }) {
     case "app": return <AppPage page={page} />;
     case "agenda-entry": return <AgendaEntry page={page} />;
     case "tasks": return <Tasks />;
+    case "inbox": return <Inbox />;
     case "run": return <RunDetail id={page.id} focus={page.focus} />;
     case "library": return <Library />;
     case "add-source": return <AddSource page={page} />;
@@ -65,7 +68,7 @@ function initialNavigation(request: HostProps["request"]) {
   return [visit({ view:request.section ?? "today" })];
 }
 
-export default function Studio({ request, close, sessions, settings, settingsOpen: suspended = false, jump, project, composerKey, insertQuote }: HostProps) {
+export default function Studio({ request, close, sessions, settings, suspendForChat, suspended = false, jump, project, composerKey, insertQuote }: HostProps) {
   const { locale } = useI18n();
   const lang = locale === "zh-CN" ? "zh-CN" : "en";
   const c: Copy = (zh, en) => lang === "zh-CN" ? zh : en;
@@ -98,7 +101,7 @@ export default function Studio({ request, close, sessions, settings, settingsOpe
     else close();
     setJumpError("");
   }
-  // Settings is a separate focus trap. Release the modal layer while retaining
+  // Settings and the chat need focus. Release the modal layer while retaining
   // this visit's in-memory drafts and scroll position, even inside an editor.
   useLayoutEffect(() => {
     if (suspended) return;
@@ -134,13 +137,19 @@ export default function Studio({ request, close, sessions, settings, settingsOpe
       setToast(c("对话已切换，请回到目标对话再引用。", "Chat changed. Reopen Studio from the intended chat."));
     } else close();
   } : undefined;
+  const rememberPlace = () => {
+    if (main.current) memory.set("scroll",main.current.scrollTop);
+    if (document.activeElement instanceof HTMLElement) returnFocus.current = document.activeElement;
+  };
   const openSession = (id: string) => {
+    rememberPlace();
     void jump(id).then(ok => {
-      if (ok) close();
+      if (ok) suspendForChat(id);
       else setJumpError(c("原会话不存在或已被移除。", "The original session is no longer available."));
     }).catch(err => setJumpError(localError(err,c)));
   };
   const visible = history.length > 1;
+  const attention = data ? data.today.attention + organizeWork(sessions,data.open).additional : 0;
   return <dialog className={s.root + " " + layout.window} ref={modal} data-studio="" aria-label={title}
     onCancel={e => { e.preventDefault(); back(); }} onKeyDown={e => {
       e.stopPropagation();
@@ -160,7 +169,7 @@ export default function Studio({ request, close, sessions, settings, settingsOpe
               e.currentTarget.scrollIntoView({ inline: "nearest", block: "nearest" });
             }}>
             <span className={layout.navIcon}><AliIcon name={icon} size={16} /></span><span>{c(zh, en)}</span>
-            {key === "tasks" && !!data?.today.attention && <span className={layout.count}>{data.today.attention}</span>}
+            {key === "tasks" && !!attention && <span className={layout.count}>{attention}</span>}
             {key === "phone" && data?.phone && data.phone !== "off" && <span className={layout.connected}
               role="status" aria-label={data.phone === "active" ? c("手机已连接","Phone connected") : c("配对中","Pairing")} />}
           </button>)}
@@ -183,8 +192,7 @@ export default function Studio({ request, close, sessions, settings, settingsOpe
           {data ? <StudioContext.Provider value={{ state: data, memory, quote, c, lang, projects, project: project || undefined, sessions, openSession, go, back, refresh, toast: setToast,
             reset: view => { setHistory([visit({ view })]); setJumpError(""); },
             suspended, settings: key => {
-              if (main.current) memory.set("scroll",main.current.scrollTop);
-              if (document.activeElement instanceof HTMLElement) returnFocus.current = document.activeElement;
+              rememberPlace();
               settings(key);
             } }}>
             <Screen key={transition + ":" + history.length + ":" + page.view + ("id" in page ? ":" + page.id : "")} page={page} />

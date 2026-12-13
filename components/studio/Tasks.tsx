@@ -2,7 +2,8 @@
 
 import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { runPassages } from "@/lib/studio/citations";
-import { getActivityWait } from "@/lib/task-status";
+import { getActivityWait, type TaskRuntimeSnapshot } from "@/lib/task-status";
+import { organizeWork } from "@/lib/studio/attention";
 import { modelStep, needsAttention, terminal, type Attempt, type Control, type Proof, type Run, type RunDetail as Task, type RunSummary, type TableOrigin } from "@/lib/studio/types";
 import { AliIcon } from "../AliIcon";
 import { post } from "./client";
@@ -18,32 +19,30 @@ import { localError, money, origin, proofLabel, stamp, stateLabel, stepLabel, st
 import { Action, Badge, Button, Confirm, CopyButton, Cost, Empty, Glyph, Heading, Loading, Notice, Pager, Problem, SearchBox, Switcher, Title, s } from "./UI";
 import t from "./tasks.module.css";
 
-export function ActiveSessions({ compact }: { compact?: boolean }) {
-  const { c, sessions, state, openSession } = useStudio();
-  const live = sessions.filter(session => {
-    if (!getActivityWait(session) && session.runtime === "idle" && !session.activeGoal) return false;
-    // Show the app run once, including any approval in its agent session.
-    // A later independent prompt in that chat still belongs here.
-    return !state.open.some(r => r.agentSession === session.id &&
-      (r.state === "running" || (session.startedAt ?? 0) <= r.updated));
-  });
-  if (!live.length) return null;
-  return <section className={s.short}>
+function ActiveSessions() {
+  const { c, sessions, state } = useStudio();
+  const { waiting,chats } = organizeWork(sessions,state.open);
+  const live = [...waiting,...chats];
+  return !live.length ? null : <section className={s.short}>
     <Heading>{c("对话中的任务", "In chat")} · {live.length}</Heading>
-    <div className={s.list}>{live.slice(0,compact ? 4 : undefined).map(session => {
+    <SessionRows list={live}/>
+  </section>;
+}
+export function SessionRows({list}: {list:TaskRuntimeSnapshot[]}) {
+  const { c,openSession }=useStudio();
+  return <div className={s.list}>{list.map(session => {
       const wait = getActivityWait(session);
-      const label = wait ? wait.kind === "approval" ? c("等你审批", "Approval needed") : c("等你回复", "Reply needed") :
+      const label = wait ? wait.kind === "approval" ? c("等你审批", "Approval needed") : wait.kind === "input" ? c("等你回复", "Reply needed") : c("请处理会话","Check chat") :
         session.runtime === "idle" ? c("目标已暂停", "Goal paused") : session.runtime === "compacting" ? c("整理上下文", "Compacting") :
           session.runtime === "stopping" ? c("正在停止", "Stopping") : c("运行中", "Running");
-      return <button type="button" className={s.click + " " + s.line} key={session.id} onClick={() => openSession(session.id)}>
+      return <button type="button" className={s.click + " " + s.line} key={session.id} data-studio-chat={session.id} onClick={() => openSession(session.id)}>
         <AliIcon name="chat-bubble" size={17} />
         <span className={s.grow + " " + s.cut}>{session.title || c("对话任务", "Chat task")}</span>
         {!!session.runningSubagentCount && <span className={s.meta}>{session.runningSubagentCount}{c(" 个子智能体", " subagents")}</span>}
         <span className={s.badge} data-status={wait ? "waiting" : "running"}><i />{label}</span>
         <AliIcon name="arrowright" size={15} />
       </button>;
-    })}</div>
-  </section>;
+    })}</div>;
 }
 
 export function RunList({ list }: { list: RunSummary[] }) {
@@ -105,10 +104,13 @@ export function History({ appId, ruleId, parent }: { appId?: string; ruleId?: st
   </div>;
 }
 export function Tasks() {
-  const { c, state } = useStudio();
+  const { c, state, sessions, go } = useStudio();
+  const attention=state.today.attention+organizeWork(sessions,state.open).additional;
   const [app, set] = usePageState("filter-app","");
   return <div className={s.section}>
-    <Title title={c("任务", "Tasks")} subtitle={c("原会话处理工具授权，应用任务保留每一步的结果和依据。", "Handle tool approvals in chat. App runs keep results and evidence at each step.")} />
+    <Title title={c("任务", "Tasks")} actions={!!attention && <Button icon="list-check" onClick={()=>go({view:"inbox"})}>
+      {c("集中处理","Review queue")} · {attention}
+    </Button>} subtitle={c("原会话处理工具授权，应用任务保留每一步的结果和依据。", "Handle tool approvals in chat. App runs keep results and evidence at each step.")} />
     <ActiveSessions />
     <section className={s.stack}>
       <Heading actions={<div style={{ maxWidth: 250 }}>
@@ -124,7 +126,7 @@ export function Tasks() {
 
 function ActionBox({ run, refresh }: { run: Run; refresh: () => void }) {
   const { c, openSession, sessions } = useStudio();
-  const [answer, setAnswer] = useState("");
+  const [answer, setAnswer] = usePageState("answer-"+run.id+"-"+run.cursor,"");
   const op = useRequest();
   const last = run.attempts.at(-1);
   const session = last?.sessionId && sessions.find(s => s.id === last.sessionId);

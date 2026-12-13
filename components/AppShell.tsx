@@ -7,7 +7,7 @@ import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useGlobalKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
-import { StudioHost, useStudioCommands, useStudioEntrance } from "./studio/Host";
+import { ResumeStudio, StudioHost, useStudioCommands, useStudioEntrance } from "./studio/Host";
 import { openStudio } from "./studio/events";
 import { ContinueSubagentContext, OpenSubagentContext } from "@/hooks/useSubagents";
 import { SubagentInspector } from "./SubagentInspector";
@@ -2638,6 +2638,7 @@ export function AppShell({ startInStudio = false }: { startInStudio?: boolean } 
             <div className="conversation-toolbar-actions">
               {showChat ? (
                 <>
+                  {studio.chat && studio.chat===selectedSession?.id && !selectedRoom && <ResumeStudio resume={studio.resume} />}
                   {currentProjectCwd && topbarGitStatus?.isGitRepository && <GitToolsPopover
                     key={currentProjectCwd}
                     cwd={currentProjectCwd}
@@ -3400,14 +3401,15 @@ export function AppShell({ startInStudio = false }: { startInStudio?: boolean } 
         /></div> : null}
       </div>
     {/* File panel toggle — always visible at top-right */}
-    {studio.request && <StudioHost request={studio.request} close={studio.close} project={currentProjectCwd}
+    {studio.mounted && <StudioHost key={studio.id} request={studio.mounted} close={studio.close} project={currentProjectCwd}
+      suspendForChat={studio.suspendForChat} suspended={!!studio.chat || settingsDialogOpen}
       composerKey={!selectedRoom && !settingsDialogOpen && !historyDialogOpen && !shownSubagent ? rightPanelScope : undefined}
       insertQuote={text => {
         if (!chatInputRef.current) return false;
         chatInputRef.current.insertQuotedText(text);
         return true;
       }}
-      sessions={runningTaskSnapshots} settings={openSettings} settingsOpen={settingsDialogOpen} jump={async id => {
+      sessions={runningTaskSnapshots} settings={openSettings} jump={async id => {
         const session = await resolveNavigationSession(id);
         return session ? Boolean(await handleSelectSession(session)) : false;
       }} />}

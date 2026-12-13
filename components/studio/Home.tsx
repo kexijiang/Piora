@@ -11,7 +11,9 @@ import { bindingFor, usePageState, useRequest, useStudio, type Draft } from "./s
 import { engine, money } from "./labels";
 import { Button, Confirm, Empty, Glyph, Heading, Notice, Problem, SearchBox, Switcher, Title, s } from "./UI";
 import { needsProject, uses } from "./Forms";
-import { ActiveSessions, RunList } from "./Tasks";
+import { RunList } from "./Tasks";
+import { HomeWork } from "./Inbox";
+import { organizeWork } from "@/lib/studio/attention";
 import { Agenda } from "./Agenda";
 import { QuickApps } from "./QuickApps";
 import { tokenCount } from "./Usage";
@@ -101,16 +103,16 @@ function DeskSketch() {
 }
 
 export function Today() {
-  const { c, state, go, lang } = useStudio();
+  const { c, state, go, lang, sessions } = useStudio();
   const apps = state.apps.filter(a => !a.archived);
-  const active = state.open;
+  const active = organizeWork(sessions,state.open);
   const closed = state.runs.filter(r=>r.state==="completed" || r.state==="cancelled");
   const recent = state.runs.map(r => r.appId);
   const preferred = [...apps].sort((a,b) => Number(b.pinned) - Number(a.pinned) ||
     (recent.indexOf(a.id) + 1 || Infinity) - (recent.indexOf(b.id) + 1 || Infinity)).slice(0,6);
   const day = state.today;
   const metrics = [
-    [c("今日完成", "Completed today"), String(day.completed)], [c("待处理", "Needs review"), String(day.attention)],
+    [c("今日完成", "Completed today"), String(day.completed)], [c("待处理", "Needs review"), String(day.attention+active.additional)],
     [c("今日用量", "Tokens today"), tokenCount(day,lang)], [c("已知费用估算", "Known estimates"), money(day.estimated)],
   ];
   return <div className={s.section}>
@@ -127,13 +129,7 @@ export function Today() {
       {!apps.length && <Start />}
       <DraftLink />
     </div>
-    <ActiveSessions compact />
-    {!!active.length && <section className={s.short}>
-      <Heading actions={<Button variant="plain" small onClick={() => go({ view: "tasks" })}>{c("全部任务", "All tasks")} <AliIcon name="chevron-right" size={13} /></Button>}>
-        {c("进行中与待处理", "Active and waiting")}
-      </Heading>
-      <RunList list={active.slice(0, 4)} />
-    </section>}
+    <HomeWork work={active} />
     {apps.some(app=>!!app.agenda) && <Agenda />}
     {!!apps.length && <section className={s.stack}>
       <Heading actions={<Button variant="plain" small onClick={() => go({ view: "apps" })}>{c("全部应用", "All apps")} <AliIcon name="chevron-right" size={13} /></Button>}>

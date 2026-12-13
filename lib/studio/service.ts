@@ -47,7 +47,12 @@ function overview(db: StudioDb, request: Request): StudioState {
   return {
     desktop: desktop(request), phone: desktop(request) ? phoneState() : undefined,
     apps: appList(db), identities, rules: listRules(db).map(rule => describeQueue(db,rule)), sources: sources(db), runs: recentRuns(db, 20).map(homeRun),
-    open: recentRuns(db, 10, undefined, 0, "open").map(homeRun),
+    // A backlog of failed or newly queued jobs must not hide a live approval.
+    open: [
+      ...recentRuns(db,16,undefined,0,"running"),
+      ...recentRuns(db,4,undefined,0,"queued"),
+      ...recentRuns(db,8,undefined,0,"review"),
+    ].map(homeRun),
     today: {
       date: localDate(now.getTime()),
       count: Number(day?.count || 0), completed: Number(day?.completed || 0), attention: Number(attention?.count ?? 0),
@@ -64,7 +69,7 @@ function filteredView(params: URLSearchParams) {
   }
   if (params.get("view")==="runs") {
     return transact(db => recentRuns(db, 60, params.get("id") || undefined, offset(),
-      option(params.get("filter") ?? "all", ["all","open","active","attention","completed","cancelled"] as const), params.get("rule") || undefined, {
+      option(params.get("filter") ?? "all", ["all","open","active","attention","review","completed","cancelled"] as const), params.get("rule") || undefined, {
         parent: params.get("parent") || undefined, query: str(params.get("q"),250,false),
         origin: params.get("origin") ? option(params.get("origin"),["manual","mobile","trigger"] as const) : undefined,
       }));

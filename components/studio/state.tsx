@@ -32,6 +32,7 @@ export interface Draft {
 }
 export type Page =
   | { view: Section }
+  | { view: "inbox" }
   | { view: "capture"; seed: ContextSeed }
   | { view: "editor"; draft: Draft; prompt?: string }
   | { view: "new"; prompt?: string }
@@ -56,7 +57,8 @@ export interface HostProps {
   project?: string | null;
   sessions: readonly TaskRuntimeSnapshot[];
   jump: (id: string) => Promise<boolean>;
-  settingsOpen?: boolean;
+  suspendForChat: (chat: string) => void;
+  suspended?: boolean;
   settings: (destination: "models" | "automations") => void;
 }
 export interface StudioContextValue {

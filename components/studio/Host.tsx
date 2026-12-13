@@ -3,21 +3,42 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import type { Command } from "@/lib/commands";
 import { useI18n } from "@/hooks/useI18n";
+import { AliIcon } from "../AliIcon";
 import { getStudio } from "./client";
 import { OPEN, openStudio, type Entrance } from "./events";
 import type { HostProps } from "./state";
 
+type Visit = { request: Entrance | null; id: number; chat?: string };
+
+/** An explicit jump into chat parks this exact visit in memory. A new
+ * entrance always gets a fresh route. A late jump cannot park its successor. */
 export function useStudioEntrance(startInStudio = false, setSettingsOpen?: (open: boolean) => void) {
-  const [request, set] = useState<Entrance | null>(startInStudio ? {} : null);
+  const [visit, set] = useState<Visit>({ request:startInStudio ? {} : null,id:0 });
   useEffect(() => {
     const show = (event: Event) => {
       setSettingsOpen?.(false);
-      set((event as CustomEvent<Entrance>).detail);
+      const request=(event as CustomEvent<Entrance>).detail;
+      set(prev=>({request,id:prev.id+1}));
     };
     window.addEventListener(OPEN, show);
     return () => window.removeEventListener(OPEN, show);
   }, [setSettingsOpen]);
-  return { request, close: () => set(null) };
+  function update(change: Partial<Visit>) {
+    set(current=>current.id===visit.id && current.request ? {...current,...change} : current);
+  }
+  return {
+    ...visit,mounted:visit.request,request:visit.chat ? null : visit.request,
+    suspendForChat:(chat:string)=>update({chat}),resume:()=>update({chat:undefined}),
+    close:()=>update({request:null,chat:undefined}),
+  };
+}
+export function ResumeStudio({ resume }: { resume:()=>void }) {
+  const { locale }=useI18n();
+  const label=locale==="zh-CN" ? "返回工作室" : "Back to Studio";
+  return <button type="button" className="topbar-control" title={label} aria-label={label} data-studio-resume=""
+    data-active="true" onClick={resume} style={{display:"inline-flex",alignItems:"center",whiteSpace:"nowrap"}}>
+    <AliIcon name="layers" size={15}/><span className="topbar-action-label">{label}</span>
+  </button>;
 }
 
 const Studio = lazy(() => import("./Studio"));

@@ -17,6 +17,7 @@ const MAX_ATTEMPTS = 80;
 
 export const runFilters = {
   all: "1", open: "state NOT IN ('completed','cancelled')", active: "state IN ('queued','running')",
+  running:"state='running'",queued:"state='queued'",review:"state IN ('paused','waiting','failed','interrupted')",
   attention: "state IN ('paused','waiting','failed','interrupted')", completed: "state='completed'", cancelled: "state='cancelled'",
 };
 export function recentRuns(db: StudioDb, limit = 60, appId?: string, offset = 0, filter: keyof typeof runFilters = "all", ruleId?: string,
@@ -41,7 +42,10 @@ export function recentRuns(db: StudioDb, limit = 60, appId?: string, offset = 0,
       "instr(lower(json_extract(a.value,'$.output')),lower(?))>0 OR instr(lower(json_extract(a.value,'$.error')),lower(?))>0))";
     args.push(term,term,term,term);
   }
-  return all<RunSummary>(db, "SELECT brief AS data FROM runs WHERE " + where + " ORDER BY updated DESC,id DESC LIMIT ? OFFSET ?",
+  const order = filter==="review"
+    ? "CASE state WHEN 'waiting' THEN 1 WHEN 'interrupted' THEN 2 WHEN 'paused' THEN 3 ELSE 4 END, updated ASC,id ASC"
+    : filter==="queued" ? "updated ASC,id ASC" : "updated DESC,id DESC";
+  return all<RunSummary>(db, "SELECT brief AS data FROM runs WHERE " + where + " ORDER BY " + order + " LIMIT ? OFFSET ?",
     ...args, integer(limit, 1, 100), integer(offset, 0));
 }
 export function getRun(db: StudioDb, key: string): Run {
