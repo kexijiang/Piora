@@ -3,7 +3,7 @@
 import { useId, useRef, useSyncExternalStore } from "react";
 import { useBackground } from "@/hooks/useBackground";
 import { useI18n } from "@/hooks/useI18n";
-import { getBackgroundMotionKind, getBackgroundPreset, SUPPORTED_BACKGROUND_MIME_TYPES, TIDE_PERFORMANCE_BACKGROUND_ID } from "@/lib/backgrounds";
+import { getBackgroundMotionKind, getBackgroundPreset, SUPPORTED_BACKGROUND_MIME_TYPES } from "@/lib/backgrounds";
 import type { BackgroundStorageErrorCode } from "@/lib/background-storage";
 import { getCharacterMotionFailure, getServerCharacterMotionFailure, subscribeCharacterMotionFailure } from "@/lib/character-wallpaper/motion-status";
 import { CustomThreeScriptSettings } from "./CustomThreeScriptSettings";
@@ -49,7 +49,6 @@ export function BackgroundSettings({ compact = false, className }: BackgroundSet
     setFilePanelOverlay,
     setBlur,
     setMotionEnabled,
-    setLive2dEnabled,
     setAgentReactiveEnabled,
     setPerformanceEnabled,
     reset,
@@ -57,7 +56,6 @@ export function BackgroundSettings({ compact = false, className }: BackgroundSet
 
   const selectedPreset = getBackgroundPreset(preference.presetId);
   const motion = getBackgroundMotionKind(selectedPreset?.id);
-  const supportsPerformance = selectedPreset?.id === TIDE_PERFORMANCE_BACKGROUND_ID;
   const failedCharacter = useSyncExternalStore(subscribeCharacterMotionFailure, getCharacterMotionFailure, getServerCharacterMotionFailure);
   const previewBackground = selectedPreset
     ? selectedPreset.artworkStatus === "available"
@@ -211,18 +209,6 @@ export function BackgroundSettings({ compact = false, className }: BackgroundSet
         </>
       )}
 
-      {motion === "character" && (supportsPerformance ? (
-          <label className={styles.motionToggle}>
-            <input
-              type="checkbox"
-              checked={preference.live2dEnabled !== false}
-              disabled={!hydrated || busy || preference.motionEnabled === false}
-              onChange={(event) => setLive2dEnabled(event.currentTarget.checked)}
-            />
-            {t("background.characterPerformance")}
-          </label>
-        ) : <p className={styles.hint}>{t("background.characterPerformanceAvailable")}</p>
-      )}
       {motion === "character" && preference.motionEnabled !== false && selectedPreset?.id === failedCharacter ? (
         <p className={styles.status} role="status">{t("background.characterMotionFailed")}</p>
       ) : null}

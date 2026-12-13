@@ -1168,8 +1168,6 @@ export const zhCNLocale: LocalePlugin = {
     "background.blur": "模糊",
     "background.motion": "背景微动",
     "background.characterMotion": "角色动画",
-    "background.characterPerformance": "潮汐角色演出",
-    "background.characterPerformanceAvailable": "「潮汐」背景另有一段角色动态演出。",
     "background.characterMotionFailed": "部分角色动效加载失败，已显示可用的背景立绘与效果。",
     "background.customScript.title": "自定义 Three.js 特效",
     "background.customScript.hint": "导入本地 .js / .mjs 脚本，或选择一个主题文件夹一键切换目录下的沙箱特效。",

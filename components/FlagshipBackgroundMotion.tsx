@@ -85,9 +85,7 @@ function playFlagshipWallpaper(
   film.playsInline = true;
   film.disablePictureInPicture = true;
   film.preload = "metadata";
-  const focusPos = `${flagship.focusX * 100}% 50%`;
-  film.style.objectPosition = focusPos;
-  film.style.backgroundPosition = focusPos;
+  film.style.objectPosition = `${flagship.focusX * 100}% 50%`;
 
   type PerfPhase = "idle" | "settling" | "playing";
   let perfPhase: PerfPhase = "idle";
@@ -95,7 +93,6 @@ function playFlagshipWallpaper(
   let activeManual = false;
   let settleRemaining = 0;
   let playRequest = 0;
-  let stageReady = true;
   const lastPlayedAt = new Map<string, number>();
   let lastBusSeq = getFlagshipPerformanceBusSnapshot().lastRequest?.seq ?? 0;
 
@@ -167,7 +164,6 @@ function playFlagshipWallpaper(
     activeClip = null;
     activeManual = false;
     settleRemaining = 0;
-    stageReady = true;
     setFlagshipPerformanceStatus(null, "idle");
     if (!hadActivity) return;
 
@@ -206,26 +202,6 @@ function playFlagshipWallpaper(
     settleRemaining = clip.settleSeconds;
     calmIdleSeconds = 0;
     setFlagshipPerformanceStatus(clip.id, "settling");
-
-    const request = ++playRequest;
-    if (clip.stage) {
-      stageReady = false;
-      const stageImg = new Image();
-      stageImg.src = clip.stage;
-      void stageImg.decode().then(
-        () => {
-          if (request !== playRequest) return;
-          film.style.backgroundImage = `url("${clip.stage}")`;
-          stageReady = true;
-        },
-        () => {
-          if (request === playRequest) finishPerformance(false);
-        },
-      );
-    } else {
-      stageReady = true;
-      film.style.backgroundImage = "";
-    }
 
     if (film.getAttribute("src") !== clip.video) {
       film.src = clip.video;
@@ -362,7 +338,7 @@ function playFlagshipWallpaper(
           : 0;
         const amount = smoothstep01(ratio);
         drawCurrent(amount);
-        if (settleRemaining <= 0 && stageReady && film.paused) {
+        if (settleRemaining <= 0 && film.paused) {
           playFilm();
         }
       } else if (perfPhase === "playing" || film.dataset.playing === "true") {

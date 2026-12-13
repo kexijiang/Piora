@@ -11,7 +11,6 @@ export type FlagshipPerformanceTrigger = "completed" | "review" | "idle";
 export interface FlagshipPerformanceClip {
   readonly id: FlagshipPerformanceId;
   readonly video: string;
-  readonly stage?: string;
   readonly fps: 30 | 60;
   readonly settleSeconds: number;
   readonly triggers: readonly FlagshipPerformanceTrigger[];
@@ -85,16 +84,6 @@ export const FLAGSHIP_THEMES: readonly FlagshipThemeDefinition[] = Object.freeze
       text: "#1B334B",
     },
     performances: [
-      {
-        id: "celebrate",
-        video: "/themes/character-backgrounds/performances/whale-tide-actor.webm",
-        stage: "/themes/character-backgrounds/performances/whale-tide-stage.webp",
-        fps: 60,
-        settleSeconds: 0.55,
-        triggers: ["completed", "idle"],
-        cooldownSeconds: 45,
-        maxPixels: 2560 * 1440,
-      },
       {
         id: "salute",
         video: "/themes/piora-flagship/performances/whale-day-salute.webm",

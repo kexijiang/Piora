@@ -21,12 +21,6 @@ Plate names match the wallpaper; a suffix such as `-2` selects its second
 moving part. Run `python scripts/prepare-character-motion.py` to bake the
 atlases from the registered plates, outlines and original paintings.
 
-### 晴汐的露台行礼
-
-`performances/whale-tide-stage.webp` 保留举杯壁纸的近景构图，补绘人物原先遮挡的露台。`performances/whale-tide-actor.webm` 单独保存带透明通道的人物与茶杯。播放器叠放两层，采用相同的尺寸和裁切位置。双向走步、转身和提裙礼使用以原画为参考的补绘素材，沿用原壁纸的署名和 CC BY-NC-SA 4.0 改编条款。[原画、补绘提示词和制作底稿](../../../scripts/character-performances/whale-tide/)
-
-制作脚本 `scripts/bake-character-walk.py` 导出 1920 × 1080 的露台底图和每秒 60 帧的无声角色动画。去程的双手交叠取形于接待站姿，再配上两次小步换重心。返程的肩、肘和腕依次跟随步子，转圈使用单独绘制的背身和裙摆姿势。[体前叠手示范](https://www.cdp.edu.cn/__local/E/BE/B0/09D2517B1B1250971E6C49CE9A5_182DFE2F_29E30F.pdf) · [接待步态示范](https://www.youtube.com/watch?v=S4BZ4UtQqfU) · [走步动画教程](https://www.animationmentor.com/blog/tutorial-animating-human-walk-cycle/) · [英国皇家芭蕾舞团的定点转头示范](https://www.youtube.com/watch?v=88bsYB9i6Mc) · [RIFE 插帧工具](https://github.com/nihui/rife-ncnn-vulkan)
-
 ## AI characters (17 images)
 
 - Original character designs: **ZipZipPipe（胖次狐）**, https://space.bilibili.com/4168597

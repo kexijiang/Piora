@@ -3,13 +3,7 @@ import type { BackgroundPreset } from "@/lib/backgrounds";
 import { CLAUDE_PUPPET_PRESET_IDS, isThreeCharacterWallpaper } from "@/lib/three-wallpaper/presets";
 import { setCharacterMotionFailure } from "@/lib/character-wallpaper/motion-status";
 
-export function CharacterBackgroundMotion({
-  preset,
-  live2dEnabled,
-}: {
-  preset: BackgroundPreset;
-  live2dEnabled: boolean;
-}) {
+export function CharacterBackgroundMotion({ preset }: { preset: BackgroundPreset }) {
   const { id, asset } = preset;
 
   useEffect(() => {
@@ -57,7 +51,6 @@ export function CharacterBackgroundMotion({
           if (!controller.signal.aborted) {
             return mountThreeCharacterWallpaper({
               preset: { id, asset },
-              live2dEnabled,
               signal: controller.signal,
               onFailure: reportFailure,
             });
@@ -72,7 +65,7 @@ export function CharacterBackgroundMotion({
       motion.removeEventListener("change", updateMotion);
       stop?.();
     };
-  }, [asset, id, live2dEnabled]);
+  }, [asset, id]);
 
   return null;
 }

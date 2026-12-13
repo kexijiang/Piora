@@ -106,6 +106,7 @@ const BACKGROUND_KEYS = new Set([
   "sidebarOverlay",
   "filePanelOverlay",
   "motionEnabled",
+  // Older v1 bundles may contain this boolean. Normalization discards it on import.
   "live2dEnabled",
   "agentReactiveEnabled",
   "performanceEnabled",
