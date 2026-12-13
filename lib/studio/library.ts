@@ -1,31 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { all, read, unpack, type StudioDb } from "./database.ts";
 import { digest } from "./files.ts";
-import type { Passage, Rule, Source, SourceType, StudioApp } from "./types.ts";
-import { array, id, integer, requireThat, stamp, str } from "./validation.ts";
+import type { Rule, Source, SourceType, StudioApp } from "./types.ts";
+import { indexRanges, terms } from "./research/passages.ts";
+import { id, requireThat, stamp, str } from "./validation.ts";
+export { search, terms } from "./research/passages.ts";
 
 export const MAX_TEXT = 500_000;
-const passageSize = 850;
-const overlap = 110;
 
-/** FTS5's unicode tokenizer leaves a CJK sentence as one word. Index overlapping pairs and single glyphs. */
-export function terms(value: string, index = false) {
-  const words: string[] = [];
-  // Split script runs before matching letters so "RFC规范" indexes both words.
-  const parts = value.normalize("NFKC").toLowerCase()
-    .replace(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]+/gu, " $& ")
-    .match(/[\p{Letter}\p{Number}]+/gu) ?? [];
-  for (const part of parts) {
-    if (/^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(part)) {
-      const glyphs = Array.from(part);
-      if (index || glyphs.length === 1) words.push(...glyphs);
-      for (let i = 1; i < glyphs.length; i++) words.push(glyphs[i - 1] + glyphs[i]);
-    } else {
-      words.push(part.slice(0, 80));
-    }
-  }
-  return words;
-}
 export interface SourceDraft {
   title: string;
   body: string;
@@ -37,6 +19,11 @@ export interface SourceDraft {
   id?: string;
   revision?: number;
 }
+function removeIndex(db:StudioDb, material:string) {
+  db.prepare("DELETE FROM passages WHERE rowid IN (SELECT chunk FROM passage_owners WHERE material=?)").run(material);
+  db.prepare("DELETE FROM passage_owners WHERE material=?").run(material);
+}
+
 export function putSource(db: StudioDb, input: SourceDraft): Source {
   const title = str(input.title, 160).trim(), body = str(input.body, MAX_TEXT).replace(/\r\n/g, "\n");
   const prior = input.id ? read<Source>(db, "sources", id(input.id)) : undefined;
@@ -55,12 +42,12 @@ export function putSource(db: StudioDb, input: SourceDraft): Source {
   };
   db.prepare("INSERT INTO sources (id,updated,data,body) VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET updated=excluded.updated,data=excluded.data,body=excluded.body")
     .run(source.id, source.updated, JSON.stringify(source), body);
-  if (prior) db.prepare("DELETE FROM passages WHERE source=?").run(source.id);
+  if (prior) removeIndex(db, source.id);
   const insert = db.prepare("INSERT INTO passages (source,position,body,tokens) VALUES (?,?,?,?)");
-  for (let i = 0; i < body.length; i += passageSize - overlap) {
-    const part = body.slice(i, i + passageSize);
-    insert.run(source.id, i, part, terms(title + "\n" + part, true).join(" "));
-    if (i + passageSize >= body.length) break;
+  const own = db.prepare("INSERT INTO passage_owners(chunk,material) VALUES (?,?)");
+  for (const {start, text} of indexRanges(body)) {
+    const row = insert.run(source.id, start, text, terms(title + "\n" + text, true).join(" "));
+    own.run(row.lastInsertRowid,source.id);
   }
   return source;
 }
@@ -80,7 +67,7 @@ export function requireSources(db: StudioDb, ids?: string[]): asserts ids is str
 export function deleteSource(db: StudioDb, key: string, revision: number) {
   const source = read<Source>(db, "sources", id(key));
   stamp(revision, source.revision);
-  db.prepare("DELETE FROM passages WHERE source=?").run(key);
+  removeIndex(db,key);
   db.prepare("DELETE FROM sources WHERE id=?").run(key);
   for (const rule of all<Rule>(db, "SELECT data FROM rules WHERE active=1")) {
     if (read<StudioApp>(db, "apps", rule.appId).binding.sources.includes(source.id)) {
@@ -88,22 +75,4 @@ export function deleteSource(db: StudioDb, key: string, revision: number) {
       db.prepare("UPDATE rules SET active=0, data=? WHERE id=?").run(JSON.stringify(next), rule.id);
     }
   }
-}
-/** Undefined means an explicit search of the library. An empty grant never expands to all sources. */
-export function search(db: StudioDb, value: string, allowed?: string[], limit = 8): Passage[] {
-  const query = str(value, 600).trim();
-  const ids = allowed ? [...new Set(array(allowed, 32, id))] : undefined;
-  if (ids && !ids.length) return [];
-  const words = [...new Set(terms(query))].slice(0, 40);
-  if (!words.length) return [];
-  const match = words.map(word => '"' + word + '"').join(" OR ");
-  const scope = ids ? " AND source IN (" + ids.map(() => "?").join(",") + ")" : "";
-  const rows = db.prepare("SELECT source,position,passages.body AS excerpt,sources.data AS data FROM passages JOIN sources ON sources.id=passages.source WHERE passages MATCH ?" +
-    scope + " ORDER BY rank ASC, position ASC LIMIT ?").all(match, ...ids ?? [], integer(limit, 1, 32) * 3);
-  const hits = rows.map(row => {
-    const s = unpack<Source>(row);
-    return { sourceId: s.id, title: s.title, digest: s.digest, offset: Number(row.position), text: String(row.excerpt) };
-  });
-  const exact = (p: Passage) => Number(p.text.toLowerCase().includes(query.toLowerCase()));
-  return hits.sort((a,b) => exact(b) - exact(a)).slice(0, limit);
 }

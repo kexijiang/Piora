@@ -198,7 +198,7 @@ function Evidence({ proof }: { proof: Proof }) {
   return <div className={t.proof}>
     <span className={s.meta}>{proofLabel(proof.kind,c)} · {proof.at ? stamp(proof.at,lang) : "—"}</span>
     {source ? <Button small variant="plain" icon="file" onClick={() =>
-      go({ view: "source", id: source, offset: Number(proof.detail), digest: proof.digest })}>{proof.label}</Button> :
+      go({ view: "source", id: source, offset: Number(proof.detail), digest: proof.digest, length: proof.citation?.length })}>{proof.label}</Button> :
       <span>{localError(proof.label,c)}{proof.detail ? " · " + proof.detail : ""}</span>}
     {proof.digest && <code>SHA-256 · {proof.digest}</code>}
   </div>;

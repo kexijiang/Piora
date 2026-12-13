@@ -1,0 +1,13 @@
+.tray {
+  border-color: color-mix(in srgb, var(--studio-blue) 28%, var(--border));
+  background: color-mix(in srgb, var(--accent-subtle) 25%, var(--bg-panel));
+}
+.title { min-width: 96px; overflow-wrap: anywhere; }
+.models { min-width: 0; padding: 0; margin: 0; border: 0; }
+.passage { scroll-padding-block: 12px; }
+.passage mark {
+  background-color: color-mix(in srgb, var(--status-attention) 26%, transparent);
+  color: var(--text);
+  font-weight: 580;
+  border-radius: 2px;
+}

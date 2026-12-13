@@ -1,6 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import type { Passage, Source, Usage } from "@/lib/studio/types";
+import type { Passage, Source } from "@/lib/studio/types";
+import { collision } from "@/lib/studio/research/excerpts";
+import { Results, type Result } from "./research/Result";
+import { Tray } from "./research/Tray";
+import { focusPassage } from "./research/position";
 import { templates } from "@/lib/studio/templates";
 import { AliIcon } from "../AliIcon";
 import { post, readAsBase64 } from "./client";
@@ -10,67 +14,35 @@ import { Quote } from "./Quote";
 import { CaptureButton } from "./CaptureButton";
 import { ContinueWith } from "./Handoff";
 import { localError, sourceLabel, stamp } from "./labels";
-import { Button, Choice, Confirm, CopyButton, Cost, Empty, Heading, Loading, Notice, Problem, SearchBox, Switcher, Title, s } from "./UI";
+import { Button, Choice, Confirm, CopyButton, Empty, Loading, Notice, Problem, SearchBox, Switcher, Title, s } from "./UI";
 import { ModelSelect, ProjectSelect } from "./Forms";
 import lib from "./library.module.css";
 
-interface Result { hits: Passage[]; answer?: string; usage?: Usage[]; question: string }
-
-function Results({ result }: { result: Result }) {
-  const { c, go, state } = useStudio();
-  function from(hit: Passage) {
-    const source=state.sources.find(s=>s.id===hit.sourceId && s.digest===hit.digest && s.title===hit.title);
-    return source?.path && <span className={s.meta} title={source.project}>{locationOf(source)}</span>;
-  }
-  function read(hit: Passage) {
-    go({ view: "source", id: hit.sourceId, offset: hit.offset, digest: hit.digest });
-  }
-  return <section className={s.stack}>
-    <Heading>{result.question}</Heading>
-    {result.answer && <div className={s.box + " " + s.stack}>
-      <pre>{result.answer.split(/(\[\d+\])/g).map((part,i) => {
-        const index = /^\[(\d+)\]$/.exec(part);
-        const hit = index && result.hits[Number(index[1]) - 1];
-        return hit ? <button type="button" key={i} className={lib.citation} title={hit.title} onClick={() => read(hit)}>{part}</button> : part;
-      })}</pre>
-      <div className={s.row}>
-        <CopyButton text={result.answer} />
-        <Quote title={result.question} text={result.answer + "\n\n" +
-          result.hits.map((hit,i) => "[" + (i+1) + "] " + hit.title).join("\n")} />
-        <span className={s.hint}>{c("模型整理，点击编号核对原文。", "Model answer. Check citations against the original.")}</span>
-      </div>
-    </div>}
-    {result.usage?.map((u,i) => <div key={i} className={s.row}>
-      <span className={s.meta}>{i === 0 ? c("提炼关键词", "Query expansion") : c("整理回答", "Answer")}</span>
-      <Cost usage={u} />
-    </div>)}
-    {result.hits.length ? <div className={s.short}>
-      {result.hits.map((hit,i) => <div key={i} className={s.shade + " " + s.short}>
-        <div className={s.line}>
-          <strong className={s.grow + " " + s.cut}>[{i+1}] {hit.title}</strong>
-          <Quote title={hit.title} text={hit.text} />
-          <Button small icon="external-link" onClick={() => read(hit)}>{c("定位原文", "Open excerpt")}</Button>
-        </div>
-        {from(hit)}
-        <pre className={lib.excerpt}>{hit.text}</pre>
-      </div>)}
-    </div> : <Empty icon="file-search" title={c("没有找到相关原文", "No matching passages")}>
-      {c("换一个较短的关键词，或检查选中的资料。", "Try a shorter phrase or check the selected sources.")}
-    </Empty>}
-  </section>;
-}
-
 export function Library({ sourceIds }: { sourceIds?:string[] }) {
-  const { c, lang, state, go } = useStudio();
+  const { c, lang, state, go, toast } = useStudio();
   const [q, setQ] = usePageState("query","");
   const [name, setName] = usePageState("name","");
   const [selection, setSelection] = usePageState<string[]>("selection",sourceIds ?? []);
   const [answer, answerWith] = usePageState("answer",false);
   const [result, display] = usePageState<Result | undefined>("result",undefined);
   const [binding, bind] = usePageState("binding",() => bindingFor(lang));
+  const [excerpts,pick]=usePageState<Passage[]>("excerpts",[]);
+  const [exact,match]=usePageState("literal",false);
+  const resultRef=useRef<HTMLDivElement>(null);
   const request = useRequest();
+  const reading = useRequest();
+  const busy=request.busy || reading.busy;
+  function add(hit:Passage) {
+    if (busy || collision(excerpts,hit)) return;
+    pick(items=>collision(items,hit) ? items : [...items,hit]);
+    toast(c("已加入选段，可继续检索。","Excerpt added. You can keep searching."));
+  }
+  function report(value:Result) {
+    display(value);
+    requestAnimationFrame(()=>resultRef.current?.scrollIntoView({block:value.fromSelection?"start":"nearest"}));
+  }
   function select(ids:string[]) {
-    if (request.busy) return;
+    if (busy) return;
     display(undefined);
     setSelection(ids);
   }
@@ -79,13 +51,13 @@ export function Library({ sourceIds }: { sourceIds?:string[] }) {
   const missing = selection.length !== selected.length;
   const additional = sources.filter(item=>!selected.includes(item.id));
   function submit() {
-    if (!q.trim() || missing || (answer && !selected.length)) return;
+    if (busy || !q.trim() || missing || (answer && !selected.length)) return;
     const question = q.trim();
     const info = { query: question, sources: selected.length ? selected : undefined };
     void request.execute(async signal => {
       if (answer) return { ...await post<Omit<Result,"question">>("source.ask", { ...info,binding },signal), question };
-      return { hits: await post<Passage[]>("source.search", info, signal),question };
-    }, display, false);
+      return { hits: await post<Passage[]>("source.search", { ...info,exact }, signal),question };
+    }, report, false);
   }
   return <div className={s.section}>
     <Title title={c("资料库", "Library")} subtitle={c("本地检索笔记、对话、文档与项目文件，按需交给模型。", "Search notes, chats, documents and project files locally. Ask a model when you choose.")}
@@ -94,14 +66,14 @@ export function Library({ sourceIds }: { sourceIds?:string[] }) {
         <Button icon="upload" onClick={() => go({ view:"add-source", kind:"upload" })}>{c("导入文档", "Import files")}</Button>
         <Button icon="plus" variant="primary" onClick={() => go({ view:"add-source" })}>{c("添加资料", "Add source")}</Button>
       </>} />
-    {state.sources.length || selection.length ? <>
+    {state.sources.length || selection.length || excerpts.length || result ? <>
       <form className={s.box + " " + s.stack} onSubmit={e => { e.preventDefault(); submit(); }}>
         <div className={s.row}>
           <Switcher label={c("资料用途", "Search mode")} items={[["search",c("本地检索","Local search")],["ask",c("向模型提问","Ask a model")]]}
-            value={answer ? "ask" : "search"} disabled={request.busy} onChange={v => { answerWith(v === "ask"); display(undefined); }} />
+            value={answer ? "ask" : "search"} disabled={busy} onChange={v => { answerWith(v === "ask"); display(undefined); }} />
           <span className={s.grow} />
           <span className={s.hint}>{missing ? c("范围待核对","Check selection") : selected.length ? c("已选 ","Selected ") + selected.length + c(" 份资料"," sources") : answer ? c("请在下方勾选资料", "Select sources below") : c("搜索全部资料","Searching all sources")}</span>
-          {!!selection.length && <Button small disabled={request.busy} variant="plain" onClick={() => select([])}>{c("清除选择","Clear selection")}</Button>}
+          {!!selection.length && <Button small disabled={busy} variant="plain" onClick={() => select([])}>{c("清除选择","Clear selection")}</Button>}
         </div>
         {missing && <Notice warning>
           {c("部分已选资料暂不可用。请刷新或重新选择检索范围。","Some selected sources are unavailable. Refresh or choose a new scope.")}
@@ -110,10 +82,17 @@ export function Library({ sourceIds }: { sourceIds?:string[] }) {
         <div className={s.row}>
           <SearchBox placeholder={answer ? c("想从这些资料中了解什么？","What would you like to know?") : c("输入关键词查找原文","Find passages by keyword")} value={q} onChange={v => setQ(v.slice(0,600))} />
           {request.busy ? <Button icon="stop" onClick={request.cancel}>{c("停止", "Stop")}</Button> :
-            <Button type="submit" variant="primary" icon={answer ? "sparkles" : "search"} disabled={!q.trim() || missing || answer && !selected.length}>
+            <Button type="submit" variant="primary" icon={answer ? "sparkles" : "search"} disabled={busy || !q.trim() || missing || answer && !selected.length}>
               {answer ? c("生成回答","Get answer") : c("检索","Search")}
             </Button>}
         </div>
+        {!answer && <div className={s.row}>
+          <Choice checked={exact} disabled={busy} onChange={value=>{ match(value); display(undefined); }}>
+            {c("精确查找","Exact text")}
+          </Choice>
+          <span className={s.meta}>{exact ? c("保留标点和空格，英文不区分大小写。","Match punctuation and spaces, ignoring ASCII case.") :
+            c("按相关性排序。需要逐字匹配时可用精确查找。","Ranked by relevance. Choose Exact text to match a phrase.")}</span>
+        </div>}
         {answer && <div className={s.short}>
           <Notice>{c("模型会先提炼检索词，再根据选中资料的最多 7 段原文回答。最多请求模型两次。", "The model suggests keywords, then answers using up to seven excerpts from selected sources. Up to two model requests.")}</Notice>
           <ModelSelect binding={binding} update={next => bind({ ...binding, ...next })} people={false} />
@@ -121,9 +100,10 @@ export function Library({ sourceIds }: { sourceIds?:string[] }) {
         <Problem error={request.error} />
         {request.busy && <p className={s.hint} role="status">{c("正在查找相关原文…", "Finding relevant passages…")}</p>}
       </form>
-      {result && (result.hits.some(hit => !state.sources.some(source => source.id === hit.sourceId && source.digest === hit.digest))
-        ? <Notice warning>{c("原资料已变更，请重新检索。", "A source changed. Search again for current results.")}</Notice> :
-        <Results result={result} />)}
+      <Tray selected={excerpts} pick={pick} binding={binding} change={bind} locked={request.busy} report={report} request={reading} />
+      {result && <div ref={resultRef}>
+        <Results result={result} picker={result.fromSelection ? undefined : {selected:excerpts,add,locked:busy}} />
+      </div>}
       <section className={s.stack}>
         <div className={s.row}>
           <h2 className={s.grow}>{c("我的资料", "My sources")} · {state.sources.length}</h2>
@@ -132,7 +112,7 @@ export function Library({ sourceIds }: { sourceIds?:string[] }) {
             {c("做成问答应用", "Create Q&A app")}
           </Button>}
           {!!name.trim() && !missing && !!additional.length && additional.length+selected.length<=32 &&
-            <Button small disabled={request.busy} onClick={()=>select([...selected,...additional.map(r=>r.id)])}>
+            <Button small disabled={busy} onClick={()=>select([...selected,...additional.map(r=>r.id)])}>
               {c("选中筛选结果","Select matches")} · {additional.length}
             </Button>}
           <SearchBox placeholder={c("按名称或路径筛选", "Filter by title or path")} value={name} onChange={setName} />
@@ -140,7 +120,7 @@ export function Library({ sourceIds }: { sourceIds?:string[] }) {
         <div className={s.list}>
           {sources.map(item => <div className={s.line} key={item.id}>
             <input type="checkbox" aria-label={c("选择资料 ", "Select source ") + item.title + (item.path ? " · "+locationOf(item) : "")}
-              disabled={request.busy || missing || (!selected.includes(item.id) && selected.length >= 32)}
+              disabled={busy || missing || (!selected.includes(item.id) && selected.length >= 32)}
               checked={selected.includes(item.id)} onChange={e => select(e.target.checked ? [...selected,item.id] : selected.filter(id => id !== item.id))} />
             <button type="button" className={s.click + " " + s.line} onClick={() => go({ view: "source", id: item.id })}>
               <AliIcon name={item.kind === "chat" ? "chat-bubble" : item.kind === "file" ? "folder" : "file"} size={18} />
@@ -285,11 +265,11 @@ export function ReadSource({ page }: { page: Extract<Page, { view: "source" }> }
   const changed = !!page.digest && page.digest !== data?.digest;
   const offset = page.offset ?? 0;
   useEffect(() => {
-    if (data && !changed && page.offset !== undefined) highlight.current?.scrollIntoView({ block: "center" });
-  }, [changed,data,page.offset]);
+    if (data && !changed && page.offset !== undefined && highlight.current) focusPassage(highlight.current,page.focusAt);
+  }, [changed,data,page.offset,page.focusAt]);
   if (!data) return error ? <Problem error={error} retry={refresh} /> : <Loading />;
   const used = state.apps.filter(a => a.binding.sources.includes(data.id));
-  const length = 850;
+  const length = page.length ?? 850;
   return <div className={s.stack}>
     <Title title={data.title} subtitle={sourceLabel(data.kind,c) + " · v" + data.revision + " · " + stamp(data.updated,lang,true)} actions={<>
       {data.sessionId && <Button small icon="chat-bubble" onClick={() => openSession(data.sessionId!)}>{c("原会话", "Original chat")}</Button>}

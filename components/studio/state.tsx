@@ -51,7 +51,7 @@ export type Page =
   | { view:"agenda-entry"; appId:string; id:string; revision:number; version:number }
   | { view: "run"; id: string; focus?:TableOrigin }
   | { view: "usage"; appId?: string }
-  | { view: "source"; id: string; offset?: number; digest?: string }
+  | { view: "source"; id: string; offset?: number; digest?: string; length?:number; focusAt?:number }
   | { view: "add-source"; seed?: ContextSeed; kind?: "note" | "file" | "upload" }
   | { view: "rule"; appId?: string; id?: string; relay?: CompletionTrigger };
 export interface HostProps {

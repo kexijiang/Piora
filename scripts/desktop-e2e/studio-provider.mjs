@@ -107,6 +107,21 @@ export async function studioProvider({ paths, registerCleanup, report },project)
         assert.doesNotMatch(messages,/蓝色船票/);
         row.kind = "expand";
         content = "封底\n海港文集";
+      } else if (messages.includes("Answer the question exclusively") && prompt.includes("校样送达北岸")) {
+        row.kind="excerpts";
+        assert.equal(body.model,"economy-test");
+        assert.equal(tools.length,0);
+        assert.doesNotMatch(messages,/其他安排|PRIVATE_NEIGHBOR|未选内容|私人便笺|原件库|海港资料|desktop-e2e-/);
+        const data=JSON.parse(prompt);
+        assert.equal(body.messages.length,2);
+        assert.deepEqual(data,{
+          question:"校样送达北岸的时间和地点？",
+          excerpts:[
+            {id:1,title:"交接单",text:"地点在北岸图书馆。"},
+            {id:2,title:"寄送批次.txt",text:"A-17/B 在周三上午九点送达。"},
+          ],
+        });
+        content="周三上午九点 [2]，北岸图书馆 [1]。附注待核对 [03] [0] [9]。";
       } else if (messages.includes("Answer the question exclusively")) {
         row.kind = "answer";
         const { excerpts } = JSON.parse(prompt);

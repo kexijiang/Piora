@@ -5,6 +5,7 @@ import { useI18n } from "@/hooks/useI18n";
 import type { StudioState } from "@/lib/studio/types";
 import { AliIcon } from "../AliIcon";
 import { BADGE } from "./events";
+import { useVisibleProjects } from "./projects";
 import { localId } from "./client";
 import { StudioContext, useRead, type Copy, type HostProps, type Page, type Section } from "./state";
 import { localError, navigation } from "./labels";
@@ -141,7 +142,8 @@ export default function Studio({ request, close, sessions, settings, suspendForC
     const timer = window.setTimeout(() => setToast(""), 2600);
     return () => window.clearTimeout(timer);
   }, [toast]);
-  const projects = [...new Set([project, ...(request.projects ?? []), ...data?.apps.map(a => a.binding.project) ?? [],
+  const visibleProjects = useVisibleProjects();
+  const projects = [...new Set([project, ...(visibleProjects ?? request.projects ?? []), ...data?.apps.map(a => a.binding.project) ?? [],
     ...data?.sources.map(a => a.project) ?? []].filter((v): v is string => !!v))];
   const title = c("工作室", "Studio");
   const quote = origin ? (text: string) => {

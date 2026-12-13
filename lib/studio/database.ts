@@ -25,7 +25,7 @@ const schema = [
   "PRAGMA user_version=1",
 ].join(";\n");
 
-const currentSchema = 12;
+const currentSchema = 13;
 
 // A date can be a historical field that becomes visible again when restoring
 // an older app definition. Record literal civil dates, never expressions or
@@ -134,6 +134,15 @@ function initialize(db: StudioDb, file: string) {
   if (found < 12) {
     batchSchema(db);
     db.exec("PRAGMA user_version=12");
+  }
+  if (found < 13) {
+    // FTS5 stores unindexed columns together with the full token list.
+    // Resolve grants/delete by rowid without reading every passage. Do not
+    // rebuild old text, change its offsets or copy the material itself.
+    db.exec("CREATE TABLE IF NOT EXISTS passage_owners (chunk INTEGER PRIMARY KEY, material TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE)");
+    db.exec("CREATE INDEX IF NOT EXISTS by_material ON passage_owners(material)");
+    db.exec("DELETE FROM passage_owners; INSERT INTO passage_owners SELECT rowid,source FROM passages");
+    db.exec("CREATE INDEX IF NOT EXISTS source_recent ON sources(updated DESC,id); PRAGMA user_version=13");
   }
   db.exec("COMMIT");
 }

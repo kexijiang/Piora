@@ -9,9 +9,11 @@ import type { SessionProjectGroup } from "@/lib/session-project-groups";
 import { AliIcon } from "../AliIcon";
 import { BADGE, openStudio } from "./events";
 import { getStudio } from "./client";
+import { useSidebarProjects } from "./projects";
 
 export function StudioButton({ className, groups }: { className: string; groups: SessionProjectGroup[] }) {
   const { locale } = useI18n();
+  useSidebarProjects(groups);
   const [waiting, setWaiting] = useState(0);
   const [phone, setPhone] = useState("off");
   const description = useId();

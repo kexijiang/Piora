@@ -85,10 +85,11 @@ export function answerText(answer: AssistantMessage, max = 24000) {
   requireThat(output.length && output.length <= max && !output.includes("\0"), "The model did not return a usable text result", 502);
   return output;
 }
-export async function complete(binding: Binding, system: string, text: string, signal: AbortSignal, purpose:Purpose, maxTokens = 4096) {
+export async function complete(binding: Binding, system: string, text: string, signal: AbortSignal, purpose:Purpose, maxTokens = 4096, beforeSend?:()=>void) {
   signal.throwIfAborted();
   const { runtime, model, thinkingLevel } = await selectModel(binding);
   signal.throwIfAborted();
+  beforeSend?.();
   const answer = await runtime.completeSimple(model as Model<Api>, {
     systemPrompt: system, messages: [{ role: "user", content: text, timestamp: Date.now() }],
   }, { signal, maxTokens, ...(thinkingLevel && thinkingLevel !== "off" ? { reasoning: thinkingLevel } : {}), maxRetries: 0, timeoutMs: 120_000 });

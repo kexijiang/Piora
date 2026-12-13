@@ -85,7 +85,7 @@ export function CitedOutput({ attempt, passages, reader, className, tableSource,
         stale && <Notice warning>{c("资料在运行后已更新，上方是当时的摘录。", "The library has a newer version. The excerpt above is from the run.")}</Notice>}
       <code>SHA-256 · {hit.digest}</code>
       <div className={s.row}>
-        {source && <Button small icon="external-link" onClick={() => go({ view: "source", id: source.id, offset: hit.offset, digest: hit.digest })}>
+        {source && <Button small icon="external-link" onClick={() => go({ view: "source", id: source.id, offset: hit.offset, digest: hit.digest, length: hit.text.length })}>
           {stale ? c("查看新版", "View current version") : c("定位原文", "Open excerpt")}
         </Button>}
         <Quote reader={excerpt} title={hit.title} text={hit.text} />
