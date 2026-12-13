@@ -20,7 +20,7 @@ function send(res, model, content, call) {
   }
   const delta = call ? {tool_calls:[{
     index:0,id:"studio-terminal-01",type:"function",
-    function:{ name:"powershell",arguments:JSON.stringify({command:typeof call==="string" ? call : "node --test proof.test.mjs"}) },
+    function:call==="questions" ? {name:"piora_fixture_questions",arguments:"{}"} : { name:"powershell",arguments:JSON.stringify({command:typeof call==="string" ? call : "node --test proof.test.mjs"}) },
   }]} : {content};
   emit([{index:0,delta:{role:"assistant",...delta},finish_reason:null}]);
   emit([{index:0,delta:{},finish_reason:call ? "tool_calls":"stop"}]);
@@ -142,6 +142,16 @@ export async function studioProvider({ paths, registerCleanup, report },project)
         assert.equal(tools.length,0);
         assert.equal(prompt,"SECOND_PASS 初审保留标题");
         content = "复审建议核对插图";
+      } else if (tools.includes("piora_fixture_questions") && messages.includes("STUDIO_QUESTIONS")) {
+        if (last.role === "tool") {
+          row.kind="received-all";
+          assert.match(prompt,/FOUR_ANSWERS_IN_ORDER/);
+          content="四项答复都已收到，校对安排已核对。";
+        } else {
+          row.kind="open-questions";
+          assert.equal(calls.filter(c=>c.kind==="open-questions").length,1);
+          tool="questions";
+        }
       } else if (tools.includes("powershell") && messages.includes("STUDIO_DECLINE")) {
         if (last.role === "tool") {
           row.kind="declined";

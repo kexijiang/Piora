@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import { createJiti } from "jiti";
 
 const { NestedToolCallsStore } = await createJiti(import.meta.url).import("../lib/nested-tool-calls.ts");
+const { DialogQueue } = await createJiti(import.meta.url).import("./session/dialog-queue.ts");
 const { buildLocalFilePrompt } = await createJiti(import.meta.url).import("../lib/file-attachments.ts");
 const { normalizeToolCalls } = await createJiti(import.meta.url).import("../lib/normalize.ts");
 const { replaceFailedPromptMessage } = await createJiti(import.meta.url).import("../lib/prompt-recovery.ts");
@@ -331,6 +332,7 @@ function abortHarness(overrides = {}) {
     nestedCallsStore: new NestedToolCallsStore(), statsRefreshSequence: { current: 0 },
     editedBranchRef: { current: null }, activeLeafId: null, data: null, entryIds: [],
     useCallback: callback => callback, t: key => key, addNotice: notice => calls.push(notice), crypto: { randomUUID },
+    connectEvents: async sid => { calls.push(["connect",sid]); },
     normalizeQueuedMessages: queue => ({ steering: queue?.steering ?? [], followUp: queue?.followUp ?? [] }),
     sendAgentCommand: async () => ({ queuedMessages: { id: "queue-handoff", steering: ["correct this", "correct this"], followUp: ["then verify"] } }),
     opts: { chatInputRef: { current: { prependText: (text, ids) => calls.push(["restore", text, ids]) } } },
@@ -572,11 +574,13 @@ test("mount recovery does not reconnect an idle server runtime", async () => {
 
 function promptSubmissionHarness(overrides = {}) {
   const h = promptSettlementHarness();
+  const dialogQueue = new DialogQueue(() => {});
   for (const extra of [sendHarness().env, abortHarness().env]) {
     for (const [name, value] of Object.entries(extra)) if (!(name in h.env)) h.env[name] = value;
   }
   const reviewCallback = source.slice(source.indexOf("  const acceptToolReviews = useCallback"), source.indexOf("  useEffect(() => {", source.indexOf("  const acceptToolReviews = useCallback")));
   const callbacks = inlineWorkflowCallback + reviewCallback
+    + source.slice(source.indexOf("  const respondToExtensionUi = useCallback"), source.indexOf("  const sendExtensionCustomInput = useCallback"))
     + source.slice(source.indexOf("  const handleAgentEvent = useCallback"), source.indexOf("  handleAgentEventRef.current = handleAgentEvent;"))
     + source.slice(source.indexOf("  const resumeQueuedInput = useCallback"), source.indexOf("  const [pageTimingIds, setPageTimingIds]"))
     + source.slice(source.indexOf("  const handleSend = useCallback"), source.indexOf("  const executeBash = useCallback"))
@@ -590,7 +594,11 @@ function promptSubmissionHarness(overrides = {}) {
     setMessages: update => { h.env.messages = typeof update === "function" ? update(h.env.messages) : update; },
     reviews: [], setToolReviews: update => { h.env.reviews = typeof update === "function" ? update(h.env.reviews) : update; },
     reduceAgentPhase: (_phase, event) => ({ kind: event.type }), isRunProgressEvent: () => true,
-    handleExtensionUiRequest() {}, refreshContextUsage() {},
+    dialogQueue,
+    reconcileDialogs: ids => dialogQueue.reconcile(ids,h.env.sessionIdRef.current),
+    handleExtensionUiRequest: request => dialogQueue.receive(request,h.env.sessionIdRef.current),
+    setExtensionDialog: dialogQueue.reset,
+    refreshContextUsage() {},
     clearWorkflowSnapshotCache, mergeWorkflowSnapshot,
     onPromptStarted: undefined,
     userMessageHasPromptMaterialMarker: () => false,
@@ -602,8 +610,47 @@ function promptSubmissionHarness(overrides = {}) {
     ...overrides,
   });
   const js = ts.transpileModule(callbacks, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
-  return { ...h, ...new Function("env", `with(env) { ${js}; return { handleSend, handleAbort, handleAgentEvent, resumeQueuedInput, handleWorkflowAction }; }`)(h.env) };
+  return { ...h, ...new Function("env", `with(env) { ${js}; return { handleSend, handleAbort, handleAgentEvent, respondToExtensionUi, resumeQueuedInput, handleWorkflowAction }; }`)(h.env) };
 }
+
+test("reconcile pending IDs after a missed close and preserve the surviving decision across a turn boundary or failed Stop", async () => {
+  const sends = [];
+  const connections = [];
+  const stop = Promise.withResolvers();
+  const h = promptSubmissionHarness({
+    connectEvents: async sid => { connections.push(sid); },
+    sendAgentCommand: async (sid,command) => {
+      if (command.type === "abort") return stop.promise;
+      sends.push({sid,command});
+      return {status:"answered"};
+    },
+  });
+  const head = () => h.env.dialogQueue.snapshot().dialog;
+  h.handleAgentEvent({type:"agent_start"});
+  for (const id of ["a","b"]) h.handleAgentEvent({type:"extension_ui_request",method:"confirm",id,title:id});
+  const first = head();
+  assert.equal(first.responseState.more,1);
+  h.handleAgentEvent({type:"agent_end"});
+  assert.equal(head().id,"a");
+  h.env.viewMountedRef.current = true;
+  const stopping = h.handleAbort();
+  h.handleAgentEvent({type:"connected",pendingDialogIds:["b"]});
+  await h.respondToExtensionUi(first,{confirmed:true});
+  assert.equal(head().id,"a");
+  assert.deepEqual(sends,[]);
+  stop.reject(new Error("offline"));
+  await stopping;
+  assert.equal(h.env.cancelledPromptRunIdRef.current,h.env.promptRunIdRef.current,"late outgoing work remains fenced");
+  assert.deepEqual(connections,["session-a"]);
+  assert.equal(head().id,"a");
+  h.handleAgentEvent({type:"connected",pendingDialogIds:["b"]});
+  assert.equal(head().id,"b");
+  await h.respondToExtensionUi(first,{confirmed:true});
+  assert.deepEqual(sends,[]);
+  await h.respondToExtensionUi(head(),{confirmed:true});
+  assert.deepEqual(sends,[{sid:"session-a",command:{type:"extension_ui_response",id:"b",confirmed:true}}]);
+  assert.equal(head(),null);
+});
 
 test("workflow approval clears optimistic running when startup fails or the server reports no prompt", async () => {
   const action = { action: "approve", runId: "plan", expectedRevision: 2 };
@@ -1693,7 +1740,8 @@ test("cancelled preparation and replaced SSE connections cannot restart a prompt
   assert.match(sendSource, /await observePrompt\(session.id\);\s*if \(!isCurrentPrompt\(\)\) return/);
   assert.match(sendSource, /if \(viewMountedRef.current && !\(error instanceof EventStreamConnectionError\)\) throw error/);
   assert.match(source, /if \(eventSourceRef.current !== es\) return/);
-  assert.match(source, /if \(cancelledPromptRunIdRef.current === promptRunIdRef.current\) return/);
+  assert.equal(source.match(/if \(cancelledPromptRunIdRef\.current === promptRunIdRef\.current && failedStopRunIdRef\.current !== promptRunIdRef\.current\) return/g)?.length,2,
+    "both event delivery and connection snapshots are fenced until a Stop fails");
 });
 
 test("keeps the first prompt as the new-session title and restores failed material drafts", () => {

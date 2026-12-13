@@ -152,6 +152,11 @@ export async function POST(
     if (body.type === "abort" || body.type === "abort_bash" || body.type === "abort_compaction") {
       return NextResponse.json({ success: true, data: null });
     }
+    if (body.type === "extension_ui_response") {
+      // A response belongs to its live bridge. Reopening a session cannot
+      // reconstruct a prompt and would also start its extensions and MCP.
+      return NextResponse.json({ success: true, data: { status: "unavailable" } });
+    }
     if (body.type === "restart_extensions") {
       return NextResponse.json({ success: true, data: { success: true } });
     }

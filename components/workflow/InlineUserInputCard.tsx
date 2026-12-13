@@ -5,6 +5,8 @@ import { useI18n } from "@/hooks/useI18n";
 import { useDialogCountdown } from "@/hooks/useExtensionDialog";
 import type { ExtensionUiRequest } from "@/lib/types";
 import { USER_INPUT_MAX_TEXT_LENGTH, type UserInputAnswers } from "@/lib/user-input";
+import type { Displayed } from "@/hooks/session/dialog-queue";
+import { ExtensionResponseState } from "../ExtensionResponseState";
 import { AliIcon } from "../AliIcon";
 import {
   clearUserInputDraft,
@@ -16,7 +18,7 @@ import styles from "./Workflow.module.css";
 export type UserInputRequest = Extract<ExtensionUiRequest, { method: "request_user_input" }>;
 
 export interface InlineUserInputCardProps {
-  request: UserInputRequest;
+  request: Displayed<UserInputRequest>;
   sessionId?: string | null;
   onRespond: (request: UserInputRequest, response: { answers: UserInputAnswers } | { cancelled: true }) => void;
 }
@@ -57,6 +59,7 @@ export function InlineUserInputCard({
   ));
   const [attempted, setAttempted] = useState(false);
 
+  const sending = request.responseState?.delivery === "sending";
   const activeExpiresAt = request.snoozed || request.paused ? undefined : request.expiresAt;
   const remainingSeconds = useDialogCountdown(activeExpiresAt);
   const expired = useCallback(
@@ -74,7 +77,7 @@ export function InlineUserInputCard({
     if (!sessionId) return;
     const report = () => {
       sendPresenceSignal(sessionId, {
-        type: "user_input_presence",
+        type: "user_input_presence", id: request.id,
         presented: document.visibilityState !== "hidden",
       });
     };
@@ -82,7 +85,7 @@ export function InlineUserInputCard({
     document.addEventListener("visibilitychange", report);
     return () => {
       document.removeEventListener("visibilitychange", report);
-      sendPresenceSignal(sessionId, { type: "user_input_presence", presented: false });
+      sendPresenceSignal(sessionId, { type: "user_input_presence", id: request.id, presented: false });
     };
   }, [sessionId, request.id]);
 
@@ -123,10 +126,10 @@ export function InlineUserInputCard({
   ));
 
   const cancel = useCallback(() => {
-    if (expired()) return;
-    clearUserInputDraft(sessionId ?? undefined, request.id);
+    if (sending || expired()) return;
+    if (!request.responseState) clearUserInputDraft(sessionId ?? undefined, request.id);
     onRespond(request, { cancelled: true });
-  }, [expired, sessionId, request, onRespond]);
+  }, [expired, sending, sessionId, request, onRespond]);
 
   const setSingle = useCallback((id: string, value: string) => {
     setAnswers((current) => ({ ...current, [id]: [value] }));
@@ -158,7 +161,7 @@ export function InlineUserInputCard({
   }, []);
 
   const submit = useCallback(() => {
-    if (expired()) return;
+    if (sending || expired()) return;
     setAttempted(true);
     if (!complete) {
       const firstMissingIndex = request.questions.findIndex((question) => (
@@ -167,9 +170,9 @@ export function InlineUserInputCard({
       if (firstMissingIndex >= 0) setActiveIndex(firstMissingIndex);
       return;
     }
-    clearUserInputDraft(sessionId ?? undefined, request.id);
+    if (!request.responseState) clearUserInputDraft(sessionId ?? undefined, request.id);
     onRespond(request, { answers: mergedAnswers });
-  }, [expired, complete, request, mergedAnswers, sessionId, onRespond]);
+  }, [expired, sending, complete, request, mergedAnswers, sessionId, onRespond]);
 
   if (remainingSeconds === 0 && !request.snoozed && !request.paused) return null;
 
@@ -185,6 +188,11 @@ export function InlineUserInputCard({
   const isLastQuestion = safeIndex === totalQuestions - 1;
 
   const handleCardKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.nativeEvent.isComposing) return;
+    if (sending || (event.repeat && (event.key === "Escape" || event.key === "Enter"))) {
+      if (event.key !== "Tab") { event.preventDefault(); event.stopPropagation(); }
+      return;
+    }
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -193,6 +201,7 @@ export function InlineUserInputCard({
     }
     if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
       event.preventDefault();
+      event.stopPropagation();
       submit();
       return;
     }
@@ -230,6 +239,7 @@ export function InlineUserInputCard({
           </span>
           <div className={styles.inlineHeading}>
             <h3 id={`user-input-title-${request.id}`}>{request.title}</h3>
+            <ExtensionResponseState request={request}/>
             {request.description ? <p id={`user-input-description-${request.id}`}>{request.description}</p> : null}
           </div>
         </div>
@@ -239,7 +249,7 @@ export function InlineUserInputCard({
               <button
                 type="button"
                 className={styles.pagerBtn}
-                disabled={safeIndex === 0}
+                disabled={sending || safeIndex === 0}
                 onClick={() => setActiveIndex((i) => Math.max(0, i - 1))}
                 aria-label={t("userInput.prevQuestion")}
               >
@@ -249,7 +259,7 @@ export function InlineUserInputCard({
               <button
                 type="button"
                 className={styles.pagerBtn}
-                disabled={isLastQuestion}
+                disabled={sending || isLastQuestion}
                 onClick={() => setActiveIndex((i) => Math.min(totalQuestions - 1, i + 1))}
                 aria-label={t("userInput.nextQuestion")}
               >
@@ -258,7 +268,7 @@ export function InlineUserInputCard({
             </div>
           )}
           <button
-            className={styles.inlineClose}
+            className={styles.inlineClose} disabled={sending}
             type="button"
             onClick={cancel}
             aria-label={t("chat.cancel")}
@@ -285,7 +295,7 @@ export function InlineUserInputCard({
             currentQuestion.multiline ? (
               <textarea
                 ref={firstControlRef as React.RefObject<HTMLTextAreaElement>}
-                className={styles.textField}
+                className={styles.textField} readOnly={sending}
                 value={selected[0] ?? ""}
                 maxLength={USER_INPUT_MAX_TEXT_LENGTH}
                 rows={4}
@@ -296,7 +306,7 @@ export function InlineUserInputCard({
             ) : (
               <input
                 ref={firstControlRef as React.RefObject<HTMLInputElement>}
-                className={styles.textField}
+                className={styles.textField} readOnly={sending}
                 value={selected[0] ?? ""}
                 maxLength={USER_INPUT_MAX_TEXT_LENGTH}
                 placeholder={currentQuestion.placeholder || t("userInput.textPlaceholder")}
@@ -313,7 +323,7 @@ export function InlineUserInputCard({
                     ref={optionIndex === 0 ? firstControlRef as React.RefObject<HTMLButtonElement> : undefined}
                     key={option.label}
                     type="button"
-                    className={styles.optionRow}
+                    className={styles.optionRow} disabled={sending}
                     data-selected={checked ? "true" : undefined}
                     role={currentQuestion.kind === "single_select" ? "radio" : "checkbox"}
                     aria-checked={checked}
@@ -342,7 +352,7 @@ export function InlineUserInputCard({
                 </span>
                 <input
                   type="text"
-                  className={styles.customField}
+                  className={styles.customField} readOnly={sending}
                   value={customValue}
                   maxLength={USER_INPUT_MAX_TEXT_LENGTH}
                   placeholder={t("userInput.otherPlaceholder")}
@@ -373,19 +383,19 @@ export function InlineUserInputCard({
           )}
         </div>
         <div className={styles.inlineActions}>
-          <button className={styles.btnSecondary} type="button" onClick={cancel}>
+          <button className={styles.btnSecondary} disabled={sending} type="button" onClick={cancel}>
             {t("userInput.skip")}
           </button>
           {totalQuestions > 1 && !isLastQuestion ? (
             <button
-              className={styles.btnPrimary}
+              className={styles.btnPrimary} disabled={sending}
               type="button"
               onClick={() => setActiveIndex((i) => Math.min(totalQuestions - 1, i + 1))}
             >
               {t("userInput.nextQuestion")}
             </button>
           ) : (
-            <button className={styles.btnPrimary} type="button" onClick={submit} aria-disabled={!complete}>
+            <button className={styles.btnPrimary} disabled={sending} type="button" onClick={submit} aria-disabled={!complete}>
               {t("userInput.submit")}
               <span className={styles.shortcutKey}>Ctrl ↵</span>
             </button>

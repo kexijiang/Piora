@@ -69,7 +69,16 @@ export async function GET(
       const connectState = typeof resolved.getStreamConnectState === "function"
         ? resolved.getStreamConnectState()
         : resolved.getRuntimeState("progress");
-      transport.push({ type: "connected", sessionId: id, runtimeProfile, state: connectState });
+      // onEvent replays the live requests immediately after this frame.
+      // IDs let a reconnect discard stale prompts without resetting a draft
+      // or including approval content in the runtime snapshot.
+      const pendingDialogIds = resolved.getPendingUiRequests?.().flatMap(item => {
+        switch (item.method) {
+          case "select": case "input": case "editor": case "confirm": case "request_user_input": return [item.id];
+          default: return [];
+        }
+      });
+      transport.push({ type: "connected", sessionId: id, runtimeProfile, state: connectState, pendingDialogIds });
       unsubscribe = resolved.onEvent((event) => transport.push(event));
       if (closed) { unsubscribe(); return; }
       // Seed content and its server-owned rate immediately on session switch

@@ -1154,7 +1154,7 @@ export class AgentSessionWrapper {
       case "workflow_action": return handleWorkflowActionCommand(host, command);
       case "workflow_save_plan": return handleWorkflowSavePlanCommand(host, command);
       case "user_input_presence":
-        this.uiBridge.setUserInputPresented(command.presented !== false);
+        this.uiBridge.setUserInputPresented(command.presented !== false, typeof command.id === "string" ? command.id : undefined);
         return null;
       case "user_input_activity":
         this.uiBridge.recordUserInputActivity(typeof command.id === "string" ? command.id : undefined);

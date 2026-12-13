@@ -569,7 +569,6 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const statsRefreshSequence = useRef(0);
   const [nestedCallsStore] = useState(() => new NestedToolCallsStore());
   useEffect(() => () => nestedCallsStore.reset(), [nestedCallsStore]);
-  const { dialog: extensionDialog, setDialog: setExtensionDialog, receiveDialog } = useExtensionDialog();
   const [extensionCustomUi, setExtensionCustomUi] = useState<ExtensionUiCustomRequest | null>(null);
   const [extensionStatuses, setExtensionStatuses] = useState<ExtensionStatusItem[]>([]);
   const [extensionWidgets, setExtensionWidgets] = useState<ExtensionWidgetItem[]>([]);
@@ -583,6 +582,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const eventSourceRef = useRef<EventSource | null>(null);
   const eventHandshakeRef = useRef<{ sid: string; source: EventSource; ready: Promise<EventStreamConnectionResult> } | null>(null);
   const sessionIdRef = useRef<string | null>(session?.id ?? null);
+  const { dialog: extensionDialog, setDialog: setExtensionDialog, receiveDialog, reconcileDialogs, queue: dialogQueue } =
+    useExtensionDialog(sessionIdRef, session?.id);
   useRetainSessionSwitchView(sessionIdRef, { data, leafId: activeLeafId, messages, entryIds, streamingMessage: streamState.streamingMessage }, session?.id);
   const applyInlineWorkflow = useCallback((
     sid: string,
@@ -717,6 +718,9 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const promptRunIdRef = useRef(0);
   const promptErrorNoticesRef = useRef(new PromptErrorNotices());
   const cancelledPromptRunIdRef = useRef<number | null>(null);
+  // After an unacknowledged Stop we still need to observe the live server.
+  // Keep the cancellation fence for delayed submissions and queue mutations.
+  const failedStopRunIdRef = useRef<number | null>(null);
   const preparingPromptRunIdRef = useRef<number | null>(null);
   const promptSubmissionRef = useRef<{ runId: number; sid: string; idempotencyKey: string; pending: boolean; commandId: string | null } | null>(null);
   const cancelPreparedPromptRef = useRef<(() => void) | null>(null);
@@ -1240,18 +1244,15 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     response: { value: string } | { confirmed: boolean } | { answers: Record<string, string[]> } | { cancelled: true },
   ) => {
     const sid = sessionIdRef.current;
-    setExtensionDialog((current) => current?.id === request.id ? null : current);
-    if (!sid) return;
-    try {
-      await sendAgentCommand(sid, {
-        type: "extension_ui_response",
-        id: request.id,
-        ...response,
-      });
-    } catch (e) {
-      console.error("Failed to send extension UI response:", e);
+    if (!sid || abortRequestRunIdRef.current === promptRunIdRef.current) return;
+    const status = await dialogQueue.reply(sid, request, () =>
+      sendAgentCommand(sid, { type: "extension_ui_response", id: request.id, ...response }, { timeoutMs: 15_000 }));
+    if ((status === "unavailable" || status === "expired") && sessionIdRef.current === sid) {
+      dispatchNotice({ type: "add", notice: {
+        id: "question-timeout-" + request.id, message: translateRef.current("approval.closed"), type: "info",
+      } });
     }
-  }, [setExtensionDialog]);
+  }, [dialogQueue]);
 
   const sendExtensionCustomInput = useCallback(async (request: ExtensionUiCustomRequest, data: string) => {
     const sid = sessionIdRef.current;
@@ -1605,7 +1606,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       // would otherwise leave the "Stop compaction" UI stuck. No state
       // (wrapper destroyed) means nothing is compacting.
       if (phaseEventRevisionRef.current === phaseRevision) {
-        const compacting = cancelledPromptRunIdRef.current !== runId && (state?.isCompacting ?? false);
+        const compacting = (cancelledPromptRunIdRef.current !== runId || failedStopRunIdRef.current === runId)
+          && (state?.isCompacting ?? false);
         setIsCompacting(compacting);
         setCompactionStartedAt(compacting ? state?.compactionStartedAt ?? null : null);
         if (state && data.running) restoreStatusClock(state);
@@ -1620,7 +1622,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       const busy = data.running && state
         && (state.isStreaming || state.isPromptRunning || state.isCompacting || state.runtime === "running" || state.runtime === "stopping");
       if (state?.runtime === "stopping") setAgentPhase({ kind: "stopping" });
-      else if (state?.activeTools && phaseEventRevisionRef.current === phaseRevision && cancelledPromptRunIdRef.current !== runId) {
+      else if (state?.activeTools && phaseEventRevisionRef.current === phaseRevision
+        && (cancelledPromptRunIdRef.current !== runId || failedStopRunIdRef.current === runId)) {
         const tools = state.activeTools;
         if (state.statusPhaseKind === "agent") setAgentPhase(null);
         else if (state.statusPhaseKind === "waiting_model") setAgentPhase({ kind: "waiting_model" });
@@ -1743,7 +1746,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     if (event.type === "tool_review" && event.review) { acceptToolReviews([event.review as ToolReviewRecord]); return; }
     // Stop intent wins over buffered agent_start/tool/retry events, even
     // while the abort HTTP request or server cleanup is still pending.
-    if (cancelledPromptRunIdRef.current === promptRunIdRef.current) return;
+    if (cancelledPromptRunIdRef.current === promptRunIdRef.current && failedStopRunIdRef.current !== promptRunIdRef.current) return;
     if (agentRunningRef.current) {
       nestedCallsStore.beginRun(promptRunIdRef.current);
       nestedCallsStore.record(event);
@@ -1755,6 +1758,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     }
     switch (event.type) {
       case "connected":
+        reconcileDialogs(event.pendingDialogIds);
         if (agentRunningRef.current) liveHistoryRevisionRef.current += 1;
         break;
       case "prompt_started":
@@ -1786,7 +1790,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         if (!agentRunningRef.current && !bashRunningRef.current) break;
         setAgentPhase((phase) => reduceAgentPhase(phase, event));
         setRetryInfo(null);
-        setExtensionDialog(null);
+        // A turn boundary is not a close acknowledgement. Other tools
+        // can still be waiting on this prompt or a subagent's decision.
         dispatch({ type: "end" });
         break;
       case "prompt_done": {
@@ -2041,11 +2046,11 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         break;
       }
     }
-  }, [addNotice, applyInlineWorkflow, closeEvents, handleExtensionUiRequest, loadSession, nestedCallsStore, onPromptStarted, refreshContextUsage, setExtensionDialog, waitForPromptSettlement, acceptToolPermission, acceptToolReviews]);
+  }, [addNotice, applyInlineWorkflow, closeEvents, handleExtensionUiRequest, loadSession, nestedCallsStore, onPromptStarted, refreshContextUsage, reconcileDialogs, waitForPromptSettlement, acceptToolPermission, acceptToolReviews]);
   handleAgentEventRef.current = handleAgentEvent;
   applyConnectedStateRef.current = (sid, state) => {
     if (!state || sessionIdRef.current !== sid) return;
-    if (cancelledPromptRunIdRef.current === promptRunIdRef.current) return;
+    if (cancelledPromptRunIdRef.current === promptRunIdRef.current && failedStopRunIdRef.current !== promptRunIdRef.current) return;
     if (state.runtime && state.runtime !== "idle") restoreStatusClock(state);
     const compacting = Boolean(state.isCompacting);
     setIsCompacting(compacting);
@@ -2690,11 +2695,13 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     }
     if (!agentRunningRef.current) return;
     cancelledPromptRunIdRef.current = runId;
+    failedStopRunIdRef.current = null;
     setAgentPhase({ kind: "stopping" });
     setRetryInfo(null);
     setIsCompacting(false);
     setCompactionStartedAt(null);
-    setExtensionDialog(null);
+    // A failed Stop request must leave pending questions recoverable.
+    // finishPromptWithoutStream clears them when the stop is acknowledged.
     setExtensionCustomUi(null);
     if (preparingPromptRunIdRef.current === runId) {
       cancelPreparedPromptRef.current?.();
@@ -2717,12 +2724,17 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       setQueuedMessages({ steering: [], followUp: [] });
       void finishPromptWithoutStream(sid, runId);
     } catch (e) {
-      if (promptRunIdRef.current !== runId) return;
+      if (promptRunIdRef.current !== runId || sessionIdRef.current !== sid || !agentRunningRef.current) return;
+      failedStopRunIdRef.current = runId;
+      setAgentPhase(phase => phase?.kind === "stopping" ? null : phase);
+      // The suppressed stream might have carried a close or a new question.
+      // Reconnect to replace its snapshot without repeating any command.
+      if (viewMountedRef.current) void connectEvents(sid).catch(() => {});
       addNotice({ type: "error", message: t("chat.stopFailed", { reason: e instanceof Error ? e.message : String(e) }) });
     } finally {
       if (abortRequestRunIdRef.current === runId) abortRequestRunIdRef.current = null;
     }
-  }, [addNotice, finishPromptWithoutStream, setExtensionDialog, t]);
+  }, [addNotice, connectEvents, finishPromptWithoutStream, t]);
 
   const handleDeleteMessage = useCallback(async (message: AgentMessage, entryId?: string) => {
     if (messageMutationRef.current || agentRunningRef.current || bashRunningRef.current || isCompacting) throw new Error(t("chat.deleteMessageBusy"));
@@ -3682,7 +3694,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     notices: noticeState.visible, extensionDialog, extensionCustomUi, extensionStatuses, extensionWidgets, respondToExtensionUi, sendExtensionCustomInput, liveWorkflowSnapshot, liveWorkflowCorrupt, sessionBundle,
     isAutoModelSelection: isNew && displayModel === null,
     agentPhase,
-    interruptedRunId: cancelledPromptRunIdRef.current,
+    interruptedRunId: failedStopRunIdRef.current === cancelledPromptRunIdRef.current ? null : cancelledPromptRunIdRef.current,
     runInterruption,
     isNew,
     // Refs

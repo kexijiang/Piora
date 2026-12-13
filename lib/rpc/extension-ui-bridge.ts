@@ -44,14 +44,19 @@ export class ExtensionUiBridge {
 
   constructor(private readonly host: ExtensionUiBridgeHost) {}
 
-  setUserInputPresented(presented: boolean): void {
-    const next = Boolean(presented);
-    if (this.userInputPresented === next) return;
-    this.userInputPresented = next;
-    for (const timer of this.userInputTimers.values()) {
-      if (next) timer.resume();
-      else timer.pause();
-    }
+  private resumeVisibleQuestion(): void {
+    if (!this.userInputPresented || !this.host.isAlive() || this.host.isStopping()) return;
+    const first = this.pendingUiResponses.keys().next().value;
+    if (first) this.userInputTimers.get(first)?.resume();
+  }
+
+  setUserInputPresented(presented: boolean, id?: string): void {
+    // A hidden card's late cleanup must not pause the next question. Old
+    // clients without an id still report presence for the whole session.
+    if (id !== undefined && (!this.userInputTimers.has(id) || this.pendingUiResponses.keys().next().value !== id)) return;
+    this.userInputPresented = Boolean(presented);
+    if (this.userInputPresented) this.resumeVisibleQuestion();
+    else for (const timer of this.userInputTimers.values()) timer.pause();
   }
 
   recordUserInputActivity(id?: string): void {
@@ -298,7 +303,10 @@ export class ExtensionUiBridge {
     const activity = this.host.getChatCommandActivity();
     const isUserInput = request.method === "request_user_input";
     let snoozed = false;
-    let paused = isUserInput && !this.userInputPresented;
+    // The client presents one prompt at a time. A queued question should
+    // get its full countdown once visible. Ordinary extension timeouts retain
+    // their original deadlines even when another request is in front.
+    let paused = isUserInput && (!this.userInputPresented || this.pendingUiResponses.size > 0);
     let remainingMs = timeout ?? 0;
     let startedAt: number | undefined;
     const fullRequest: Record<string, unknown> & {
@@ -338,6 +346,7 @@ export class ExtensionUiBridge {
         cleanup();
         this.host.emit({ type: "extension_ui_request", id, method: "close", reason });
         resolve(value);
+        this.resumeVisibleQuestion();
       };
       const onAbort = () => settle(defaultValue, "cancelled");
       const syncUserInputState = () => {

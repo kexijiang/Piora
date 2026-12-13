@@ -3,6 +3,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { ExtensionUiRequest } from "@/lib/types";
 import { useI18n } from "@/hooks/useI18n";
+import type { Displayed } from "@/hooks/session/dialog-queue";
+import { ExtensionResponseState } from "../ExtensionResponseState";
 import { Review } from "./Review";
 import { readable } from "./content";
 import style from "./review.module.css";
@@ -29,7 +31,7 @@ function ownsEscape(event: KeyboardEvent, element: HTMLElement) {
 }
 
 export function ToolApproval({request,onRespond}:{
-  request:Confirm; onRespond:(request:Confirm,response:Response)=>void;
+  request:Displayed<Confirm>; onRespond:(request:Confirm,response:Response)=>void;
 }) {
   const {t}=useI18n();
   const title=useId();
@@ -38,13 +40,14 @@ export function ToolApproval({request,onRespond}:{
   const open=useRef<HTMLButtonElement>(null);
   const back=useRef<HTMLButtonElement>(null);
   const [granting,setGranting]=useState(false);
+  const sending=request.responseState?.delivery==="sending";
 
   useEffect(()=>{
     const escape=(event:KeyboardEvent)=>{
       if (!container.current || !ownsEscape(event,container.current)) return;
       event.preventDefault();
       event.stopPropagation();
-      if (event.repeat) return;
+      if (sending || event.repeat) return;
       if (granting) setGranting(false);
       else onRespond(request,{cancelled:true});
     };
@@ -52,7 +55,7 @@ export function ToolApproval({request,onRespond}:{
     // during bubbling. Resolve a key owned by this prompt before either one.
     window.addEventListener("keydown",escape,true);
     return ()=>window.removeEventListener("keydown",escape,true);
-  },[granting,onRespond,request]);
+  },[granting,onRespond,request,sending]);
 
   // New requests must not steal focus from a composer or IME. Only move it in
   // response to a deliberate visit to the expanded permission choice.
@@ -68,19 +71,19 @@ export function ToolApproval({request,onRespond}:{
       aria-labelledby={title}>
       <div className={"extension-prompt-header "+style.header}>
         <h2 id={title}>{t("permission.approval")} · <bdi>{readable(request.title)}</bdi></h2>
-        <span role="status">{t("approval.pending")}</span>
+        <ExtensionResponseState request={request} fallback={t("approval.pending")}/>
       </div>
       <div className={"extension-prompt-body "+style.body} tabIndex={0} role="region" aria-labelledby={title}>
         <Review message={request.message} layout={request.approvalLayout} />
       </div>
       <div className={"extension-prompt-footer "+style.footer}>
         {!granting ? <>
-          <button type="button" className={style.more} ref={open} aria-expanded="false"
+          <button type="button" disabled={sending} className={style.more} ref={open} aria-expanded="false"
             onClick={()=>setGranting(true)}>{t("approval.disclose")}</button>
           <div className={style.buttons}>
-            <button type="button" className="extension-prompt-button"
+            <button type="button" disabled={sending} className="extension-prompt-button"
               onClick={()=>onRespond(request,{cancelled:true})}>{t("permission.deny")}</button>
-            <button type="button" className="extension-prompt-button is-primary"
+            <button type="button" disabled={sending} className="extension-prompt-button is-primary"
               onClick={()=>onRespond(request,{confirmed:true})}>{t("permission.allowOnce")}</button>
           </div>
         </> : <>
@@ -88,10 +91,10 @@ export function ToolApproval({request,onRespond}:{
             <strong>{t("approval.changeDefault")}</strong> · {t("approval.grant")}
           </div>
           <div className={style.buttons}>
-            <button type="button" className="extension-prompt-button" ref={back}
+            <button type="button" disabled={sending} className="extension-prompt-button" ref={back}
               onClick={()=>setGranting(false)}>{t("approval.back")}</button>
-            <button type="button" className="extension-prompt-button" aria-describedby={change}
-              onClick={()=>onRespond(request,{value:"full"})}>{t("permission.allowChat")}</button>
+            <button type="button" disabled={sending} className="extension-prompt-button" aria-describedby={change}
+              onClick={()=>{setGranting(false);onRespond(request,{value:"full"});}}>{t("permission.allowChat")}</button>
           </div>
         </>}
       </div>

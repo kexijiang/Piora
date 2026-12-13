@@ -1,5 +1,7 @@
 "use client";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import type { Displayed } from "@/hooks/session/dialog-queue";
+import { ExtensionResponseState } from "./ExtensionResponseState";
 import { ToolApproval } from "./tool-approval/ToolApproval";
 import type { ExtensionUiRequest } from "@/lib/types";
 import { useI18n } from "@/hooks/useI18n";
@@ -17,13 +19,20 @@ function focusExtensionField(field: HTMLInputElement | HTMLTextAreaElement | nul
   field.focus({ preventScroll: true });
 }
 
-export function ExtensionDialog({
-  request,
-  onRespond,
-}: {
-  request: ExtensionDialogRequest;
+interface DialogProps {
+  request: Displayed<ExtensionDialogRequest>;
   onRespond: (request: ExtensionDialogRequest, response: { value: string } | { confirmed: boolean } | { cancelled: true }) => void;
-}) {
+}
+
+export function ExtensionDialog({ request, onRespond }: DialogProps) {
+  if (request.method === "confirm" && request.toolApproval) {
+    return <ToolApproval key={request.id} request={request} onRespond={onRespond} />;
+  }
+  return <ExtensionForm key={request.id} request={request} onRespond={onRespond} />;
+}
+
+function ExtensionForm({ request, onRespond }: DialogProps) {
+  const sending = request.responseState?.delivery === "sending";
   const { t } = useI18n();
   const prefill = request.method === "editor" ? request.prefill ?? "" : "";
   const [value, setValue] = useState(prefill);
@@ -34,15 +43,8 @@ export function ExtensionDialog({
     focusExtensionField(request.method === "editor" ? editorRef.current : inputRef.current);
   }, [request.id, request.method]);
 
-  useEffect(() => {
-    setValue(prefill);
-  }, [request.id, prefill]);
-
-  if (request.method === "confirm" && request.toolApproval) {
-    return <ToolApproval key={request.id} request={request} onRespond={onRespond} />;
-  }
-
   const submitValue = () => {
+    if (sending) return;
     if (request.method === "confirm") {
       onRespond(request, { confirmed: true });
     } else {
@@ -80,6 +82,7 @@ export function ExtensionDialog({
         <div className="extension-prompt-header" style={{ padding: "12px 14px", borderBottom: "1px solid var(--border)" }}>
           <div style={{ color: "var(--text)", fontSize: "var(--text-base)", fontWeight: 650 }}>{request.title}</div>
           <div style={{ marginTop: 3, color: "var(--text-dim)", fontSize: "var(--text-xs)", fontFamily: "var(--font-mono)" }}>{t("chat.extensionRequest")}</div>
+          <ExtensionResponseState request={request}/>
         </div>
 
         <div className="extension-prompt-body" style={{ padding: 14 }}>
@@ -91,7 +94,7 @@ export function ExtensionDialog({
               {request.options.map((option) => (
                 <button
                   key={option}
-                  className="extension-prompt-option"
+                  className="extension-prompt-option" disabled={sending}
                   onClick={() => onRespond(request, { value: option })}
                   style={{
                     width: "100%",
@@ -113,13 +116,17 @@ export function ExtensionDialog({
           {request.method === "input" && (
             <input
               ref={inputRef}
-              className="extension-prompt-field"
+              className="extension-prompt-field" readOnly={sending}
               value={value}
               placeholder={request.placeholder}
               onChange={(e) => setValue(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter") submitValue();
+                if (e.nativeEvent.isComposing || (e.key !== "Enter" && e.key !== "Escape")) return;
+                e.preventDefault();
+                e.stopPropagation();
+                if (sending || e.repeat) return;
                 if (e.key === "Escape") onRespond(request, { cancelled: true });
+                else submitValue();
               }}
               style={{
                 width: "100%",
@@ -136,12 +143,16 @@ export function ExtensionDialog({
           {request.method === "editor" && (
             <textarea
               ref={editorRef}
-              className="extension-prompt-field"
+              className="extension-prompt-field" readOnly={sending}
               value={value}
               onChange={(e) => setValue(e.target.value)}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || (e.key !== "Escape" && !(e.key === "Enter" && (e.metaKey || e.ctrlKey)))) return;
+                e.preventDefault();
+                e.stopPropagation();
+                if (sending || e.repeat) return;
                 if (e.key === "Escape") onRespond(request, { cancelled: true });
-                if ((e.metaKey || e.ctrlKey) && e.key === "Enter") submitValue();
+                else submitValue();
               }}
               style={{
                 width: "100%",
@@ -164,6 +175,7 @@ export function ExtensionDialog({
         <div className="extension-prompt-footer" style={{ display: "flex", justifyContent: "flex-end", gap: 8, padding: "10px 14px", borderTop: "1px solid var(--border)", background: "var(--bg-panel)" }}>
           <button
             className="extension-prompt-button"
+            disabled={sending}
             onClick={() => onRespond(request, { cancelled: true })}
             style={{
               padding: "6px 10px",
@@ -179,6 +191,7 @@ export function ExtensionDialog({
           {request.method === "confirm" ? (
             <button
               className="extension-prompt-button is-primary"
+              disabled={sending}
               onClick={submitValue}
               style={{
                 padding: "6px 10px",
@@ -194,6 +207,7 @@ export function ExtensionDialog({
           ) : request.method !== "select" ? (
             <button
               className="extension-prompt-button is-primary"
+              disabled={sending}
               onClick={submitValue}
               style={{
                 padding: "6px 10px",

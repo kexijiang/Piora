@@ -1,48 +1,48 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import type { ExtensionUiRequest } from "@/lib/types";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { clearUserInputDraft } from "@/components/workflow/user-input-draft-store";
+import { DialogQueue } from "./session/dialog-queue";
 
-export type ExtensionDialogRequest = Extract<ExtensionUiRequest, { method: "request_user_input" | "select" | "confirm" | "input" | "editor" }>;
-type CloseRequest = Extract<ExtensionUiRequest, { method: "close" }>;
-type UserInputStateRequest = Extract<ExtensionUiRequest, { method: "request_user_input_state" }>;
+export type { ExtensionDialogRequest } from "./session/dialog-queue";
 
-/** Local expiry only dismisses UI. The server owns settlement of the tool. */
-export function useExtensionDialog() {
-  const [dialog, setDialog] = useState<ExtensionDialogRequest | null>(null);
-  const receiveDialog = useCallback((request: ExtensionDialogRequest | CloseRequest | UserInputStateRequest) => {
-    if (request.method === "close") {
-      setDialog(current => current?.id === request.id ? null : current);
-    } else if (request.method === "request_user_input_state") {
-      setDialog(current => {
-        if (!current || current.id !== request.id || current.method !== "request_user_input") return current;
-        return {
-          ...current,
-          snoozed: request.snoozed,
-          paused: request.paused,
-          expiresAt: request.expiresAt,
-        };
-      });
-    } else if (!request.expiresAt || request.expiresAt > Date.now()) {
-      setDialog(request);
-    }
-  }, []);
+/** Only the original chat receives the prompt and draft. Queue changes
+ * outside React (SSE, visibility, timers, replies) share one snapshot. */
+export function useExtensionDialog(session?: { current: string | null }, visibleSession?: string) {
+  const [queue] = useState(() => new DialogQueue(clearUserInputDraft));
+  const { owner, dialog, deadline } = useSyncExternalStore(queue.subscribe, queue.snapshot, queue.snapshot);
+  const receiveDialog = useCallback((request: Parameters<DialogQueue["receive"]>[0]) => {
+    queue.receive(request, session?.current ?? undefined);
+  }, [queue, session]);
+  const reconcileDialogs = useCallback((ids: unknown) => {
+    queue.reconcile(ids, session?.current ?? undefined);
+  }, [queue, session]);
+  const setDialog = useCallback((value: null) => {
+    if (value === null) queue.reset();
+  }, [queue]);
   useEffect(() => {
-    if (!dialog?.expiresAt) return;
-    if (dialog.method === "request_user_input" && (dialog.snoozed || dialog.paused)) return;
-    const expiresAt = dialog.expiresAt;
-    const dismiss = () => setDialog(current => current?.id === dialog.id ? null : current);
-    const reconcile = () => { if (Date.now() >= expiresAt) dismiss(); };
-    const timer = setTimeout(dismiss, Math.max(0, expiresAt - Date.now()));
+    if (deadline === undefined) return;
+    // A long wait can exceed setTimeout's signed 32-bit range.
+    let timer: number;
+    const arm = () => {
+      const delay = deadline - Date.now();
+      if (delay <= 0) queue.tick();
+      else timer = window.setTimeout(arm, Math.min(2_147_483_647, delay));
+    };
+    arm();
+    const reconcile = () => { if (Date.now() >= deadline) queue.tick(); };
     document.addEventListener("visibilitychange", reconcile);
     window.addEventListener("focus", reconcile);
     return () => {
-      clearTimeout(timer);
+      window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", reconcile);
       window.removeEventListener("focus", reconcile);
     };
-  }, [dialog]);
-  return { dialog, setDialog, receiveDialog };
+  }, [deadline, queue]);
+  return {
+    dialog: visibleSession && visibleSession !== owner ? null : dialog,
+    setDialog, receiveDialog, reconcileDialogs, queue,
+  };
 }
 
 export function useDialogCountdown(expiresAt?: number) {
