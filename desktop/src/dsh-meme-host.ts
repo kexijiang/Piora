@@ -6,6 +6,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { readFileSync } from "node:fs";
+import { listenLoopback } from "./loopback-http.js";
 import { extendMemePanel } from "./dsh-meme-panel.js";
 import { join } from "node:path";
 type Callback = (...args: any[]) => any;
@@ -90,8 +91,15 @@ async function start(config: any) {
       await route.handler(req, res);
     } catch (error) { if (!res.headersSent) json(res, { error: error instanceof Error ? error.message : "Plugin request failed" }, 400); else res.end(); }
   });
-  server.listen(0, "127.0.0.1", () => process.send?.({ type: "ready", port: (server.address() as any).port }));
-  process.once("disconnect", () => { for (const dispose of disposers) try { dispose(); } catch {} server.close(); void dispatcher.destroy().finally(() => process.exit(0)); });
+  const port = await listenLoopback(server);
+  const stop = () => {
+    for (const dispose of disposers) try { dispose(); } catch {}
+    server.close();
+    void dispatcher.destroy().finally(() => process.exit(0));
+  };
+  if (!process.connected) return stop();
+  process.once("disconnect", stop);
+  process.send?.({ type: "ready", port });
 }
 process.on("message", (message: any) => {
   if (message?.type === "init") void start(message).catch(error => { process.send?.({ type: "failure", error: error.message }); process.exitCode = 1; process.disconnect?.(); });

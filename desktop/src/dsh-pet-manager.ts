@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync, renameSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { createServer } from "node:net";
+import { reservePort } from "./loopback-http.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { installPet, petEnvironment, removePetDirectory, preparePetRuntime } from "./dsh-pet-install.js";
 import { DSH_PET_VERSION, PetTaskProjection, type DshPetAction, type DshPetStatus, type DshPetProgress, type PetTaskSnapshot } from "./dsh-pet-types.js";
@@ -234,16 +234,4 @@ export class DshPetManager {
     await this.operation;
     await this.stop();
   }
-}
-
-async function reservePort(): Promise<number> {
-  const server = createServer();
-  return new Promise((resolvePort, reject) => {
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      if (!address || typeof address === "string") { server.close(); reject(new Error("Cannot allocate pet port")); return; }
-      server.close(error => error ? reject(error) : resolvePort(address.port));
-    });
-  });
 }
