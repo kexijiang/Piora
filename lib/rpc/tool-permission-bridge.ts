@@ -9,7 +9,7 @@ import { readToolPermission, selectToolPermission, writeToolPermission } from ".
 import { readBrowserReviewTarget } from "../tool-review-browser";
 import { collectReviewEvidence } from "../tool-review-evidence";
 import { runToolReviewModel } from "../tool-review-model";
-import type { ToolReviewModel } from "../tool-review-types";
+import type { ToolApprovalLayout, ToolReviewModel } from "../tool-review-types";
 import type { AgentEvent } from "./types";
 
 export interface ToolPermissionBridgeHost {
@@ -25,7 +25,7 @@ export interface ToolPermissionBridgeHost {
   emit: (event: AgentEvent) => void;
   abortSession: (reason?: string, detail?: string) => void;
   releaseToolApprovals: () => void;
-  requestToolApprovalUi: (toolName: string, message: string, signal?: AbortSignal) => Promise<"once" | "full" | "deny">;
+  requestToolApprovalUi: (toolName: string, message: string, signal?: AbortSignal, layout?: ToolApprovalLayout) => Promise<"once" | "full" | "deny">;
 }
 
 export class ToolPermissionBridge {
@@ -175,8 +175,8 @@ export class ToolPermissionBridge {
           tool: inner.getAllTools().find(tool => tool.name === event.toolName),
           browser: event.toolName === "browser" ? await readBrowserReviewTarget(this.host.sessionId, event.input, signal) : undefined,
         }),
-        ask: (message, signal) => owner.host.requestToolApprovalUi(event.toolName, message,
-          hostSignal && signal ? AbortSignal.any([signal, hostSignal]) : hostSignal ?? signal),
+        ask: (message, signal, layout) => owner.host.requestToolApprovalUi(event.toolName, message,
+          hostSignal && signal ? AbortSignal.any([signal, hostSignal]) : hostSignal ?? signal, layout),
         grantFull: () => {
           const permission = selectToolPermission(owner.host.sessionId, "full", getAgentDir());
           owner.host.emit({ type: "tool_permission_changed", permission });

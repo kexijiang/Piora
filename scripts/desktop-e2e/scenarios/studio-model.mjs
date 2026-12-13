@@ -206,6 +206,10 @@ export const studioModel = {
       await page.locator('[data-chat-surface][data-session-id="'+session+'"]').waitFor();
       assert.equal(calls("terminal-result").length,0);
       assert.match(await page.locator("body").innerText(),/node --test proof\.test\.mjs/);
+      const prompt=page.locator("[data-tool-approval]");
+      assert.equal(await prompt.locator("[data-approval-command]").textContent(),"node --test proof.test.mjs");
+      assert.equal(await prompt.locator("[data-approval-cwd]").textContent(),project.project);
+      assert.match(await prompt.locator("[data-approval-reason]").innerText(),/请核对操作/);
       await page.screenshot({path:join(context.directory,"07-original-approval.png"),animations:"disabled"});
       await approve.click();
       await waitUntil(() => { verify();return calls("terminal-result").length === 1; },"real proof.test.mjs result observed by SDK");

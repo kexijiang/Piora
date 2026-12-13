@@ -1,4 +1,5 @@
 import { memesZh } from "./memes";
+import { toolApprovalZh } from "./tool-approval";
 import { workflowsZh } from "./workflows";
 import { subagentsZh } from "./subagents";
 import { characterThemesZh } from "./character-themes";
@@ -24,6 +25,7 @@ export const zhCNLocale: LocalePlugin = {
   label: "简体中文",
   messages: {
     ...workflowsZh,
+    ...toolApprovalZh,
     ...intelligentUiZh,
     ...subagentsZh,
     ...characterThemesZh,

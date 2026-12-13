@@ -235,8 +235,8 @@ export class AgentSessionWrapper {
         }).catch(() => undefined);
       },
       releaseToolApprovals: () => this.uiBridge.releaseToolApprovals(),
-      requestToolApprovalUi: (toolName, message, signal) => this.uiBridge.requestExtensionUi<"once" | "full" | "deny">(
-        { method: "confirm", toolApproval: true, title: toolName, message },
+      requestToolApprovalUi: (toolName, message, signal, approvalLayout) => this.uiBridge.requestExtensionUi<"once" | "full" | "deny">(
+        { method: "confirm", toolApproval: true, title: toolName, message, approvalLayout },
         "deny",
         response => "value" in response && response.value === "full" ? "full"
           : "confirmed" in response && response.confirmed ? "once" : "deny",

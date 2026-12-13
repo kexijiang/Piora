@@ -9,6 +9,14 @@ export interface ToolReviewDecision {
   reason: string;
   question: string;
 }
+/** Transient UI metadata. Offsets refer to the existing redacted prompt, in UTF-16.
+ * No second copy of the command, reviewer transcript or file evidence is sent or stored. */
+export interface ToolApprovalLayout {
+  version: 1;
+  tool: string;
+  contextOffset: number;
+  reviewer?: { model: string; risk: ToolReviewDecision["risk"] };
+}
 export interface ToolReviewRecord {
   schemaVersion: 1;
   policyVersion: number;

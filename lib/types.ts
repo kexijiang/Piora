@@ -188,6 +188,7 @@ export type ExtensionUiRequest =
       id: string;
       method: "confirm";
       toolApproval?: boolean;
+      approvalLayout?: import("./tool-review-types").ToolApprovalLayout;
       title: string;
       message: string;
       timeout?: number;

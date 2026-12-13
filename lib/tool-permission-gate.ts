@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { needsToolApproval, type ToolPermissionState } from "./tool-permission-policy";
-import { TOOL_REVIEW_LIMITS, TOOL_REVIEW_POLICY_VERSION, type ToolReviewAuthorization, type ToolReviewModel, type ToolReviewRecord, type ToolReviewStatus } from "./tool-review-types";
+import { TOOL_REVIEW_LIMITS, TOOL_REVIEW_POLICY_VERSION, type ToolApprovalLayout, type ToolReviewAuthorization, type ToolReviewModel, type ToolReviewRecord, type ToolReviewStatus } from "./tool-review-types";
 import { type ReviewEvidence, reviewHash } from "./tool-review-evidence";
 import { redactReviewText } from "./tool-review-redaction";
 import { inactiveToolReviews, saveToolReview } from "./tool-review-store";
@@ -12,7 +12,7 @@ interface ApprovalInput {
   read(): ToolPermissionState;
   active(): boolean;
   evidence(signal: AbortSignal): Promise<ReviewEvidence>;
-  ask(message: string, signal: AbortSignal): Promise<"once" | "full" | "deny">;
+  ask(message: string, signal: AbortSignal, layout: ToolApprovalLayout): Promise<"once" | "full" | "deny">;
   grantFull(): void;
 }
 
@@ -167,7 +167,11 @@ export class ToolReviewController {
             this.update(record, "needs_user", manualReason ?? "Confirm the operation, its target and effects.");
             // Never silently hide a trailing shell operation from the human approver.
             const message = `${record.reason}\n\n${JSON.stringify(evidence.context, null, 2)}`;
-            const decision = await input.ask(message, manual.signal);
+            const decision = await input.ask(message, manual.signal, {
+              version: 1, tool: input.name, contextOffset: record.reason.length + 2,
+              ...(record.model && record.risk && record.decision === "ask_user"
+                ? { reviewer: { model: record.model, risk: record.risk } } : {}),
+            });
             if (!input.active() || this.paused) { this.update(record, "cancelled", "Operation cancelled."); return false; }
             if (manual.signal.aborted || authRevision !== this.authorizationRevision || input.read().revision !== before.revision) { this.update(record, "invalidated", "Authorization or permission changed."); continue; }
             if (decision === "deny") { this.update(record, "cancelled", "The user declined or cancelled this operation."); return false; }
