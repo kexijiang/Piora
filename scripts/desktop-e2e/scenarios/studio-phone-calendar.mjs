@@ -73,7 +73,7 @@ const agendaPhone = android=>({
       await fill("备注",notes);
       await action("run.start",dialog().locator("[data-run-app]"));
       await dialog().locator('[data-run-state="completed"]').waitFor();
-      await button("查看记录").click();
+      await button("查看整张表").click();
       await button("日历").click();
       await button("添加记录").click();
       await fill("事项",later);

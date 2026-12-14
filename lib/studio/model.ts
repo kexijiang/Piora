@@ -4,6 +4,9 @@ import { readDirectory, requireIdentity } from "../identities/store.ts";
 import type { Binding, Blueprint, Usage } from "./types.ts";
 import { observeUsage, type Purpose } from "./usage.ts";
 import { parseSpec, requireThat, str, StudioError } from "./validation.ts";
+import { shareImport } from "./share-import.ts";
+import { modelErrorText } from "./model-error.ts";
+import type { StepResult } from "./runs.ts";
 
 interface Candidate {
   id: string;
@@ -25,11 +28,12 @@ export function recommend(models: readonly Candidate[], strategy: Binding["strat
     if (priced[0]) return ref(priced[0]);
   }
 }
+const loadModelServices = shareImport(() => Promise.all([
+  import("../model-runtime-context"), import("../model-scope"), import("../model-policy"), import("../default-model-store"),
+]));
 export async function selectModel(binding: Binding) {
   const [{ createTrustedModelServices, resolveModelRequestCwd }, { resolveVisibleModels, selectInitialModelScope },
-    { resolveDefaultModelPreference }, { readDefaultModel }] = await Promise.all([
-    import("../model-runtime-context"), import("../model-scope"), import("../model-policy"), import("../default-model-store"),
-  ]);
+    { resolveDefaultModelPreference }, { readDefaultModel }] = await loadModelServices();
   const cwd = await resolveModelRequestCwd(binding.project);
   const services = await createTrustedModelServices(cwd, "studio");
   const scope = await resolveVisibleModels(services.modelRuntime, services.settingsManager.getEnabledModels());
@@ -78,25 +82,52 @@ export function usageFor(message: AssistantMessage, fallback: string): Usage {
 }
 export function answerText(answer: AssistantMessage, max = 24000) {
   if (answer.stopReason === "error" || answer.stopReason === "aborted") {
-    throw new StudioError(answer.errorMessage?.slice(0, 600) || "The model did not finish", 502);
+    throw new StudioError(modelErrorText(answer.errorMessage), 502);
   }
   requireThat(answer.stopReason !== "length", "The model response was truncated", 502);
   const output = answer.content.map(item => item.type === "text" ? item.text : "").join("").trim();
   requireThat(output.length && output.length <= max && !output.includes("\0"), "The model did not return a usable text result", 502);
   return output;
 }
-export async function complete(binding: Binding, system: string, text: string, signal: AbortSignal, purpose:Purpose, maxTokens = 4096, beforeSend?:()=>void) {
+async function requestAnswer(binding: Binding, system: string, text: string, signal: AbortSignal, purpose:Purpose, maxTokens = 4096, beforeSend?:()=>void) {
   signal.throwIfAborted();
   const { runtime, model, thinkingLevel } = await selectModel(binding);
   signal.throwIfAborted();
   beforeSend?.();
-  const answer = await runtime.completeSimple(model as Model<Api>, {
-    systemPrompt: system, messages: [{ role: "user", content: text, timestamp: Date.now() }],
-  }, { signal, maxTokens, ...(thinkingLevel && thinkingLevel !== "off" ? { reasoning: thinkingLevel } : {}), maxRetries: 0, timeoutMs: 120_000 });
+  let answer: AssistantMessage;
+  try {
+    answer = await runtime.completeSimple(model as Model<Api>, {
+      systemPrompt: system, messages: [{ role: "user", content: text, timestamp: Date.now() }],
+    }, { signal, maxTokens, ...(thinkingLevel && thinkingLevel !== "off" ? { reasoning: thinkingLevel } : {}), maxRetries: 0, timeoutMs: 120_000 });
+  } catch (error) {
+    signal.throwIfAborted();
+    throw new StudioError(modelErrorText(error instanceof Error ? error.message : undefined), 502);
+  }
   const usage = usageFor(answer, modelName(model));
   if (!signal.aborted || usage.tokens || usage.cost) observeUsage(purpose,usage);
   signal.throwIfAborted();
+  return { answer, usage };
+}
+
+export async function complete(...args: Parameters<typeof requestAnswer>) {
+  const { answer, usage } = await requestAnswer(...args);
   return { output: answerText(answer), usage };
+}
+
+// Reject unusable text but preserve the charged attempt alongside the error.
+// No proof of a completed response should be emitted when validation fails.
+export function promptResult({ answer, usage }: { answer: AssistantMessage; usage: Usage }): StepResult {
+  try {
+    return { output: answerText(answer), usage,
+      proofs: [{ kind: "model", label: "response", detail: usage.model, at: Date.now() }] };
+  } catch (error) {
+    if (!(error instanceof StudioError)) throw error;
+    return { output: "", usage, error: error.message, proofs: [] };
+  }
+}
+
+export async function completePrompt(...args: Parameters<typeof requestAnswer>) {
+  return promptResult(await requestAnswer(...args));
 }
 
 const instructions = [

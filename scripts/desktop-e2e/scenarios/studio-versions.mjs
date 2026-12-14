@@ -41,7 +41,7 @@ export const studioVersions = {
       assert.equal(run.app.revision,1);
       rows=await records();
       assert.equal(rows[0].values.截止日期,date);
-      await button("查看记录").click();
+      await button("查看整张表").click();
       await button("日历").click();
       await button("在今天显示").click();
       await dialog().locator("[data-calendar-settings]").getByLabel("显示标题").selectOption("事项");

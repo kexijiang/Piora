@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { hasPendingApplicationRestore } from "../app-backup-state.ts";
 import { getAgentRuntimeProfile } from "../agent-runtime-profile.ts";
 import { readDirectory, requireIdentity } from "../identities/store.ts";
+import { loadModel, loadScenarios } from "./lazy.ts";
 import { PI_DESKTOP_TOKEN_HEADER, isValidDesktopToken } from "../web-auth.ts";
 import { agendaDetail, agendaPage, setAgenda } from "./agenda.ts";
 import { changeBatch, startBatch } from "./batches/actions.ts";
@@ -133,7 +134,7 @@ export async function studioView(request: Request) {
     case "source": return transact(db => sourceText(db, key()));
     case "scenarios": {
       requireDesktop(request);
-      const { recentScenarios } = await import("./harmony");
+      const { recentScenarios } = await loadScenarios();
       return recentScenarios();
     }
     case null: return transact(db => overview(db, request));
@@ -184,7 +185,7 @@ export async function studioAction(request: Request, raw: unknown) {
       return app;
     }
     case "app.design": {
-      const { design } = await import("./model");
+      const { design } = await loadModel();
       return design(parseBinding(input.binding), str(input.request, 14000),
         input.prior ? parseSpec(input.prior) : undefined, request.signal);
     }

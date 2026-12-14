@@ -4,6 +4,7 @@ import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { runPassages } from "@/lib/studio/citations";
 import { getActivityWait, type TaskRuntimeSnapshot } from "@/lib/task-status";
 import { organizeWork } from "@/lib/studio/attention";
+import { runUsage } from "@/lib/studio/usage-totals";
 import { modelStep, needsAttention, terminal, type Attempt, type Control, type Proof, type Run, type RunDetail as Task, type RunSummary, type TableOrigin } from "@/lib/studio/types";
 import { AliIcon } from "../AliIcon";
 import { post } from "./client";
@@ -16,6 +17,7 @@ import { Verification } from "./verification/Verification";
 import { modelDisclaimer } from "./verification/summary";
 import { timeline } from "./verification/trace";
 import { RunRecords } from "./find/Record";
+import { canRetry, Checkpoint, retryQuestion } from "./recovery/Checkpoint";
 import { RunMatch } from "./find/FoundText";
 import type { Pointer } from "@/lib/studio/find/contracts";
 import { CitedOutput } from "./CitedOutput";
@@ -142,7 +144,7 @@ function ActionBox({ run, refresh }: { run: Task; refresh: () => void }) {
   const session = last?.sessionId && sessions.find(s => s.id === last.sessionId);
   const wait = session && getActivityWait(session);
   const active = run.state === "running" || run.state === "queued";
-  const retryable = (run.state === "failed" || run.state === "interrupted") && run.reason !== "attemptLimit";
+  const retryable = canRetry(run);
   function act(operation: Control) {
     void op.execute(signal => post<Run>("run.control", { operation, id: run.id, revision: run.revision,
       ...(operation === "answer" ? { answer } : {}) }, signal), () => {
@@ -171,13 +173,10 @@ function ActionBox({ run, refresh }: { run: Task; refresh: () => void }) {
     </div>}
     {(active || retryable || run.state==="paused") && <Verification commands={run.app.spec.steps[run.cursor]?.checks} />}
     {run.reason && <Notice warning>{localError(run.reason, c)}</Notice>}
-    {retryable && <>
-      <Problem error={last?.error || "interrupted"} />
-      <p className={s.hint}>{c("重试只从当前步骤开始，已完成的步骤保持不变。", "Retry starts at this step. Earlier successful steps stay intact.")}</p>
-    </>}
+    {retryable && <Checkpoint run={run} />}
     <Problem error={op.error} retry={refresh} />
     <div className={s.row}>
-      <Confirm variant="danger" icon="stop" disabled={op.busy} onConfirm={() => act("cancel")}
+      <Confirm key={"stop:" + run.revision} variant="danger" icon="stop" disabled={op.busy} onConfirm={() => act("cancel")}
         prompt={run.batch ? c("仅停止这一条？已产生的改动会保留，后面已放行的任务会继续。","Stop this row only? Existing changes remain and released rows can continue.") :
           c("停止此任务？已产生的记录和外部改动会保留。", "Stop this task? Earlier entries and external changes will remain.")}>
         {c("停止任务", "Stop task")}
@@ -192,9 +191,9 @@ function ActionBox({ run, refresh }: { run: Task; refresh: () => void }) {
       {run.state === "paused" && (run.reason === "budget" ?
         <Button disabled={op.busy} variant="primary" onClick={() => act("extend")}>{c("增加 1 步并继续", "Allow one more step")}</Button> :
         <Button disabled={op.busy} variant="primary" icon="play" onClick={() => act("resume")}>{c("继续任务", "Resume")}</Button>)}
-      {retryable && (run.state === "interrupted" || run.app.spec.steps[run.cursor].kind === "agent" ?
-        <Confirm variant="primary" icon="reload" disabled={op.busy} onConfirm={() => act("retry")}
-          prompt={c("外部操作可能已执行。确认核对过原会话和结果，仍要重试？", "External actions may have run. Have you checked the session and results before retrying?")}>{c("重试本步", "Retry step")}</Confirm> :
+      {retryable && (run.state === "interrupted" || modelStep(run.app.spec.steps[run.cursor].kind) ?
+        <Confirm key={"retry:" + run.revision} variant="primary" icon="reload" disabled={op.busy} onConfirm={() => act("retry")}
+          prompt={retryQuestion(run, c)}>{c("重试本步", "Retry step")}</Confirm> :
         <Button variant="primary" icon="reload" disabled={op.busy} onClick={() => act("retry")}>{c("重试本步", "Retry step")}</Button>)}
     </div>
   </div>;
@@ -269,10 +268,8 @@ export function RunDetail({ id,focus,found }: { id: string;focus?:TableOrigin;fo
   const passages = runPassages(run.attempts);
   const last = run.attempts.findLast(a => a.state === "done");
   const skipped = run.attempts.filter(a => a.state === "skipped");
-  const usage = run.attempts.flatMap(a => a.usage ? [a.usage] : []);
-  const cost = usage.length && usage.every(u => u.cost) ? usage.reduce((a,u) => a + u.cost!,0) : undefined;
-  const ai = run.attempts.filter(a => a.state !== "skipped" && modelStep(spec.steps[a.index].kind)).length;
-  const evidence = run.attempts.flatMap(a => a.proofs);
+  const usage = runUsage(run);
+  const ai = usage.records;
   const checks = run.attempts.flatMap(a=>a.state==="done"?a.proofs:[]).filter(p => p.kind === "command" || p.kind === "device" && p.label === "scenarioPassed" || p.kind === "local" && p.label === "fileChecked");
   return <div className={s.section} data-run-state={run.state}>
     <Title icon={spec.icon} title={spec.title} subtitle={<div className={s.row}>
@@ -304,27 +301,29 @@ export function RunDetail({ id,focus,found }: { id: string;focus?:TableOrigin;fo
         tableSource={{title:spec.title,runId:run.id,revision:run.revision}} focus={focus} /> :
         <pre className={s.prose}>{last.proofs.some(p => p.label === "entry") ?
           c("记录已写入应用表格。", "Entry saved to the app table.") : c("此步骤没有输出文字。","This step has no text output.")}</pre>}
-      <div className={s.row}>
-        {last.output && <>
-          <CopyButton text={last.output} />
-          <ContinueWith title={spec.title} text={last.output} reader={reader} source={{runId:run.id,revision:run.revision}}
-            fromApp={{appId:run.app.id,sourceRevision:run.app.revision}} />
-          <Quote title={spec.title + " · v" + run.app.revision} text={last.output} reader={reader} />
-          <Button small icon="download" aria-expanded={exporting} onClick={() => showExport(!exporting)}>{c("导出结果", "Export result")}</Button>
-          <Button small icon="database" onClick={() => go({ view: "add-source", seed: { title: spec.title, text: last.output } })}>{c("存入资料库", "Save to library")}</Button>
-        </>}
-        {current && evidence.some(p => p.label === "entry") && <Button small icon="list-check" onClick={() => go({ view: "app", id: current.id, tab: "entries" })}>{c("查看记录", "View entries")}</Button>}
-      </div>
+      {last.output && <div className={s.row}>
+        <CopyButton text={last.output} />
+        <ContinueWith title={spec.title} text={last.output} reader={reader} source={{runId:run.id,revision:run.revision}}
+          fromApp={{appId:run.app.id,sourceRevision:run.app.revision}} />
+        <Quote title={spec.title + " · v" + run.app.revision} text={last.output} reader={reader} />
+        <Button small icon="download" aria-expanded={exporting} onClick={() => showExport(!exporting)}>{c("导出结果", "Export result")}</Button>
+        <Button small icon="database" onClick={() => go({ view: "add-source", seed: { title: spec.title, text: last.output } })}>{c("存入资料库", "Save to library")}</Button>
+      </div>}
       {exporting && <ReportFiles run={run} attempt={last} passages={passages} close={() => showExport(false)} />}
     </section>}
     <Review key={[run.id,run.revision,current?.revision,current?.archived,current?.shareEpoch].join(":")} run={run}/>
-    <RunRecords run={run}/>
+    {!canRetry(run) && <RunRecords run={run}/>}
     <RelatedTasks run={run} showAll={() => showChildren(!allChildren)} />
     {allChildren && run.moreChildren && <History parent={run.id} />}
     <div className={s.short}>
       {(ai > 0 || !!checks.length) && <Notice>
         {ai > 0 && <div className={s.row}>
-          <span>{c("已使用模型步骤 ", "Model steps ")}{ai}/{run.app.binding.budget + (run.extraBudget ?? 0)} · {usage.some(u=>u.tokens) ? usage.reduce((a,u) => a + u.tokens,0).toLocaleString(lang)+" tokens" : c("用量未知","Usage unavailable")} · {c("估算费用 ", "Estimate ")}{money(cost)}</span>
+          <span data-run-usage="">{c("已使用模型步骤 ", "Model steps ")}{ai}/{run.app.binding.budget + (run.extraBudget ?? 0)}
+            {" · "}{usage.tokens ? usage.tokens.toLocaleString(lang)+" tokens" : c("用量未知","Usage unavailable")}
+            {" · "}{c("已知费用估算 ", "Known estimate ")}{money(usage.estimated)}
+            {!!usage.unreported && c(" · " + usage.unreported + " 步用量不全", " · Incomplete token counts (" + usage.unreported + ")")}
+            {!!usage.unpriced && c(" · " + usage.unpriced + " 步费用不全", " · Incomplete pricing (" + usage.unpriced + ")")}
+          </span>
           {current && <Button small variant="plain" onClick={()=>go({view:"usage",appId:current.id})}>{c("应用用量","App usage")}</Button>}
         </div>}
         {checks.length ? c("可核对的程序或设备检查（已完成步骤）", "Checks in completed steps") + " · " + [...new Set(checks.map(p => localError(p.label,c)))].join(" / ") :

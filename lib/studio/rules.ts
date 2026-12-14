@@ -9,6 +9,7 @@ import { putSource, requireSources } from "./library.ts";
 import { firstResult, prepareRelay, validateRelay } from "./relay.ts";
 import { admit } from "./runs.ts";
 import { errorText } from "./runner.ts";
+import { loadDocuments, loadScenarios } from "./lazy.ts";
 import type { Rule, Source, StudioApp, Trigger } from "./types.ts";
 import { id, integer, object, option, parseInputs, requireThat, stamp, str } from "./validation.ts";
 
@@ -81,7 +82,7 @@ export const observe: Observe = async (trigger, app) => {
       if (source.kind === "file" && source.path && source.project) {
         const file = await readChild(await allowedProject(source.project), source.path);
         if (file.digest !== source.fileDigest) {
-          const { extractDocument } = await import("./documents");
+          const { extractDocument } = await loadDocuments();
           const body = await extractDocument(file.name, file.body);
           source = write(db => putSource(db, { ...source, body, fileDigest: file.digest }));
         }
@@ -98,7 +99,7 @@ export const observe: Observe = async (trigger, app) => {
       });
     }
     case "harmony": {
-      const { recentScenarios } = await import("./harmony");
+      const { recentScenarios } = await loadScenarios();
       const entry = (await recentScenarios()).find(item => item.status !== "running");
       return { stamp: entry?.id ?? "-", event: entry?.id ?? "" };
     }

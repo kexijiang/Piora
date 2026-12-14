@@ -82,7 +82,7 @@ export const studioBackup={
       await dialog().locator('[data-run-state="completed"]').waitFor();
       prior=await entries(original.id);
       assert.equal(prior[0].values.事项,entry);
-      await button("查看记录").click();
+      await button("查看整张表").click();
       await button("日历").click();
       await button("在今天显示").click();
       await dialog().locator("[data-calendar-settings]").getByLabel("显示标题").selectOption("事项");

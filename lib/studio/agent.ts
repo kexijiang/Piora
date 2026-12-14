@@ -12,6 +12,9 @@ import type { StepResult } from "./runs.ts";
 import { requireThat } from "./validation.ts";
 import { resolveRole } from "./roles.ts";
 import { observeUsage } from "./usage.ts";
+import { shareImport } from "./share-import.ts";
+import { agentUsage } from "./usage-totals.ts";
+import { modelErrorText } from "./model-error.ts";
 
 /** Observe only the fresh session's admitted command. Exclude hidden reasoning, arguments and raw tool output. */
 export function captureAgent(onUsage?: (usage:Usage,ordinal:number) => void, checks?:string[]) {
@@ -61,11 +64,7 @@ export function captureAgent(onUsage?: (usage:Usage,ordinal:number) => void, che
     if (((command || verify) && command !== commandId) || (verify && mixed)) {
       return { proofs: [], output: "", unknown: true, error: "commandMismatch" };
     }
-    const usage = {
-      model: [...new Set(usages.map(u => u.model).filter(Boolean))].join(", ") || fallback,
-      tokens: usages.reduce((sum,u) => sum + u.tokens, 0),
-      ...(usages.length && usages.every(u => u.cost !== undefined) ? { cost: usages.reduce((sum,u) => sum + u.cost!, 0) } : {}),
-    };
+    const usage = agentUsage(usages, fallback);
     let output = "";
     if (!error) {
       try {
@@ -98,13 +97,14 @@ async function waitForResult(router: SessionMessageRouter, sessionId: string, co
   });
 }
 
+const loadSessions = shareImport(() => Promise.all([
+  import("../session-creation"), import("../session-message-router"),
+]));
 export async function performAgent({ run, signal, link }: Execution, prompt: string): Promise<StepResult> {
   const step = run.app.spec.steps[run.cursor];
   const binding = resolveRole(run.app.binding,step);
   const { cwd, model, thinkingLevel } = await selectModel(binding);
-  const [{ createSession }, { getSessionMessageRouter }] = await Promise.all([
-    import("../session-creation"), import("../session-message-router"),
-  ]);
+  const [{ createSession }, { getSessionMessageRouter }] = await loadSessions();
   signal.throwIfAborted();
   const context = assistantContext(binding, prompt,step.role);
   const { session, sessionId } = await createSession({
@@ -133,7 +133,7 @@ export async function performAgent({ run, signal, link }: Execution, prompt: str
     link({ sessionId, commandId: receipt.commandId });
     const terminal = await waitForResult(router, sessionId, receipt.commandId, deadline);
     const result = observer.result(receipt.commandId, modelName(model),
-      terminal.status === "completed" ? undefined : terminal.error || terminal.status);
+      terminal.status === "completed" ? undefined : terminal.error ? modelErrorText(terminal.error) : terminal.status);
     if (terminal.status !== "completed") result.unknown = true;
     return result;
   } catch (error) {

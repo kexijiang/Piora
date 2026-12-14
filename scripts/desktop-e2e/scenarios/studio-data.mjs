@@ -54,7 +54,7 @@ export const studioData = {
       assert.deepEqual(result.attempts.map(a=>a.state),["skipped","done","done","done"]);
       assert.equal(result.attempts[2].output,"第二章需要补充时间线");
       assert.equal((await records()).count,2);
-      await button("查看记录").click();
+      await button("查看整张表").click();
       await cell("月下渡口").waitFor();
     });
     await step("search-filter-no-focus-loss",async()=>{

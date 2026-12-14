@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { fixtureBrowserPid, menuDialog } from "../browser-menu-dialog.mjs";
 import { captureTurn, studioProject } from "./studio-flow.mjs";
 import { narrowStudio, studioPage } from "./studio.mjs";
 
@@ -8,7 +11,8 @@ export const studioFill = {
   id: "studio-fill",
   scope: "Desktop chat, local template editor and runner using a synthetic one-turn chat",
   coverage: ["selection by keyboard", "repeated terms", "local-only sample inputs", "no implicit row reads",
-    "draft review", "actual template run", "narrow window"],
+    "draft review", "actual template run", "narrow window",
+    ...(process.platform === "win32" ? ["native save and reimport a usable copy without the chat or examples"] : [])],
   limits: ["no remote model", "local test data only"],
   async prepare(context) {
     fixture = await studioProject(context, { question: "请写一条交稿通知", reply: original });
@@ -127,6 +131,43 @@ export const studioFill = {
       assert.deepEqual(saved.map(r => r.action), ["app.save", "run.start"]);
       assert.ok((await dialog().innerText()).includes(actual));
       await capture("06-result");
+    });
+    if (process.platform === "win32") await step("share-the-template-without-the-chat", async () => {
+      const pid = await fixtureBrowserPid(context.getBrowser());
+      const folder = join(context.directory, "downloads");
+      await mkdir(folder, { recursive: true });
+      const file = join(folder, "交稿通知.piora.json");
+      await button("打开应用").click();
+      await button("导出应用").click();
+      const panel = dialog().locator("[data-definition-export]");
+      await panel.getByText("查看文件全文", { exact: true }).click();
+      const content = await panel.locator("[data-definition-content]").textContent();
+      assert.equal(JSON.parse(content).spec.title, "交稿通知");
+      assert.ok(!content.includes(fixture.id));
+      assert.doesNotMatch(content, /sourceSession|binding|PRIVATE_METADATA|北岸|星河|纸船|周三|周六|周一/);
+      await button("下载应用文件").click();
+      await menuDialog(pid, "save-export", context.directory, file);
+      await panel.waitFor({ state: "hidden" });
+      assert.equal(await readFile(file, "utf8"), content);
+      await board.section("apps");
+      await dialog().locator('input[type="file"]').setInputFiles(file);
+      await dialog().locator("[data-definition-review]").waitFor();
+      assert.deepEqual(saved.map(r => r.action), ["app.save", "run.start"]);
+      const copy = await action("app.save", button("保存应用"));
+      assert.deepEqual(copy.spec, JSON.parse(content).spec);
+      assert.equal(copy.binding.sourceSession, undefined);
+      assert.deepEqual(copy.binding.sources, []);
+      await fill("作品", "潮汐");
+      await fill("交期", "周五");
+      const run = await action("run.start", dialog().locator("[data-run-app]"));
+      await dialog().locator('[data-run-state="completed"]').waitFor();
+      const result = await api("?view=run&id=" + run.id);
+      assert.equal(result.app.id, copy.id);
+      assert.equal(result.attempts.length, 1);
+      assert.equal(result.attempts[0].output, "《潮汐》的校样请在周五送到，核对后我会更新《潮汐》。");
+      assert.deepEqual(result.attempts[0].proofs.map(p => p.kind), ["local"]);
+      assert.deepEqual(saved.map(r => r.action), ["app.save", "run.start", "app.save", "run.start"]);
+      await capture("07-shared");
     });
   },
 };

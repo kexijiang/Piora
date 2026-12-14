@@ -157,7 +157,14 @@ export async function studioProvider({ paths, registerCleanup, report },project)
           res.once("close",() => { hold.closed = true; });
           return;
         }
-        assert.equal(prompt,"FIRST_PASS 春水谣");
+        if (prompt === "FIRST_PASS 南风集") {
+          row.kind = "repeat";
+          if (calls.filter(r=>r.kind==="repeat").length === 1) {
+            res.writeHead(400,{"Content-Type":"application/json"});
+            res.end(JSON.stringify({error:{message:"未能完成校审，请核对后重试。"}}));
+            return;
+          }
+        } else assert.equal(prompt,"FIRST_PASS 春水谣");
         content = "初审保留标题";
       } else if (prompt.includes("SECOND_PASS")) {
         row.kind = "second";

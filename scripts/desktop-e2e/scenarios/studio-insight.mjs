@@ -4,13 +4,14 @@ import { join } from "node:path";
 import JSZip from "jszip";
 import { fixtureBrowserPid, menuDialog } from "../browser-menu-dialog.mjs";
 import { studioPage } from "./studio.mjs";
+import { checkTimeAxis } from "../time-axis.mjs";
 
 export const studioInsight = {
   id: "studio-insight",
   scope: "Real Electron, private studio, CSV, local charts and Excel export",
   coverage: ["change date basis, metric and goal","signed trend and keyboard controls",
     "follow exact groups to records and original workbook values","opt in, reload and remove the home goal",
-    "update a goal after an edit and an undo","narrow desktop"],
+    "update a goal after an edit and an undo","narrow desktop","full-width date targets and one keyboard stop per chart"],
   limits: ["test data and real native save dialog","no model or installed office application","emulated narrow viewport"],
   async run(context) {
     const { step,page,directory,waitUntil } = context;
@@ -50,7 +51,15 @@ export const studioInsight = {
       await fill("周期目标","16000");
       await actual("85%");
       await capture("02-overview");
-      await dialog().locator("[data-insight-timeline]").scrollIntoViewIfNeeded();
+      await checkTimeAxis(page,dialog);
+      // Frame the filters and the complete chart together in the desktop guide.
+      await dialog().getByText("统计指标",{exact:true}).evaluate(label=>{
+        const panel=label.closest("main");
+        const chart=panel.querySelector("[data-insight-timeline]");
+        const start=label.getBoundingClientRect().top;
+        const space=panel.clientHeight-(chart.getBoundingClientRect().bottom-start);
+        panel.scrollBy(0,start-panel.getBoundingClientRect().top-Math.max(0,space/2));
+      });
       await capture("02b-charts");
       await action("insight.set",button("保存统计视图"));
       await section("today");
@@ -146,6 +155,7 @@ export const studioInsight = {
         await cdp.send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:false});
         await page.waitForFunction(()=>innerWidth===390);
         await capture("06-narrow");
+        await checkTimeAxis(page,dialog,true);
         await bar("26").focus();
         await capture("07-narrow-chart");
         assert.ok(await bar("26").evaluate(el=>el.getBoundingClientRect().right<=innerWidth));

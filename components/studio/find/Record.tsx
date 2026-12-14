@@ -14,17 +14,21 @@ import { ChangedHit, FoundText } from "./FoundText";
 import css from "./finder.module.css";
 
 export function RunRecords({run}:{run:Run}) {
-  const {c,go}=useStudio();
+  const {c,go,state}=useStudio();
   const links=run.attempts.flatMap(a=>a.proofs.flatMap(proof=>
     proof.kind==="local" && proof.label==="entry" && proof.detail ? [{id:proof.detail,step:a.index+1}] : []));
   if (!links.length) return null;
   return <div className={s.row} data-run-records="">
-    <span className={s.hint+" "+s.grow}>{c("本次写入","Saved by this task")} · {run.app.spec.title}</span>
+    <span className={s.hint+" "+s.grow} style={{flexBasis:144}}>{c("本次写入","Saved by this task")} · {run.app.spec.title}</span>
     {links.map(({id,step})=><Button small icon="database" key={id}
       onClick={()=>go({view:"entry",appId:run.app.id,id,runId:run.id})}>
       {links.length===1 ? c("查看本次记录","Open saved entry") :
         c("第 ","Step ")+step+c(" 步的记录"," entry")}
     </Button>)}
+    {state.apps.some(app=>app.id===run.app.id) && <Button small icon="list-check"
+      onClick={()=>go({view:"app",id:run.app.id,tab:"entries"})}>
+      {c("查看整张表","Open table")}
+    </Button>}
   </div>;
 }
 

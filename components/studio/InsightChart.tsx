@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { TimeAxis, useTimeCursor } from "./TimeAxis";
 import type { Bar, EntryScope, Figure, InsightResult, InsightSettings, Period } from "@/lib/studio/insight-options";
 import { chartPoints, figureText, intervalLabel, targetProgress } from "@/lib/studio/insight-display";
 import { useStudio, useView, type Copy } from "./state";
@@ -51,18 +51,12 @@ type ShowRows = (query: Partial<EntryScope>)=>void;
 
 function Timeline({data,name,show}:{data:InsightResult;name:string;show:ShowRows}) {
   const { c }=useStudio();
-  const root=useRef<HTMLDivElement>(null);
-  const [active,set]=useState<string>();
   const { series,interval }=data;
-  const position=series.findIndex(item=>item.start===active);
-  // Preserve a user's selected date across refreshes. A shortened range
-  // after an edit or undo must still have one keyboard entry point.
-  const index=position<0 ? series.findLastIndex(item=>item.rows>0) : position;
+  const {index,viewport,column}=useTimeCursor(series.map(item=>item.start),series.findLastIndex(item=>item.rows>0));
   const {base,points}=chartPoints(series);
   const selected=series[index] || series[0];
-  const width = interval==="day" ? 18 : interval==="month" ? 33 : 44;
+  const width = interval==="day" ? 24 : interval==="month" ? 36 : 48;
   const jump=(point:Bar)=>show({start:point.start,end:point.end});
-  const tick=Math.max(1,Math.ceil(series.length/6));
   const label=interval==="day" ? c("按日","Daily") : interval==="month" ? c("按月","Monthly") : c("按年","Yearly");
   return <section className={s.box+" "+s.stack} data-insight-timeline="">
     <Heading actions={<Button small onClick={()=>show({})}>{c("查看全部明细","View all entries")}</Button>}>
@@ -78,31 +72,21 @@ function Timeline({data,name,show}:{data:InsightResult;name:string;show:ShowRows
         {c("查看这段时间","View this range")}
       </Button>
     </div>
-    <div className={v.scroll}>
-      <div className={v.graph} ref={root} role="group" aria-label={label+" · "+name}
-        style={{minWidth:series.length*width+"px"}}>
+    <TimeAxis viewport={viewport} labels={series.map(bar=>intervalLabel(bar,interval))} width={width}>
+      <div className={v.graph} role="group" aria-label={label+" · "+name}>
         <span className={v.zero} style={{bottom:base+"%"}} />
         {series.map((bar,i)=>{
           const paint=points[i];
           const caption=range(bar)+" · "+amount(bar)+" · "+detail(bar,c);
           return <button type="button" key={bar.start} data-bar-date={bar.start} aria-label={caption}
-            aria-disabled={!bar.rows} tabIndex={i===index ? 0 : -1}
+            aria-disabled={!bar.rows} {...column(i)}
             data-selected={i===index} data-negative={paint.negative}
-            onFocus={()=>set(bar.start)} onPointerEnter={()=>set(bar.start)} onClick={()=>{if (bar.rows) jump(bar);}}
-            onKeyDown={e=>{
-              const to = e.key==="Home" ? 0 : e.key==="End" ? series.length-1 :
-                e.key==="ArrowLeft" ? i-1 : e.key==="ArrowRight" ? i+1 : undefined;
-              if (to===undefined) return;
-              e.preventDefault();
-              const target=root.current?.querySelectorAll("button")[to];
-              target?.focus();
-            }}>
+            onClick={()=>{if (bar.rows) jump(bar);}}>
             {bar.included>0 && <i style={{bottom:paint.bottom+"%",height:paint.height+"%"}} data-zero={paint.zero} />}
-            {(i===0 || (i%tick===0 && i+tick<series.length-1) || i===series.length-1) && <span>{intervalLabel(bar,interval)}</span>}
           </button>;
         })}
       </div>
-    </div>
+    </TimeAxis>
     <details className={s.meta}>
       <summary>{c("逐期数据","Period details")}</summary>
       <div className={s.list}>{series.map(point=><button type="button" key={point.start} className={v.detail}
@@ -119,7 +103,7 @@ export function Charts({data,options,show}:{data:InsightResult;options:InsightSe
   const metric=measure || c("记录数","Entries");
   const groups = [...data.groups,...(data.other ? [data.other] : [])];
   const {base,points}=chartPoints(groups);
-  return <div className={v.charts}>
+  return <div className={v.charts} data-dense={data.series.length>24}>
     <Timeline data={data} name={metric} show={show} />
     {dimension && <section className={s.box+" "+s.stack} data-insight-groups="">
       <Heading>{c("按","By ")}{dimension}{c("分组","")}</Heading>

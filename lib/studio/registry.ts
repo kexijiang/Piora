@@ -3,13 +3,18 @@ import { getAgentRuntimeProfile } from "../agent-runtime-profile.ts";
 import { StudioRunner } from "./runner.ts";
 import type { PhoneLink } from "./phone/server.ts";
 import { requireThat } from "./validation.ts";
+import { shareImport } from "./share-import.ts";
+
+const loadSteps = shareImport(() => import("./perform"));
+const loadRules = shareImport(() => import("./rules"));
+const loadPhone = shareImport(() => import("./phone/server"));
 
 export class StudioRuntime {
   private readonly actions = new StudioRunner(
-    async ctx => (await import("./perform")).performStep(ctx),
-    async () => { if (!hasPendingApplicationRestore()) await (await import("./rules")).tickRules(); },
+    async ctx => (await loadSteps()).performStep(ctx),
+    async () => { if (!hasPendingApplicationRestore()) await (await loadRules()).tickRules(); },
     async () => {
-      const { tickRules } = await import("./rules");
+      const { tickRules } = await loadRules();
       if (!hasPendingApplicationRestore()) await tickRules(Date.now(),undefined,true);
     },
   );
@@ -25,7 +30,7 @@ export class StudioRuntime {
   }
 
   async managePhone(action: string, data: Record<string, unknown>) {
-    const { PhoneLink, parseGrant, idlePhone } = await import("./phone/server");
+    const { PhoneLink, parseGrant, idlePhone } = await loadPhone();
     if (action === "phone.status") return this.phone?.status() ?? idlePhone();
     if (action === "phone.stop") {
       const old = this.phone;

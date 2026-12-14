@@ -174,6 +174,10 @@ export interface Citations {
 export interface Usage {
   model: string;
   tokens: number;
+  /** One agent attempt may include multiple model responses. */
+  partialTokens?: boolean;
+  /** Known subtotal only, never a replacement for a complete cost. */
+  partialCost?: number;
   cost?: number;
 }
 export type UsageKind = "design" | "research" | "extract" | "prompt" | "agent";

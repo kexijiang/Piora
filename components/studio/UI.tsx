@@ -1,5 +1,5 @@
 "use client";
-import { useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { createContext, useContext, useId, useLayoutEffect, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { AliIcon, type AliIconName } from "../AliIcon";
 import type { AppIcon, RunState, Usage } from "@/lib/studio/types";
 import { useStudio } from "./state";
@@ -20,17 +20,43 @@ export function Button({ variant = "normal", icon, small, className, children, .
 export function Action({ label, ...props }: ButtonProps & { label: string; icon: AliIconName }) {
   return <Button variant="plain" small {...props} aria-label={label} title={label} />;
 }
+// One decision at a time, even when Stop and Retry are next to each other.
+// Never carry a confirmation into a different screen or back from chat.
+type Choice = { id: string; prompt?: string };
+const Confirmation = createContext<{
+  choice?: Choice;
+  choose: (next?: Choice) => void;
+} | null>(null);
+export function ConfirmationScope({ children }: { children: ReactNode }) {
+  const { suspended } = useStudio();
+  const [choice, choose] = useState<Choice>();
+  useLayoutEffect(() => { if (suspended) choose(undefined); }, [suspended]);
+  return <Confirmation.Provider value={{ choice, choose }}>{children}</Confirmation.Provider>;
+}
 export function Confirm({ prompt, onConfirm, confirmText, ...props }: ButtonProps & {
   prompt: string; onConfirm: () => void; confirmText?: string;
 }) {
   const { c } = useStudio();
-  const [open, setOpen] = useState(false);
-  if (!open) return <Button {...props} onClick={() => setOpen(true)} />;
-  return <span className={s.confirm} role="group" aria-label={prompt}>
+  const id = useId();
+  const group = useContext(Confirmation);
+  if (!group) throw new Error("Confirm requires a ConfirmationScope");
+  const { choice, choose } = group;
+  if (choice?.id !== id || choice.prompt !== prompt) {
+    return <Button {...props} autoFocus={choice?.id === id && choice.prompt === undefined}
+      onClick={() => choose({ id, prompt })} />;
+  }
+  const cancel = () => choose({ id });
+  return <span className={s.confirm} role="group" aria-label={prompt} onKeyDown={event => {
+    if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      event.stopPropagation();
+      cancel();
+    }
+  }}>
     <span>{prompt}</span>
-    <Button small variant="plain" onClick={() => setOpen(false)}>{c("取消", "Cancel")}</Button>
+    <Button autoFocus small variant="plain" onClick={cancel}>{c("取消", "Cancel")}</Button>
     <Button small variant={props.variant === "danger" ? "danger" : "primary"} disabled={props.disabled}
-      onClick={() => { setOpen(false); onConfirm(); }}>{confirmText ?? c("确认", "Confirm")}</Button>
+      onClick={() => { choose(); onConfirm(); }}>{confirmText ?? c("确认", "Confirm")}</Button>
   </span>;
 }
 export function Glyph({ icon, large }: { icon: AppIcon; large?: boolean }) {
@@ -80,7 +106,11 @@ export function Badge({ status }: { status: RunState | "done" | "skipped" }) {
 export function Cost({ usage }: { usage: Usage }) {
   const { c, lang } = useStudio();
   return <span className={s.meta}>{usage.model} · {usage.tokens ? usage.tokens.toLocaleString(lang) + " tokens" :
-    c("用量未知", "Usage unavailable")}{usage.cost ? " · ≈" + money(usage.cost) : ""}</span>;
+    c("用量未知", "Usage unavailable")}
+    {usage.partialTokens && c("（部分）", " (partial)")}
+    {usage.cost ? " · ≈" + money(usage.cost) : usage.partialCost ?
+      c(" · 已知部分 ≈", " · Known subtotal ≈") + money(usage.partialCost) : ""}
+  </span>;
 }
 export function Switcher<T extends string>({ items, value, onChange, label, disabled }: {
   items: readonly (readonly [T, ReactNode])[]; value: T; onChange: (value: T) => void; label: string; disabled?: boolean;

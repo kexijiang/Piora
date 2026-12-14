@@ -40,7 +40,11 @@ export const studioVerify={
       },"task state "+name);
     };
     async function retry(index) {
+      const checkpoint = dialog().locator("[data-studio-checkpoint]");
+      assert.match(await checkpoint.innerText(), /工具可能已修改项目/);
+      assert.equal(await checkpoint.getByRole("button",{name:"核对上次会话"}).count(),1);
       await button("重试本步").click();
+      await dialog().getByText(/重试会重新启动智能体/).waitFor();
       await action("run.control",button("确认"));
       await state("running");
       await button("查看并接管").waitFor();

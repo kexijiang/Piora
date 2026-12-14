@@ -3,6 +3,7 @@ import { read, transact, write } from "./database.ts";
 import { allowedProject, MAX_FILE_SIZE, readChild } from "./files.ts";
 import { deleteSource, MAX_TEXT, putSource, requireSources, search } from "./library.ts";
 import { findLiteral } from "./research/passages.ts";
+import { loadDocuments, loadModel } from "./lazy.ts";
 import { answer, checkedExcerpts } from "./research/question.ts";
 import type { Passage, Source } from "./types.ts";
 import { array, id, integer, option, parseBinding, requireThat, stamp, str } from "./validation.ts";
@@ -24,7 +25,7 @@ export async function sourceAction(action: string, body: Record<string, unknown>
     case "source.upload": {
       const title = str(body.title, 160);
       const bytes = Buffer.from(str(body.content, Math.ceil(MAX_FILE_SIZE / 3) * 4), "base64");
-      const { extractDocument } = await import("./documents");
+      const { extractDocument } = await loadDocuments();
       const text = await extractDocument(title, bytes);
       return write(db => putSource(db, { title, kind: "upload", body: text }));
     }
@@ -38,7 +39,7 @@ export async function sourceAction(action: string, body: Record<string, unknown>
       const project = prior?.project ?? str(body.project, 2048);
       const path = prior?.path ?? str(body.path, 2048);
       const file = await readChild(await allowedProject(project), path);
-      const { extractDocument } = await import("./documents");
+      const { extractDocument } = await loadDocuments();
       const text = await extractDocument(file.name, file.body);
       return write(db => putSource(db, {
         ...prior, title: prior?.title ?? basename(file.name), project, path, body: text, kind: "file", fileDigest: file.digest,
@@ -64,7 +65,7 @@ export async function sourceAction(action: string, body: Record<string, unknown>
       // Only explicit Q&A sends content to a model. Expansion sees the question alone.
       transact(db => requireSources(db, ids));
       const binding = parseBinding(body.binding);
-      const { complete } = await import("./model");
+      const { complete } = await loadModel();
       const refined = await complete(binding,
         "Return up to four short phrases or alternate terms to search the user's local files. One per line, no extra text. Keep product names intact.",
         query, signal, {kind:"research"}, 300);

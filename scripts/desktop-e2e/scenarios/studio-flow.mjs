@@ -138,6 +138,10 @@ export const studioFlow = {
       assert.equal(failed.attempts[1].proofs[0].label,"fileMismatch");
       assert.equal(failed.attempts[1].proofs[0].digest,digest("二版 · 等待定稿"));
       assert.equal((await entries()).count,1);
+      const checkpoint = dialog().locator("[data-studio-checkpoint]");
+      assert.match(await checkpoint.innerText(), /第 2 步/);
+      assert.equal(await checkpoint.getByRole("button",{name:"查看本次记录"}).count(),1);
+      assert.equal(await button("查看本次记录").count(),1);
       await capture("04-failed");
     });
     await step("retry-only-failed-step",async () => {

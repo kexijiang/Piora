@@ -80,7 +80,7 @@ export async function studioPage(context) {
   const board = {
     dialog, section, fill, capture, button, api, open, action, make,
     page: () => page,
-    async restart() { page = watchRenderer(await context.restart()); },
+    async restart(options) { page = watchRenderer(await context.restart(options)); },
   };
   await context.step("open-studio", async () => {
     // Set the locale only in this fresh profile. User-facing operations below use UI controls.
@@ -215,7 +215,7 @@ export const studio = {
       await dialog().locator('[data-run-state="completed"]').waitFor();
       await dialog().getByText(/预估稿费 84 元/).first().waitFor();
       await capture("03-receipt");
-      await button("查看记录").click();
+      await button("查看整张表").click();
       await dialog().getByRole("cell",{ name:"山海来信" }).waitFor();
       await dialog().getByRole("cell",{ name:"84",exact:true }).waitFor();
       await capture("04-entries");

@@ -171,6 +171,7 @@ const messages: Record<string, string> = {
   "Project links are not followed": "不支持项目中的符号链接。",
   "Use a relative project path without links or private files": "请填写项目内的相对路径，避开链接和私密文件。",
   "The model response was truncated": "模型回复被截断，请精简要求后重试。",
+  "The model did not finish": "模型未能完成请求，请检查模型设置或稍后重试。",
   "The model did not return a usable text result": "模型返回的文本为空、过长或包含无效字符。请调整提示后重试。",
   "Use a single line for the app name": "请将应用名称写在一行内。",
   "Enter one option per line": "每个选项只能包含一行文字。",

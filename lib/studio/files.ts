@@ -4,6 +4,9 @@ import { lstat, open, opendir, realpath, stat } from "node:fs/promises";
 import { basename, isAbsolute, join, relative, resolve, win32 } from "node:path";
 import { isPathWithinRoots } from "../path-security.ts";
 import { requireThat, str } from "./validation.ts";
+import { shareImport } from "./share-import.ts";
+
+const loadFileAccess = shareImport(() => import("../file-access"));
 
 export const MAX_FILE_SIZE = 8 * 1024 * 1024;
 export function digest(data: string | Uint8Array) {
@@ -20,7 +23,7 @@ export function pathParts(value: string) {
 }
 export async function allowedProject(project?: string, exactRoot = false) {
   requireThat(project && isAbsolute(project) && !/^(?:\\\\|\/\/)/.test(project), "Select a local project first", 403);
-  const { getAllowedFileRoots, isExistingFilePathAllowed, isFilePathAllowed } = await import("../file-access");
+  const { getAllowedFileRoots, isExistingFilePathAllowed, isFilePathAllowed } = await loadFileAccess();
   const roots = await getAllowedFileRoots();
   const base = resolve(project);
   // Bulk browsing starts only at a project already opened by the user. Its

@@ -33,7 +33,7 @@ export const studioCalendar = {
       await fill("备注","这段备注只在记录内显示");
       await action("run.start",dialog().locator("[data-run-app]"));
       await dialog().locator('[data-run-state="completed"]').waitFor();
-      await button("查看记录").click();
+      await button("查看整张表").click();
       await button("日历").click();
       await row(title).waitFor();
       assert.equal((await api("?view=agenda")).rows.length,0);

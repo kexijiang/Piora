@@ -9,7 +9,7 @@ import { useVisibleProjects } from "./projects";
 import { localId } from "./client";
 import { StudioContext, useRead, type Copy, type HostProps, type Page, type Section } from "./state";
 import { localError, navigation } from "./labels";
-import { Button, s } from "./UI";
+import { Button, ConfirmationScope, s } from "./UI";
 import { TransferPage } from "./transfer/TransferPage";
 import { WorkRecap } from "./recap/WorkRecap";
 import { Today, Catalog, Create } from "./Home";
@@ -227,7 +227,9 @@ export default function Studio({ request, close, sessions, settings, suspendForC
               rememberPlace();
               settings(key);
             } }}>
-            <Screen key={transition + ":" + history.length + ":" + page.view + ("id" in page ? ":" + page.id : "")} page={page} />
+            <ConfirmationScope key={transition + ":" + history.length + ":" + page.view + ("id" in page ? ":" + page.id : "")}>
+              <Screen page={page} />
+            </ConfirmationScope>
           </StudioContext.Provider> : !error && <div role="status" className={s.hint}>{c("正在打开工作室…", "Opening Studio…")}</div>}
         </div>
       </main>

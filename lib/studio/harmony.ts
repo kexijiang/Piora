@@ -3,6 +3,9 @@ import { harmonyWorkbenchEnabled } from "../harmony/mirror-mode.ts";
 import { isDesktopTokenEnabled } from "../web-auth.ts";
 import type { StepResult } from "./runs.ts";
 import { requireThat } from "./validation.ts";
+import { shareImport } from "./share-import.ts";
+
+const loadManager = shareImport(() => import("../harmony"));
 
 export function describeExecution(record: ScenarioExecution) {
   return {
@@ -30,7 +33,7 @@ export function checkExecution(record: ScenarioExecution): StepResult {
 }
 async function executions() {
   requireThat(isDesktopTokenEnabled() && harmonyWorkbenchEnabled(), "Open the desktop Harmony workbench to use this action", 403);
-  const { getHarmonyDeviceManager } = await import("../harmony");
+  const { getHarmonyDeviceManager } = await loadManager();
   return getHarmonyDeviceManager().listExecutions();
 }
 export async function recentScenarios() {

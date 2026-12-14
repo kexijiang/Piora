@@ -5,6 +5,7 @@ import { studioPage } from "./studio.mjs";
 import { captureTurn, studioProject } from "./studio-flow.mjs";
 import { withLateStream } from "../hold-session-stream.mjs";
 import { studioProvider } from "../studio-provider.mjs";
+import { checkTimeAxis } from "../time-axis.mjs";
 
 let project, provider;
 export const studioModel = {
@@ -14,7 +15,7 @@ export const studioModel = {
   coverage:["malformed proposal rejection","natural language design and revision","model choice, budget and extension",
     "cancel in-flight SDK stream","extract from a chat","scoped Q&A with original citation",
     "app-run and approval deduplication in the review queue","agent task, permission in the owning chat while its event stream is held, and a real PowerShell test",
-    "return to the waiting run from the chat toolbar"],
+    "return to the waiting run from the chat toolbar", "retry of a failed prompt confirms cost, original version and budget"],
   limits:["quality and availability of third-party models","credentials or payments","release package","first event stream held in the test"],
   async prepare(context) {
     project = await studioProject(context);
@@ -293,8 +294,86 @@ export const studioModel = {
       assert.ok(!JSON.stringify(ledger).includes("春水谣"));
       await dialog().locator("[data-usage-totals]").getByText("1,500",{exact:true}).waitFor();
       await capture("09-usage");
+      await checkTimeAxis(page,dialog);
+      const cdp = await page.context().newCDPSession(page);
+      try {
+        await cdp.send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:false});
+        await page.waitForFunction(()=>innerWidth===390);
+        await checkTimeAxis(page,dialog,true);
+        const date = dialog().locator('[data-time-axis] button[aria-pressed="true"]');
+        assert.equal(await date.count(),1);
+        assert.match(await date.getAttribute("aria-label"),/1,500 tokens/);
+        await capture("09b-usage-mobile");
+      } finally {
+        await cdp.send("Emulation.clearDeviceMetricsOverride");
+        await cdp.detach();
+        await page.waitForFunction(()=>innerWidth>700);
+      }
       assert.equal(await page.evaluate(()=>performance.timeOrigin),documentStart,"desktop reloaded during the model workflow");
       await writeFile(join(context.directory,"verified-usage.json"),JSON.stringify(ledger,null,2));
+      verify();
+    });
+    await step("retry-cost-and-original-version",async () => {
+      await section("apps");
+      await button(/初审后交给第二步复审/).click();
+      await fill("书名","南风集");
+      await start();
+      await dialog().locator('[data-run-state="failed"]').waitFor();
+      const before = await detail();
+      assert.equal(before.app.revision,1);
+      assert.deepEqual(before.attempts.map(a=>a.state),["failed"]);
+      assert.equal(before.attempts[0].error,"HTTP 400 · 未能完成校审，请核对后重试。");
+      assert.deepEqual(before.attempts[0].usage,{model:"studio-local-fixture/economy-test",tokens:0});
+      assert.equal(before.attempts[0].proofs.length,0);
+      const runUsage = dialog().locator("[data-run-usage]");
+      assert.match(await runUsage.innerText(),/用量未知.*已知费用估算 —.*1 步费用不全/);
+      assert.equal(calls("repeat").length,1);
+      await button("打开应用").click();
+      await button("编辑应用").click();
+      await fill(/^应用名称/,"校审 · 第二版");
+      const next = await action("app.save",button("保存应用"));
+      assert.equal(next.revision,2);
+      await section("tasks");
+      await dialog().locator('[data-studio-run="'+runId+'"]').click();
+      const panel = dialog().locator("[data-studio-checkpoint]");
+      await panel.getByText(/将使用 v1，当前应用已是 v2/).waitFor();
+      await panel.getByText(before.attempts[0].error,{exact:true}).waitFor();
+      await button("重试本步").click();
+      await dialog().getByText(/再次请求可能产生费用/).waitFor();
+      await capture("10-retry");
+      await button("取消").click();
+      assert.deepEqual(await detail(),before);
+      assert.equal(calls("repeat").length,1);
+      await button("重试本步").click();
+      await action("run.control",button("确认"));
+      await dialog().locator('[data-run-state="paused"]').waitFor();
+      assert.equal((await detail()).reason,"budget");
+      assert.equal(calls("repeat").length,1,"confirmation alone cannot extend the budget");
+      await action("run.control",button("增加 1 步并继续"));
+      await waitUntil(async()=>{
+        const r = await detail();
+        return r.reason==="budget" && r.cursor===1 && r.attempts.length===2;
+      },"the retried first step used the only extra allowance");
+      assert.deepEqual(calls("repeat").map(req=>req.model),["economy-test","economy-test"]);
+      assert.equal(calls("second").length,1);
+      await dialog().getByText("1/3 步",{exact:true}).waitFor();
+      await action("run.control",button("增加 1 步并继续"));
+      await state("completed");
+      const done = await detail();
+      assert.deepEqual(done.app,before.app);
+      assert.equal(done.extraBudget,2);
+      assert.deepEqual(done.attempts.map(a=>a.state),["failed","done","done","done"]);
+      assert.equal(done.attempts.at(-1).output,"《南风集》 · 复审建议核对插图");
+      assert.equal(calls("repeat").length,2);
+      assert.equal(calls("second").length,2);
+      const totals = (await api("?view=usage&days=30")).totals;
+      assert.equal(totals.tokens,1800);
+      assert.equal(totals.records,13);
+      assert.equal(totals.unreported,1);
+      assert.equal(totals.unpriced,1);
+      assert.match(await runUsage.innerText(),/3\/3 · 300 tokens · 已知费用估算 \$0\.00147 · 1 步用量不全 · 1 步费用不全/);
+      await capture("11-resumed");
+      assert.equal(await page.evaluate(()=>performance.timeOrigin),documentStart);
       verify();
     });
   },

@@ -1,5 +1,6 @@
 import { transact, write } from "../database.ts";
 import { allowedProject, readChild } from "../files.ts";
+import { loadDocuments } from "../lazy.ts";
 import { requireThat, StudioError } from "../validation.ts";
 import { describe, knownDocuments, linkDocuments, type Prepared } from "./catalog.ts";
 import { folderLimits, type ReviewItem, type UnavailableFile } from "./contracts.ts";
@@ -30,7 +31,7 @@ export async function folderAction(action: string, data: Record<string, unknown>
   const selected = selectionOf(scope,data.files,apply);
   const prepared = new Map<string,Prepared>();
   const excluded = new Map<string,UnavailableFile["status"]>();
-  const { extractDocument } = await import("../documents");
+  const { extractDocument } = await loadDocuments();
   let bytes = 0, length = 0;
   // Only one parser runs at a time. Earlier candidates never trigger work
   // for an unchecked file or broaden the explicit project and directory.

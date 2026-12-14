@@ -21,7 +21,6 @@
   border-radius: 4px 4px 0 0;
   background: var(--studio-good);
 }
-.dates { display: flex; justify-content: space-between; }
 .breakdown {
   display: grid;
   align-items: center;

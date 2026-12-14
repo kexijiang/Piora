@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { TimeAxis, useTimeCursor } from "./TimeAxis";
 import type { UsageKind, UsageReport, UsageTotals } from "@/lib/studio/types";
 import { AliIcon } from "../AliIcon";
 import { usePageState, useStudio, useView, type Copy } from "./state";
@@ -20,25 +20,25 @@ export function tokenCount(row:UsageTotals,lang:string) {
 }
 function Trend({days}:{days:UsageReport["daily"]}) {
   const {lang,c}=useStudio();
-  const [key,focus]=useState<string>();
-  const selection=days.find(d=>d.date===key) ?? days.at(-1)!;
+  const {index,viewport,column,select}=useTimeCursor(days.map(d=>d.date));
+  const selection=days[index];
   const max=Math.max(1,...days.map(d=>d.tokens));
   return <div className={s.stack}>
     <div className={s.row}>
       <strong className={s.grow}>{c("每日用量","Daily usage")}</strong>
       <span className={s.meta} aria-live="polite">{selection.date} · {tokenCount(selection,lang)} tokens · {money(selection.estimated)}</span>
     </div>
-    <div className={v.chart} onMouseLeave={()=>focus(undefined)}>
-      {days.map(d=>{
-        const label=d.date+" · "+tokenCount(d,lang)+" tokens · "+money(d.estimated);
-        return <button type="button" key={d.date} aria-label={label} title={label} aria-pressed={d.date===selection.date}
-          onPointerEnter={()=>focus(d.date)} onClick={()=>focus(d.date)} onFocus={()=>focus(d.date)}>
-          <i style={{height:(d.tokens ? Math.max(3,d.tokens/max*100):0)+"%"}} />
-        </button>;
-      })}
-    </div>
-    <div className={v.dates}>{[days[0],days[Math.floor(days.length/2)],days.at(-1)!].map(d=>
-      <span className={s.meta} key={d.date}>{d.date.slice(5)}</span>)}</div>
+    <TimeAxis viewport={viewport} labels={days.map(d=>d.date.slice(5))}>
+      <div className={v.chart} role="group" aria-label={c("每日用量","Daily usage")}>
+        {days.map((d,i)=>{
+          const label=d.date+" · "+tokenCount(d,lang)+" tokens · "+money(d.estimated);
+          return <button type="button" key={d.date} aria-label={label} title={label} aria-pressed={i===index}
+            {...column(i)} onClick={()=>select(d.date)}>
+            <i style={{height:(d.tokens ? Math.max(3,d.tokens/max*100):0)+"%"}} />
+          </button>;
+        })}
+      </div>
+    </TimeAxis>
   </div>;
 }
 

@@ -9,6 +9,14 @@ import type { Execution } from "./runner.ts";
 import type { StepResult } from "./runs.ts";
 import type { Proof } from "./types.ts";
 import { requireThat } from "./validation.ts";
+import { loadModel, loadScenarios } from "./lazy.ts";
+import { shareImport } from "./share-import.ts";
+
+const loadAgent = shareImport(async () => {
+  // Agent steps also have a static dependency on the prompt module.
+  await loadModel();
+  return import("./agent");
+});
 
 export async function performStep(ctx: Execution): Promise<StepResult> {
   const { run, signal } = ctx;
@@ -54,17 +62,16 @@ export async function performStep(ctx: Execution): Promise<StepResult> {
       };
     }
     case "harmony": {
-      const { verifyHarmony } = await import("./harmony");
+      const { verifyHarmony } = await loadScenarios();
       return verifyHarmony(input);
     }
     case "prompt": {
-      const { complete, assistantContext } = await import("./model");
-      const result = await complete(binding, assistantContext(binding, input,step.role), input, signal, {kind:"prompt",run});
-      return { ...result, citations: modelCitations(result.output, references.result()),
-        proofs: [{ kind: "model", label: "response", detail: result.usage.model, at: Date.now() }] };
+      const { completePrompt, assistantContext } = await loadModel();
+      const result = await completePrompt(binding, assistantContext(binding, input,step.role), input, signal, {kind:"prompt",run});
+      return result.error ? result : { ...result, citations: modelCitations(result.output, references.result()) };
     }
     case "agent": {
-      const { performAgent } = await import("./agent");
+      const { performAgent } = await loadAgent();
       const result = await performAgent(ctx, input);
       return { ...result, citations: modelCitations(result.output, references.result()) };
     }
