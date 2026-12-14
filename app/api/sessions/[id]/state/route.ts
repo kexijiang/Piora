@@ -26,7 +26,7 @@ export async function GET(
       if (selectTail ? !source : !rpc?.isAlive() && !await resolveSessionPath(id)) {
         return NextResponse.json({ error: "Session not found" }, { status: 404 });
       }
-      const readTail = source ? () => readSessionTailTimingIds(id, source, req.signal) : undefined;
+      const readTail = source ? () => readSessionTailTimingIds(id, source, req.signal, query.get("fitBranch") === "1") : undefined;
       return NextResponse.json(await readSessionStateBundle(id, query, rpc, readTail), { headers: { "Cache-Control": "no-store" } });
     }
     if (!await resolveSessionPath(id)) {

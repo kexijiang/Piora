@@ -146,8 +146,16 @@ function App(){const[selectedSession,setSelectedSession]=useState(sessions.a),[s
         },
       };
     };
+    const replies = [];
     await page.route(origin + "/api/**",async route=>{
       const request=route.request(),url=new URL(request.url()),pathname=url.pathname;requests.push(pathname);
+      if (pathname === "/api/agent/b" && request.method() === "POST" &&
+          request.postDataJSON()?.type === "extension_ui_response") {
+        replies.push(request.postDataJSON());
+        // An HTTP 200 without the bridge's receipt is ambiguous. Simulate
+        // it once, then return the real response shape on a manual retry.
+        return route.fulfill({ json: { success: true, data: replies.length === 1 ? {} : { status: "answered" } } });
+      }
       if (pathname === "/api/agent/running") return route.fulfill({ json: { runningSessions: backgroundCompleted ? [] : [
         { id: "background", runtime: "running", pendingApproval: false, lastPromptFailed: false },
       ] } });
@@ -324,7 +332,14 @@ function App(){const[selectedSession,setSelectedSession]=useState(sessions.a),[s
     await extensionDialog.getByRole("textbox").fill("deliberate response");
     assert.equal(await extensionDialog.getByRole("textbox").inputValue(), "deliberate response");
     await extensionDialog.getByRole("button", { name: "取消", exact: true }).click();
+    await extensionDialog.locator('[role="alert"][data-response-state="unconfirmed"]').waitFor();
+    const cancelled = id => ({ type: "extension_ui_response", id, cancelled: true });
+    assert.deepEqual(replies, [cancelled("extension-text")]);
+    assert.equal(await composer.inputValue(), "continued original draft");
+    assert.equal(await extensionDialog.getByRole("textbox").inputValue(), "deliberate response");
+    await extensionDialog.getByRole("button", { name: "取消", exact: true }).click();
     await extensionDialog.waitFor({ state: "detached" });
+    assert.deepEqual(replies, [cancelled("extension-text"), cancelled("extension-text")]);
 
     await composer.focus();
     await page.evaluate(() => window.emitReplyEvent({
@@ -336,6 +351,8 @@ function App(){const[selectedSession,setSelectedSession]=useState(sessions.a),[s
     assert.equal(await editorDialog.getByRole("textbox").inputValue(), "editor content");
     await editorDialog.getByRole("button", { name: "取消", exact: true }).click();
     await editorDialog.waitFor({ state: "detached" });
+    assert.deepEqual(replies, [cancelled("extension-text"), cancelled("extension-text"), cancelled("extension-editor")]);
+    assert.equal(await composer.inputValue(), "continued original draft");
 
     await composer.focus();
     await page.evaluate(() => window.emitReplyEvent({

@@ -1,5 +1,6 @@
 import { isPermissionMode, type ToolPermissionState } from "@/lib/tool-permission-policy";
 import type { ToolReviewRecord } from "@/lib/tool-review-types";
+import { selectChatTimingTail } from "@/lib/session-index/history-query";
 import { MAX_CHAT_TIMING_IDS, type ChatStateBundle } from "@/lib/session-index/state-bundle-types";
 
 export { chatTimingPromptIds } from "@/lib/session-index/state-bundle-types";
@@ -40,7 +41,7 @@ export async function fetchChatStateBundle<TState>(
   sid: string, ids: readonly string[] | undefined, signal: AbortSignal, recoveredKeys: readonly string[] = [],
 ): Promise<ChatStateBundle<TState> | null> {
   const query = new URLSearchParams({ view: "chat", include: "bundle" });
-  if (!ids) query.set("timingSource", "tail");
+  if (!ids) selectChatTimingTail(query);
   appendPromptIds(query, "timingPromptId", ids?.slice(-MAX_CHAT_TIMING_IDS) ?? []);
   appendPromptIds(query, "trackedPromptId", recoveredKeys.slice(0, 100));
   const result = await fetch(`/api/sessions/${encodeURIComponent(sid)}/state?${query}`, { signal, cache: "no-store" });

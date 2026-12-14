@@ -104,8 +104,10 @@ function currentManager(id: string, source: SessionDetailSource<SessionManager>)
   return live?.isAlive() && live.isRunning() ? live.inner.sessionManager : null;
 }
 
-export async function readSessionTailTimingIds(id: string, source: SessionDetailSource<SessionManager>, signal?: AbortSignal): Promise<string[]> {
-  const query = boundedChatHistoryQuery();
+export async function readSessionTailTimingIds(
+  id: string, source: SessionDetailSource<SessionManager>, signal?: AbortSignal, fitBranch = false,
+): Promise<string[]> {
+  const query = boundedChatHistoryQuery(fitBranch);
   const manager = currentManager(id, source);
   if (manager) {
     const modified = manager.getLeafEntry()?.timestamp ?? manager.getHeader()?.timestamp ?? new Date().toISOString();
