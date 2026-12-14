@@ -1,4 +1,9 @@
 .welcome { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+.welcome[data-actions] > :last-child { flex: none; }
+@container studio (max-width: 680px) {
+  .welcome[data-actions] { flex-direction: column; align-items: flex-start; gap: 10px; }
+  .welcome[data-actions] > :last-child { max-width: 100%; }
+}
 .date {
   color: var(--studio-good);
   font-size: var(--text-sm);

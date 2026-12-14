@@ -10,6 +10,7 @@ import { localId } from "./client";
 import { StudioContext, useRead, type Copy, type HostProps, type Page, type Section } from "./state";
 import { localError, navigation } from "./labels";
 import { Button, s } from "./UI";
+import { WorkRecap } from "./recap/WorkRecap";
 import { Today, Catalog, Create } from "./Home";
 import { Capture } from "./Capture";
 import { Editor } from "./Editor";
@@ -34,7 +35,7 @@ import { Record } from "./find/Record";
 import layout from "./layout.module.css";
 
 function section(view: Page["view"]): Section {
-  if (view === "usage" || view === "agenda-entry") return "today";
+  if (view === "usage" || view === "recap" || view === "agenda-entry") return "today";
   if (view === "app" || view === "new" || view === "table" || view === "paste" || view === "collect" || view === "extract" || view === "editor" || view === "capture" || view === "handoff") return "apps";
   if (view === "batch-new" || view === "entry") return "apps";
   if (view === "batch" || view === "batches" || view === "run" || view === "inbox") return "tasks";
@@ -70,6 +71,7 @@ function Screen({ page }: { page: Page }) {
     case "rules": return <Rules />;
     case "rule": return <RuleEditor page={page} />;
     case "phone": return <Phone />;
+    case "recap": return <WorkRecap />;
     case "usage": return <StudioUsage appId={page.appId} />;
   }
 }

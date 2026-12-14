@@ -114,14 +114,17 @@ export function Today() {
   ];
   return <div className={s.section}>
     <div className={s.stack}>
-      <div className={home.welcome}>
+      <div className={home.welcome} data-actions={state.apps.length ? "yes":undefined}>
         <div className={s.short}>
           <span className={home.date}>{new Date(day.date).toLocaleDateString(lang, { timeZone:"UTC", month: "long", day: "numeric", weekday: "long" })}</span>
           <h1>{apps.length ? c("今天的工作", "Today’s work") : c("把常做的事变成应用", "Turn repeat work into an app")}</h1>
           <p className={s.hint}>{apps.length ? c("打开应用开始工作，或查看正在等你处理的任务。", "Open an app or pick up a task that needs you.") :
             c("写下应用名和列名，或请 AI 设计。下次只需填写有变化的内容。", "List the columns you need or ask AI to design an app. Next time, fill in just what changed.")}</p>
         </div>
-        {apps.length ? <Button variant="primary" icon="plus" onClick={() => go({ view: "new" })}>{c("新建应用", "New app")}</Button> : <DeskSketch />}
+        {state.apps.length ? <div className={s.row}>
+          <Button icon="calendar" onClick={()=>go({view:"recap"})}>{c("工作小结","Work recap")}</Button>
+          {!!apps.length && <Button variant="primary" icon="plus" onClick={() => go({ view: "new" })}>{c("新建应用", "New app")}</Button>}
+        </div> : <DeskSketch />}
       </div>
       {!apps.length && <Start />}
       <DraftLink />

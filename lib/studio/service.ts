@@ -16,6 +16,7 @@ import { entryActivity, entryFilters, entryPage } from "./entries.ts";
 import { databasePath, read, transact, write, type StudioDb } from "./database.ts";
 import { allowedProject } from "./files.ts";
 import { compareReceipt } from "./review/compare.ts";
+import { workRecap } from "./recap/read.ts";
 import { findPreview } from "./find/lookup.ts";
 import { entryDetail } from "./find/entry.ts";
 import { parseHandoff, runDetail } from "./handoffs.ts";
@@ -117,6 +118,7 @@ export async function studioView(request: Request) {
     case "versions": return transact(db => versions(db, key(), params.has("before") ? integer(Number(params.get("before"))) : undefined));
     case "run": return transact(db => runDetail(db, key()));
     case "removal": return transact(db => removalImpact(db,key()));
+    case "recap": return transact(db=>workRecap(db,params));
     case "usage": {
       const range = option(params.get("days") ?? "7",["1","7","30"] as const);
       return transact(db=>usageReport(db,range==="1" ? 1 : range==="7" ? 7 : 30,params.get("id") ? key() : undefined));
