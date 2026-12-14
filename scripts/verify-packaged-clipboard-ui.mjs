@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron } from 'playwright-core';
+import { preparePackagedTestProfile } from './desktop-e2e/packaged-profile.mjs';
 import { createIsolatedProcessEnvironment, prepareIsolatedEnvironment } from './isolated-process-env.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -15,6 +16,7 @@ const executable = resolve(process.argv[2] ?? join(root, 'desktop/release/win-un
 const output = resolve(process.argv[3] ?? join(root, '.verification/clipboard-package'));
 const temporary = await mkdtemp(join(tmpdir(), 'piora-packaged-clipboard-ui-'));
 const paths = await prepareIsolatedEnvironment(temporary);
+await preparePackagedTestProfile(paths.userData);
 const require = createRequire(import.meta.url);
 const { ClipboardStore } = require(join(root, 'desktop/dist/clipboard-store.js'));
 const store = new ClipboardStore(join(paths.userData, 'clipboard'));

@@ -3,6 +3,7 @@ import { createWriteStream } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, relative, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
+import { preparePackagedTestProfile } from './packaged-profile.mjs';
 import { abortable, acquireRunLock, isolatedEnvironment, portOpen, reservePort, startProcess, stopProcess, waitUntil } from './lifecycle.mjs';
 
 function gitIdentity(root) {
@@ -39,8 +40,7 @@ async function launchDesktop({ root, directory, signal, registerCleanup, report,
     compilerOptions: { tsBuildInfoFile: './web.tsbuildinfo' }, include: ['../../**/*.ts', '../../**/*.tsx'] }));
   const env = isolatedEnvironment(process.env, paths);
   if (executable) {
-    await mkdir(paths.profile, { recursive: true });
-    await writeFile(join(paths.profile, 'desktop-state.json'), JSON.stringify({ serverPort: paths.port }));
+    await preparePackagedTestProfile(paths.profile, paths.port);
     env.PIORA_COMPANION_UI_TEST = '1';
     env.PIORA_COMPANION_UI_TEST_USER_DATA = paths.profile;
     report.executable = executable;

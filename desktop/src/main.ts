@@ -163,13 +163,14 @@ const MAX_NOTIFICATION_SESSION_ID_LENGTH = 512;
 const MAX_RENDERER_CONSOLE_MESSAGE_LENGTH = 8_192;
 const PORTABLE_SMOKE_TEST = process.env.PIORA_SMOKE_TEST === "1"
   || process.argv.includes("--smoke-test");
+const DESKTOP_UI_TEST = process.env.PIORA_COMPANION_UI_TEST === "1";
 const VERIFY_SMOKE_SINGLE_INSTANCE = PORTABLE_SMOKE_TEST && process.env.PIORA_SMOKE_VERIFY_SINGLE_INSTANCE === "1";
 const PI_AGENT_DIRECTORY_ENV = "PI_CODING_AGENT_DIR";
 const desktopDevelopmentRuntime = resolveDesktopDevelopmentRuntime();
 const DESKTOP_DISPLAY_NAME = desktopDevelopmentRuntime ? `${APP_DISPLAY_NAME} Dev` : APP_DISPLAY_NAME;
 
 const requestedSmokeUserData = process.env.PIORA_SMOKE_USER_DATA?.trim();
-const requestedCompanionUiTestUserData = process.env.PIORA_COMPANION_UI_TEST === "1"
+const requestedCompanionUiTestUserData = DESKTOP_UI_TEST
   ? process.env.PIORA_COMPANION_UI_TEST_USER_DATA?.trim()
   : undefined;
 if (desktopDevelopmentRuntime) {
@@ -911,9 +912,11 @@ async function handleDesktopUpdateMenuAction(): Promise<void> {
 
 function initializeDesktopUpdater(log: Logger): void {
   updateSchedule = readUpdateSchedule(app.getPath("userData"), log);
+  // A test profile isolates app data, but NSIS still targets the user's installation.
   const supported = app.isPackaged
     && process.platform === "win32"
     && !PORTABLE_SMOKE_TEST
+    && !DESKTOP_UI_TEST
     && !process.env.PORTABLE_EXECUTABLE_FILE;
   const currentVersion = app.getVersion();
   // Every supported installer checks beta and stable releases together.

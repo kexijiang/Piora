@@ -5,6 +5,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { waitUntil } from "../lifecycle.mjs";
+import { preparePackagedTestProfile } from "../packaged-profile.mjs";
 
 const mode = process.argv[2];
 const root = process.env.PIORA_INSTALL_UPGRADE_TEST_ROOT;
@@ -24,7 +25,7 @@ async function prepare() {
   const agent = join(root, "agent"), project = join(root, "project"), profile = join(root, "profile");
   await Promise.all([agent, project, profile].map(path => mkdir(path, { recursive: true })));
   await writeFile(join(agent, "settings.json"), JSON.stringify({ packages: [], extensions: [], skills: [] }));
-  await writeFile(join(profile, "desktop-state.json"), JSON.stringify({ serverPort: 28193 }));
+  await preparePackagedTestProfile(profile, 28193);
   process.env.PI_CODING_AGENT_DIR = agent;
   const { SessionManager } = await import("@earendil-works/pi-coding-agent");
   const session = SessionManager.create(project);
