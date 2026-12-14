@@ -2,11 +2,13 @@ import { holdBatches } from "./batches/gate.ts";
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { nextAutomationOccurrence, validateTimezone } from "../automation-schedule.ts";
+import { validateTimezone } from "../automation-schedule.ts";
 import { all, read, transact, write, type StudioDb } from "./database.ts";
 import { allowedProject, observePath, pathParts, readChild } from "./files.ts";
 import { putSource, requireSources } from "./library.ts";
 import { firstResult, prepareRelay, validateRelay } from "./relay.ts";
+import { nextTick } from "./schedule.ts";
+import { scenarioInputs } from "./scenario-inputs.ts";
 import { admit } from "./runs.ts";
 import { errorText } from "./runner.ts";
 import { loadDocuments, loadScenarios } from "./lazy.ts";
@@ -37,16 +39,7 @@ export function parseTrigger(value: unknown): Trigger {
     default: return { kind };
   }
 }
-export function nextTick(t: Trigger, now: number) {
-  if (t.kind !== "time") return undefined;
-  const [hour, minute] = t.time.split(":").map(Number);
-  const rule = t.frequency === "daily" ? "DAILY" : t.frequency === "hourly" ? "HOURLY" :
-    t.frequency === "weekly" ? "WEEKLY;BYDAY=MO" : "WEEKLY;BYDAY=MO,TU,WE,TH,FR";
-  const schedule = "RRULE:FREQ=" + rule + (t.frequency === "hourly" ? "" : ";BYHOUR=" + hour) + ";BYMINUTE=" + minute + ";BYSECOND=0";
-  const next = nextAutomationOccurrence(schedule, now, Math.floor(now / 60000) * 60000, t.timezone);
-  requireThat(next && next > now, "No next occurrence");
-  return next;
-}
+export { nextTick };
 export function listRules(db: StudioDb, activeOnly = false) {
   return all<Rule>(db, "SELECT data FROM rules " + (activeOnly ? "WHERE active=1" : "") + " ORDER BY rowid DESC");
 }
@@ -62,7 +55,12 @@ export function disableRule(db: StudioDb, key: string, revision: number, remove 
   else return save(db, { ...rule, revision: rule.revision + 1, enabled: false, next: undefined, issue: undefined });
 }
 
-interface Observation { stamp: string; event: string }
+interface Observation { stamp: string; event: string; at?: number }
+function journalTime(change: Observation) {
+  if (change.stamp === "-" && !change.event) return 0;
+  requireThat(change.event === change.stamp && Number.isSafeInteger(change.at) && change.at! > 0, "scenarioIncomplete");
+  return change.at!;
+}
 export type Observe = (t: Trigger, app: StudioApp) => Promise<Observation>;
 export const observe: Observe = async (trigger, app) => {
   switch (trigger.kind) {
@@ -99,9 +97,7 @@ export const observe: Observe = async (trigger, app) => {
       });
     }
     case "harmony": {
-      const { recentScenarios } = await loadScenarios();
-      const entry = (await recentScenarios()).find(item => item.status !== "running");
-      return { stamp: entry?.id ?? "-", event: entry?.id ?? "" };
+      return (await loadScenarios()).observeScenario();
     }
     default: return { stamp: "", event: "" };
   }
@@ -128,13 +124,18 @@ export async function enableRule(raw: unknown, now = Date.now(), inspect: Observ
   requireThat(data.authorize === true, "Review the steps before enabling background execution");
   const trigger = parseTrigger(data.trigger);
   requireThat(trigger.kind !== "source" || target.binding.sources.includes(trigger.sourceId), "Select a source bound to this app");
-  const fields = trigger.kind === "completed" ? target.spec.fields.filter(f => f.name !== trigger.field) : target.spec.fields;
+  const mapped = trigger.kind === "harmony" ? scenarioInputs(target.spec) : [];
+  requireThat(mapped !== null, "scenarioBinding");
+  const dynamic = trigger.kind === "completed" ? [trigger.field] : mapped;
+  const inputs = parseInputs(target.spec.fields.filter(f => !dynamic.includes(f.name)), data.inputs);
+  const initial = trigger.kind !== "time" && trigger.kind !== "completed" ? await inspect(trigger, target) : undefined;
   const draft: Rule = {
     id: data.id ? id(data.id) : randomUUID(), appId: target.id, appRevision: target.revision,
     revision: 1, name: str(data.name, 100), enabled: true,
-    inputs: parseInputs(fields, data.inputs), trigger, created: now,
+    inputs, trigger, created: now,
     dayLimit: integer(data.dayLimit ?? 10, 1, 48), next: nextTick(trigger, now),
-    observed: trigger.kind !== "time" && trigger.kind !== "completed" ? (await inspect(trigger, target)).stamp : undefined,
+    observed: initial?.stamp,
+    ...(trigger.kind === "harmony" ? { scenario: { fields: mapped, through: Math.max(now, journalTime(initial!)) } } : {}),
   };
   return write(db => {
     const latest = read<StudioApp>(db, "apps", target.id);
@@ -170,9 +171,16 @@ function commitObservation(db: StudioDb, snapshot: Rule, change: Observation, no
   if (app.revision !== rule.appRevision || app.archived) {
     return save(db, { ...rule, enabled: false, issue: "appChanged", revision: rule.revision + 1 });
   }
+  const journal = rule.trigger.kind === "harmony" ? rule.scenario : undefined;
+  if (rule.trigger.kind === "harmony" && !journal) {
+    // Prior grants had fixed fields. Never substitute a different input without review.
+    return save(db, { ...rule, enabled: false, issue: "scenarioReview", revision: rule.revision + 1 });
+  }
+  const at = journal ? journalTime(change) : 0;
   const head = rule.trigger.kind === "completed" ? firstResult(db,rule.id) : undefined;
   const due = rule.trigger.kind === "completed" ? !!head && !head.problem :
-    rule.trigger.kind === "time" ? !!rule.next && now >= rule.next : change.stamp !== rule.observed;
+    rule.trigger.kind === "time" ? !!rule.next && now >= rule.next :
+      change.stamp !== rule.observed && (!journal || at > journal.through);
   if (!due) {
     if (rule.issue) save(db, { ...rule, issue: undefined, revision: rule.revision + 1 });
     return;
@@ -204,15 +212,20 @@ function commitObservation(db: StudioDb, snapshot: Rule, change: Observation, no
   }
   if (rule.trigger.kind !== "time" && rule.last && now < rule.last + 60_000) return;
   const event = rule.trigger.kind === "time" ? new Date(rule.next!).toISOString() : change.event;
-  admit(db, { appId: app.id, revision: app.revision, inputs: rule.inputs, key: rule.id + ":" + rule.revision },
+  const inputs = journal ? { ...rule.inputs, ...Object.fromEntries(journal.fields.map(name => [name, event])) } : rule.inputs;
+  admit(db, { appId: app.id, revision: app.revision, inputs, key: rule.id + ":" + rule.revision },
     "trigger", { id: rule.id, text: event }, now);
   return save(db, { ...rule, revision: rule.revision + 1, last: now, next: nextTick(rule.trigger, now),
-    observed: change.stamp, issue: undefined });
+    observed: change.stamp, issue: undefined, ...(journal ? { scenario: { ...journal, through: at } } : {}) });
 }
 export async function tickRules(now = Date.now(), inspect: Observe = observe, pendingOnly = false) {
   const rows = transact(db => pendingOnly ? all<Rule>(db,"SELECT data FROM rules WHERE active=1 " +
     "AND json_extract(data,'$.trigger.kind')='completed' AND EXISTS(SELECT 1 FROM relay_queue WHERE rule=rules.id)") :
     listRules(db,true));
+  // All built-in Harmony rules read the same local journal. Share the read
+  // only within this poll, including a failed read. Each grant still has its
+  // own cursor, limits and claim transaction. Custom observers can vary by app.
+  let journal: Promise<Observation> | undefined;
   for (const snapshot of rows) {
     if (snapshot.trigger.kind === "time" && snapshot.next && now < snapshot.next) continue;
     try {
@@ -223,7 +236,9 @@ export async function tickRules(now = Date.now(), inspect: Observe = observe, pe
         continue;
       }
       const app = transact(db => read<StudioApp>(db, "apps", snapshot.appId));
-      const change = await inspect(snapshot.trigger, app);
+      const change = snapshot.trigger.kind === "harmony" && inspect === observe
+        ? await (journal ??= inspect(snapshot.trigger, app))
+        : await inspect(snapshot.trigger, app);
       write(db => commitObservation(db, snapshot, change, now));
     } catch (error) {
       write(db => {

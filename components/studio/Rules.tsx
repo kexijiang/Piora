@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { scenarioInputs } from "@/lib/studio/scenario-inputs";
 import { localReceiver, relayFields, shareableResult } from "@/lib/studio/relay-policy";
 import type { CompletionTrigger, Rule, RuleView, Source, StudioApp, Trigger } from "@/lib/studio/types";
 import { post } from "./client";
@@ -53,6 +54,9 @@ function RuleItem({ rule }: { rule: RuleView }) {
       {!!rule.next && rule.enabled && <span className={s.hint}>{c("下次", "Next")} · {stamp(rule.next,lang)}</span>}
       <span className={s.meta}>{c("每天最多 ", "Daily limit ")}{rule.dayLimit}{c(" 次", "")}</span>
     </div>
+    {rule.trigger.kind === "harmony" && !!rule.scenario?.fields.length && <p className={s.hint}>
+      {c("新记录编号自动填入", "New record ID fills")} · {rule.scenario.fields.join(" / ")}
+    </p>}
     <RelayStatus rule={rule} />
     {rule.issue && <Notice warning={rule.issue!=="relayWaiting"}>{localError(rule.issue,c)}</Notice>}
     <Problem error={op.error} />
@@ -118,7 +122,7 @@ function TriggerSettings({ app, trigger, change }: { app: StudioApp; trigger: Tr
             <input type="time" value={trigger.time} required onChange={e => change({ ...trigger, time:e.target.value })} />}
         </label>
       </div>
-      <span className={s.meta}>{trigger.timezone} · {c("错过多个时间点时，下次启动只补一次。", "Missed occurrences are combined into one catch-up run.")}</span>
+      <span className={s.meta}>{trigger.timezone} · {c("错过多次只补一次。当地时钟跳过的时刻不执行，重复的时刻只执行第一次。", "Missed runs are combined. Skipped local times are omitted and repeated times run only once, at the first occurrence.")}</span>
     </> : trigger.kind === "completed" ? <RelaySettings app={app} trigger={trigger} change={change} /> : <>
       {trigger.kind === "file" && <label className={s.field}><span>{c("文件或目录相对路径", "Relative file or folder path")}</span>
         <input required value={trigger.path} placeholder="docs/guide.md" onChange={e => change({ ...trigger,path:e.target.value })} maxLength={1024} />
@@ -161,12 +165,14 @@ function RuleForm({ selected, rule, relay }: { selected: StudioApp; rule?: RuleV
   const receiver = trigger.kind === "completed" ? trigger : undefined;
   const invalidRelay = receiver && (!state.apps.some(a=>!a.archived && a.id!==app.id && a.id===receiver.appId &&
     a.revision===receiver.sourceRevision && shareableResult(a.spec)) || !relayFields(app.spec).some(f=>f.name===receiver.field));
-  const fields = app.spec.fields.filter(f=>f.name!==receiver?.field);
+  const journal = trigger.kind === "harmony" ? scenarioInputs(app.spec) : undefined;
+  const dynamic = receiver ? [receiver.field] : journal ?? [];
+  const fields = app.spec.fields.filter(f => !dynamic.includes(f.name));
   function submit() {
-    if (invalidRelay || conflict || !ack) return;
+    if (invalidRelay || journal === null || conflict || !ack) return;
     void request.execute(signal => post<Rule>("rule.enable", {
       id: existing?.id, revision:existing?.revision, appId: app.id,appRevision:app.revision, authorize:ack, name, trigger, dayLimit:limit,
-      inputs:Object.fromEntries(Object.entries(inputs).filter(([key])=>key!==receiver?.field)),
+      inputs:Object.fromEntries(Object.entries(inputs).filter(([key])=>!dynamic.includes(key))),
     }, signal), () => { toast(c("规则已启用", "Trigger enabled")); go({ view:"rules" },true); });
   }
   return <form className={s.section} onSubmit={e => { e.preventDefault(); submit(); }} onChange={() => approve(false)}>
@@ -178,8 +184,16 @@ function RuleForm({ selected, rule, relay }: { selected: StudioApp; rule?: RuleV
     </div>
     <TriggerSettings app={app} trigger={trigger} change={setTrigger} />
     <section className={s.stack}>
-      {(!receiver || fields.length>0) && <>
-        <Heading>{receiver ? c("其余固定输入","Other fixed inputs") : c("每次使用的输入", "Inputs for each run")}</Heading>
+      {trigger.kind === "harmony" && (journal === null ? <Notice warning>
+        {localError("scenarioBinding",c)}
+        <Button small onClick={() => go({view:"editor",draft:app})}>{c("编辑应用", "Edit app")}</Button>
+      </Notice> : <div className={s.short} data-scenario-inputs="">
+        {!!journal?.length && <Heading>{c("新记录编号自动填入", "New record ID fills")} · {journal.join(" / ")}</Heading>}
+        <p className={s.hint}>{c("只取启用后最近结束的一次场景，包括失败或中断。删除记录不会让旧场景再次触发。只读本机记录，不操作设备。",
+          "Uses the most recent scenario that finishes after activation, including failures and interruptions. Deleting a record does not trigger an older one. Reads the local journal without controlling a device.")}</p>
+      </div>)}
+      {journal !== null && (!dynamic.length || fields.length > 0) && <>
+        <Heading>{dynamic.length ? c("其余固定输入","Other fixed inputs") : c("每次使用的输入", "Inputs for each run")}</Heading>
         <InputFields spec={{...app.spec,fields}} values={inputs} change={set} />
       </>}
       <p className={s.hint}>{c("可在应用步骤中使用 {{@event}} 读取触发时间、相对路径、提交号、资料名、应用名或场景 ID。", "Use {{@event}} in steps to read the time, relative path, commit, source title, app name or scenario ID.")}</p>
@@ -199,7 +213,7 @@ function RuleForm({ selected, rule, relay }: { selected: StudioApp; rule?: RuleV
       </div>
       <Problem error={request.error} />
       <div className={s.row + " " + s.end}>
-        <Button type="submit" icon="zap" variant="primary" disabled={!ack || invalidRelay || missingProject || missingSources || conflict || request.busy}>{c("启用规则", "Enable trigger")}</Button>
+        <Button type="submit" icon="zap" variant="primary" disabled={!ack || invalidRelay || journal === null || missingProject || missingSources || conflict || request.busy}>{c("启用规则", "Enable trigger")}</Button>
       </div>
     </div>
   </form>;

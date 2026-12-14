@@ -44,17 +44,32 @@ export function FieldInput({ field, value, onChange, required, preview }: FieldP
   return <input type="text" inputMode={field.kind === "number" ? "decimal" : undefined} maxLength={500} {...props} />;
 }
 
-type Scenario = { id: string; device: string; steps: number; passed: number; status: string; time: string; screenshot: boolean };
-function ScenarioSelect({ onChange }: { onChange: (value: string) => void }) {
+type Scenario = {
+  id: string; device: string; steps: number; passed: number; time: string;
+  status: "passed" | "failed" | "running" | "interrupted" | "incomplete";
+};
+function ScenarioSelect({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const { c, lang, state } = useStudio();
   const { data, error, refresh } = useView<Scenario[]>(state.desktop ? "scenarios" : undefined, {});
   if (!state.desktop) return <Notice>{c("请在桌面端核验鸿蒙记录。", "Verify Harmony records in the desktop app.")}</Notice>;
+  const labels = {
+    passed: c("全部通过", "Passed"), failed: c("失败", "Failed"), running: c("执行中", "Running"),
+    interrupted: c("已中断", "Interrupted"), incomplete: c("记录不完整", "Incomplete"),
+  };
+  const current = data?.find(item => item.id === value.trim());
   return <div className={s.short}>
-    <Problem error={error} retry={refresh} />
-    {data?.length ? <select value="" aria-label={c("选择场景记录", "Select scenario")} onChange={e => onChange(e.target.value)}>
-      <option value="">{c("从本机场景记录中选择", "Pick from local scenarios")}</option>
-      {data.map(row => <option key={row.id} value={row.id}>{stamp(Date.parse(row.time),lang)} · {row.device} · {row.passed}/{row.steps} · {row.status}</option>)}
-    </select> : data && <p className={s.hint}>{c("尚无场景记录，请先在鸿蒙工作台执行场景。", "Run a scenario in Harmony first.")}</p>}
+    {error ? <Problem error={error} retry={refresh} /> : data && <>
+      {data.length ? <select value={current?.id ?? ""} aria-label={c("选择场景记录", "Select scenario")} onChange={e => onChange(e.target.value)}>
+        <option value="">{c("从本机场景记录中选择", "Pick from local scenarios")}</option>
+        {data.map(row => <option key={row.id} value={row.id}>
+          {stamp(Date.parse(row.time),lang)} · {row.device} · {row.passed}/{row.steps} · {labels[row.status]} · {row.id.slice(0,8)}
+        </option>)}
+      </select> : <p className={s.hint}>{c("尚无场景记录，请先在鸿蒙工作台执行场景。", "Run a scenario in Harmony first.")}</p>}
+      <div className={s.row}>
+        <Button small variant="plain" icon="sync" onClick={refresh}>{c("刷新场景记录", "Refresh records")}</Button>
+        {current && <span className={s.meta} role="status">{current.device} · {current.passed}/{current.steps} · {labels[current.status]}</span>}
+      </div>
+    </>}
   </div>;
 }
 
@@ -72,7 +87,7 @@ export function InputFields({ spec, values, change, preview = false }: {
           <FieldInput field={field} value={values[field.name] ?? field.initial ?? ""} onChange={update} required={!preview && field.required} preview={preview} />
           {field.hint && ["choice", "date"].includes(field.kind) && <span className={s.meta}>{field.hint}</span>}
         </label>
-        {!preview && spec.steps.some(s => s.kind === "harmony" && s.text.trim() === "{{" + field.name + "}}") && <ScenarioSelect onChange={update} />}
+        {!preview && spec.steps.some(s => s.kind === "harmony" && s.text.trim() === "{{" + field.name + "}}") && <ScenarioSelect value={values[field.name] ?? field.initial ?? ""} onChange={update} />}
       </div>;
     })}
   </div>;

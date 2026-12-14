@@ -320,6 +320,8 @@ export interface Rule {
   last?: number;
   dayLimit: number;
   observed?: string;
+  /** Server-derived journal routing and completion-time high-water mark. */
+  scenario?: { fields: string[]; through: number };
   issue?: string;
 }
 export type CompletionTrigger = Extract<Trigger,{kind:"completed"}>;

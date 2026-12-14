@@ -137,6 +137,8 @@ const codes: Record<string, [string, string]> = {
   officeTooLarge: ["数据量超出导出上限。请缩小筛选范围，或导出 CSV。", "Reduce the number of rows or export as CSV."],
   officeInvalidText: ["内容里有 Office 无法保存的控制字符。可以改用纯文本格式。", "Some characters cannot be represented in Office. Use a plain text format."],
   interrupted: ["执行被中断，请核对结果。", "The run was interrupted. Review its effects."],
+  scenarioBinding: ["要按新场景验收，请在每个「核验鸿蒙记录」步骤中只填 {{@event}} 或一个文本参数。", "To verify new scenarios, use only {{@event}} or a single text field in each Harmony step."],
+  scenarioReview: ["旧规则可能仍在核对固定编号，已暂停。请核对自动填入的场景编号，再启用规则。", "This trigger could still check a fixed record. Review the new scenario mapping before enabling it again."],
   scenarioIncomplete: ["场景记录不完整或有未通过的步骤。", "The scenario is incomplete or has steps that did not pass."],
   scenarioPassed: ["场景记录全部通过", "All recorded steps passed"],
   calculation: ["本地计算", "Local calculation"], text: ["模板文本", "Template text"], report: ["生成报告", "Report generated"],

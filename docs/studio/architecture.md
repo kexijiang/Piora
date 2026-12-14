@@ -43,6 +43,7 @@ flowchart TD
 | 消息与审批 | [agent](../../lib/studio/agent.ts)、[审批队列](../../hooks/session/dialog-queue.ts)、[待答复快照](../../lib/session-index/dialog-replay.ts) | 复用会话路由、工具权限和停止处理。问题按请求编号排队，用户在原会话答复 |
 | 资料与证据 | [sources](../../lib/studio/sources.ts)、[找原文](../../lib/studio/research/passages.ts)、[复核](../../lib/studio/review/compare.ts)、[命令证据](../../lib/studio/verification/observe.ts) | 区分模型说法、引用、工具实际结果和人工确认。重新核对文件不修改原任务，不再次执行命令 |
 | 模板、备份和文档 | [sharing](../../lib/studio/sharing/definition.ts)、[transfer](../../lib/studio/transfer/restore.ts)、[publishing](../../lib/studio/publishing/publish.ts) | 模板是可核对的明文定义，备份副本由独立的加密格式承载。导出文档时重新检查任务状态或记录快照 |
+| 鸿蒙验收 | [场景记录](../../lib/studio/harmony.ts)、[自动填入](../../lib/studio/scenario-inputs.ts)、[规则](../../lib/studio/rules.ts) | 手动按编号读取。自动核验只接收整条触发编号，冻结到本次输入。记录选择和实际判定使用同一份逐步通过及时间检查 |
 | 手机 | [phone/server](../../lib/studio/phone/server.ts)、[授权范围](../../lib/studio/phone/access.ts)、[日程](../../lib/studio/phone/agenda.ts)、[手机页面](../../public/studio-phone/index.html) | 手机服务只处理所选应用或日程，会话审批和资料库仍在桌面 |
 
 ## 保存和恢复
@@ -55,6 +56,8 @@ flowchart TD
 - [运行器](../../lib/studio/runner.ts) 在普通工作区启动，任务写入后可立即唤醒。每 15 秒检查过期占用和规则，已有数据库才执行后台检查。每个进程最多同时推进三项任务。每个步骤的所有权有 90 秒有效期并定时续期。
 - 本地记录写入和对应步骤的落库在同一次提交里完成。若模型或工具已经发出但结果未知，过期任务进入「待核对」。检查可能的外部影响后再重试。停止不会撤销已生效的修改。
 - [自动规则](../../lib/studio/rules.ts) 与 [接力](../../lib/studio/relay.ts) 复用同一套受理与去重机制。应用版本改变或归档会影响相关规则。新建规则时不补跑旧的成功任务。
+- [工作室定时规则](../../lib/studio/schedule.ts) 只处理每小时、每天、工作日与每周一。先按保存的时区生成下一格当地时间，再用变更前后的时差反查。跳过不存在的时刻，重复的时刻只取第一次。每次受理和推进规则在同一事务内完成。每日上限按电脑本地日期统计。原有定时任务的 RRULE 解析保持独立。
+- 每轮对本机鸿蒙记录只读取一次，所有订阅复用该次结果，各自核对授权与进度。下一轮重新读盘。新场景规则以启用时刻和已见记录的最晚完成时间为起点，完成时间相同的记录合并。缺少完成时间的中断记录可以按更新时间触发核对，不能判为通过。用户选择范围与服务端按应用版本推导的参数一致才接受固定输入。未带自动填入信息的旧授权在重新确认前会暂停。
 - 从工作室打开会话时，首次聊天读取会显式请求待答复内容。队列超出大小或条数限制时交给事件流完整回放。快照不进入会话历史缓存。事件流先核对编号再回放，过期答复不能关闭下一条请求。
 
 ## 传送内容之前

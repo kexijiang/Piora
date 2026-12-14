@@ -34,6 +34,7 @@ import { activityView } from './desktop-e2e/scenarios/activity-view.mjs';
 import { studio, studioAndroid, studioAndroidPicker } from './desktop-e2e/scenarios/studio.mjs';
 import { studioShare } from './desktop-e2e/scenarios/studio-share.mjs';
 import { studioRecovery } from './desktop-e2e/scenarios/studio-recovery.mjs';
+import { studioJournal } from './desktop-e2e/scenarios/studio-journal.mjs';
 import { studioManuscript } from './desktop-e2e/scenarios/studio-manuscript.mjs';
 import { studioFill } from './desktop-e2e/scenarios/studio-fill.mjs';
 import { studioRecent } from './desktop-e2e/scenarios/studio-recent.mjs';
@@ -74,6 +75,7 @@ scenarios.push(browserSessionNavigation, workspaceAppearance, trashRestore, acti
 scenarios.push(studio, studioAndroid, studioAndroidPicker, studioFlow, studioFolder, studioExcerpts, studioDraft, studioThemes, studioFind, studioVerify, studioAudit, studioRehearse, studioVersions, studioRecap, studioBackup, studioRecent, studioFill, studioShare, studioRecovery, studioModel, studioInterface, studioData, studioDocuments, studioTable, studioStart, studioOnboard, studioInsight, studioExtract, studioConsent, studioQuestions, studioReading, studioBatch, studioPhoneCalendar, studioAndroidCalendar, studioHandoff, studioCalendar, studioRelay, studioCollect);
 
 scenarios.push(studioManuscript);
+scenarios.push(studioJournal);
 
 export function parseOptions(args) {
   const options = { scenario: 'settings-theme' };
