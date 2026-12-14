@@ -115,6 +115,9 @@ export const studioRehearse={
         {kind:"prompt",title:"撰写摘要",text:"{{@1}} · 近期 {{@rows}}"},
         {kind:"report",title:"回执",text:"待交稿件 · {{@last}}"},
       ]});
+      await button("选择引用列").click();
+      const settings=dialog().locator("[data-recent-editor]");
+      for (const name of ["书名","审阅人",/附上记录备注/]) await settings.getByRole("checkbox",{name}).check();
       previewing=true;
       await open();
       await field("书名").fill("纸船");

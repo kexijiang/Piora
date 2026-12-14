@@ -33,7 +33,7 @@ export function upsertApp(db: StudioDb, value: unknown): StudioApp {
     requireThat(!prior.archived, "Restore this application before editing", 409);
   }
   const spec = parseSpec(data.spec);
-  const binding = relevantRoles(spec,parseBinding(data.binding));
+  const binding = relevantRoles(spec,parseBinding(data.binding,spec));
   for (const key of binding.sources) read(db, "sources", key);
   const app: StudioApp = {
     id: prior?.id ?? randomUUID(), revision: (prior?.revision ?? 0) + 1,

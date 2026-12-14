@@ -176,7 +176,7 @@ export function StepsBuilder({ spec, change }: BuilderProps) {
   }
   return <div className={s.stack}>
     <Heading>{c("按顺序执行", "Run in order")}</Heading>
-    <p className={s.hint}>{c("点击步骤编辑。用「插入」引用参数或前面步骤的结果。最近记录最多取 20 条。", "Edit each step and insert inputs or earlier results. Recent entries reads up to 20 rows.")}</p>
+    <p className={s.hint}>{c("点击步骤编辑。用「插入」引用参数或前面步骤的结果。「最近记录」需在「连接与用量」里选择引用列。", "Edit each step and insert inputs or earlier results. Select columns for recent entries under Connections.")}</p>
     <div className={s.short}>
       {spec.steps.map((step, i) => <div key={i} className={b.step} data-expanded={open === i}>
         <div className={b.stepHead}>

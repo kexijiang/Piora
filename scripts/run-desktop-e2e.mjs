@@ -32,6 +32,7 @@ import { workspaceAppearance } from './desktop-e2e/scenarios/workspace-appearanc
 import { trashRestore } from './desktop-e2e/scenarios/trash-restore.mjs';
 import { activityView } from './desktop-e2e/scenarios/activity-view.mjs';
 import { studio, studioAndroid, studioAndroidPicker } from './desktop-e2e/scenarios/studio.mjs';
+import { studioRecent } from './desktop-e2e/scenarios/studio-recent.mjs';
 import { studioBackup } from './desktop-e2e/scenarios/studio-backup.mjs';
 import { studioRecap } from './desktop-e2e/scenarios/studio-recap.mjs';
 import { studioVersions } from './desktop-e2e/scenarios/studio-versions.mjs';
@@ -66,7 +67,7 @@ import { studioHandoff } from './desktop-e2e/scenarios/studio-handoff.mjs';
 const scenarios = [sendPredictionNavigation, companionScaling, settingsTheme, stopShell, stopBash, desktopExtensions, browserHome, browserPersistence, browserMenu, browserMenuNative, browserMenuAppearance, browserLogin, browserUpload, browserSettings, harmonyMirror, companionPanel, harmonyLogs, planGoal, usageDashboard, identityAgents, subagents, subagentsReal, chatContextMenu, chatHistoryFull, workspaceIssueFixes, worktreeChatLayout];
 
 scenarios.push(browserSessionNavigation, workspaceAppearance, trashRestore, activityView, chatTimelineNavigation, speechManualImport, intelligentUi);
-scenarios.push(studio, studioAndroid, studioAndroidPicker, studioFlow, studioFolder, studioExcerpts, studioDraft, studioThemes, studioFind, studioVerify, studioAudit, studioRehearse, studioVersions, studioRecap, studioBackup, studioModel, studioInterface, studioData, studioDocuments, studioTable, studioStart, studioOnboard, studioInsight, studioExtract, studioConsent, studioQuestions, studioReading, studioBatch, studioPhoneCalendar, studioAndroidCalendar, studioHandoff, studioCalendar, studioRelay, studioCollect);
+scenarios.push(studio, studioAndroid, studioAndroidPicker, studioFlow, studioFolder, studioExcerpts, studioDraft, studioThemes, studioFind, studioVerify, studioAudit, studioRehearse, studioVersions, studioRecap, studioBackup, studioRecent, studioModel, studioInterface, studioData, studioDocuments, studioTable, studioStart, studioOnboard, studioInsight, studioExtract, studioConsent, studioQuestions, studioReading, studioBatch, studioPhoneCalendar, studioAndroidCalendar, studioHandoff, studioCalendar, studioRelay, studioCollect);
 
 export function parseOptions(args) {
   const options = { scenario: 'settings-theme' };

@@ -1,4 +1,5 @@
 import { unpack, type StudioDb } from "../database.ts";
+import { readsRows } from "../recent/policy.ts";
 import { sourceText } from "../library.ts";
 import type { AppVersion, Entry, StudioApp } from "../types.ts";
 import { array, id, object, requireThat, str } from "../validation.ts";
@@ -58,5 +59,7 @@ export function takeCopy(db:StudioDb,input:Record<string,unknown>,saved=Date.now
     }
     return {versions,rows:records,agenda:current.agenda,insight:current.insight};
   });
-  return parseCopy({format:"piora.studio.copy",version:1,saved,apps,notes});
+  // A reader predating the local record scope must reject these copies.
+  const scoped=apps.some(app=>app.versions.some(v=>readsRows(v.spec)));
+  return parseCopy({format:"piora.studio.copy",version:scoped ? 2 : 1,saved,apps,notes});
 }

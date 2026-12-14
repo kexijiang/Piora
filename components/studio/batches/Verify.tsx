@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { readsRows } from "@/lib/studio/recent/policy";
 import { parseInputs } from "@/lib/studio/validation";
 import type { AppVersion, StudioApp, Values } from "@/lib/studio/types";
 import type { BatchInput, BatchPreview, BatchPage, BatchRequest } from "@/lib/studio/batches/contracts";
@@ -13,7 +14,7 @@ import style from "./batch.module.css";
 
 export function Scope({app,rules}:{app:AppVersion;rules:string[]}) {
   const { c }=useStudio();
-  const existing=app.spec.steps.some(step=>/\{\{\s*@rows\s*\}\}/u.test(step.text) || step.when?.slot==="@rows");
+  const existing=app.binding.recent && readsRows(app.spec);
   return <>
     {existing && <Notice warning>{c("有步骤会读取处理应用表中的近期记录。每一条执行时都可能看到前面新增的记录。",
       "A step reads recent entries from this app. Earlier rows can affect later results.")}</Notice>}

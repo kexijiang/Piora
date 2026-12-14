@@ -113,6 +113,7 @@ const codes: Record<string, [string, string]> = {
   agendaFields: ["日程的字段已变动，请重新选择日期、标题和完成状态。","Check the date, title and completed status fields again."],
   agendaChanged: ["此事项已完成、已移除或不再显示，请返回今天。","This item is no longer on the agenda. Return to Today."],
   copyChanged: ["备份清单已变化。请刷新后重新核对，或先查看已归档的副本。", "The selection changed. Refresh and review it or check archived copies first."],
+  recentScope: ["请到「连接与用量」核对最近记录的列和读取范围。","Review recent entries and columns in Connections."],
   copyFile: ["文件格式不受支持或内容不完整。请使用完整的工作室备份。", "Unsupported or incomplete file. Select a complete Studio backup."],
   copySelect: ["请至少选择一个应用。", "Select at least one app."],
   copySize: ["超过单次备份上限。请分批选择应用或减少随附资料。", "Over the backup limit. Select fewer apps or omit sources."],

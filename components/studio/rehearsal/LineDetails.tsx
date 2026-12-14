@@ -4,6 +4,7 @@ import type { Line, Trial } from "@/lib/studio/rehearsal/simulate";
 import type { Step } from "@/lib/studio/types";
 import { modelStep } from "@/lib/studio/types";
 import { resolveRole } from "@/lib/studio/roles";
+import { Summary } from "../recent/Scope";
 import { conditionLabel } from "../Condition";
 import { Verification } from "../verification/Verification";
 import { localError,stepLabel } from "../labels";
@@ -72,8 +73,9 @@ export function LineDetails({trial,line}:{trial:Trial;line:Line}) {
     </div>}
     {status==="error" && <div role="alert" className={s.problem}>{localError(line.error,c)}</div>}
     {line.history && <div className={s.warning} data-trial-history="">
-      {c("这里的近期记录只含本次推演中已模拟写入的行。正式运行会读取这个应用最近的记录，可能包括备注和历史字段。",
-        "Only entries simulated so far are shown. A live run reads recent app entries, which may include notes and older columns.")}
+      {binding.recent && c("这里只含推演中模拟写入的行。正式运行还会读到已有记录中选中的内容。",
+        "Only simulated rows are shown. A live run also reads the selected values from saved entries.")}
+      <Summary spec={spec} value={binding.recent}/>
     </div>}
     {line.input!==undefined && modelStep(step.kind) && <ModelInfo line={line} trial={trial}/>}
     {line.input!==undefined && step.kind==="search" && <div className={s.hint}>

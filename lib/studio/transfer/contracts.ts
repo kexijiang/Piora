@@ -32,7 +32,7 @@ export interface AppCopy {
 }
 export interface StudioCopy {
   format:"piora.studio.copy";
-  version:1;
+  version:1|2;
   saved:number;
   apps:AppCopy[];
   notes:NoteCopy[];

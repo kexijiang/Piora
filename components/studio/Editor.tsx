@@ -1,4 +1,6 @@
 "use client";
+import { readsRows } from "@/lib/studio/recent/policy";
+import { RecentEditor,Summary } from "./recent/Scope";
 import { useRef,useState } from "react";
 import { appIcons, modelStep, type AppIcon, type Binding, type Blueprint, type StudioApp, type Usage, type Values } from "@/lib/studio/types";
 import { parseBinding } from "@/lib/studio/validation";
@@ -46,6 +48,7 @@ function Connections({ spec, binding, update }: { spec: Blueprint; binding: Bind
   const { c, openSession } = useStudio();
   const count = spec.steps.filter(step => modelStep(step.kind)).length;
   return <div className={s.section}>
+    <RecentEditor spec={spec} value={binding.recent} change={recent=>update({recent})}/>
     <div className={s.short}>
       <Heading>{c("项目与来源", "Project and origin")}</Heading>
       <ProjectSelect value={binding.project} change={project => update({ project })} required={needsProject(spec)} />
@@ -129,7 +132,7 @@ export function Editor({ draft, initial, returnToDraft }: { draft: Draft; initia
   function save(copy = false) {
     void request.execute(async signal => {
       const payload = { id: copy ? undefined : current.id, revision: copy ? undefined : current.revision,
-        spec: clean(spec), binding: parseBinding(relevantRoles(spec,binding)), requestKey: current.draftKey };
+        spec: clean(spec), binding: parseBinding(relevantRoles(spec,binding),spec), requestKey: current.draftKey };
       return post<StudioApp>("app.save", payload, signal);
     }, app => {
       if (current.draftKey) forgetDraft(current.draftKey);
@@ -144,7 +147,7 @@ export function Editor({ draft, initial, returnToDraft }: { draft: Draft; initia
   let checked:Definition|undefined;
   try {
     const parsed=clean(spec);
-    checked={spec:parsed,binding:parseBinding(relevantRoles(parsed,binding))};
+    checked={spec:parsed,binding:parseBinding(relevantRoles(parsed,binding),parsed)};
   } catch (error) { issue = localError(error,c); }
   const impact=prior && !conflict ? savingImpact(prior,checked,state.rules) : undefined;
   return <div className={s.stack} inert={request.busy || undefined} aria-busy={request.busy}>
@@ -225,6 +228,10 @@ export function Editor({ draft, initial, returnToDraft }: { draft: Draft; initia
         {(needsSources || chooseProject) && <Notice>
           {c("运行前还需", "Before running, ")}{[needsSources && c("选择资料", "select sources"), chooseProject && c("关联项目", "select a project")].filter(Boolean).join(" · ")}
           {tab !== "connect" && <Button small variant="plain" onClick={() => setTab("connect")}>{c("去设置", "Configure")}</Button>}
+        </Notice>}
+        {tab!=="connect" && readsRows(spec) && <Notice>
+          <Summary spec={spec} value={binding.recent}/>
+          <Button small variant="plain" onClick={()=>setTab("connect")}>{c("选择引用列","Choose columns")}</Button>
         </Notice>}
         {tab === "form" && <Basics spec={spec} change={change} />}
         {tab === "steps" && <StepsBuilder spec={spec} change={change} />}

@@ -17,6 +17,8 @@ const labels:Record<Attribute,[string,string]>={
   stepKind:["步骤类型","Step type"],text:["内容","Content"],checks:["必做检查","Required checks"],
   contains:["应包含","Must contain"],column:["计算结果列","Calculated column"],when:["执行条件","Condition"],
   role:["分工","Role"],identity:["助手","Assistant"],model:["指定模型","Pinned model"],
+  recentFields:["引用列","Recent columns"],recentLimit:["最近记录上限","Recent entry limit"],
+  recentNote:["附上记录备注","Include entry notes"],
   strategy:["选择策略","Model policy"],budget:["模型步骤上限","Model step limit"],
   project:["项目","Project"],sources:["资料范围","Sources"],sourceSession:["原会话","Original chat"],language:["语言","Language"],
 };

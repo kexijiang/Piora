@@ -1,4 +1,5 @@
 "use client";
+import { Summary } from "./recent/Scope";
 
 import { useState } from "react";
 import { filterSources, locationOf, sourceCaption } from "./folders/locations";
@@ -200,6 +201,7 @@ export function ExecutionInfo({ spec, binding, expanded, values }: { spec: Bluep
       {role.name} · {role.identity ? (state.identities.find(p=>p.id===role.identity)?.name || c("助手已不可用","Assistant unavailable")) : c("通用助手","General assistant")}
       {" · "}{role.model || {default:c("跟随默认","Use default"),context:c("长文本优先","Long context"),economy:c("成本优先","Lower cost")}[role.strategy]}
     </p>)}
+    <Summary spec={spec} value={binding.recent}/>
     <StepsList spec={spec} expanded={expanded} values={values} />
     {ai.length > 0 && <Notice warning={uses(spec, "agent")}>
       {c("模型服务会收到步骤中引用的内容。", "Referenced content is sent to the model. ")}

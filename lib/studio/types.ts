@@ -52,7 +52,14 @@ export interface ModelChoice {
   model?: string;
   strategy: "default" | "economy" | "context";
 }
+export interface RecentScope {
+  limit:number;
+  fields:string[];
+  note:boolean;
+}
 export interface Binding extends ModelChoice {
+  /** Local opt-in. Without it the recent record slot is always []. */
+  recent?:RecentScope;
   project?: string;
   roles?: (ModelChoice & { name: string })[];
   /** Limits admission of model steps, including retries. One tool-using step can span many calls. */

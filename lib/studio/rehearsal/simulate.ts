@@ -1,3 +1,4 @@
+import { selectRecent } from "../recent/policy.ts";
 import { matches } from "../conditions.ts";
 import { calculate,projectRows,render,valuesAtRecord } from "../template.ts";
 import { modelStep, type Binding, type Blueprint, type Entry, type StepKind, type Values } from "../types.ts";
@@ -63,15 +64,16 @@ function traceSlots(text:string,trial:Trial,lines:Line[],last:Line|undefined,lin
     else if (key==="@event") line.event=true;
     else if (key==="@rows") {
       line.history=true;
-      // Recent records include the submitted fields as well as the note.
-      // A name can reach a model even if the note never mentioned it.
-      const prior=lines.filter((item):item is Line & {row:ExampleRow}=>!!item.row).slice(-20).reverse();
-      const {count}=projectRows(prior.map(item=>item.row));
-      for (const source of prior.slice(0,count)) {
-        for (const name of Object.keys(source.row.values)) {
+      const prior=lines.filter((item):item is Line & {row:ExampleRow}=>!!item.row).reverse();
+      const chosen=selectRecent(prior.map(item=>item.row),trial.binding.recent);
+      const {count}=projectRows(chosen);
+      for (const row of chosen.slice(0,count)) {
+        for (const name of Object.keys(row.values)) {
           if (Object.hasOwn(trial.inputs,name)) fields.add(name);
         }
-        include(source);
+        // Examples and indirect fields from the note are not present in
+        // the JSON when only individual columns were selected.
+        if (row.note!==undefined) include(prior[row.index]);
       }
     }
     else if (key==="@date") continue;
@@ -96,7 +98,7 @@ export function simulate(trial:Trial,examples:ReadonlyMap<number,string>=new Map
   const {spec,inputs,binding}=trial;
   const attempts:Checkpoint[]=[];
   const recent:ExampleRow[]=[];
-  const rows=()=>recent.slice(0,20);
+  const rows=()=>selectRecent(recent,binding.recent);
   const trace:Trace={lines:[],models:0,records:0,end:false};
   let last:Line|undefined;
   for (const [index,step] of spec.steps.entries()) {

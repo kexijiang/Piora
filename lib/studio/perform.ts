@@ -1,5 +1,5 @@
 import { transact } from "./database.ts";
-import { entries } from "./catalog.ts";
+import { recentRows } from "./recent/read.ts";
 import { allowedProject, readChild } from "./files.ts";
 import { requireSources, search } from "./library.ts";
 import { modelCitations, numberedPassages, trackInputs } from "./citations.ts";
@@ -13,7 +13,9 @@ import { requireThat } from "./validation.ts";
 export async function performStep(ctx: Execution): Promise<StepResult> {
   const { run, signal } = ctx;
   const step = run.app.spec.steps[run.cursor], binding = resolveRole(run.app.binding,step);
-  const rows = () => transact(db => entries(db, run.app.id, 20));
+  // Text and a file check's expected value share one step snapshot.
+  let selected:ReturnType<typeof recentRows>|undefined;
+  const rows=()=> selected ??= binding.recent ? transact(db=>recentRows(db,run.app)) : [];
   signal.throwIfAborted();
   const references = trackInputs(run.attempts);
   const input = render(step.text, run, rows, step.kind === "calculate", references.collect);

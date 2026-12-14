@@ -48,6 +48,14 @@ export async function studioProvider({ paths, registerCleanup, report },project)
       let content = "校审任务", tool = false;
       if (/precise session title editor/.test(prompt)) {
         row.kind = "title";
+      } else if (prompt.startsWith("根据校样登记写一句小结 ")) {
+        row.kind="recent";
+        const text=prompt.slice("根据校样登记写一句小结 ".length);
+        assert.equal(tools.length,0);
+        assert.doesNotMatch(messages,/旧版编号016|个人待核对事项|蒋编辑|前日旧稿|校对人|旧版登记号|@note/);
+        if (text!=="[]") assert.deepEqual(JSON.parse(text),[{篇名:"北岸新章"}]);
+        row.recent=text;
+        content=text==="[]"?"没有可供摘录的记录。":"本次校样为《北岸新章》。";
       } else if (messages.includes("Extract records, one per item")) {
         row.kind = "extract-rows";
         assert.equal(tools.length,0);

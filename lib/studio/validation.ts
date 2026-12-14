@@ -1,5 +1,6 @@
 import { appIcons, comparisons, fieldTypes, stepTypes, type Binding, type Blueprint, type Condition, type Field, type Step, type Values } from "./types.ts";
 import { needsValue, numericCondition, decimal } from "./conditions.ts";
+import { readsRows, recordColumns, slotPattern } from "./recent/policy.ts";
 import { checkLimit, checkedCommand } from "./verification/checks.ts";
 
 export class StudioError extends Error {
@@ -77,7 +78,7 @@ export function parseInputs(fields: Field[], raw: unknown): Values {
   requireThat(JSON.stringify(values).length < 48000, "Input is too large");
   return values;
 }
-export const slotPattern = /\{\{\s*([^{}]+?)\s*\}\}/gu;
+export { slotPattern };
 export const baseSlots = ["@input", "@date", "@event", "@rows"] as const;
 function parseCondition(raw: unknown): Condition {
   const data = object(raw);
@@ -159,14 +160,30 @@ function modelChoice(b:Record<string,unknown>) {
     strategy:option(b.strategy ?? "default", ["default", "economy", "context"] as const),
   };
 }
-export function parseBinding(value: unknown): Binding {
+export function parseRecent(value:unknown,spec?:Blueprint) {
+  if (value===undefined || (spec && !readsRows(spec))) return;
+  const data=object(value);
+  const fields=array(data.fields,48,key=>str(key,40));
+  const note=data.note;
+  requireThat(typeof note==="boolean" && (note || fields.length) && new Set(fields).size===fields.length,"recentScope");
+  requireThat(fields.every(name=>!(name in Object.prototype) && !name.startsWith("@")),"recentScope");
+  if (spec) {
+    const allowed=new Set(recordColumns(spec));
+    requireThat(fields.every(name=>allowed.has(name)),"recentScope");
+  }
+  return {fields,note,limit:integer(data.limit,1,20)};
+}
+
+export function parseBinding(value: unknown,spec?:Blueprint): Binding {
   const b = object(value ?? {});
+  const recent=parseRecent(b.recent,spec);
   const roles = array(b.roles ?? [],24,raw=>{
     const role = object(raw);
     return {name:roleName(role.name),...modelChoice(role)};
   });
   requireThat(new Set(roles.map(role=>role.name)).size === roles.length,"Duplicate role assignment");
   return {
+    ...(recent ? {recent} : {}),
     ...(b.project ? { project: str(b.project, 2048) } : {}),
     ...modelChoice(b),
     ...(roles.length ? {roles} : {}),
@@ -178,15 +195,17 @@ export function parseBinding(value: unknown): Binding {
 }
 export function parsePortable(raw: unknown): Blueprint {
   const data = object(raw);
-  requireThat(data.format === "piora.app" && (data.version === 1 || data.version === 2), "Unsupported Piora app file");
+  requireThat(data.format === "piora.app" && (data.version === 1 || data.version === 2 || data.version === 3), "Unsupported Piora app file");
   const spec=parseSpec(data.spec);
-  requireThat(data.version===2 || !spec.steps.some(step=>step.checks),"Unsupported Piora app file");
+  requireThat(data.version!==3 || readsRows(spec),"Unsupported Piora app file");
+  requireThat(data.version!==1 || !spec.steps.some(step=>step.checks),"Unsupported Piora app file");
   return spec;
 }
 export function portable(spec: Blueprint): string {
-  // Older readers must not silently discard a required verification step.
+  // Older readers must not silently discard a required check or read
+  // all records where the current format requires a local opt-in.
   const safe=parseSpec(spec);
-  return JSON.stringify({ format: "piora.app", version: safe.steps.some(step=>step.checks) ? 2 : 1, spec: safe }, null, 2);
+  return JSON.stringify({ format: "piora.app", version: readsRows(safe) ? 3 : safe.steps.some(step=>step.checks) ? 2 : 1, spec: safe }, null, 2);
 }
 export function stamp(value: unknown, expected: number): void {
   requireThat(value === expected, "Changed elsewhere. Refresh and try again.", 409);

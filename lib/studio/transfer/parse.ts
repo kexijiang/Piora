@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import { readsRows } from "../recent/policy.ts";
 import { matchingAgenda } from "../agenda.ts";
 import { parseInsight } from "../insight-options.ts";
 import { MAX_TEXT } from "../library.ts";
@@ -36,7 +37,7 @@ function parseRow(data:unknown,allowed:Set<string>):RowCopy {
 
 function inspect(input:unknown):StudioCopy {
   const data=object(input);
-  requireThat(data.format==="piora.studio.copy" && data.version===1,"copyFile");
+  requireThat(data.format==="piora.studio.copy" && (data.version===1 || data.version===2),"copyFile");
   let characters=0,recordCount=0;
   const notes=array(data.notes,copyLimits.notes,raw=>{
     const item=object(raw);
@@ -71,7 +72,10 @@ function inspect(input:unknown):StudioCopy {
     };
   });
   requireThat(apps.length && notes.length===referenced.size,"copyFile");
-  return {format:"piora.studio.copy",version:1,saved:date(data.saved),apps,notes};
+  // Version 2 specifically signals a definition using the locally scoped
+  // recent entries slot. A changed version number alone is not an upgrade.
+  requireThat(data.version===1 || apps.some(app=>app.versions.some(v=>readsRows(v.spec))),"copyFile");
+  return {format:"piora.studio.copy",version:data.version,saved:date(data.saved),apps,notes};
 }
 
 /** Reject unrecognized fields anywhere, even in a newer app format. Never

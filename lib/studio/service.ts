@@ -30,6 +30,7 @@ import { sourceAction } from "./sources.ts";
 import { todayUsage, usageReport } from "./usage.ts";
 import { localDate } from "./template.ts";
 import type { RunSummary, StudioApp, StudioState, Values } from "./types.ts";
+import { inspectRecent } from "./recent/read.ts";
 import { id, integer, object, option, parseBinding, parseSpec, requireThat, str, StudioError } from "./validation.ts";
 
 function desktop(request: Request) {
@@ -94,6 +95,7 @@ export async function studioView(request: Request) {
   const params = new URL(request.url).searchParams;
   const key = () => id(params.get("id"));
   switch (params.get("view")) {
+    case "recent": return transact(db => inspectRecent(db,key(),integer(Number(params.get("revision")))));
     case "goal": return transact(db => goalProgress(db,key(),integer(Number(params.get("revision")))));
     case "activity":
       return transact(db => entryActivity(db,(params.get("apps") ?? "").split(",")));

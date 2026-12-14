@@ -1,4 +1,5 @@
-import type { Attempt, Blueprint, Entry, Run, Values } from "./types.ts";
+import type { Attempt, Blueprint, Run, Values } from "./types.ts";
+import type { RecentRow } from "./recent/policy.ts";
 import { requireThat, slotPattern, StudioError } from "./validation.ts";
 
 export function localDate(at: number) {
@@ -13,7 +14,7 @@ type TemplateState=Pick<Run, "inputs" | "started" | "event"> & {
 /** Both a live run and a preview keep the newest rows that fit. A single
  * larger row can still use the full slot allowance. Serialize each row once
  * and expose the exact included count to trace indirect field references. */
-export function projectRows(rows: ReadonlyArray<Pick<Entry,"values"|"note">>) {
+export function projectRows(rows: readonly RecentRow[]) {
   const encoded:string[]=[];
   let size=2;
   for (const row of rows) {
@@ -28,7 +29,7 @@ export function projectRows(rows: ReadonlyArray<Pick<Entry,"values"|"note">>) {
 }
 
 /** Single-pass substitution. The contents of a field or a retrieved document never become a second template. */
-export function render(template: string, run: TemplateState, rows: () => ReadonlyArray<Pick<Entry,"values"|"note">>, numeric = false,
+export function render(template: string, run: TemplateState, rows: () => readonly RecentRow[], numeric = false,
   onSlot?: (key: string, offset: number) => void): string {
   const slots = new Map(Object.entries(run.inputs));
   slots.set("@date", localDate(run.started));

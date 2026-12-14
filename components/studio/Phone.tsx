@@ -1,4 +1,5 @@
 "use client";
+import { Summary } from "./recent/Scope";
 import { useEffect, useMemo, useRef, useState } from "react";
 import qrcode from "qrcode-generator";
 import type { PhoneState, SharedApp } from "@/lib/studio/phone/types";
@@ -213,6 +214,12 @@ function Connect() {
         {agenda ? <Notice>{c("手机只看所选清单中的逾期、今天和未来七天。共享清单名、事项标题（前 140 字）、日期和进度，含之前的记录和以后新增的事项。不会共享其他列、任务和记录备注。请核对标题列。",
           "Share only selected overdue, today and next seven days. List names, titles (first 140 characters), dates and progress include existing and new entries. No other columns, tasks or entry notes. Check the title field.")}</Notice> :
         <Notice>{c("共享所选版本的任务状态和最终结果摘要，内容可能包含个人资料。允许答复后还会显示待回答的问题。编辑或归档任一共享应用都会断开本次连接。", "Shares task status and final result excerpts from these versions. These can contain personal data. Reply access also shows pending questions. Editing or archiving any shared app disconnects this link.")}</Notice>}
+        {!agenda && resolved.some(app=>app.binding.recent) && <Notice warning>
+          <p>{c("这些应用的最终结果或问题可能带有最近记录的内容。请核对共享范围。","Check the scope. These apps can include recent entries in shared results or questions.")}</p>
+          {resolved.filter(app=>app.binding.recent).map(app=><div key={app.id}>
+            <bdi>{app.spec.title}</bdi><Summary spec={app.spec} value={app.binding.recent}/>
+          </div>)}
+        </Notice>}
       </div>
       <aside className={s.box + " " + s.stack}>
         <Heading>{c("连接与权限", "Connection and access")}</Heading>

@@ -45,7 +45,7 @@ export function restoreStudio(staged: string, mapProject: (path: string) => stri
       for (const row of db.prepare("SELECT rowid,data FROM " + table).all()) {
         const app = unpack<StudioApp | AppVersion>(row);
         parseSpec(app.spec);
-        parseBinding(app.binding);
+        parseBinding(app.binding,app.spec);
         if (table === "apps" && "agenda" in app && app.agenda) {
           requireThat(matchingAgenda(app.spec,app.agenda),"backup_format");
           rebuildAgenda(db,app);

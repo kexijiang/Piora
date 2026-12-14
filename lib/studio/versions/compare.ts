@@ -1,3 +1,4 @@
+import { readsRows } from "../recent/policy.ts";
 import { matchingAgenda } from "../calendar.ts";
 import { supportsInsight } from "../insight-options.ts";
 import { relevantRoles } from "../roles.ts";
@@ -8,7 +9,7 @@ export type Part="about"|"field"|"step"|"connection"|"role";
 export type Attribute=
   "title"|"description"|"icon"|"position"|"fieldKind"|"required"|"total"|"hint"|"initial"|"choices"|
   "stepKind"|"text"|"checks"|"contains"|"column"|"when"|"role"|"identity"|"model"|"strategy"|
-  "budget"|"project"|"sources"|"sourceSession"|"language";
+  "recentFields"|"recentLimit"|"recentNote"|"budget"|"project"|"sources"|"sourceSession"|"language";
 export type Cell=string|boolean|number|Condition|string[];
 type Cells=Partial<Record<Attribute,Cell>>;
 export interface Difference {attribute:Attribute;from?:Cell;to?:Cell}
@@ -32,9 +33,11 @@ function step(value?:Step):Cells|undefined {
 function model(choice:ModelChoice):Cells {
   return {identity:choice.identity,model:choice.model,strategy:choice.strategy};
 }
-function connection(value:Binding):Cells {
+function connection(value:Binding,spec:Blueprint):Cells {
   const {budget,project,sources,sourceSession,language}=value;
-  return {...model(value),budget,project,sources,sourceSession,language};
+  const recent=readsRows(spec) ? value.recent:undefined;
+  return {...model(value),budget,project,sources,sourceSession,language,
+    recentFields:recent?.fields,recentLimit:recent?.limit,recentNote:recent?.note};
 }
 
 function compareCells(from?:Cells,to?:Cells) {
@@ -68,7 +71,7 @@ export function changes(before:Definition,after:Definition):Change[] {
     add("step",step(a.steps[i]),step(b.steps[i]),{index:i});
   }
   const left=relevantRoles(a,before.binding),right=relevantRoles(b,after.binding);
-  add("connection",connection(left),connection(right));
+  add("connection",connection(left,a),connection(right,b));
   named("role",left.roles ?? [],right.roles ?? [],model);
   return result;
 }

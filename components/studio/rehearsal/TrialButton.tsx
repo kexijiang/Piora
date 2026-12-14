@@ -22,7 +22,7 @@ export function TrialButton({spec,binding,values}:Draft) {
   function open() {
     try {
       const checked=clean(spec);
-      const selected=parseBinding(relevantRoles(checked,binding));
+      const selected=parseBinding(relevantRoles(checked,binding),checked);
       const input=freshValues(checked);
       for (const [i,field] of checked.fields.entries()) {
         const raw=spec.fields[i].name;

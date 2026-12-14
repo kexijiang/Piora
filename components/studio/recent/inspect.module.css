@@ -1,0 +1,14 @@
+.text {
+  max-height: min(40vh, 360px);
+  overflow: auto;
+  scrollbar-gutter: stable;
+  padding: 12px;
+  font: inherit;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+}
+.text:focus-visible { outline: var(--studio-focus); outline-offset: 2px; }
