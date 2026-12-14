@@ -16,7 +16,7 @@ Piora 是本地优先、开源的 AI 桌面应用。选一个项目，描述要�
 
 基于 [Pi](https://github.com/earendil-works/pi)，由 [pi-web](https://github.com/agegr/pi-web) 演进而来，保留 Pi 的会话、模型和扩展机制。项目由社区独立维护，不隶属于 Pi、pi-web、OpenAI 或 Codex。Piora 不提供统一模型订阅或内置 API Key；使用自己的模型服务账号，费用与额度由服务商管理。
 
-**稳定版：[`0.7.0`](https://github.com/kexijiang/Piora/releases/tag/v0.7.0) · Beta：[`0.7.1-beta.6`](https://github.com/kexijiang/Piora/releases/tag/v0.7.1-beta.6)** · [更新记录](CHANGELOG.md)
+**稳定版：[`0.7.0`](https://github.com/kexijiang/Piora/releases/tag/v0.7.0) · Beta：[`0.7.1-beta.7`](https://github.com/kexijiang/Piora/releases/tag/v0.7.1-beta.7)** · [更新记录](CHANGELOG.md)
 
 [下载安装](#下载与安装) · [首次使用](#第一次完成任务) · [功能导览](#功能导览) · [版本更新](#版本更新) · [开发贡献](#开发与贡献) · [中文手册](docs/user-manual.zh-CN.md)
 
@@ -30,7 +30,7 @@ Piora 是本地优先、开源的 AI 桌面应用。选一个项目，描述要�
 | 版本 | 安装包 | 校验与说明 |
 | --- | --- | --- |
 | 稳定版 `0.7.0` | [下载 setup.exe](https://github.com/kexijiang/Piora/releases/download/v0.7.0/Piora-0.7.0-win-x64-setup.exe) | [SHA256SUMS.txt](https://github.com/kexijiang/Piora/releases/download/v0.7.0/SHA256SUMS.txt) · [发布说明](https://github.com/kexijiang/Piora/releases/tag/v0.7.0) |
-| Beta `0.7.1-beta.6` | [下载 setup.exe](https://github.com/kexijiang/Piora/releases/download/v0.7.1-beta.6/Piora-0.7.1-beta.6-win-x64-setup.exe) | [SHA256SUMS.txt](https://github.com/kexijiang/Piora/releases/download/v0.7.1-beta.6/SHA256SUMS.txt) · [发布说明](https://github.com/kexijiang/Piora/releases/tag/v0.7.1-beta.6) |
+| Beta `0.7.1-beta.7` | [下载 setup.exe](https://github.com/kexijiang/Piora/releases/download/v0.7.1-beta.7/Piora-0.7.1-beta.7-win-x64-setup.exe) | [SHA256SUMS.txt](https://github.com/kexijiang/Piora/releases/download/v0.7.1-beta.7/SHA256SUMS.txt) · [发布说明](https://github.com/kexijiang/Piora/releases/tag/v0.7.1-beta.7) |
 
 下载后运行安装器，选择安装目录并启动。安装包暂未签名，Windows 可能显示信誉提示。其他版本见[历史发布](https://github.com/kexijiang/Piora/releases)。
 
@@ -165,6 +165,8 @@ Piora 中的“项目”就是你选中的**本地文件夹**。它不会自动�
 在群聊里点「拒绝」后，这位助手本轮就不会再请求发群消息或贴表情。你可以在下一条消息里重新请它回复。
 
 试着告诉助手“以后审查先列风险”，再从「记忆已更新」查看它记住了什么。遇到复杂任务，助手可以邀请同伴一起做。展开协作卡片可以看分工与结果，群聊里也能用 `@` 指定回复人。见[智能体使用说明](docs/user-manual.zh-CN.md#多-agent-协作)。
+
+用键盘查看协作详情时，按 `Esc` 返回原任务卡片。即使聊天记录刚好刷新，也能直接按 `Enter` 再次打开这项任务。
 
 <!-- SCREENSHOT: 06-rooms -->
 ![新建群聊时选择小满、阿码和小审](docs/images/readme/06-rooms.png)

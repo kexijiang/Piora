@@ -4,6 +4,12 @@ All notable changes to Piora are documented here. The project follows [Semantic 
 
 ## [Unreleased]
 
+## [0.7.1-beta.7] - 2026-12-15
+
+### 修复
+
+- 修复按 Esc 关闭协作详情后，聊天记录刷新可能让键盘焦点从原任务卡片消失的问题。切换会话或回到输入框时保留当前选择。
+
 ## [0.7.1-beta.6] - 2026-12-15
 
 ### 修复
