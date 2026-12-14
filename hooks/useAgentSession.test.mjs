@@ -1242,6 +1242,7 @@ function sessionLoadHarness(overrides = {}) {
     + source.slice(source.indexOf("  const loadSession = useCallback"), source.indexOf("  const loadContext = useCallback"));
   const env = {
     nestedCallsStore: new NestedToolCallsStore(), statsRefreshSequence: { current: 0 },
+    dialogQueue: new DialogQueue(() => {}),
     chatHistoryUrl,
     editedBranchRef: { current: null }, activeLeafId: null, data: null, entryIds: [],
     useCallback: callback => callback, AbortController, AbortSignal, URLSearchParams,
@@ -1280,6 +1281,31 @@ function sessionLoadHarness(overrides = {}) {
   const run = new Function("env", `with(env) { ${js}; return loadSession; }`)(env);
   return { env, run };
 }
+
+test("only an opening chat with the same owner and run can seed dialogs before its stream", async () => {
+  const incoming = [{ id: "act", method: "confirm", type: "extension_ui_request", title: "Approve", message: "Run?" }];
+  for (const mode of ["opening", "changed session", "changed run", "already streaming", "stream won", "aborted"]) {
+    let received;
+    const { env, run } = sessionLoadHarness({
+      fetchChatStateBundle: async (_id, _ids, _signal, _keys, onDialogs) => {
+        received = typeof onDialogs;
+        if (mode === "changed session") env.sessionIdRef.current = "different";
+        if (mode === "changed run") env.promptRunIdRef.current++;
+        if (mode === "stream won") env.eventSourceRef.current = {};
+        if (mode === "aborted") env.sessionLoadAbortRef.current.abort();
+        onDialogs?.(incoming);
+        return { sessionId: "session", running: true };
+      },
+    });
+    if (mode === "already streaming") env.eventSourceRef.current = {};
+    env.history = Promise.resolve({ context: { messages: [], entryIds: [] }, leafId: null });
+    await run("session", true, true, { id: "session", modified: "now" });
+    assert.equal(received, mode === "already streaming" ? "undefined" : "function", mode);
+    const { owner, dialog } = env.dialogQueue.snapshot();
+    assert.equal(owner, mode === "opening" ? "session" : undefined, mode);
+    assert.equal(dialog?.id, mode === "opening" ? "act" : undefined, mode);
+  }
+});
 
 test("session hydration restores model-change metadata and clears it for an older branch", async () => {
   const { env, run } = sessionLoadHarness();

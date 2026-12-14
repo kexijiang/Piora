@@ -4,6 +4,7 @@ import { getRpcSession } from "@/lib/rpc-manager";
 import { resolveSessionPath } from "@/lib/session-reader";
 import { readInlineWorkflowState } from "@/lib/workflow-runtime";
 import { isApiRequestAllowed } from "@/lib/request-security";
+import { dialogReplay } from "@/lib/session-index/dialog-replay";
 import { readSessionStateBundle } from "@/lib/session-index/session-state-bundle";
 import { readSessionTailTimingIds } from "@/lib/session-index/history-response";
 import { resolveSessionDetailSource } from "@/lib/session-detail-source";
@@ -27,7 +28,12 @@ export async function GET(
         return NextResponse.json({ error: "Session not found" }, { status: 404 });
       }
       const readTail = source ? () => readSessionTailTimingIds(id, source, req.signal, query.get("fitBranch") === "1") : undefined;
-      return NextResponse.json(await readSessionStateBundle(id, query, rpc, readTail), { headers: { "Cache-Control": "no-store" } });
+      const bundle = await readSessionStateBundle(id, query, rpc, readTail);
+      // Only the opening chat explicitly requests this transient attachment.
+      // Do not store it on the runtime, ordinary bundle or history caches.
+      const initialDialogs = query.get("dialogs") === "initial" && bundle.running && rpc?.isAlive() && rpc === getRpcSession(id) && rpc.isRunning()
+        ? dialogReplay(rpc.getPendingUiRequests?.()) : undefined;
+      return NextResponse.json(initialDialogs ? { ...bundle, initialDialogs } : bundle, { headers: { "Cache-Control": "no-store" } });
     }
     if (!await resolveSessionPath(id)) {
       return NextResponse.json({ error: "Session not found" }, { status: 404 });

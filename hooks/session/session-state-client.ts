@@ -1,3 +1,4 @@
+import { isPendingDialog, type PendingDialog } from "@/lib/session-index/dialog-replay";
 import { isPermissionMode, type ToolPermissionState } from "@/lib/tool-permission-policy";
 import type { ToolReviewRecord } from "@/lib/tool-review-types";
 import { selectChatTimingTail } from "@/lib/session-index/history-query";
@@ -39,17 +40,25 @@ export async function fetchChatCommandSnapshot(
 
 export async function fetchChatStateBundle<TState>(
   sid: string, ids: readonly string[] | undefined, signal: AbortSignal, recoveredKeys: readonly string[] = [],
+  onDialogs?: (dialogs: readonly PendingDialog[]) => void,
 ): Promise<ChatStateBundle<TState> | null> {
   const query = new URLSearchParams({ view: "chat", include: "bundle" });
   if (!ids) selectChatTimingTail(query);
   appendPromptIds(query, "timingPromptId", ids?.slice(-MAX_CHAT_TIMING_IDS) ?? []);
   appendPromptIds(query, "trackedPromptId", recoveredKeys.slice(0, 100));
+  if (onDialogs) query.set("dialogs", "initial");
   const result = await fetch(`/api/sessions/${encodeURIComponent(sid)}/state?${query}`, { signal, cache: "no-store" });
   if (!result.ok) return null;
-  const bundle = await result.json() as ChatStateBundle<TState> | null;
-  return bundle?.sessionId === sid && typeof bundle.running === "boolean" && isPermissionMode(bundle.toolPermission?.mode)
-    && Array.isArray(bundle.toolReviews) && Array.isArray(bundle.commandSnapshot?.items)
-    && Array.isArray(bundle.timingPromptIds) && Array.isArray(bundle.taskTimings) ? bundle : null;
+  const body = await result.json() as (ChatStateBundle<TState> & { initialDialogs?: PendingDialog[] }) | null;
+  if (signal.aborted || body?.sessionId !== sid || typeof body.running !== "boolean" || !isPermissionMode(body.toolPermission?.mode)
+    || !Array.isArray(body.toolReviews) || !Array.isArray(body.commandSnapshot?.items)
+    || !Array.isArray(body.timingPromptIds) || !Array.isArray(body.taskTimings)) return null;
+  const { initialDialogs, ...bundle } = body;
+  if (onDialogs && body.running && Array.isArray(initialDialogs) && initialDialogs.length
+    && initialDialogs.every(item => item?.type === "extension_ui_request" && isPendingDialog(item))) {
+    onDialogs(initialDialogs);
+  }
+  return bundle;
 }
 
 type FallbackState<TState> = Pick<ChatStateBundle<TState>, "running" | "state" | "workflowSnapshot" | "workflowStateStatus"> & {

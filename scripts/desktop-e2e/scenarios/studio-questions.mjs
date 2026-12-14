@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { studioPage } from "./studio.mjs";
+import { withLateStream } from "../hold-session-stream.mjs";
 import { studioProvider } from "../studio-provider.mjs";
 
 let id,provider,settings;
@@ -34,7 +35,7 @@ export const studioQuestions={
   mode:"loopback-model",
   scope:"One SDK session with a local question tool and four simultaneous prompts",
   coverage:["retain approval before delivery","inspect a pending queue after reload","preserve the answer after failure",
-    "reconcile the prompt and its draft when Stop fails in transit",
+    "read pending questions before the event stream arrives","reconcile the prompt and its draft when Stop fails in transit",
     "discard a late transport error after the server moved to another prompt","verify exact answers and unchanged permissions"],
   limits:["synthetic model and local test extension","injected delivery failures inside the isolated renderer"],
   async prepare(context) {
@@ -120,7 +121,8 @@ export const studioQuestions={
       const timer=setTimeout(held.resolve,12000);
       const done=Promise.withResolvers();
       let caught=false;
-      cdp.on("Fetch.requestPaused",async event=>{
+      const paused=new Set();
+      const handlePaused=async event=>{
         const {requestId,request,responseStatusCode}=event;
         try {
           if (!caught && request.method==="POST" && request.postData &&
@@ -139,12 +141,22 @@ export const studioQuestions={
           await cdp.send("Fetch.failRequest",{requestId,errorReason:"Failed"}).catch(()=>{});
           done.resolve();
         }
-      });
+      };
+      const listener=event=>{
+        const pending=handlePaused(event);
+        paused.add(pending);
+        void pending.finally(()=>paused.delete(pending));
+      };
+      cdp.on("Fetch.requestPaused",listener);
       await cdp.send("Fetch.enable",{patterns:[{urlPattern:"*/api/agent/"+id,requestStage:"Response"}]});
       return async()=>{
         clearTimeout(timer);
         held.resolve();
         if (caught) await done.promise;
+        // Presence and activity updates share this URL. A late continue
+        // must reach Chromium before disabling the interception domain.
+        cdp.off("Fetch.requestPaused",listener);
+        await Promise.all(paused);
         await cdp.send("Fetch.disable");
         await cdp.detach();
       };
@@ -190,14 +202,19 @@ export const studioQuestions={
         await capture("04-queue");
       });
       await step("reload-while-four-requests-are-pending",async()=>{
-        await context.reload();
-        if(!await surface.isVisible()) await open();
-        await input.getByText(/还有 3 条请求/).waitFor();
-        assert.equal(await question.count(),0);
-        assert.equal(await editor.count(),0);
-        assert.equal(await finish.count(),0);
-        await input.getByRole("textbox").fill("纸船");
-        await capture("05-restored");
+        const stream=await withLateStream(context,id,async waitForStream=>{
+          await context.reload();
+          if(!await surface.isVisible()) await open();
+          await input.getByText(/还有 3 条请求/).waitFor({timeout:20000});
+          assert.equal(await question.count(),0);
+          assert.equal(await editor.count(),0);
+          assert.equal(await finish.count(),0);
+          await waitForStream();
+          await input.getByRole("textbox").fill("纸船");
+          await capture("05-restored");
+        });
+        assert.ok((await stream.response())?.ok());
+        assert.equal(await input.getByRole("textbox").inputValue(),"纸船");
         await button(input,"提交").click();
         await question.getByText(/还有 2 条请求/).waitFor();
         await checkMode();

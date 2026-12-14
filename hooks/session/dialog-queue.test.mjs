@@ -16,6 +16,34 @@ function fixture() {
   return { queue, emit, head, cleared };
 }
 
+test("a first chat snapshot is atomic, keeps drafts on replay and cannot revive settled requests", async () => {
+  const { queue, emit, head, cleared } = fixture();
+  const changes = [];
+  queue.subscribe(() => changes.push(head()?.responseState.more));
+  const questions = [approval("one"), question("two")];
+  queue.seed("sid", questions);
+  assert.deepEqual(changes, [1], "never flash the first action with a partial count");
+  const received = Promise.withResolvers();
+  const pending = queue.reply("sid", head(), () => received.promise);
+  queue.seed("sid", [approval("stale")]);
+  queue.reconcile(["one", "two"], "sid");
+  questions.forEach(emit);
+  assert.equal(head().id, "one");
+  assert.equal(head().responseState.delivery, "sending");
+  assert.deepEqual(cleared, []);
+  received.resolve({ status: "answered" });
+  assert.equal(await pending, "answered");
+  assert.equal(head().id, "two");
+  emit(close("two"));
+  assert.deepEqual(cleared, [["sid", "two"]]);
+  queue.seed("sid", questions);
+  queue.seed("another", [approval("other")]);
+  assert.equal(head(), null);
+  queue.reset();
+  queue.seed("another", [approval("other")]);
+  assert.equal(head().id, "other");
+});
+
 test("request identity, replay, hidden close and hidden timer state survive a stream reconnect", () => {
   const { queue, emit, head, cleared } = fixture();
   const q = question("b", Date.now()+5000);

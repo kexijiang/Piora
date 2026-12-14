@@ -1,3 +1,4 @@
+import { isPendingDialog } from "@/lib/session-index/dialog-replay";
 import { createAgentEventTransport } from "@/lib/agent-event-transport";
 import { getAgentRuntimeProfile } from "@/lib/agent-runtime-profile";
 import { resolveOrStartRpcSession } from "@/lib/session-runtime-resolver";
@@ -72,12 +73,7 @@ export async function GET(
       // onEvent replays the live requests immediately after this frame.
       // IDs let a reconnect discard stale prompts without resetting a draft
       // or including approval content in the runtime snapshot.
-      const pendingDialogIds = resolved.getPendingUiRequests?.().flatMap(item => {
-        switch (item.method) {
-          case "select": case "input": case "editor": case "confirm": case "request_user_input": return [item.id];
-          default: return [];
-        }
-      });
+      const pendingDialogIds = resolved.getPendingUiRequests?.().filter(isPendingDialog).map(item => item.id);
       transport.push({ type: "connected", sessionId: id, runtimeProfile, state: connectState, pendingDialogIds });
       unsubscribe = resolved.onEvent((event) => transport.push(event));
       if (closed) { unsubscribe(); return; }

@@ -847,7 +847,12 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       const stateRequest = includeState ? (async () => {
         const bundle = await fetchChatStateBundle<AgentStateResponse>(
           sid, cached ? chatTimingPromptIds(cached.context.messages) : undefined,
-          AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
+          AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]), [],
+          initialSession && !eventSourceRef.current ? dialogs => {
+            if (!controller.signal.aborted && !eventSourceRef.current && sessionIdRef.current === sid && promptRunIdRef.current === runId) {
+              dialogQueue.seed(sid, dialogs);
+            }
+          } : undefined,
         ).catch(() => null);
         const response = bundle ?? await fetchChatStateFallback<AgentStateResponse>(sid, controller.signal);
         if (initialSession && response && !controller.signal.aborted && sessionIdRef.current === sid && promptRunIdRef.current === runId) {
@@ -970,7 +975,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         setLoading(false);
       }
     }
-  }, [nestedCallsStore, acceptToolPermission, acceptToolReviews, applyInlineWorkflow, initialSessionView]);
+  }, [nestedCallsStore, acceptToolPermission, acceptToolReviews, applyInlineWorkflow, initialSessionView, dialogQueue]);
 
   const loadContext = useCallback(async (sid: string, leafId: string | null) => {
     forgetSessionHistory(sid);
@@ -1245,8 +1250,12 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   ) => {
     const sid = sessionIdRef.current;
     if (!sid || abortRequestRunIdRef.current === promptRunIdRef.current) return;
+    // A cold development server can still be compiling the command route
+    // when the initial state has already made an approval actionable. Keep
+    // the production deadline, and never retry a timed-out answer for the user.
+    const timeoutMs = process.env.NODE_ENV === "development" ? 45_000 : 15_000;
     const status = await dialogQueue.reply(sid, request, () =>
-      sendAgentCommand(sid, { type: "extension_ui_response", id: request.id, ...response }, { timeoutMs: 15_000 }));
+      sendAgentCommand(sid, { type: "extension_ui_response", id: request.id, ...response }, { timeoutMs }));
     if ((status === "unavailable" || status === "expired") && sessionIdRef.current === sid) {
       dispatchNotice({ type: "add", notice: {
         id: "question-timeout-" + request.id, message: translateRef.current("approval.closed"), type: "info",

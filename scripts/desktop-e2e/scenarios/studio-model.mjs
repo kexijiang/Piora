@@ -3,6 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { studioPage } from "./studio.mjs";
 import { captureTurn, studioProject } from "./studio-flow.mjs";
+import { withLateStream } from "../hold-session-stream.mjs";
 import { studioProvider } from "../studio-provider.mjs";
 
 let project, provider;
@@ -12,9 +13,9 @@ export const studioModel = {
   scope:"Electron and Pi SDK using a loopback OpenAI-compatible provider with scripted replies, isolated profile, human permission mode",
   coverage:["malformed proposal rejection","natural language design and revision","model choice, budget and extension",
     "cancel in-flight SDK stream","extract from a chat","scoped Q&A with original citation",
-    "app-run and approval deduplication in the review queue","agent task, permission in the owning chat and a real PowerShell test",
+    "app-run and approval deduplication in the review queue","agent task, permission in the owning chat while its event stream is held, and a real PowerShell test",
     "return to the waiting run from the chat toolbar"],
-  limits:["quality and availability of third-party models","credentials or payments","release package"],
+  limits:["quality and availability of third-party models","credentials or payments","release package","first event stream held in the test"],
   async prepare(context) {
     project = await studioProject(context);
     provider = await studioProvider(context,project.project);
@@ -216,20 +217,31 @@ export const studioModel = {
       assert.equal(calls("terminal-result").length,0);
       await capture("06b-queue");
       await inbox.locator('[data-studio-run="'+runId+'"]').click();
-      await button("查看并接管").click();
-      await dialog().waitFor({state:"hidden"});
-      const approve = page.getByRole("button",{name:"允许本次",exact:true});
-      await approve.waitFor({timeout:20000});
       const session = (await detail()).attempts[0].sessionId;
-      await page.locator('[data-chat-surface][data-session-id="'+session+'"]').waitFor();
-      assert.equal(calls("terminal-result").length,0);
-      assert.match(await page.locator("body").innerText(),/node --test proof\.test\.mjs/);
-      const prompt=page.locator("[data-tool-approval]");
-      assert.equal(await prompt.locator("[data-approval-command]").textContent(),"node --test proof.test.mjs");
-      assert.equal(await prompt.locator("[data-approval-cwd]").textContent(),project.project);
-      assert.match(await prompt.locator("[data-approval-reason]").innerText(),/请核对操作/);
-      await page.screenshot({path:join(context.directory,"07-original-approval.png"),animations:"disabled"});
-      await approve.click();
+      let submitted;
+      await withLateStream(context,session,async waitForStream=>{
+        await button("查看并接管").click();
+        await dialog().waitFor({state:"hidden"});
+        const approve = page.getByRole("button",{name:"允许本次",exact:true});
+        await approve.waitFor({timeout:20000});
+        await page.locator('[data-chat-surface][data-session-id="'+session+'"]').waitFor();
+        assert.equal(calls("terminal-result").length,0);
+        assert.match(await page.locator("body").innerText(),/node --test proof\.test\.mjs/);
+        const prompt=page.locator("[data-tool-approval]");
+        assert.equal(await prompt.locator("[data-approval-command]").textContent(),"node --test proof.test.mjs");
+        assert.equal(await prompt.locator("[data-approval-cwd]").textContent(),project.project);
+        assert.match(await prompt.locator("[data-approval-reason]").innerText(),/请核对操作/);
+        await page.screenshot({path:join(context.directory,"07-original-approval.png"),animations:"disabled"});
+        await waitForStream();
+        [submitted]=await Promise.all([
+          page.waitForRequest(req=>req.method()==="POST" && new URL(req.url()).pathname==="/api/agent/"+session
+            && req.postDataJSON()?.type==="extension_ui_response"),
+          approve.click(),
+        ]);
+      });
+      const ack=await submitted.response();
+      assert.ok(ack?.ok(),submitted.failure()?.errorText ?? "approval acknowledgement missing");
+      assert.equal((await ack.json()).data.status,"answered");
       await waitUntil(() => { verify();return calls("terminal-result").length === 1; },"real proof.test.mjs result observed by SDK");
     });
     await step("distinguish-agent-proof",async () => {

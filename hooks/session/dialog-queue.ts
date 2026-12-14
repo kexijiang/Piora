@@ -1,8 +1,6 @@
 import type { ExtensionUiRequest } from "@/lib/types";
 
-export type ExtensionDialogRequest = Extract<ExtensionUiRequest, {
-  method: "request_user_input" | "select" | "confirm" | "input" | "editor";
-}>;
+export type ExtensionDialogRequest = import("@/lib/session-index/dialog-replay").PendingDialog;
 type Update = ExtensionDialogRequest | Extract<ExtensionUiRequest, { method: "close" | "request_user_input_state" }>;
 export type AnswerStatus = "answered" | "expired" | "unavailable";
 type Delivery = "sending" | "unconfirmed";
@@ -93,6 +91,16 @@ export class DialogQueue {
     this.items.clear();
     this.settled.clear();
   }
+
+  /** Seed a still-empty queue before the first stream is opened. An old
+   * state read must never displace a live request, an answer or a draft. */
+  seed = (owner: string, requests: readonly ExtensionDialogRequest[]) => {
+    if ((this.state.owner !== undefined && this.state.owner !== owner) || this.items.size) return;
+    for (const request of requests) {
+      if (!this.settled.has(request.id)) this.items.set(request.id, { request });
+    }
+    if (this.items.size) this.publish(owner, Date.now());
+  };
 
   receive = (event: Update, owner?: string) => {
     this.changeOwner(owner);
