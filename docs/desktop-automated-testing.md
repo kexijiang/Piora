@@ -59,6 +59,10 @@ node scripts/run-desktop-e2e.mjs --scenario subagents-real --executable 'C:\实�
 
 `node scripts/run-desktop-e2e.mjs --scenario chat-history-full --step-timeout-ms 120000` 在独立 Agent 目录准备 120 轮合成聊天和一个上下文压缩点。通过真实 Electron 打开会话，滚动查看压缩前的长 Markdown 回复，并用全局搜索定位旧消息。场景还向本地模型夹具发送请求，在流式回复期间切回会话并滚动到最早的消息，再返回最新回复。使用同一 profile 重启后重新核对。`history-evidence.json` 记录历史条数和界面核对结果。真实模型和已安装版本需各自验收。
 
+## 工作室
+
+在独立工作树运行 `node scripts/run-desktop-e2e.mjs --scenario studio-start --step-timeout-ms 130000`，验证从工作室启动、回到对话和重启。首次安装后的引导、从对话保存模板、记录和图表、文件与证据、接管执行会话、重启恢复和手机配对分别有独立场景。选择和复现条件见[工作室验收清单](studio/verification.md)。模型场景使用本机夹具。Android 场景另需已授权的真机，局域网、鸿蒙和发布版需要单独验证。
+
 ## 运行
 
 `node scripts/run-desktop-e2e.mjs --scenario send-prediction-navigation --step-timeout-ms 180000 --timeout-ms 1800000` 使用合成 A/B 会话和本地模型夹具，通过真实输入框、发送按钮与侧栏验证发送后切换、晚到成功/失败、预测期间切换或手输，以及 Tab 仅采纳为可编辑草稿。只读接口预热用于避免开发冷编译消耗界面加载期限；请求归属、持久化和截图保存在运行产物中，不复制真实凭据。

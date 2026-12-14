@@ -6,6 +6,8 @@
 
 06 于 2026-12-14 在 0.7.1-beta.4 发布前重新拍摄。Windows 开发桌面使用独立测试资料，运行 `identity-agents` 场景得到 `roster.png`。截图展示本地选人步骤，尚未向模型发送消息。
 
+19–23 拍摄于 2026-12-14，基于工作室开发分支和合成数据。19–21 来自 Windows 隔离开发桌面的 `studio-fill` 和 `studio-insight`，22–23 来自 USB 连接的 Android 14 手机，使用 `studio-android-calendar` 和 `studio-android-picker`。手机图保留 Chrome 页面内容，未包含浏览器地址栏。
+
 练习项目名为 Piora-Demo。17 是本任务真实模型调用的结果；03、04 展示相同真实历史。04 的清单勾选由拍摄准备修改，仅说明 Git 差异，不归因于模型操作。06、07 是尚未保存的表单；09 是设备设置表单，不作为投屏或真机控制验收证据；10 未启动计时；11 未创建凭据库；12 如实展示 Beta 手动更新限制。
 
 三个设置入口现已合并为“对话与任务”，见第 18 张实拍；Beta.18 画面中仍出现的旧设置导航名称以正文新路径为准。
@@ -30,6 +32,11 @@
 | 16 | [发送第一条消息](images/readme/16-first-message.png) | 确认项目与模型，写清只读限制，然后点击发送。 |
 | 17 | [第一条消息的实际回复](images/readme/17-first-result.png) | 真实调用 deepseek-flash，读取 README.md 与 tasks.md 后返回三点说明；未执行命令、未修改文件。 |
 | 18 | [合并后的对话与任务设置](images/readme/18-conversation-settings.png) | Beta.21 实拍：单一设置入口，按消息输入与阅读、回复辅助、任务运行、系统提示词与优化、自动标题排序；继续下滚查看其余分组。 |
+| 19 | [工作室的「今天」](images/readme/19-studio.png) | 左侧工作室入口，首次打开可从表格、填空模板或三个本地应用开始。 |
+| 20 | [用通知做填空模板](images/readme/20-studio-fill.png) | 将两处相同的书名一起替换，核对试填后的正文。 |
+| 21 | [按作品和日期统计字数](images/readme/21-studio-chart.png) | 8 条合成记录共 13,600 字，月目标 16,000 字。 |
+| 22 | [在手机上确认日程](images/readme/22-studio-agenda.png) | Android Chrome 中核对事项和状态，尚未点确认。 |
+| 23 | [在手机处理每日复盘](images/readme/23-studio-phone.png) | Android Chrome 里等待答复的一步，未展示配对码。 |
 
 后续维护时从对应版本安装包重拍，保留真实状态，不把空表单当作执行成功。检查图中密钥、接口地址、账户、私有文件、设备序列号和通知；保留版本、日期与说明。README 仅展示功能和使用步骤，拍摄版本、表单状态及验证边界统一保存在本清单。
 

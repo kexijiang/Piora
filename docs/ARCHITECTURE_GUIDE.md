@@ -209,6 +209,7 @@ sequenceDiagram
 
 | 模块 | API 路由数 | 核心目录 / 入口文件 | 配套设计文档 |
 | --- | :---: | --- | --- |
+| **工作室** | 1 | `app/api/studio`, `lib/studio/`, `components/studio/`, `desktop/src/studio-ipc.ts`, `public/studio-phone/` | [数据流与边界](studio/architecture.md) · [用户指南](studio/guide.md) |
 | **HarmonyOS 真机自动化** | 47 | `app/api/harmony/*`, `lib/harmony/`（含 `lib/harmony/manager/*` 6 个控制器）, `extensions/piora-harmony.ts`, `.harmony-worker` | `docs/harmony/architecture.md`, `docs/HARMONYOS_DEVICE_AUTOMATION.md` |
 | **Design-to-Harmony** | 18 | `app/api/design-to-harmony/*`, `lib/design-to-harmony/`, `components/workspace/design-to-harmony/` | `docs/DESIGN_TO_HARMONY_SPEC.md` |
 | **独立智能体** | — | `app/api/identities/`, `lib/identities/`, `components/identities/` | 资料、分层记忆和私聊映射由智能体目录管理。正式成员通过 Rooms 绑定，临时委托复用子代理，定时任务复用自动化调度 |
@@ -241,6 +242,7 @@ sequenceDiagram
 ├── auth.json                         # Provider 凭证（API Key / OAuth）
 ├── settings.json                     # Pi SDK 全局设置（enabledModels、retry、httpIdleTimeoutMs 等）
 └── piora/                            # Piora 专属配置与运行态数据
+    ├── studio/workspace.sqlite       # 工作室应用、任务、记录、规则、资料及索引
     ├── default-model.json            # 显式默认模型
     ├── provider-order.json           # 渠道排序
     ├── removed-providers.json        # 已移除渠道黑名单
