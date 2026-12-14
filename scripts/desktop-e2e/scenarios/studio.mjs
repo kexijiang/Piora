@@ -25,7 +25,17 @@ export async function narrowStudio({page:current,dialog,capture},name,width=390)
 }
 
 export async function studioPage(context) {
-  let page = context.page;
+  // React reports reconciliation problems to the console, not pageerror.
+  // The resulting duplicate DOM can outlive an otherwise successful step.
+  function watchRenderer(target) {
+    target.on("console", message => {
+      if (message.type() === "error" && /Encountered two children with the same key|Each child in a list should have a unique|Hydration failed/i.test(message.text())) {
+        context.pageErrors.push(message.text().slice(0, 400));
+      }
+    });
+    return target;
+  }
+  let page = watchRenderer(context.page);
   const dialog = () => page.locator("dialog[data-studio]");
   const section = name => dialog().locator('[data-studio-section="' + name + '"]').click();
   const button = name => dialog().getByRole("button",{ name, exact: typeof name === "string" });
@@ -70,7 +80,7 @@ export async function studioPage(context) {
   const board = {
     dialog, section, fill, capture, button, api, open, action, make,
     page: () => page,
-    async restart() { page = await context.restart(); },
+    async restart() { page = watchRenderer(await context.restart()); },
   };
   await context.step("open-studio", async () => {
     // Set the locale only in this fresh profile. User-facing operations below use UI controls.

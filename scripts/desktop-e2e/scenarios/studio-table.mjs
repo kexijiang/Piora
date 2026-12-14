@@ -132,10 +132,24 @@ export const studioTable = {
     });
     await step("guarded-archive-removal",async()=>{
       await button("归档").click();
-      await action("app.flag",button("确认"));
+      const archived=await action("app.flag",button("确认"));
+      assert.equal(archived.archived,true);
+      // On the first archive the data revision and sharing epoch are both 1.
+      // Both the active tab and removal review must survive view changes.
+      assert.equal(archived.revision,archived.shareEpoch);
+      await button("删除已归档应用").waitFor();
+      const table=dialog().getByRole("region",{name:"应用记录表"});
+      await button("版本").click();
+      await dialog().locator('[data-saved-version="1"]').waitFor();
+      assert.equal(await table.count(),0);
+      await button("记录").click();
+      await cell("晚渡").waitFor();
+      assert.equal(await table.count(),1);
       await button("删除已归档应用").click();
       await dialog().locator("[data-studio-removal]").getByText("记录 · 3",{exact:true}).waitFor();
       await fill("输入应用全名确认","校稿");
+      assert.equal(await table.count(),1);
+      assert.equal(await dialog().locator("[data-studio-removal]").count(),1);
       assert.ok(await button("永久删除应用和数据").isDisabled());
       await fill("输入应用全名确认","校稿总表");
       assert.ok(await button("永久删除应用和数据").isEnabled());

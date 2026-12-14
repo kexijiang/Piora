@@ -50,13 +50,16 @@ function table(rows: RunText[][][], anchors: Set<number>) {
   const content = rows.map((row,i)=>{
     const cells = Array.from({length:columns},(_,j)=>{
       const bg = i===0 ? "D4ECE7" : i%2===1 ? "FFFFFF" : "F4F8F7";
-      return '<w:tc><w:tcPr><w:tcW w:w="'+col+'" w:type="dxa"/><w:shd w:val="clear" w:fill="'+bg+'"/></w:tcPr>' +
+      return '<w:tc><w:tcPr><w:tcW w:w="'+col+'" w:type="dxa"/><w:shd w:val="clear" w:fill="'+bg+'"/><w:vAlign w:val="center"/></w:tcPr>' +
         paragraph(row[j] ?? [],{bold:i===0,size:20,before:60,after:60},anchors)+'</w:tc>';
     }).join("");
-    return '<w:tr>'+(i===0 ? '<w:trPr><w:tblHeader/></w:trPr>' : '')+cells+'</w:tr>';
+    return '<w:tr><w:trPr><w:cantSplit/>'+(i===0 ? '<w:tblHeader/>' : '')+'</w:trPr>'+cells+'</w:tr>';
   }).join("");
   return '<w:tbl><w:tblPr><w:tblW w:w="'+width+'" w:type="dxa"/><w:tblBorders>'+border+
-    '</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>'+grid+'</w:tblGrid>'+content+'</w:tbl>' + paragraph("",{after:20});
+    '</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar>'+
+    '<w:top w:w="40" w:type="dxa"/><w:left w:w="130" w:type="dxa"/>'+
+    '<w:bottom w:w="40" w:type="dxa"/><w:right w:w="130" w:type="dxa"/>'+
+    '</w:tblCellMar></w:tblPr><w:tblGrid>'+grid+'</w:tblGrid>'+content+'</w:tbl>' + paragraph("",{after:20});
 }
 function body(block: ReportBlock, anchors: Set<number>) {
   if (block.type === "table") return table(block.rows,anchors);
