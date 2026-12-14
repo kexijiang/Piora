@@ -10,7 +10,7 @@
 
 ```powershell
 node --test --test-concurrency=1 "lib/studio/*.test.mjs"
-node --test --test-concurrency=1 components/studio/Opening.browser.test.mjs components/LocaleReload.browser.test.mjs components/ModelProviderIcon.test.mjs components/ModelProviderIcon.browser.test.mjs
+node --test --test-concurrency=1 components/studio/Opening.browser.test.mjs components/studio/LaunchConsent.browser.test.mjs components/LocaleReload.browser.test.mjs components/ModelProviderIcon.test.mjs components/ModelProviderIcon.browser.test.mjs
 npm run typecheck
 npm run lint
 node scripts/run-tests.mjs --check-ownership
@@ -56,6 +56,7 @@ npm run test:desktop:e2e -- --scenario studio --timeout-ms 900000 --step-timeout
 | `studio-batch` | 筛选、选择、列映射、补齐、更换首条，试跑后重启，核对待办、逐条和剩余执行、Excel 导出、人工答复与停止整批 | 本地应用与样例表格，Windows 保存窗口，未调用云模型 |
 | `studio-table` | 从多工作表文件建应用，隐藏数据不进入表格，保留编号、日期、数字，筛选后导出工作簿，清理时核对影响范围 | 预置 Excel，Windows 保存对话框 |
 | `studio-documents` | 批量读取 DOCX、XLSX、PDF 和一个不支持的文件，核对来源、失配编号、排版、导出、原文改变和删除 | 本机固定回复，Windows 保存对话框 |
+| `studio-rehearse` | 在编辑器和已保存应用中试跑，同一输入和真实登记逐步核对，改写确认意见导致跳过或恢复记录，检查模型正文、近期记录隔离、预算和计算错误 | 模型、检索及审批结果用手填示例，真实运行仅用本机写作台账。逐步比对及预算另有单元测试 |
 | `studio-audit` | 同一文件作资料和检查对象，外部改动、重试与刷新分开操作，核对摘要、原失败记录和归档后的权限 | 隔离项目，测试脚本模拟外部编辑，360 像素使用 Electron 模拟 |
 | `studio-verify` | 配置必做检查、无工具记录的成功声明、退出码 1、修复样例后重试、每次单独审批、人工确认后只登记一次、刷新核对三次尝试，保存并读回 Markdown 过程文件 | 仅限隔离项目和本机模型夹具，PowerShell、Node 测试和退出码来自实际执行，暂不覆盖其他 shell |
 | `studio-model` | 窗口在工作室和对话之间不意外重载。生成与改写草稿、角色选模、预算暂停、取消与用量。从「集中处理」打开原执行会话，通过桌面批准 PowerShell，返回原任务。检查未发送答复和隔离项目中 Node 测试的真实证据 | 模型回复由本机服务提供，SDK、工具审批与命令实际执行 |

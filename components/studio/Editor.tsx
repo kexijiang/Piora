@@ -1,7 +1,9 @@
 "use client";
 import { useState } from "react";
 import { appIcons, modelStep, type AppIcon, type Binding, type Blueprint, type StudioApp, type Usage, type Values } from "@/lib/studio/types";
-import { parseBinding, parseSpec } from "@/lib/studio/validation";
+import { parseBinding } from "@/lib/studio/validation";
+import { clean } from "@/lib/studio/rehearsal/simulate";
+import { TrialButton } from "./rehearsal/TrialButton";
 import { relevantRoles } from "@/lib/studio/roles";
 import { useRequest, useStudio, type Copy, type Draft } from "./state";
 import { Button, Cost, Glyph, Heading, Notice, Problem, Switcher, Title, s } from "./UI";
@@ -70,7 +72,7 @@ function Connections({ spec, binding, update }: { spec: Blueprint; binding: Bind
   </div>;
 }
 
-function Preview({ spec }: { spec: Blueprint }) {
+function Preview({ spec,binding }: { spec: Blueprint;binding:Binding }) {
   const { c } = useStudio();
   const [values, set] = useState<Values>({});
   return <div className={s.short}>
@@ -82,7 +84,10 @@ function Preview({ spec }: { spec: Blueprint }) {
       <div className={s.line}><Glyph icon={spec.icon} /><strong>{spec.title || c("未命名应用", "Untitled app")}</strong></div>
       {spec.description && <p className={s.hint}>{spec.description}</p>}
       <InputFields spec={spec} values={values} change={set} preview />
-      <div className={s.meta}>{c("这里可以试填。保存应用后才能真正执行。", "Try the form here. Save the app to run it.")}</div>
+      <div className={s.short}>
+        <TrialButton spec={spec} binding={binding} values={values}/>
+        <div className={s.meta}>{c("推演流程不写入数据，不调用模型。保存后才能正式运行。","No writes or model calls in the preview. Save before a live run.")}</div>
+      </div>
     </div>
     <StepsList spec={spec} showText={false} values={values} />
   </div>;
@@ -90,11 +95,6 @@ function Preview({ spec }: { spec: Blueprint }) {
 
 function checkPlan(spec: Blueprint) {
   return JSON.stringify(spec.steps.flatMap((step,i)=>step.checks?.length ? [[i,step.title,step.checks]] : []));
-}
-function clean(spec: Blueprint) {
-  return parseSpec({ ...spec, fields: spec.fields.map(f => ({
-    ...f, choices: f.choices?.map(v => v.trim()).filter(Boolean),
-  })) });
 }
 type Tab = "form" | "steps" | "connect";
 export function Editor({ draft, initial, returnToDraft }: { draft: Draft; initial?: string; returnToDraft?:boolean }) {
@@ -218,7 +218,7 @@ export function Editor({ draft, initial, returnToDraft }: { draft: Draft; initia
           </Button>
         </div>}
       </div>
-      <aside className={b.preview}><Preview spec={spec} /></aside>
+      <aside className={b.preview}><Preview spec={spec} binding={binding} /></aside>
     </div>
   </div>;
 }

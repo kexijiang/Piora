@@ -1,4 +1,4 @@
-import type { Blueprint, Entry, Run, Values } from "./types.ts";
+import type { Attempt, Blueprint, Entry, Run, Values } from "./types.ts";
 import { requireThat, slotPattern, StudioError } from "./validation.ts";
 
 export function localDate(at: number) {
@@ -6,8 +6,29 @@ export function localDate(at: number) {
   return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
 }
 
+type TemplateState=Pick<Run, "inputs" | "started" | "event"> & {
+  attempts: ReadonlyArray<Pick<Attempt, "state" | "index" | "output">>;
+};
+
+/** Both a live run and a preview keep the newest rows that fit. A single
+ * larger row can still use the full slot allowance. Serialize each row once
+ * and expose the exact included count to trace indirect field references. */
+export function projectRows(rows: ReadonlyArray<Pick<Entry,"values"|"note">>) {
+  const encoded:string[]=[];
+  let size=2;
+  for (const row of rows) {
+    const item=JSON.stringify({...row.values,"@note":row.note});
+    const next=size+item.length+(encoded.length ? 1 : 0);
+    if (encoded.length && next>16000) break;
+    requireThat(next<=24000, "Row data is too long");
+    encoded.push(item);
+    size=next;
+  }
+  return {count:encoded.length,text:"["+encoded.join(",")+"]"};
+}
+
 /** Single-pass substitution. The contents of a field or a retrieved document never become a second template. */
-export function render(template: string, run: Pick<Run, "inputs" | "attempts" | "started" | "event">, rows: () => Entry[], numeric = false,
+export function render(template: string, run: TemplateState, rows: () => ReadonlyArray<Pick<Entry,"values"|"note">>, numeric = false,
   onSlot?: (key: string, offset: number) => void): string {
   const slots = new Map(Object.entries(run.inputs));
   slots.set("@date", localDate(run.started));
@@ -25,11 +46,7 @@ export function render(template: string, run: Pick<Run, "inputs" | "attempts" | 
   let size = template.length;
   const output = template.replace(slotPattern, (raw, key: string, index: number) => {
     if (key === "@rows" && !slots.has(key)) {
-      const data = rows().map(row => ({ ...row.values, "@note": row.note }));
-      while (data.length > 1 && JSON.stringify(data).length > 16000) data.pop();
-      const text = JSON.stringify(data);
-      requireThat(text.length <= 24000, "Row data is too long");
-      slots.set(key, text);
+      slots.set(key, projectRows(rows()).text);
     }
     const v = slots.get(key);
     requireThat(v !== undefined, "Unknown field: " + key);
@@ -84,4 +101,9 @@ export function calculatedValues(spec: Blueprint, values: Values, before = spec.
     result[step.column] = calculate(render(step.text, { inputs:values, started:0, attempts:[] }, () => [], true));
   }
   return result;
+}
+
+/** The record step uses only named calculations that precede it. */
+export function valuesAtRecord(spec:Blueprint,inputs:Values,index:number):Values {
+  return { ...inputs, ...calculatedValues(spec,inputs,index) };
 }

@@ -9,6 +9,7 @@ import { freshValues, useDownload, usePageState, useRequest, useStudio, useView,
 import { engine, stamp } from "./labels";
 import { Button, Choice, Confirm, Empty, Heading, Loading, Notice, Problem, Switcher, Title, s } from "./UI";
 import { ExecutionInfo, InputFields, needsProject, uses } from "./Forms";
+import { TrialButton } from "./rehearsal/TrialButton";
 import { Insights } from "./Insights";
 import { Entries } from "./Entries";
 import { History } from "./Tasks";
@@ -76,7 +77,9 @@ function Launch({ app, inputs, incoming }: { app: StudioApp; inputs?: Values; in
       </div>
     </form>
     <aside className={s.stack}>
-      <Heading>{c("将执行的步骤", "What will run")}</Heading>
+      <Heading actions={<TrialButton spec={app.spec} binding={app.binding} values={values}/>}>
+        {c("将执行的步骤", "What will run")}
+      </Heading>
       <ExecutionInfo spec={app.spec} binding={app.binding} values={values} expanded={tools} />
       <div className={s.row}>
         {app.binding.sourceSession && <Button small icon="chat-bubble" onClick={() => openSession(app.binding.sourceSession!)}>{c("查看原会话", "Original chat")}</Button>}

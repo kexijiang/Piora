@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { all, read, type StudioDb } from "./database.ts";
 import { agendaWriter, matchingAgenda, rebuildAgenda } from "./agenda.ts";
 import { supportsInsight } from "./insight-options.ts";
-import { calculatedValues } from "./template.ts";
+import { calculatedValues,valuesAtRecord } from "./template.ts";
 import { relevantRoles } from "./roles.ts";
 import { id, integer, object, parseBinding, parseInputs, parseSpec, requireThat, stamp, str } from "./validation.ts";
 import type { AppVersion, Entry, Rule, Run, StudioApp } from "./types.ts";
@@ -106,7 +106,7 @@ export function putEntry(db: StudioDb, row: Entry, current?: StudioApp) {
 export function recordStep(db: StudioDb, run: Run, note: string, now: number): Entry {
   return putEntry(db, {
     id: randomUUID(), appId: run.app.id, runId: run.id, revision: 1, created: now, updated: now,
-    values: { ...run.inputs, ...calculatedValues(run.app.spec,run.inputs,run.cursor) }, note: str(note, 24000, false),
+    values: valuesAtRecord(run.app.spec,run.inputs,run.cursor), note: str(note, 24000, false),
   });
 }
 export function editEntry(db: StudioDb, value: unknown) {
