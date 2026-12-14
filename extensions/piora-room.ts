@@ -24,7 +24,7 @@ import { getActivePromptRun } from "../lib/prompt-run-registry.ts";
 import { getActiveTeamPromptContext } from "../lib/team-prompt-context.ts";
 import { buildDynamicRoomChatContext } from "../lib/rooms/chat-context.ts";
 import { addRoomMemoryFact, getRoomMemory } from "../lib/rooms/memory.ts";
-import { toggleRoomReaction } from "../lib/rooms/reactions.ts";
+import { parseRoomReactionEmoji, toggleRoomReaction } from "../lib/rooms/reactions.ts";
 import { buildDynamicTeamContext } from "../lib/team/context-builder.ts";
 import { TEAM_HANDOFF_LIMITS } from "../lib/team/handoff.ts";
 import { teamAssignmentText } from "../lib/team-assignment-view.ts";
@@ -149,7 +149,7 @@ export default function pioraRoom(api: ExtensionAPI) {
       ])),
       artifactName: Type.Optional(Type.String({ maxLength: 240 })),
       sourcePath: Type.Optional(Type.String({ description: "Optional artifact source file. It must be inside the current Session workspace." })),
-      replyTo: Type.Optional(Type.String()),
+      replyTo: Type.Optional(Type.String({ description: "Required for react. Use the exact target Message ID here, not in taskId." })),
       emoji: Type.Optional(Type.String({ maxLength: 16, description: "Emoji reaction for action react (e.g. 👀, 👍, ✅)." })),
       memoryKind: Type.Optional(Type.Union([Type.Literal("decision"), Type.Literal("fact"), Type.Literal("open_question")])),
       summary: Type.Optional(Type.String({ maxLength: 64_000 })),
@@ -369,6 +369,21 @@ export default function pioraRoom(api: ExtensionAPI) {
     },
   }));
 
+  // Reject incomplete reactions before the permission dialog. Never guess a
+  // target: a corrected call still needs normal approval and room membership.
+  api.on("tool_call", event => {
+    if (event.toolName !== "piora_room" || event.input.action !== "react") return;
+    const { roomId, replyTo, emoji } = event.input;
+    if (typeof roomId !== "string" || !roomId.trim()) {
+      return { block: true, reason: "react requires the exact roomId." };
+    }
+    if (typeof replyTo !== "string" || !replyTo.trim()) {
+      return { block: true, reason: "react requires replyTo. Put the target Message ID in replyTo, not taskId." };
+    }
+    if (!parseRoomReactionEmoji(emoji)) {
+      return { block: true, reason: "react requires an emoji such as ✅." };
+    }
+  });
   api.on("session_start", (_event, ctx) => updateRoomStatus(ctx));
   api.on("before_agent_start", (event, ctx) => {
     const selected = event.systemPromptOptions?.selectedTools ?? [];
