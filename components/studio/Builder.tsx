@@ -62,7 +62,8 @@ export function FieldsBuilder({ spec, change }: BuilderProps) {
             <Rename field={field} index={i} change={patch} />
             <select value={field.kind} aria-label={c("类型 ", "Field type ") + (i + 1)} onChange={e => {
               const kind = e.target.value as Field["kind"];
-              patch({ kind, choices: kind === "choice" ? [] : undefined, initial: "" });
+              patch({ kind, choices: kind === "choice" ? [] : undefined, initial: "",
+                nonnegative: undefined, whole: undefined, total: undefined });
               setOpen(i);
             }}>
               {fieldTypes.map(t => <option key={t} value={t}>{fieldName(t, c)}</option>)}
@@ -84,9 +85,17 @@ export function FieldsBuilder({ spec, change }: BuilderProps) {
               <input maxLength={250} value={field.hint ?? ""} onChange={e => patch({ hint: e.target.value })} />
             </label>
             <Choice checked={!!field.required} onChange={required => patch({ required })}>{c("必填", "Required")}</Choice>
-            {field.kind === "number" && <Choice checked={field.total !== false} onChange={total => patch({ total })}>
-              {c("在记录中显示合计与平均值", "Show total and average in entries")}
-            </Choice>}
+            {field.kind === "number" && <>
+              <Choice checked={!!field.whole} onChange={whole => patch({ whole })}>
+                {c("只允许整数", "Integers only")}
+              </Choice>
+              <Choice checked={!!field.nonnegative} onChange={nonnegative => patch({ nonnegative })}>
+                {c("不允许负数", "No negative numbers")}
+              </Choice>
+              <Choice checked={field.total !== false} onChange={total => patch({ total })}>
+                {c("在记录中显示合计与平均值", "Show total and average in entries")}
+              </Choice>
+            </>}
           </div>}
         </div>;
       })}

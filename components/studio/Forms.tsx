@@ -1,14 +1,15 @@
 "use client";
 import { Summary } from "./recent/Scope";
 
-import { useState } from "react";
+import { useId, useState } from "react";
+import { numberIssue } from "@/lib/studio/validation";
 import { filterSources, locationOf, sourceCaption } from "./folders/locations";
 import type { Binding, Blueprint, Field, StepKind, Values } from "@/lib/studio/types";
 import { modelStep } from "@/lib/studio/types";
 import { AliIcon } from "../AliIcon";
 import { useRead, useStudio, useView } from "./state";
 import { Button, Choice, Notice, Problem, SearchBox, s } from "./UI";
-import { fieldName, stamp, stepLabel, steps } from "./labels";
+import { fieldName, localError, stamp, stepLabel, steps } from "./labels";
 import { query } from "./client";
 import { Verification } from "./verification/Verification";
 import { ConditionLine } from "./Condition";
@@ -16,6 +17,7 @@ import { ConditionLine } from "./Condition";
 type FieldProps = { field: Field; value: string; onChange: (value: string) => void; required?: boolean; preview?: boolean };
 export function FieldInput({ field, value, onChange, required, preview }: FieldProps) {
   const { c } = useStudio();
+  const message = useId();
   const props = {
     value, required, "aria-label": field.name, name: field.name,
     placeholder: field.hint || (preview ? fieldName(field.kind, c) : undefined),
@@ -27,6 +29,18 @@ export function FieldInput({ field, value, onChange, required, preview }: FieldP
   </select>;
   if (field.kind === "multiline") return <textarea rows={4} maxLength={12000} {...props} />;
   if (field.kind === "date") return <input type="date" {...props} />;
+  if (field.kind === "number" && (field.whole || field.nonnegative)) {
+    const issue = value && numberIssue(field, value);
+    const error = issue ? localError(field.name + " · " + issue, c) : "";
+    const hint = field.whole
+      ? field.nonnegative ? c("0 或正整数", "Zero or a positive integer") : c("整数", "Integer")
+      : c("0 或正数，可填小数", "Zero or a positive number, decimals allowed");
+    return <>
+      <input type="text" inputMode={field.whole && field.nonnegative ? "numeric" : "decimal"} maxLength={500}
+        aria-invalid={!!error} aria-describedby={message} ref={node => node?.setCustomValidity(error)} {...props} />
+      <span id={message} className={s.meta} aria-live="polite">{error ? <em>{error}</em> : hint}</span>
+    </>;
+  }
   return <input type="text" inputMode={field.kind === "number" ? "decimal" : undefined} maxLength={500} {...props} />;
 }
 

@@ -1,6 +1,8 @@
 import type { Attempt, Blueprint, Run, Values } from "./types.ts";
 import type { RecentRow } from "./recent/policy.ts";
-import { requireThat, slotPattern, StudioError } from "./validation.ts";
+import { requireThat, slotPattern } from "./validation.ts";
+import { calculate } from "./arithmetic.ts";
+export { calculate };
 
 export function localDate(at: number) {
   const d = new Date(at);
@@ -58,40 +60,6 @@ export function render(template: string, run: TemplateState, rows: () => readonl
     return numeric ? "(" + v + ")" : v;
   });
   return output;
-}
-
-/** A deliberately small arithmetic grammar. Never evaluate generated JavaScript. */
-export function calculate(input: string): string {
-  requireThat(input.length <= 1000, "Calculation is too long");
-  const tokens = input.match(/\d+(?:\.\d*)?|\.\d+|[^\s]/gu) ?? [];
-  let pos = 0;
-  function expression(depth: number, level = 0): number {
-    if (depth > 32) throw new StudioError("Calculation is too deeply nested");
-    const token = tokens[pos++];
-    let result: number;
-    if (token === "(") {
-      result = expression(depth + 1);
-      requireThat(tokens[pos++] === ")", "Missing closing parenthesis");
-    } else if (token === "+" || token === "-") {
-      result = (token === "-" ? -1 : 1) * expression(depth + 1, 3);
-    } else {
-      result = Number(token);
-      requireThat(Number.isFinite(result), "Expected a number");
-    }
-    while (pos < tokens.length) {
-      const op = tokens[pos];
-      const rank = op === "+" || op === "-" ? 1 : op === "*" || op === "/" ? 2 : 0;
-      if (rank <= level) break;
-      pos++;
-      const right = expression(depth + 1, rank);
-      result = op === "+" ? result + right : op === "-" ? result - right : op === "*" ? result * right : result / right;
-      requireThat(Number.isFinite(result), "Invalid calculation or division by zero");
-    }
-    return result;
-  }
-  const value = expression(0);
-  requireThat(pos === tokens.length, "Use numbers, parentheses and + - * / only");
-  return String(Number(value.toPrecision(14)));
 }
 
 /** Re-evaluate only arithmetic over explicit numeric form fields. An edit never replays actions. */

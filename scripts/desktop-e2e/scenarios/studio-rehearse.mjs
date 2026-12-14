@@ -3,9 +3,10 @@ import { narrowStudio,studioPage } from "./studio.mjs";
 
 export const studioRehearse={
   id:"studio-rehearse",
-  scope:"Isolated desktop. Preview with UI-entered examples, then a separate live local ledger entry.",
+  scope:"Isolated desktop. Preview with UI-entered examples, then separate local manuscript and split-payment entries.",
   coverage:["read-only trial and keyboard return","formula, row and final output","copy inputs without overwriting",
-    "no model, file or tool calls","conditional save","review gate and synthetic agent results","discard later samples","safe handling of errors"],
+    "no model, file or tool calls","conditional save","review gate and synthetic agent results","discard later samples","safe handling of errors",
+    "split payments, exact zero and conditional branches, edit and recalculate the remainder"],
   limits:["synthetic form data","no actual model or agent calls","360 px via Chromium emulation"],
   async run(context) {
     const {step,page}=context;
@@ -193,6 +194,54 @@ export const studioRehearse={
       assert.deepEqual(state.runs.map(r=>r.id),[real.id]);
       assert.equal((await api("?view=entries&id="+app.id)).rows[0].values.字数,"2400");
       assert.deepEqual(requests,[]);
+    });
+    await step("trial-and-live-settlement-match-with-exact-decimals",async()=>{
+      await read({title:"分笔收款",fields:["约定","定金","尾款"].map(name=>({name,kind:"number",required:true})),steps:[
+        {kind:"calculate",title:"算差额",text:"{{约定}} - {{定金}} - {{尾款}}",column:"差额"},
+        {kind:"text",title:"结清",text:"已结清",when:{slot:"@1",op:"eq",value:"0"}},
+        {kind:"text",title:"待收",text:"待收款",when:{slot:"@1",op:"gt",value:"0"}},
+        {kind:"text",title:"多收",text:"请核对多收款项",when:{slot:"@1",op:"lt",value:"0"}},
+        {kind:"record",title:"记录",text:"登记时{{@last}}，差额 {{@1}} 元。"},
+        {kind:"report",title:"收款结果",text:"{{@5}}"},
+      ]});
+      const payment=await action("app.save",dialog().locator("[data-save-app]"));
+      const ledger=()=>api("?view=entries&id="+payment.id);
+      await fill("约定","199.99");
+      await fill("定金","100");
+      await fill("尾款","99.99");
+      previewing=true;
+      await open();
+      await panel(6).waitFor();
+      const receipt="登记时已结清，差额 0 元。";
+      assert.equal(await output().textContent(),receipt);
+      for(const n of [3,4]) assert.equal(await item(n).getAttribute("data-preview-state"),"skipped");
+      await item(1).click();
+      assert.equal(await output().textContent(),"0");
+      await capture("10-balance");
+      await close();
+      previewing=false;
+      assert.deepEqual(requests,[]);
+      assert.equal((await ledger()).count,0);
+      const task=await action("run.start",dialog().locator("[data-run-app]"));
+      await dialog().locator('[data-run-state="completed"]').waitFor();
+      await dialog().getByText(receipt,{exact:true}).first().waitFor();
+      const result=await api("?view=run&id="+task.id);
+      assert.deepEqual(result.attempts.map(a=>a.state),["done","done","skipped","skipped","done","done"]);
+      assert.equal(result.attempts.at(-1).output,receipt);
+      assert.equal((await ledger()).rows[0].values.差额,"0");
+      await capture("11-settled");
+      await button("查看本次记录").click();
+      await button("编辑记录").click();
+      await fill("尾款","99.98");
+      await dialog().getByText("差额 · 0.01",{exact:true}).waitFor();
+      await action("entry.save",button("保存记录"));
+      await dialog().getByText("0.01",{exact:true}).waitFor();
+      const edited=await ledger();
+      assert.equal(edited.count,1);
+      assert.equal(edited.rows[0].values.差额,"0.01");
+      assert.equal(edited.rows[0].note,receipt);
+      assert.equal(edited.totals.find(v=>v.name==="差额").sum,0.01);
+      await capture("12-due");
     });
   },
 };

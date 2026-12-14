@@ -1,6 +1,8 @@
 "use client";
 
+import { useMemo, useState } from "react";
 import type { Line, Trial } from "@/lib/studio/rehearsal/simulate";
+import { layoutReport } from "@/lib/studio/report";
 import type { Step } from "@/lib/studio/types";
 import { modelStep } from "@/lib/studio/types";
 import { resolveRole } from "@/lib/studio/roles";
@@ -9,7 +11,8 @@ import { conditionLabel } from "../Condition";
 import { Verification } from "../verification/Verification";
 import { localError,stepLabel } from "../labels";
 import { type Copy,useStudio } from "../state";
-import { s } from "../UI";
+import { ReportBody } from "../ReportBody";
+import { Switcher, s } from "../UI";
 import t from "./trial.module.css";
 
 function contextLabel(step:Step,c:Copy) {
@@ -47,6 +50,24 @@ function ModelInfo({line,trial}:{line:Line;trial:Trial}) {
         "A live run starts a session with app and assistant context. Tools use session permissions. Only the expanded step text is shown.") :
       c("正式运行还会加入助手的指令和可用上下文。","A live run also adds the assistant’s instructions and available context.")}</p>
     <Verification commands={step.checks}/>
+  </div>;
+}
+
+function PreviewOutput({step,output}:{step:Step;output:string}) {
+  const {c}=useStudio();
+  const [format,display]=useState<"preview"|"source">("preview");
+  // Use the same passive renderer as a receipt, without table imports,
+  // citations, or any of the actions for a real saved task.
+  const report=useMemo(()=>step.kind==="report" ? layoutReport(output) : undefined,[step.kind,output]);
+  return <div className={t.out}>
+    <div className={s.row}>
+      <h3 className={s.grow}>{step.column || c("预计输出","Preview output")}</h3>
+      {report?.formatted && <Switcher label={c("阅读方式","Reading mode")} value={format}
+        onChange={display} items={[["preview",c("排版","Preview")],["source",c("原文","Source")]]}/>}
+    </div>
+    {report?.formatted && format==="preview" ?
+      <div data-trial-output=""><ReportBody report={report} cite={n=>"["+n+"]"} /></div> :
+      <pre data-trial-output="">{output || "—"}</pre>}
   </div>;
 }
 
@@ -95,10 +116,7 @@ export function LineDetails({trial,line}:{trial:Trial;line:Line}) {
           <div key={label}><dt>{label}</dt><dd>{value || "—"}</dd></div>)}
         <div><dt>{c("记录备注","Note")}</dt><dd>{line.row.note || "—"}</dd></div>
       </dl>
-    </div> : status==="calculated" && <div className={t.out}>
-      <h3>{step.column || c("预计输出","Preview output")}</h3>
-      <pre data-trial-output="">{line.output || "—"}</pre>
-    </div>}
+    </div> : status==="calculated" && <PreviewOutput key={line.index} step={step} output={line.output ?? ""} />}
     {status==="example" && <div className={t.out}>
       <h3>{c("你填写的示例","Your sample")}</h3>
       <pre data-trial-example="">{line.output}</pre>

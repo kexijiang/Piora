@@ -8,6 +8,7 @@ export type Definition={spec:Blueprint;binding:Binding};
 export type Part="about"|"field"|"step"|"connection"|"role";
 export type Attribute=
   "title"|"description"|"icon"|"position"|"fieldKind"|"required"|"total"|"hint"|"initial"|"choices"|
+  "whole"|"nonnegative"|
   "stepKind"|"text"|"checks"|"contains"|"column"|"when"|"role"|"identity"|"model"|"strategy"|
   "recentFields"|"recentLimit"|"recentNote"|"budget"|"project"|"sources"|"sourceSession"|"language";
 export type Cell=string|boolean|number|Condition|string[];
@@ -23,7 +24,9 @@ export interface Change {
 
 function field(value:Field,index:number):Cells {
   return {position:index+1,fieldKind:value.kind,required:!!value.required,hint:value.hint,
-    initial:value.initial,choices:value.choices,total:value.kind==="number" ? value.total!==false:undefined};
+    initial:value.initial,choices:value.choices,total:value.kind==="number" ? value.total!==false:undefined,
+    whole:value.kind==="number" ? !!value.whole:undefined,
+    nonnegative:value.kind==="number" ? !!value.nonnegative:undefined};
 }
 function step(value?:Step):Cells|undefined {
   if (!value) return;

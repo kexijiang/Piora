@@ -5,7 +5,7 @@ import type { Copy, Section } from "./state";
 export const appGlyph: Record<AppIcon, AliIconName> = {
   book: "bookmark", code: "code", chart: "chart-no-axes-column", device: "mobile",
   list: "list-check", pen: "pencil", files: "snippets", spark: "sparkles",
-  branch: "branch-network", team:"team", calendar:"calendar",
+  branch: "branch-network", team:"team", calendar:"calendar", story:"square-pen",
 };
 export const navigation: [Section, AliIconName, string, string][] = [
   ["today", "home", "今天", "Today"], ["apps", "layout", "我的应用", "My apps"],
@@ -183,6 +183,10 @@ const messages: Record<string, string> = {
   "Select one to eight applications": "请选择 1 至 8 个应用。",
   "The confirmation question cannot be empty": "确认问题不能为空。",
   "Invalid calculation or division by zero": "计算无效，请检查公式和除数。",
+  "Calculation result exceeds 500 characters": "计算结果超过 500 个字符，请调整公式或计量单位。",
+  "Calculation is too long": "替换参数后的算式最多 1,000 个字符。",
+  "Calculation is too deeply nested": "算式嵌套超过 32 层，请分成多个步骤。",
+  "Missing closing parenthesis": "算式缺少右括号。",
   "Use numbers, parentheses and + - * / only": "只支持数字、括号与 + - * / 运算。",
   "Expected a number": "请检查算式中的数字。",
   "Calculated columns can only reference numeric inputs": "结果列只能引用表单中的数字参数。",
@@ -202,6 +206,7 @@ const messages: Record<string, string> = {
   "Import data is too large": "导入数据过大，请分批导入。",
   "Select CSV or JSON": "请选择 CSV 或 JSON 文件。",
   "Invalid import file": "无法识别导入文件。",
+  "Invalid numeric rule": "数字参数的填写限制无效。",
   "Invalid JSON table": "JSON 格式无效。",
   "Choose a short role name": "请填写简短的角色名，不含大括号或换行。",
   "Duplicate role assignment": "同一角色只需要分配一次。",
@@ -219,6 +224,7 @@ export function localError(error: unknown, c: Copy) {
     .replace(/^Expected a number: /, "需要数字 · ").replace(/ · required$/, " · 必填")
     .replace(/ · add options$/, " · 请添加选项").replace(/ · invalid option$/, " · 请检查选项")
     .replace(/ · invalid date$/, " · 日期无效，请使用 YYYY-MM-DD").replace(/ · expected one line$/, " · 只允许一行文字")
+    .replace(/ · must be zero or more$/, " · 请填写 0 或正数").replace(/ · must be an integer$/, " · 请填写整数")
     .replace(/ · invalid number$/, " · 数字无效").replace(/^ENOENT.*?, (?:lstat|open|stat|realpath) /, "找不到文件 · "), msg);
 }
 export function stamp(at: number, lang: string, full = false) {

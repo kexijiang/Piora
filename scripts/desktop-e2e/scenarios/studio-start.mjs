@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { access } from "node:fs/promises";
 import { studioEnvironment } from "../../studio/development.mjs";
+import { captureStudio } from "./studio.mjs";
 
 export const studioStart = {
   id:"studio-start",
@@ -23,7 +24,7 @@ export const studioStart = {
       assert.ok(await dialog().locator("textarea").evaluate(el=>document.activeElement===el));
       await page.keyboard.press("Tab");
       assert.equal(await dialog().evaluate(el=>el.contains(document.activeElement)),true);
-      await page.screenshot({path:join(directory,"01-start.png"),animations:"disabled"});
+      await captureStudio(page,directory,"01-start");
       await dialog().locator("[data-template=pen]").click();
       await dialog().locator("[data-save-app]").click();
       await dialog().locator("[data-run-app]").waitFor();
@@ -39,7 +40,7 @@ export const studioStart = {
     await step("restart-on-saved-app",async()=>{
       page=await restart({graceful:true});
       await dialog().getByRole("button",{name:/写作台账|Writing ledger/}).waitFor();
-      await page.screenshot({path:join(directory,"02-restart.png"),animations:"disabled"});
+      await captureStudio(page,directory,"02-restart");
       await dialog().locator("[data-studio-close]").click();
       await page.locator("[data-studio-open]").waitFor();
       assert.equal(await guide().count(),0);

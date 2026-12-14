@@ -1,7 +1,7 @@
 import type { AssistantMessage, Api, Model } from "@earendil-works/pi-ai";
 import { memoryPrompt, projectKey } from "../identities/memory.ts";
 import { readDirectory, requireIdentity } from "../identities/store.ts";
-import type { Binding, Blueprint, Usage } from "./types.ts";
+import { appIcons, type Binding, type Blueprint, type Usage } from "./types.ts";
 import { observeUsage, type Purpose } from "./usage.ts";
 import { parseSpec, requireThat, str, StudioError } from "./validation.ts";
 import { shareImport } from "./share-import.ts";
@@ -132,7 +132,8 @@ export async function completePrompt(...args: Parameters<typeof requestAnswer>) 
 
 const instructions = [
   "Design ONE reusable Piora app. Respond ONLY with a JSON object. No tool calls. Never create code, shell programs, credentials, paths outside the project, triggers or permissions.",
-  'Schema: {"title":"short","description":"one sentence","icon":"book|code|chart|device|list|pen|files|spark","fields":[{"name":"short label","kind":"text|multiline|choice|date|number","required":true,"hint":"optional","initial":"optional string","choices":["only for choice"]}],"steps":[{"title":"short verb","kind":"text","text":"Template"}]}',
+  'Schema: {"title":"short","description":"one sentence","icon":"'+appIcons.join("|")+'","fields":[{"name":"short label","kind":"text|multiline|choice|date|number","required":true,"hint":"optional","initial":"optional string","choices":["only for choice"]}],"steps":[{"title":"short verb","kind":"text","text":"Template"}]}',
+  'For a number field you can set "whole":true for integers and "nonnegative":true to disallow negative values. Keep existing input limits unless a change is requested.',
   "Use at most 8 fields, 10 steps, in the requested language. All names unique. Fields are scalar user inputs. No default personal data. Present a usable concrete workflow.",
   "For trackers, add a record step. Numeric fields can set total:false for rates, prices or identifiers. A calculate step using numeric field references only can add column with a unique column title to save and total its numeric result in later record steps.",
   "Step text accepts {{field name}} (must match exactly), {{@input}} (all inputs), {{@date}}, {{@last}} (previous output), {{@1}} etc. (numbered earlier output), {{@rows}} (recent stored rows). Do not refer to later steps.",

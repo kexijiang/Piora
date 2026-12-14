@@ -1,5 +1,5 @@
-/** Exact addition for stored decimal strings. Scientific notation can be
- * produced by the formula evaluator even though form inputs are literals. */
+/** Exact addition for stored decimals. Old results and spreadsheet cells
+ * can use scientific notation even though form inputs are literals. */
 export interface Decimal { units: bigint; scale: number }
 const zero = BigInt(0);
 const ten = BigInt(10);

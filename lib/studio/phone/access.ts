@@ -66,6 +66,7 @@ function card(db: StudioDb, app: StudioApp, run: RunSummary, grant: PhoneOptions
     id, state, cursor, revision, updated, title: app.spec.title, steps, skipped,
     step: steps[cursor] ?? "", total: steps.length, tools: usesTools(app),
     preview: text.slice(0, EXCERPT), truncated: text.length > EXCERPT,
+    ...(state === "completed" && finalKind === "report" && text && text.length <= EXCERPT ? { report: true } : {}),
     canResume: state === "paused" && run.reason !== "budget",
     ...(run.reason === "budget" ? {reason: "budget"} : {}),
   };

@@ -38,6 +38,7 @@ flowchart TD
 | 窗口和导航 | [Host](../../components/studio/Host.tsx)、[Studio](../../components/studio/Studio.tsx)、[state](../../components/studio/state.tsx) | 工作室按需加载。临时浏览状态跟随页面。到原会话接管时暂存入口，返回时恢复。普通栏目恢复标记不写入输入或正文 |
 | 对话交接 | [entrance](../../components/studio/entrance.tsx)、[Capture](../../components/studio/Capture.tsx)、[Handoff](../../components/studio/Handoff.tsx)、[填空](../../lib/studio/fill/plan.ts) | 选择用户看得到的正文，原聊天草稿和附件不改动。填空只保存固定文字和参数，未标记部分需要自行检查 |
 | 编辑、试跑与正式执行 | [validation](../../lib/studio/validation.ts)、[编辑器](../../components/studio/Editor.tsx)、[预演](../../lib/studio/rehearsal/simulate.ts)、[执行](../../lib/studio/perform.ts) | 编辑可以暂时不完整。保存、导入、运行各自校验。试跑中模型和外部操作使用示例，禁止创建任务或写入记录 |
+| 数字、条件与导出 | [运算](../../lib/studio/arithmetic.ts)、[十进制](../../lib/studio/decimal.ts)、[条件](../../lib/studio/conditions.ts)、[交稿簿](../../lib/studio/manuscript.ts) | 公式中间值保留分数。展开参数、执行和记录重算共用同一算法。表单规则在服务端同样有效。应用文件遇到整数或非负数限制时使用格式 4，旧定义保持原格式 |
 | 应用与数据 | [catalog](../../lib/studio/catalog.ts)、[entries](../../lib/studio/entries.ts)、[agenda](../../lib/studio/agenda.ts)、[insights](../../lib/studio/insights.ts) | 分开核对应用、数据集和单条记录的版本。编辑后重算相关列。历史任务与可编辑数据分别读取 |
 | 消息与审批 | [agent](../../lib/studio/agent.ts)、[审批队列](../../hooks/session/dialog-queue.ts)、[待答复快照](../../lib/session-index/dialog-replay.ts) | 复用会话路由、工具权限和停止处理。问题按请求编号排队，用户在原会话答复 |
 | 资料与证据 | [sources](../../lib/studio/sources.ts)、[找原文](../../lib/studio/research/passages.ts)、[复核](../../lib/studio/review/compare.ts)、[命令证据](../../lib/studio/verification/observe.ts) | 区分模型说法、引用、工具实际结果和人工确认。重新核对文件不修改原任务，不再次执行命令 |

@@ -13,6 +13,7 @@ import v from "./versions.module.css";
 const labels:Record<Attribute,[string,string]>={
   title:["名称","Title"],description:["简介","Description"],icon:["图标","Icon"],position:["顺序","Position"],
   fieldKind:["参数类型","Input type"],required:["必填","Required"],total:["计入合计","Include in totals"],
+  whole:["只允许整数","Integers only"],nonnegative:["不允许负数","No negative numbers"],
   hint:["填写提示","Hint"],initial:["默认值","Default"],choices:["选项","Options"],
   stepKind:["步骤类型","Step type"],text:["内容","Content"],checks:["必做检查","Required checks"],
   contains:["应包含","Must contain"],column:["计算结果列","Calculated column"],when:["执行条件","Condition"],

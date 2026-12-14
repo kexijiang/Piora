@@ -10,7 +10,7 @@ npm run test:desktop:e2e -- --scenario studio-interface --step-timeout-ms 90000
 Remove-Item Env:PIORA_STUDIO_A11Y
 ```
 
-`studioPage.capture` 先保存原图，再按需在当前工作室对话框中运行 axe-core。每张图旁边会有同名的 `access-*.json`。按 WCAG 2.0、2.1 和 2.2 的 A 与 AA 规则标签检查当前渲染状态，不检查其他窗口、手机或对话框外的页面。没有设置变量时不加载检查器。
+通过 `captureStudio` 或 `studioPage.capture` 采集的工作室视图会先保存原图，再按需在当前工作室对话框中运行 axe-core。包含 `studio-start` 的首次启动和重启。每张受检截图旁边会有同名的 `access-*.json`。按 WCAG 2.0、2.1 和 2.2 的 A 与 AA 规则标签检查当前渲染状态，不检查其他窗口、手机或对话框外的页面。没有设置变量时不加载检查器。
 
 - `report` 模式记录每一页的结果，便于先定位所有问题。场景通过只代表功能操作按预期完成。一定要另查报告里的 `violations`。
 - `strict` 模式下，遇到任意自动检查失败就终止当前场景。检查器没有成功运行也会报错。

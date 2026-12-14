@@ -41,6 +41,14 @@ export function array<T>(value: unknown, max: number, parse: (v: unknown) => T):
   requireThat(Array.isArray(value) && value.length <= max, "Invalid list (max " + max + ")");
   return value.map(item => parse(item));
 }
+// Validate the original decimals without rounding through Number. An Excel
+// count like 500.00 is whole, but even a very small nonzero fraction isn't.
+export function numberIssue(field: Field, value: string) {
+  if (!decimal(value)) return "invalid number";
+  if (field.nonnegative && value.startsWith("-") && /[1-9]/.test(value)) return "must be zero or more";
+  if (field.whole && /\.\d*[1-9]/.test(value)) return "must be an integer";
+}
+
 function fieldValue(field: Field, value: unknown, allowBlank: boolean) {
   const v = str(value, field.kind === "multiline" ? 12000 : 500, false);
   if (!v.trim()) {
@@ -48,7 +56,10 @@ function fieldValue(field: Field, value: unknown, allowBlank: boolean) {
     return "";
   }
   if (field.kind !== "multiline") requireThat(!/[\r\n]/.test(v), field.name + " · expected one line");
-  if (field.kind === "number") requireThat(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(v) && Number.isFinite(Number(v)), field.name + " · invalid number");
+  if (field.kind === "number") {
+    const issue = numberIssue(field, v);
+    if (issue) throw new StudioError(field.name + " · " + issue);
+  }
   if (field.kind === "choice") requireThat(field.choices?.includes(v), field.name + " · invalid option");
   if (field.kind === "date") {
     const date = new Date(v);
@@ -61,6 +72,12 @@ function parseField(raw: unknown): Field {
   requireThat(!/[{}\r\n]/.test(name) && !name.startsWith("@") && !(name in Object.prototype), "Invalid field name: " + name);
   const field: Field = { name, kind: option(data.kind, fieldTypes) };
   if (field.kind === "number" && data.total === false) field.total = false;
+  for (const key of ["whole","nonnegative"] as const) {
+    if (data[key] !== undefined) {
+      requireThat(field.kind === "number" && typeof data[key] === "boolean", "Invalid numeric rule");
+      if (data[key]) field[key] = true;
+    }
+  }
   if (data.required === true) field.required = true;
   if (data.hint) field.hint = str(data.hint, 250);
   if (field.kind === "choice") {
@@ -193,19 +210,24 @@ export function parseBinding(value: unknown,spec?:Blueprint): Binding {
     language: option(b.language ?? "zh-CN", ["zh-CN", "en"] as const),
   };
 }
+function hasNumberRules(spec: Blueprint) {
+  return spec.fields.some(field => field.whole || field.nonnegative);
+}
 export function parsePortable(raw: unknown): Blueprint {
   const data = object(raw);
-  requireThat(data.format === "piora.app" && (data.version === 1 || data.version === 2 || data.version === 3), "Unsupported Piora app file");
+  requireThat(data.format === "piora.app" && (data.version === 1 || data.version === 2 || data.version === 3 || data.version === 4), "Unsupported Piora app file");
   const spec=parseSpec(data.spec);
+  requireThat((data.version === 4) === hasNumberRules(spec), "Unsupported Piora app file");
   requireThat(data.version!==3 || readsRows(spec),"Unsupported Piora app file");
   requireThat(data.version!==1 || !spec.steps.some(step=>step.checks),"Unsupported Piora app file");
   return spec;
 }
 export function portable(spec: Blueprint): string {
-  // Older readers must not silently discard a required check or read
-  // all records where the current format requires a local opt-in.
+  // Older readers must not silently discard input restrictions or checks,
+  // or read records where the current format requires a local opt-in.
   const safe=parseSpec(spec);
-  return JSON.stringify({ format: "piora.app", version: readsRows(safe) ? 3 : safe.steps.some(step=>step.checks) ? 2 : 1, spec: safe }, null, 2);
+  const version=hasNumberRules(safe) ? 4 : readsRows(safe) ? 3 : safe.steps.some(step=>step.checks) ? 2 : 1;
+  return JSON.stringify({ format: "piora.app", version, spec: safe }, null, 2);
 }
 export function stamp(value: unknown, expected: number): void {
   requireThat(value === expected, "Changed elsewhere. Refresh and try again.", 409);

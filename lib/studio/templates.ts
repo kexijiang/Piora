@@ -1,5 +1,6 @@
 import type { Binding, Blueprint, ContextSeed, Step } from "./types.ts";
 import { parseSpec } from "./validation.ts";
+import { storyLedger } from "./manuscript.ts";
 
 type Copy = (zh: string, en: string) => string;
 const step = (kind: Step["kind"], title: string, text: string): Step => ({ kind, title, text });
@@ -152,6 +153,7 @@ export function templates(language: Binding["language"]) {
         step("report",c("查看安排","Show schedule"),c("{{截止日期}} · {{事项}}\n\n{{进度}}","{{Due date}} · {{Item}}\n\n{{Progress}}")),
       ],
     },
+    storyLedger(c),
   ];
   return entries.map(parseSpec);
 }

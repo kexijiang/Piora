@@ -119,7 +119,12 @@
     if (f.kind === "choice") {
       input.append(new Option("—", ""));
       for (const item of f.choices) input.append(new Option(item, item));
-    } else if (f.kind === "number" || f.kind === "date") { input.type = f.kind; input.step = "any"; }
+    } else if (f.kind === "number") {
+      input.type = "number";
+      input.step = f.whole ? "1" : "any";
+      if (f.nonnegative) input.min = "0";
+      if (f.whole && f.nonnegative) input.inputMode = "numeric";
+    } else if (f.kind === "date") { input.type = f.kind; input.step = "any"; }
     if (f.hint) input.placeholder = f.hint;
     input.value = f.initial || "";
     input.required = !!f.required;
@@ -133,7 +138,10 @@
     const row = el("div", undefined, "row"), btn = el("button", t("开始运行", "Start"), "primary");
     const errorBox = el("p"); errorBox.setAttribute("role", "alert");
     row.append(button(t("返回", "Back"), () => sheet.close(), "muted"), btn);
-    form.append(el("h2", t("发起任务", "Start a task")), selector, fields, warning, errorBox, row);
+    const heading = el("h2", t("发起任务", "Start a task"));
+    heading.id = "launch-heading";
+    sheet.setAttribute("aria-labelledby", heading.id);
+    form.append(heading, selector, fields, warning, errorBox, row);
     const selectApp = () => {
       const app = latest.apps.find(a => a.id === selector.value);
       let submitted, key;
@@ -162,7 +170,12 @@
           await request({ action: "run", appId: app.id, revision: app.revision, key, inputs, allowTools: app.tools });
           pages = {};
           sheet.close(); last = "";
-        } catch (err) { errorBox.textContent = err.message; }
+        } catch (err) {
+          errorBox.textContent = err.message
+            .replace(/ · must be zero or more$/, t(" · 请填写 0 或正数", " · must be zero or more"))
+            .replace(/ · must be an integer$/, t(" · 请填写整数", " · must be an integer"))
+            .replace(/ · invalid number$/, t(" · 请填写普通数字", " · enter a decimal without an exponent"));
+        }
         finally { btn.disabled = busy = false; poll(); }
       };
     };
@@ -181,17 +194,70 @@
     } catch (err) { flash(err.message); }
     finally { busy = false; poll(); }
   }
+  // Only complete report excerpts can opt into reading mode. Headings and
+  // emphasis are text nodes. No HTML, link handling or resource fetching.
+  function appendReport(box, text) {
+    const lines = text.split(/\r?\n/);
+    for (const [index, line] of lines.entries()) {
+      if (index) box.append("\n");
+      const heading = /^#{1,4} +(.+)$/.exec(line);
+      const parent = heading ? el("strong", undefined, "report-title") : box;
+      const content = heading ? heading[1] : line;
+      let offset = 0;
+      for (const match of content.matchAll(/\*\*([^*\n]+)\*\*/g)) {
+        parent.append(content.slice(offset, match.index), el("strong", match[1]));
+        offset = match.index + match[0].length;
+      }
+      parent.append(content.slice(offset));
+      if (heading) box.append(parent);
+    }
+  }
+  function preview(run, prior, article) {
+    const box = el("div", undefined, "preview");
+    box.tabIndex = 0;
+    box.setAttribute("role", "region");
+    box.setAttribute("aria-label", run.title + " · " + (run.state === "waiting" ?
+      t("待答复内容", "Question") : t("任务结果", "Task result")));
+    const text = run.preview;
+    if (run.report && !text.includes("\x60") && !text.includes("~~~") && /(?:^#{1,4} +.+|\*\*[^*\n]+\*\*)/m.test(text)) {
+      const toggle = button("", () => {
+        render(box.dataset.raw !== "true");
+        box.scrollTop = 0;
+      }, "muted report-mode");
+      function render(raw) {
+        box.dataset.raw = String(raw);
+        toggle.textContent = raw ? t("阅读报告", "Read report") : t("查看原文", "View original");
+        box.replaceChildren();
+        if (raw) box.textContent = text;
+        else appendReport(box, text);
+      }
+      render(prior?.querySelector(".preview")?.dataset.raw === "true");
+      article.append(toggle);
+    } else box.textContent = text;
+    article.append(box);
+    const previous = prior?.querySelector(".preview");
+    if (previous && prior.dataset.state === run.state) {
+      const focused = previous === document.activeElement;
+      const top = previous.scrollTop;
+      if (top || focused) requestAnimationFrame(() => {
+        if (!box.isConnected) return;
+        box.scrollTop = top;
+        if (focused && document.activeElement === document.body) box.focus({ preventScroll: true });
+      });
+    }
+  }
   function card(run, prior) {
     const article = el("article"), row = el("div", undefined, "row");
     article.dataset.run = run.id;
-    row.append(el("h2", run.title), el("span", labels[run.state], "badge " + (run.state === "completed" ? "done" : run.state)));
+    article.dataset.state = run.state;
+    row.append(el("h3", run.title), el("span", labels[run.state], "badge " + (run.state === "completed" ? "done" : run.state)));
     const meta = new Date(run.updated).toLocaleString(zh ? "zh-CN" : "en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
     article.append(row, el("div", run.cursor + "/" + run.total + " · " + meta, "meta"));
     const track = el("div", undefined, "track");
     run.steps.forEach((_, i) => track.append(el("span", "", run.skipped.includes(i) ? "" : i < run.cursor ? "past" : i === run.cursor ? "current" : "")));
     article.append(track);
     if (run.step) article.append(el("strong", run.step));
-    if (run.preview) article.append(el("div", run.preview, "preview"));
+    if (run.preview) preview(run, prior, article);
     if (run.truncated) article.append(el("p", t("内容较长，请在电脑上查看全文或答复。", "Open your computer to read the full text or reply.")));
     const details = el("details"), list = el("ol");
     details.open = !!prior?.querySelector("details")?.open;
@@ -331,7 +397,8 @@
     if (data.agenda) return drawAgenda(data);
     const top = el("div", undefined, "top"), title = el("div");
     title.append(el("h1", t("我的任务", "My tasks")),
-      el("p", zh ? "已连接 " + data.apps.length + " 个应用" : data.apps.length + " apps connected"));
+      el("p", zh ? "已连接 " + data.apps.length + " 个应用" :
+        data.apps.length === 1 ? "1 app connected" : data.apps.length + " apps connected"));
     top.append(title);
     if (data.launch) top.append(button(t("发起任务", "New task"), startSheet, "primary"));
     const nodes = [top];
@@ -341,7 +408,7 @@
       const { page, count, more } = data.paging[key];
       const bar = el("div",undefined,"row paging");
       bar.dataset.section = key;
-      bar.append(el("h3", heading + "  " + count));
+      bar.append(el("h2", heading + "  " + count));
       const go = async index => {
         pages[key] = index;
         await poll();

@@ -1,5 +1,5 @@
 /** Serializable contracts shared by the studio, mobile companion and runner. */
-export const appIcons = ["book", "code", "chart", "device", "list", "pen", "files", "spark", "branch", "team", "calendar"] as const;
+export const appIcons = ["book", "code", "chart", "device", "list", "pen", "files", "spark", "branch", "team", "calendar", "story"] as const;
 export type AppIcon = typeof appIcons[number];
 export const fieldTypes = ["text", "multiline", "number", "date", "choice"] as const;
 export type FieldKind = typeof fieldTypes[number];
@@ -12,6 +12,9 @@ export interface Field {
   choices?: string[];
   /** Numeric fields such as unit prices can opt out of totals. */
   total?: boolean;
+  /** Optional input restrictions. Existing numeric fields stay unrestricted. */
+  whole?: boolean;
+  nonnegative?: boolean;
 }
 export type Values = Record<string, string>;
 export const stepTypes = ["text", "search", "record", "confirm", "prompt", "agent", "check", "harmony", "calculate", "report"] as const;

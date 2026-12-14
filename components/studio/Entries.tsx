@@ -286,6 +286,7 @@ export function Entries({ app, calendar, board, initialScope }: {
 }
 function Cell({ value }: { value?: string }) {
   if (!value) return <span className={s.quiet}>—</span>;
+  if (/^\d{4}-\d\d-\d\d$/.test(value)) return <span className={view.day}>{value}</span>;
   return value.length > 130 || value.split("\n").length > 3 ?
     <details><summary className={s.cut}>{value.slice(0,65)}…</summary><pre>{value}</pre></details> : <pre>{value}</pre>;
 }

@@ -19,6 +19,7 @@
 .table th { font-weight: 500; background: var(--bg-panel); color: var(--text-muted); }
 .table tbody tr:hover td { background: var(--studio-soft); }
 .table td { border-top: 1px solid var(--border-soft); }
+.table .day { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .table td:first-child { white-space: nowrap; color: var(--text-muted); font-size: var(--text-xs); }
 .table td:last-child, .table th:last-child { width: 1%; position: sticky; right: 0; border-left: 1px solid var(--border-soft); }
 .table td:last-child { background: var(--bg); }

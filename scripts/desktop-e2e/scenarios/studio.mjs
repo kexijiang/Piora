@@ -24,6 +24,19 @@ export async function narrowStudio({page:current,dialog,capture},name,width=390)
   }
 }
 
+// The dedicated launcher opens Studio before the chat and its sidebar
+// exist. Check this first page with the same controls as an in-app launch.
+export async function captureStudio(page, directory, name) {
+  const sizes = await page.locator("dialog[data-studio] main").evaluate(el => [el.scrollWidth,el.clientWidth]);
+  await page.screenshot({ path:join(directory,name+".png"),animations:"disabled",timeout:10000 });
+  assert.ok(sizes[0] <= sizes[1] + 1, name + " horizontal overflow " + JSON.stringify(sizes));
+  const check=process.env.PIORA_STUDIO_A11Y;
+  if (check==="strict" || check==="report") {
+    const { checkStudioAccess }=await import("../studio-accessibility.mjs");
+    await checkStudioAccess(page,directory,name,check==="strict");
+  }
+}
+
 export async function studioPage(context) {
   // React reports reconciliation problems to the console, not pageerror.
   // The resulting duplicate DOM can outlive an otherwise successful step.
@@ -40,16 +53,7 @@ export async function studioPage(context) {
   const section = name => dialog().locator('[data-studio-section="' + name + '"]').click();
   const button = name => dialog().getByRole("button",{ name, exact: typeof name === "string" });
   const fill = (label,value) => dialog().getByLabel(label,{ exact:true }).fill(value);
-  const capture = async name => {
-    const sizes = await dialog().locator("main").evaluate(el => [el.scrollWidth,el.clientWidth]);
-    await page.screenshot({ path:join(context.directory,name+".png"),animations:"disabled",timeout:10000 });
-    assert.ok(sizes[0] <= sizes[1] + 1, name + " horizontal overflow " + JSON.stringify(sizes));
-    const check=process.env.PIORA_STUDIO_A11Y;
-    if (check==="strict" || check==="report") {
-      const { checkStudioAccess }=await import("../studio-accessibility.mjs");
-      await checkStudioAccess(page,context.directory,name,check==="strict");
-    }
-  };
+  const capture = name => captureStudio(page, context.directory, name);
   const api = async (view = "") => page.evaluate(async suffix => {
     const result = await fetch("/api/studio" + suffix, { cache:"no-store" });
     if (!result.ok) throw new Error("Studio data read failed " + result.status + " " + (await result.text()).slice(0,300));

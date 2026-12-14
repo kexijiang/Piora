@@ -127,6 +127,8 @@ Piora 中的“项目”就是你选中的**本地文件夹**。它不会自动�
 
 已准备好开发环境的 Windows 用户可以双击 [start.cmd](scripts/studio/start.cmd)，或在仓库运行 `npm run dev:studio`。预览使用独立的数据目录。第一次先试「写作台账」，无需配置模型。详见[工作室使用指南](docs/studio/guide.md)和[验收范围](docs/studio/verification.md)。此处展示的是开发分支，已安装版本请以对应的更新说明为准。
 
+写短篇时，可以在「全部模板 → 本地即可」选择「短篇交稿簿」，也可以导入[同名应用文件](docs/studio/examples/manuscript.piora.json)。试着登记一篇离目标还差 400 字的稿子，写下补稿安排，改完后对照原回执和新的稿费估算。[查看完整示例](docs/studio/guide.md#按字数安排补稿和交稿)
+
 ![工作室的「今天」可以从一行描述、表格或模板开始](docs/images/readme/19-studio.png)
 
 ### 对话、任务与工具

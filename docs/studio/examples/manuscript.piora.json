@@ -1,0 +1,131 @@
+{
+  "format": "piora.app",
+  "version": 4,
+  "spec": {
+    "title": "短篇交稿簿",
+    "description": "逐篇登记，按现稿字数估算稿费。字数不足时写下补稿安排，达标后直接生成回执。只在本机保存。",
+    "icon": "story",
+    "fields": [
+      {
+        "name": "篇名",
+        "kind": "text",
+        "required": true,
+        "hint": "不用加书名号"
+      },
+      {
+        "name": "交稿日",
+        "kind": "date",
+        "required": true
+      },
+      {
+        "name": "目标字数",
+        "kind": "number",
+        "whole": true,
+        "nonnegative": true,
+        "required": true,
+        "hint": "按约定填写"
+      },
+      {
+        "name": "现稿字数",
+        "kind": "number",
+        "whole": true,
+        "nonnegative": true,
+        "required": true,
+        "hint": "只填计入稿费的正文字数"
+      },
+      {
+        "name": "千字单价",
+        "kind": "number",
+        "total": false,
+        "nonnegative": true,
+        "required": true,
+        "hint": "单位为元，只统计字数可填 0"
+      },
+      {
+        "name": "进度",
+        "kind": "choice",
+        "required": true,
+        "choices": [
+          "写作中",
+          "待交稿",
+          "已交稿",
+          "已结清"
+        ],
+        "initial": "写作中"
+      }
+    ],
+    "steps": [
+      {
+        "kind": "calculate",
+        "title": "核对字数",
+        "text": "{{目标字数}} - {{现稿字数}}"
+      },
+      {
+        "kind": "calculate",
+        "title": "估算稿费",
+        "text": "{{现稿字数}} * {{千字单价}} / 1000",
+        "column": "预估稿费"
+      },
+      {
+        "kind": "confirm",
+        "title": "安排补稿",
+        "text": "《{{篇名}}》还差 {{@1}} 字，约在 {{交稿日}} 交稿。\n准备补哪一处？如果已经商定调整字数，也可以写下约定。",
+        "when": {
+          "slot": "@1",
+          "op": "gt",
+          "value": "0"
+        }
+      },
+      {
+        "kind": "text",
+        "title": "记下补稿安排",
+        "text": "还差 {{@1}} 字。{{@3}}",
+        "when": {
+          "slot": "@1",
+          "op": "gt",
+          "value": "0"
+        }
+      },
+      {
+        "kind": "text",
+        "title": "核对达标",
+        "text": "字数正好达到目标。",
+        "when": {
+          "slot": "@1",
+          "op": "eq",
+          "value": "0"
+        }
+      },
+      {
+        "kind": "calculate",
+        "title": "算出多写的字数",
+        "text": "{{现稿字数}} - {{目标字数}}",
+        "when": {
+          "slot": "@1",
+          "op": "lt",
+          "value": "0"
+        }
+      },
+      {
+        "kind": "text",
+        "title": "核对超出部分",
+        "text": "比目标多 {{@6}} 字，请核对超出部分是否计费。",
+        "when": {
+          "slot": "@1",
+          "op": "lt",
+          "value": "0"
+        }
+      },
+      {
+        "kind": "record",
+        "title": "写入交稿簿",
+        "text": "{{@date}} 登记时，{{@last}}"
+      },
+      {
+        "kind": "report",
+        "title": "生成交稿回执",
+        "text": "## 《{{篇名}}》\n\n交稿日 {{交稿日}} · {{进度}}\n\n{{@8}}\n\n现稿 {{现稿字数}} 字，目标 {{目标字数}} 字。按每千字 {{千字单价}} 元估算，稿费 **{{@2}} 元**。"
+      }
+    ]
+  }
+}

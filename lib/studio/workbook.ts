@@ -1,4 +1,5 @@
 import sax, { type Tag } from "sax";
+import { amountText, decimalValue } from "./decimal.ts";
 import { MAX_TEXT } from "./library.ts";
 import { parts } from "./office.ts";
 import { MAX_COLUMNS, MAX_ROWS, type SheetResult } from "./tabular.ts";
@@ -95,6 +96,16 @@ async function workbook(bytes:Buffer): Promise<Workbook> {
 }
 
 function numberText(raw:string, style:string | undefined, macDates:boolean) {
+  // Spreadsheets can serialize small numeric cells as e.g. 1E-7. Expand
+  // the decimal without a binary float so form validation can reuse it.
+  // Shared and inline strings never enter this numeric reader.
+  if (/[eE]/.test(raw)) {
+    const value = decimalValue(raw);
+    if (value) {
+      const expanded = amountText(value);
+      if (expanded.length <= 500) raw = expanded;
+    }
+  }
   if (!style || !/^\d+(?:\.\d+)?$/.test(raw)) return raw;
   if (style !== "date") return /^\d+$/.test(raw) ? raw.padStart(style.length,"0") : raw;
   const serial = Number(raw);

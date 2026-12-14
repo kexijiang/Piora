@@ -62,6 +62,7 @@ export function outlineDraft(text: string, lang: Binding["language"]): Outline {
 }
 
 const clues = [
+  ["story",["短篇","交稿","补稿","短故事","short story","story tracker","manuscript deadline"]],
   ["pen",["写作","稿酬","字数","稿费","章节","每章","千字","writing","word count","chapter"]],
   ["calendar",["待办","日历","截止日","日程","提醒我","排期","todo","to do","to-do","task list","deadline","calendar"]],
   ["list",["每日复盘","今天的进展","复盘","明日计划","daily review","daily journal","tomorrow"]],
