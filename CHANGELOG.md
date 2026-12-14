@@ -4,6 +4,12 @@ All notable changes to Piora are documented here. The project follows [Semantic 
 
 ## [Unreleased]
 
+## [0.7.1-beta.5] - 2026-12-14
+
+### 修复
+
+- 群聊智能体漏填消息编号或表情时，Piora 会先提示模型修正，减少无效确认弹窗。拒绝某个成员的群回复或表情后，该成员本轮不会再请求发消息或贴表情，下一轮仍可正常确认。
+
 ## [0.7.1-beta.4] - 2026-12-14
 
 ### 新增
