@@ -2,6 +2,7 @@
 import { PromptErrorNotices } from "@/lib/prompt-error-notices";
 import { getAssistantErrorMessage } from "@/lib/message-display";
 import { DEFAULT_TOOL_PERMISSION_CHANGED, notifyDefaultToolPermissionChanged, saveDefaultToolPermission } from "./useDefaultToolPermission";
+import { useDirectModelChanges } from "./useDirectModelChanges";
 import { isPermissionMode, type PermissionMode, type ToolPermissionState } from "@/lib/tool-permission-policy";
 import { NestedToolCallsStore } from "@/lib/nested-tool-calls";
 import type { ToolReviewRecord } from "@/lib/tool-review-types";
@@ -3442,6 +3443,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionLoadAttempt]);
+
+  useDirectModelChanges({ sessionIdRef, agentRunningRef, sessionLoadAbortRef, setCurrentModelOverride, loadSession });
 
   useEffect(() => {
     onSystemPromptChange?.(systemPrompt);

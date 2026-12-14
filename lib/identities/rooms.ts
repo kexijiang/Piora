@@ -34,22 +34,27 @@ export function reconcileIdentities(room: CollaborationRoom, edit?: OverrideEdit
   }
   return result.room;
 }
-export function refreshIdentity(person: Identity, previous?: Identity) {
+/** Return only direct sessions whose next model changed, including cancelled selections. */
+export function refreshIdentity(person: Identity, previous?: Identity): string[] {
   const data = readDirectory();
+  const ids: string[] = [];
   if (previous && JSON.stringify(person.model) !== JSON.stringify(previous.model)) {
-    const ids: string[] = [];
     for (const direct of data.directs) {
       if (direct.identityId !== person.id || direct.manualModel) continue;
       const pending = readPendingSessionModel(direct.sessionId);
       if (pending && pending.origin !== "identity") continue;
-      if (person.model) ids.push(direct.sessionId);
-      else if (pending) clearPendingSessionModel(direct.sessionId, pending.revision);
+      if (!person.model) {
+        if (!pending) continue;
+        clearPendingSessionModel(direct.sessionId, pending.revision);
+      }
+      ids.push(direct.sessionId);
     }
     if (ids.length && person.model) scheduleSessionModels(ids, { ...person.model, origin: "identity" });
   }
   for (const room of listRooms()) {
     if (room.members.some(m => m.identity?.id === person.id)) reconcileIdentities(room, undefined, data);
   }
+  return ids;
 }
 
 export async function inviteIdentities(roomId: string, actor: string, keys: unknown, zh: boolean) {

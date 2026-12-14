@@ -63,8 +63,8 @@ export async function POST(request: Request) {
       case "save": {
         const old = data.id ? requireIdentity(readDirectory(), data.id) : undefined;
         const identity = saveIdentity(data.profile, old?.id, Number(data.revision));
-        if (old) refreshIdentity(identity, old);
-        return json({ identity });
+        const modelSessionIds = old ? refreshIdentity(identity, old) : [];
+        return json({ identity, modelSessionIds });
       }
       case "archive": {
         if (typeof data.archived !== "boolean") throw new IdentityError("请指定归档或恢复。");
