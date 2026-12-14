@@ -1,4 +1,4 @@
-import type { Blueprint, Entry } from "./types.ts";
+import type { Agenda, Blueprint, Entry } from "./types.ts";
 
 /** User-entered dates are civil days on the computer. UTC here is only a
  * calendar calculator, so changing time zone or crossing DST can't shift a day. */
@@ -35,6 +35,14 @@ export function monthGrid(month: string) {
 
 export function calendarTitles(spec: Blueprint) {
   return spec.fields.filter(field => field.kind !== "date");
+}
+
+export function matchingAgenda(spec: Blueprint, value: Agenda) {
+  if (!spec.fields.some(f => f.kind === "date" && f.name === value.date)) return false;
+  if (value.title && !calendarTitles(spec).some(f => f.name === value.title)) return false;
+  if (!value.status) return !value.done;
+  const field = spec.fields.find(f => f.kind === "choice" && f.name === value.status);
+  return !!value.done && !!field?.choices?.includes(value.done);
 }
 
 /** Use just the configured column. Never fall back to notes or arbitrary values. */

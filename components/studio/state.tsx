@@ -25,6 +25,7 @@ export interface Prefill extends Omit<Transfer,"text"> {
 }
 export interface Draft {
   draftKey?: string;
+  restoredRevision?: number;
   id?: string;
   revision?: number;
   spec: Blueprint;

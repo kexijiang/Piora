@@ -1,16 +1,10 @@
-import type { Agenda, AgendaPage, AgendaPeriod, Blueprint, Entry, StudioApp } from "./types.ts";
-import { calendarTitle, calendarTitles, civilDate, shiftDay } from "./calendar.ts";
+import type { Agenda, AgendaPage, AgendaPeriod, Entry, StudioApp } from "./types.ts";
+import { calendarTitle, matchingAgenda, civilDate, shiftDay } from "./calendar.ts";
 import { read, unpack, type StudioDb } from "./database.ts";
 import { localDate } from "./template.ts";
 import { id, integer, object, option, requireThat, stamp, str } from "./validation.ts";
 
-export function matchingAgenda(spec: Blueprint, value: Agenda) {
-  if (!spec.fields.some(f => f.kind === "date" && f.name === value.date)) return false;
-  if (value.title && !calendarTitles(spec).some(f => f.name === value.title)) return false;
-  if (!value.status) return !value.done;
-  const field = spec.fields.find(f => f.kind === "choice" && f.name === value.status);
-  return !!value.done && !!field?.choices?.includes(value.done);
-}
+export { matchingAgenda } from "./calendar.ts";
 
 function settings(app: StudioApp, raw: unknown) {
   const data = object(raw);

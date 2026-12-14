@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useRef,useState } from "react";
 import { appIcons, modelStep, type AppIcon, type Binding, type Blueprint, type StudioApp, type Usage, type Values } from "@/lib/studio/types";
 import { parseBinding } from "@/lib/studio/validation";
 import { clean } from "@/lib/studio/rehearsal/simulate";
@@ -12,6 +12,9 @@ import { Assignments } from "./Assignments";
 import { FieldsBuilder, StepsBuilder } from "./Builder";
 import { forgetDraft, recalledDraft, rememberDraft } from "./drafts";
 import { localError } from "./labels";
+import { sameRequest,type Definition,type SuggestionBase } from "@/lib/studio/versions/compare";
+import { BeforeSave,ImpactShortcut,savingImpact } from "./versions/BeforeSave";
+import { Differences } from "./versions/Differences";
 import { post } from "./client";
 import b from "./builder.module.css";
 
@@ -104,14 +107,15 @@ export function Editor({ draft, initial, returnToDraft }: { draft: Draft; initia
   const [prompt, setPrompt] = useState(recalled?.prompt ?? initial ?? "");
   const [stored, setStored] = useState<boolean | undefined>(recalled ? true : undefined);
   const [tab, setTab] = useState<Tab>("form");
-  const [proposal, setProposal] = useState<{ spec: Blueprint; usage: Usage }>();
+  const [proposal, setProposal] = useState<{ spec: Blueprint; usage: Usage; base:SuggestionBase; sent:Definition }>();
   const [changes, setChanges] = useState<Blueprint[]>([]);
   const request = useRequest();
   const design = useRequest();
+  const impactTarget = useRef<HTMLDivElement>(null);
   const { binding, spec } = current;
   const prior = state.apps.find(a => a.id === current.id);
-  const conflict = !!prior && current.revision !== prior.revision;
-  const controlled = !!current.id && state.rules.some(r => r.enabled && r.appId === current.id);
+  const conflict = !!current.id && (!prior || prior.archived || current.revision!==prior.revision);
+  const suggestionChanged = !!proposal && !sameRequest(proposal.base,{spec,binding,prompt});
   function persist(next: Draft, text = prompt) {
     set(next);
     setStored(rememberDraft(next,text));
@@ -137,28 +141,34 @@ export function Editor({ draft, initial, returnToDraft }: { draft: Draft; initia
   const needsSources = uses(spec,"search") && !binding.sources.length;
   const chooseProject = needsProject(spec) && !binding.project;
   let issue = "";
-  try { clean(spec); parseBinding(binding); } catch (error) { issue = localError(error,c); }
-  return <div className={s.stack}>
+  let checked:Definition|undefined;
+  try {
+    const parsed=clean(spec);
+    checked={spec:parsed,binding:parseBinding(relevantRoles(parsed,binding))};
+  } catch (error) { issue = localError(error,c); }
+  const impact=prior && !conflict ? savingImpact(prior,checked,state.rules) : undefined;
+  return <div className={s.stack} inert={request.busy || undefined} aria-busy={request.busy}>
     <div className={b.head}>
       <Title title={prior ? c("编辑应用", "Edit app") : c("应用草稿", "App draft")}
-        subtitle={stored ? c("草稿暂存在当前窗口", "Draft kept in this window") : c("保存后手动运行，可另行设置自动执行。", "Save for manual use. Triggers are configured separately.")}
+        subtitle={impact ? <ImpactShortcut value={impact} target={impactTarget} /> :
+          stored ? c("草稿暂存在当前窗口", "Draft kept in this window") : c("保存后手动运行，可另行设置自动执行。", "Save for manual use. Triggers are configured separately.")}
         actions={<>
           {changes.length > 0 && <Button small variant="plain" icon="history" onClick={() => {
             persist({ ...current, spec: changes[changes.length-1] });
             setChanges(prev => prev.slice(0,-1));
           }}>{c("撤回编辑", "Undo")}</Button>}
           <Button variant="plain" disabled={request.busy} onClick={back}>{c("稍后再说", "Later")}</Button>
-          {prior && <Button onClick={() => save(true)} disabled={request.busy}>{c("另存为", "Save as new")}</Button>}
+          {current.id && <Button onClick={() => save(true)} disabled={request.busy}>{c("另存为", "Save as new")}</Button>}
           <Button variant="primary" icon="save" disabled={request.busy || conflict} onClick={() => save()} data-save-app="">
             {request.busy ? c("保存中…", "Saving…") : c("保存应用", "Save app")}
           </Button>
         </>} />
       <Problem error={request.error} />
     </div>
-    {conflict && <Notice warning>{c("应用已在别处更新。为保留两个版本，可将草稿另存为新应用。", "The app changed elsewhere. Save this draft as a new app to keep both.")}</Notice>}
-    {controlled && <Notice warning>{c("保存将暂停此应用的自动执行规则，核对后可以重新启用。", "Saving pauses this app’s triggers until you review and enable them again.")}</Notice>}
+    {conflict && <Notice warning>{c("当前应用已更新、归档或移除。可以将手头的草稿另存为新应用。", "The app changed, was archived or removed. Save your draft as a new app to keep it.")}</Notice>}
+    {prior && <BeforeSave app={prior} checked={checked} blocked={conflict} value={impact} target={impactTarget}/>}
     {current.from === "import" && <Notice warning>{c("导入只包含表单和步骤，请逐项核对工具调用与默认值。原有权限和数据不会随文件导入。", "Review all steps and defaults in this imported draft. No permissions or history were imported.")}</Notice>}
-    {current.from === "version" && <Notice>{c("正在预览历史版本。保存会生成新版本，已有记录和任务保持不变。", "Reviewing an older version. Saving creates a new version and preserves tasks and entries.")}</Notice>}
+    {current.from === "version" && <Notice>{current.restoredRevision && "v"+current.restoredRevision+" · "}{c("正在预览历史版本。保存会生成新版本，已有记录和任务保持不变。", "Reviewing an older version. Saving creates a new version and preserves tasks and entries.")}</Notice>}
     {stored === false && <Notice warning>{c("窗口存储不可用，离开前请先保存。", "Window storage is unavailable. Save before leaving.")}</Notice>}
     <details className={s.shade} open={initial ? true : undefined}>
       <summary>{c("用一句话修改应用", "Describe a change")}</summary>
@@ -175,7 +185,8 @@ export function Editor({ draft, initial, returnToDraft }: { draft: Draft; initia
               setProposal(undefined);
               void design.execute(async signal => {
                 const prior = clean(spec);
-                return post<{ spec: Blueprint; usage: Usage }>("app.design", { request: prompt, prior, binding }, signal);
+                const reply=await post<{ spec: Blueprint; usage: Usage }>("app.design", { request: prompt, prior, binding }, signal);
+                return {...reply,base:{spec,binding,prompt},sent:{spec:prior,binding}};
               }, setProposal, false);
             }}>{c("生成修改建议", "Suggest changes")}</Button>}
         </div>
@@ -183,13 +194,20 @@ export function Editor({ draft, initial, returnToDraft }: { draft: Draft; initia
         {proposal && <div className={s.box + " " + s.short}>
           <h3>{proposal.spec.title}</h3><p className={s.hint}>{proposal.spec.description}</p>
           <p>{proposal.spec.fields.map(f => f.name).join(" · ")}</p><StepsList spec={proposal.spec} expanded />
-          {checkPlan(spec)!==checkPlan(proposal.spec) && <Notice warning>{c(
+          <Differences before={proposal.sent} after={{spec:proposal.spec,binding:proposal.sent.binding}}
+            left={c("提交的原稿","Submitted draft")} right={c("模型建议","Suggestion")} label={c("对比修改建议","Compare suggestion")}/>
+          {suggestionChanged && <div role="status" data-old-suggestion="">
+            <Notice warning>{c("草稿、连接或修改要求已变。为保留新编辑，当前建议仅供查看，请重新生成。",
+              "The draft, connections or request changed. This suggestion is read-only. Generate a new one to apply changes.")}</Notice>
+          </div>}
+          {checkPlan(proposal.sent.spec)!==checkPlan(proposal.spec) && <Notice warning>{c(
             "建议改变了必做检查或所在步骤。应用后请核对命令和执行顺序。",
             "This suggestion changes required checks or their steps. Review the commands and order before saving.")}</Notice>}
           <Cost usage={proposal.usage} />
           <div className={s.row}>
             <Button onClick={() => setProposal(undefined)}>{c("保留原稿", "Keep original")}</Button>
-            <Button variant="primary" onClick={() => {
+            <Button variant="primary" disabled={suggestionChanged} onClick={() => {
+              if (suggestionChanged) return;
               change(proposal.spec); setProposal(undefined); setTab("form");
             }}>{c("应用建议", "Apply suggestion")}</Button>
           </div>

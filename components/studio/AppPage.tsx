@@ -9,6 +9,7 @@ import { freshValues, useDownload, usePageState, useRequest, useStudio, useView,
 import { engine, stamp } from "./labels";
 import { Button, Choice, Confirm, Empty, Heading, Loading, Notice, Problem, Switcher, Title, s } from "./UI";
 import { ExecutionInfo, InputFields, needsProject, uses } from "./Forms";
+import { Differences } from "./versions/Differences";
 import { TrialButton } from "./rehearsal/TrialButton";
 import { Insights } from "./Insights";
 import { Entries } from "./Entries";
@@ -96,14 +97,17 @@ function Versions({ app }: { app: StudioApp }) {
   return <div className={s.stack}>
     <Notice>{c("每次保存都会留下一个版本。恢复时先预览草稿，保存后生成新版本。", "Each save creates a version. Restore into a draft and save to create a new version.")}</Notice>
     <Problem error={error} retry={refresh} />
-    {data?.map(version => <div key={version.revision} className={s.box + " " + s.short}>
+    {data?.map(version => <div key={version.revision} data-saved-version={version.revision} className={s.box + " " + s.short}>
       <div className={s.row}>
         <h3 className={s.grow}>v{version.revision} · {version.spec.title}</h3>
         <span className={s.meta}>{stamp(version.updated,lang,true)}</span>
         {version.revision === app.revision ? <span className={s.meta}>{c("当前版本", "Current")}</span> :
           <Button small icon="history" disabled={app.archived} onClick={() => go({ view: "editor",
-            draft: { ...version, revision: app.revision, from: "version" } })}>{c("恢复为草稿", "Restore as draft")}</Button>}
+            draft: { ...version, revision: app.revision, restoredRevision:version.revision, from: "version" } })}>{c("恢复为草稿", "Restore as draft")}</Button>}
       </div>
+      {version.revision!==app.revision && <Differences before={app} after={version}
+        label={c("对照当前版本", "Compare with current")}
+        left={c("当前 ","Current ")+"v"+app.revision} right={c("历史 ","Earlier ")+"v"+version.revision}/>}
       <details><summary>{version.spec.fields.length}{c(" 个参数", " inputs")} · {version.spec.steps.length}{c(" 个步骤", " steps")}</summary>
         <p className={s.hint}>{version.spec.fields.map(f => f.name).join(" · ")}</p>
         <ExecutionInfo spec={version.spec} binding={version.binding} expanded />
