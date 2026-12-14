@@ -4,6 +4,12 @@ All notable changes to Piora are documented here. The project follows [Semantic 
 
 ## [Unreleased]
 
+## [0.7.1-beta.6] - 2026-12-15
+
+### 修复
+
+- 修复在智能体资料里更换模型后，私聊输入框仍显示旧模型的问题。正在生成的回复会按原模型完成，手动指定过模型的会话保留自己的选择。
+
 ## [0.7.1-beta.5] - 2026-12-14
 
 ### 修复
