@@ -26,7 +26,7 @@ export function exportRequest(raw: unknown): StudioSave & {extension:string} {
   const { name, text, office } = raw as { name?: unknown; text?: unknown; office?: StudioOfficeInput };
   if (typeof name !== "string" || name.length > 240) throw new Error("Invalid Studio export name");
   const extension = extname(name).slice(1).toLowerCase();
-  const stem = name.slice(0,-extension.length-1).replace(/[<>:"/\\|?*\p{Cc}]/gu,"_").replace(/^[. ]+|[. ]+$/g,"");
+  const stem = name.slice(0,-extension.length-1).replace(/[<>:"/\\|?*\p{Cc}\p{Bidi_Control}\u2028\u2029\u200b\ufeff]/gu,"_").replace(/^[. ]+|[. ]+$/g,"");
   const prefix = !stem || /^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(stem) ? "Piora-" : "";
   const filename = prefix + stem + "." + extension;
   if (office) {

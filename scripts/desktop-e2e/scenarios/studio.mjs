@@ -231,6 +231,7 @@ export const studio = {
       const data = JSON.parse(await check("写作台账.json"));
       assert.equal(data[0].values.预估稿费,"87.5");
       await button("导出应用").click();
+      await button("完整定义").click();
       await button("下载应用文件").click();
       const raw = await check("写作台账.piora.json");
       const blueprint = JSON.parse(raw);

@@ -61,7 +61,7 @@ export async function download(name: string, content: string, mime = "text/plain
 }
 function saveBlob(name:string,file:Blob) {
   const link = document.createElement("a");
-  link.download = name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_");
+  link.download = name.replace(/[<>:"/\\|?*\p{Cc}\p{Bidi_Control}\u2028\u2029\u200b\ufeff]/gu, "_");
   link.href = URL.createObjectURL(file);
   const container = document.querySelector("dialog[data-studio][open]") ?? document.body;
   link.hidden = true;

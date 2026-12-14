@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import type { AppVersion, Run, StudioApp, Values } from "@/lib/studio/types";
-import { portable } from "@/lib/studio/validation";
+import { ExportDefinition } from "./sharing/Export";
 import { post } from "./client";
 import { useLaunchInputs } from "./launch-inputs";
-import { freshValues, useDownload, usePageState, useRequest, useStudio, useView, type Page } from "./state";
+import { freshValues, usePageState, useRequest, useStudio, useView, type Page } from "./state";
 import { engine, stamp } from "./labels";
 import { Button, Choice, Confirm, Empty, Heading, Loading, Notice, Problem, Switcher, Title, s } from "./UI";
 import { ExecutionInfo, InputFields, needsProject, uses } from "./Forms";
@@ -124,7 +124,6 @@ function Versions({ app }: { app: StudioApp }) {
 }
 export function AppPage({ page }: { page: AppScreen }) {
   const { c, state, go, toast, refresh } = useStudio();
-  const download = useDownload();
   const [selected, select] = usePageState<NonNullable<AppScreen["tab"]>>("app-tab",page.tab ?? "use");
   const [exporting, setExporting] = useState(false);
   const app = state.apps.find(a => a.id === page.id);
@@ -155,12 +154,7 @@ export function AppPage({ page }: { page: AppScreen }) {
       {c("备份副本","Backup copy")} · {new Date(app.restoredAt).toLocaleString()}
       {app.archived && c(" · 目前已归档。启用后请核对项目、资料和模型。"," · Archived. Review projects, sources and models after restoring.")}
     </div>}
-    {exporting && <div className={s.shade + " " + s.short}>
-      <p className={s.hint}>{c("文件包含表单默认值和步骤文字，分享前请检查敏感信息。项目路径、授权、资料、历史记录和自动规则不随应用导出。", "The file includes defaults and step text. Review for sensitive content before sharing. It excludes project bindings, permissions, sources, history and triggers.")}</p>
-      <div className={s.row}><Button small icon="download" onClick={() => {
-        download(app.spec.title + ".piora.json", portable(app.spec), "application/json"); setExporting(false);
-      }}>{c("下载应用文件", "Download app file")}</Button></div>
-    </div>}
+    {exporting && <ExportDefinition key={app.id + ":" + app.revision} original={app.spec} close={() => setExporting(false)} />}
     <div className={s.row}>
       <Switcher label={c("应用视图", "App view")} value={tab} onChange={select} items={[
         ...(!app.archived ? [[ "use", c("运行", "Run") ] as const] : []),

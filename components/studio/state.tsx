@@ -30,7 +30,7 @@ export interface Draft {
   revision?: number;
   spec: Blueprint;
   binding: Binding;
-  from?: "import" | "chat" | "version" | "model" | "template";
+  from?: "import" | "copy" | "chat" | "version" | "model" | "template";
 }
 export type Page =
   | { view: Section; sourceIds?: string[] }

@@ -17,6 +17,7 @@ import { localError } from "./labels";
 import { sameRequest,type Definition,type SuggestionBase } from "@/lib/studio/versions/compare";
 import { BeforeSave,ImpactShortcut,savingImpact } from "./versions/BeforeSave";
 import { Differences } from "./versions/Differences";
+import { ImportReview } from "./sharing/Review";
 import { post } from "./client";
 import b from "./builder.module.css";
 
@@ -170,7 +171,7 @@ export function Editor({ draft, initial, returnToDraft }: { draft: Draft; initia
     </div>
     {conflict && <Notice warning>{c("当前应用已更新、归档或移除。可以将手头的草稿另存为新应用。", "The app changed, was archived or removed. Save your draft as a new app to keep it.")}</Notice>}
     {prior && <BeforeSave app={prior} checked={checked} blocked={conflict} value={impact} target={impactTarget}/>}
-    {current.from === "import" && <Notice warning>{c("导入只包含表单和步骤，请逐项核对工具调用与默认值。原有权限和数据不会随文件导入。", "Review all steps and defaults in this imported draft. No permissions or history were imported.")}</Notice>}
+    {(current.from === "import" || current.from === "copy") && <ImportReview spec={spec} copied={current.from === "copy"} />}
     {current.from === "version" && <Notice>{current.restoredRevision && "v"+current.restoredRevision+" · "}{c("正在预览历史版本。保存会生成新版本，已有记录和任务保持不变。", "Reviewing an older version. Saving creates a new version and preserves tasks and entries.")}</Notice>}
     {stored === false && <Notice warning>{c("窗口存储不可用，离开前请先保存。", "Window storage is unavailable. Save before leaving.")}</Notice>}
     <details className={s.shade} open={initial ? true : undefined}>

@@ -1,0 +1,17 @@
+.options, .raw { min-width: 0; }
+.options > div, .raw pre, .findings {
+  max-height: min(36vh, 340px);
+  overflow: auto;
+}
+.options > div { padding: 6px; }
+.value { white-space: pre-wrap; overflow-wrap: anywhere; }
+.findings { padding-inline-start: 1.4em; }
+.findings + p { margin-top: 6px; }
+.raw pre {
+  padding: 12px;
+  background: var(--studio-soft);
+  border-radius: var(--studio-card);
+  color: var(--text);
+  unicode-bidi: isolate;
+}
+.findings:focus-visible, .raw pre:focus-visible { outline: var(--studio-focus); outline-offset: 2px; }
