@@ -13,10 +13,22 @@
 }
 .window::backdrop { background-color: transparent; }
 .frame {
+  --text-muted: var(--studio-muted);
+  --text-dim: var(--studio-hint);
   display: flex;
   flex-direction: column;
   height: 100%;
   container: studio / inline-size;
+}
+:global(html[data-theme="anime-magic"]) .frame {
+  --btn-primary-bg: #7057cb;
+}
+/* Keep white text on the saturated dark themes readable while hovering.
+   Derive the rollover from the resting color to preserve the theme hue. */
+:global(html[data-theme="anime-magic"]) .frame,
+:global(html[data-theme="anime-neon"]) .frame,
+:global(html[data-theme="anime-star"]) .frame {
+  --btn-primary-bg-hover: color-mix(in srgb, var(--btn-primary-bg) 86%, #000);
 }
 .header {
   display: grid;

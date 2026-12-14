@@ -1,8 +1,12 @@
 .root {
-  --studio-good: color-mix(in srgb, #07977b 77%, var(--text));
-  --studio-caution: color-mix(in srgb, var(--status-attention) 60%, var(--text));
-  --studio-bad: color-mix(in srgb, var(--status-failed) 78%, var(--text));
-  --studio-blue: color-mix(in srgb, var(--accent) 82%, var(--text));
+  /* Resolve the theme's inherited ink here, before the inner frame uses
+     the adjusted values on small labels and lightly tinted surfaces. */
+  --studio-muted: color-mix(in srgb, var(--text-muted) 83%, var(--text));
+  --studio-hint: color-mix(in srgb, var(--text-dim) 81%, var(--text));
+  --studio-good: color-mix(in srgb, #07977b 62%, var(--text));
+  --studio-caution: color-mix(in srgb, var(--status-attention) 47%, var(--text));
+  --studio-bad: color-mix(in srgb, var(--status-failed) 61%, var(--text));
+  --studio-blue: color-mix(in srgb, var(--accent) 64%, var(--text));
   --studio-card: var(--radius-panel, 12px);
   --studio-soft: color-mix(in srgb, var(--bg-panel) 78%, var(--bg));
   --studio-focus: 2px solid var(--focus-ring);

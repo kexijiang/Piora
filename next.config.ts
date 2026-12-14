@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 import { readFileSync } from "fs";
 import { join } from "path";
-import { developmentFilesystemCache } from "./scripts/development-filesystem-cache.mjs";
+import { developmentFilesystemCache, lazyClientCompilation } from "./scripts/development-filesystem-cache.mjs";
 
 const { version } = JSON.parse(readFileSync(join(__dirname, "package.json"), "utf8")) as { version: string };
 const deploymentId = `piora-${version.replace(/[^A-Za-z0-9_-]/g, "-")}`;
@@ -36,7 +36,7 @@ const nextConfig: NextConfig = {
       ? { agentUpgrade: false as const } : {}),
     turbopackFileSystemCacheForDev: developmentFilesystemCache(),
     proxyClientMaxBodySize: 101 * 1024 * 1024,
-    turbopackLazyDynamicImports: true,
+    turbopackLazyDynamicImports: lazyClientCompilation(),
     turbopackLazyDynamicImportsSSR: true,
   },
   turbopack: {

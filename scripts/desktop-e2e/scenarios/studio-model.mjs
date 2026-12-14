@@ -22,11 +22,14 @@ export const studioModel = {
   async run(context) {
     const { step, page, waitUntil } = context;
     await page.evaluate(() => {
+      localStorage.setItem("pi-locale","zh-CN");
       localStorage.setItem("piora-input-prediction-v2",JSON.stringify({enabled:false,model:null,timeoutMs:30000,maxCharacters:50,prompt:""}));
       localStorage.setItem("piora-reply-suggestions-settings-v1",JSON.stringify({version:1,enabled:false,model:null,systemPrompt:"Suggestions disabled for the test."}));
     });
     await context.reload();
+    const documentStart=await page.evaluate(()=>performance.timeOrigin);
     const board = await studioPage(context);
+    assert.equal(await page.evaluate(()=>performance.timeOrigin),documentStart,"opening Studio reloaded the window");
     const { dialog, section, fill, capture, button, api, action } = board;
     const verify = () => assert.deepEqual(provider.failures,[]);
     const calls = kind => provider.calls.filter(r => r.kind === kind);
@@ -263,6 +266,7 @@ export const studioModel = {
       assert.ok(!JSON.stringify(ledger).includes("春水谣"));
       await dialog().locator("[data-usage-totals]").getByText("1,500",{exact:true}).waitFor();
       await capture("09-usage");
+      assert.equal(await page.evaluate(()=>performance.timeOrigin),documentStart,"desktop reloaded during the model workflow");
       await writeFile(join(context.directory,"verified-usage.json"),JSON.stringify(ledger,null,2));
       verify();
     });

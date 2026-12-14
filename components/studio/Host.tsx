@@ -1,11 +1,12 @@
 "use client";
 
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import type { Command } from "@/lib/commands";
 import { useI18n } from "@/hooks/useI18n";
 import { AliIcon } from "../AliIcon";
 import { getStudio } from "./client";
 import { OPEN, openStudio, type Entrance } from "./events";
+import { Opening, interruptedSection } from "./Opening";
 import type { HostProps } from "./state";
 
 type Visit = { request: Entrance | null; id: number; chat?: string };
@@ -14,13 +15,15 @@ type Visit = { request: Entrance | null; id: number; chat?: string };
  * entrance always gets a fresh route. A late jump cannot park its successor. */
 export function useStudioEntrance(startInStudio = false, setSettingsOpen?: (open: boolean) => void) {
   const [visit, set] = useState<Visit>({ request:startInStudio ? {} : null,id:0 });
-  useEffect(() => {
+  useLayoutEffect(() => {
     const show = (event: Event) => {
       setSettingsOpen?.(false);
       const request=(event as CustomEvent<Entrance>).detail;
       set(prev=>({request,id:prev.id+1}));
     };
     window.addEventListener(OPEN, show);
+    const section = interruptedSection();
+    if (section) openStudio({section});
     return () => window.removeEventListener(OPEN, show);
   }, [setSettingsOpen]);
   function update(change: Partial<Visit>) {
@@ -44,9 +47,9 @@ export function ResumeStudio({ resume }: { resume:()=>void }) {
 const Studio = lazy(() => import("./Studio"));
 export function StudioHost(props: HostProps) {
   const { locale } = useI18n();
-  return <Suspense fallback={<div role="status" style={{ position: "fixed", inset: "45% auto auto 48%", zIndex: 200, color: "var(--text-muted)" }}>
-    {locale === "zh-CN" ? "正在打开工作室…" : "Opening Studio…"}
-  </div>}><Studio {...props} /></Suspense>;
+  return <Suspense fallback={<Opening request={props.request} close={props.close} zh={locale === "zh-CN"} />}>
+    <Studio {...props} />
+  </Suspense>;
 }
 
 type Launcher = { id: string; title: string };

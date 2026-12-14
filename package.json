@@ -215,6 +215,7 @@
     "@types/turndown": "^5.0.6",
     "@types/ws": "^8.18.2",
     "@types/yauzl": "3.4.0",
+    "axe-core": "4.11.1",
     "eslint": "^10.13.0",
     "eslint-config-next": "16.5.1",
     "eslint-plugin-react-hooks": "^7.1.1",

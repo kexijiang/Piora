@@ -34,6 +34,11 @@ export async function studioPage(context) {
     const sizes = await dialog().locator("main").evaluate(el => [el.scrollWidth,el.clientWidth]);
     await page.screenshot({ path:join(context.directory,name+".png"),animations:"disabled",timeout:10000 });
     assert.ok(sizes[0] <= sizes[1] + 1, name + " horizontal overflow " + JSON.stringify(sizes));
+    const check=process.env.PIORA_STUDIO_A11Y;
+    if (check==="strict" || check==="report") {
+      const { checkStudioAccess }=await import("../studio-accessibility.mjs");
+      await checkStudioAccess(page,context.directory,name,check==="strict");
+    }
   };
   const api = async (view = "") => page.evaluate(async suffix => {
     const result = await fetch("/api/studio" + suffix, { cache:"no-store" });

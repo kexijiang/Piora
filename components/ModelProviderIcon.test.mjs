@@ -15,6 +15,8 @@ test("a cold provider glyph cannot suspend the surrounding application", () => {
     React.createElement("main", null, "APP_CONTENT", React.createElement(ModelProviderIcon, { provider: "qwen", modelId: "qwen3" }))));
   assert.match(html, /APP_CONTENT/);
   assert.doesNotMatch(html, /WHOLE_APP_BLANK/);
+  assert.match(html, /<svg\b/);
+  assert.match(html, /data-model-brand="qwen"/);
 });
 
 test("resolves the actual model family before a custom gateway provider", () => {

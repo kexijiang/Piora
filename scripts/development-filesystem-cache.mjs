@@ -6,3 +6,10 @@ export function developmentFilesystemCache(platform = process.platform, preferen
   if (preference === "0") return false;
   return platform !== "win32";
 }
+
+// In the Windows desktop dev shell, compiling a client import for the first
+// time can emit a Turbopack restart and reload the active window. Prepare
+// those chunks at startup. Loading them in the renderer remains on demand.
+export function lazyClientCompilation(platform = process.platform, env = process.env) {
+  return !(env.NODE_ENV === "development" && platform === "win32" && env.PIORA_DESKTOP_NETWORK_IPC === "1");
+}

@@ -4,8 +4,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { translateMessage } from "@/lib/i18n/format";
 import type { Locale, LocalePlugin, TranslationParams } from "@/lib/i18n/types";
 import { zhCNLocale } from "@/lib/i18n/messages/zh-CN";
+import { beginEnglishSwitch, clearEnglishSwitch, localeStorageKey, persistLocale, resumeEnglishSwitch } from "@/lib/i18n/locale-switch";
 
-const LOCALE_STORAGE_KEY = "pi-locale";
 const defaultLocale: Locale = "zh-CN";
 
 interface I18nContextValue {
@@ -44,7 +44,7 @@ function resolveBrowserLocale(languages: readonly string[]): Locale {
 
 function readInitialLocale(): Locale {
   try {
-    const stored = window.localStorage.getItem(LOCALE_STORAGE_KEY);
+    const stored = window.localStorage.getItem(localeStorageKey);
     if (stored === "en" || stored === "zh-CN") return stored;
   } catch {
     // 隐私模式或存储不可用时继续使用浏览器语言。
@@ -66,7 +66,8 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   const localeRequestRef = useRef(0);
 
   useEffect(() => {
-    const next = readInitialLocale();
+    const resuming = resumeEnglishSwitch();
+    const next = resuming ? "en" : readInitialLocale();
     const requestId = ++localeRequestRef.current;
     let cancelled = false;
     const hydrateLocale = async () => {
@@ -78,12 +79,14 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
         }
       } catch {
         if (!cancelled && localeRequestRef.current === requestId) {
+          if (resuming) clearEnglishSwitch();
           document.documentElement.lang = defaultLocale;
           setHydrated(true);
         }
         return;
       }
       if (cancelled || localeRequestRef.current !== requestId) return;
+      if (resuming) persistLocale(next);
       setLocaleState(next);
       document.documentElement.lang = next;
       setHydrated(true);
@@ -95,6 +98,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   const setLocale = useCallback((next: Locale) => {
     if (next !== "en" && next !== "zh-CN") return;
     const requestId = ++localeRequestRef.current;
+    if (next === "en") beginEnglishSwitch();
     const applyLocale = async () => {
       try {
         if (next === "en") {
@@ -103,17 +107,14 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
           setMessages((current) => current.en ? current : { ...current, en: plugin.messages });
         }
       } catch {
+        if (localeRequestRef.current === requestId) clearEnglishSwitch();
         return;
       }
       if (localeRequestRef.current !== requestId) return;
       setLocaleState(next);
       setHydrated(true);
       document.documentElement.lang = next;
-      try {
-        window.localStorage.setItem(LOCALE_STORAGE_KEY, next);
-      } catch {
-        // 存储失败不影响当前页面内的语言切换。
-      }
+      persistLocale(next);
     };
     void applyLocale();
   }, []);
@@ -127,7 +128,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const sync = (event: StorageEvent) => {
-      if (event.key === LOCALE_STORAGE_KEY && (event.newValue === "en" || event.newValue === "zh-CN")) setLocale(event.newValue);
+      if (event.key === localeStorageKey && (event.newValue === "en" || event.newValue === "zh-CN")) setLocale(event.newValue);
     };
     window.addEventListener("storage", sync); return () => window.removeEventListener("storage", sync);
   }, [setLocale]);

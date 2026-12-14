@@ -32,6 +32,7 @@ import { workspaceAppearance } from './desktop-e2e/scenarios/workspace-appearanc
 import { trashRestore } from './desktop-e2e/scenarios/trash-restore.mjs';
 import { activityView } from './desktop-e2e/scenarios/activity-view.mjs';
 import { studio, studioAndroid, studioAndroidPicker } from './desktop-e2e/scenarios/studio.mjs';
+import { studioThemes } from './desktop-e2e/scenarios/studio-themes.mjs';
 import { studioFind } from './desktop-e2e/scenarios/studio-find.mjs';
 import { studioDraft } from './desktop-e2e/scenarios/studio-draft.mjs';
 import { studioExcerpts } from './desktop-e2e/scenarios/studio-excerpts.mjs';
@@ -59,7 +60,7 @@ import { studioHandoff } from './desktop-e2e/scenarios/studio-handoff.mjs';
 const scenarios = [sendPredictionNavigation, companionScaling, settingsTheme, stopShell, stopBash, desktopExtensions, browserHome, browserPersistence, browserMenu, browserMenuNative, browserMenuAppearance, browserLogin, browserUpload, browserSettings, harmonyMirror, companionPanel, harmonyLogs, planGoal, usageDashboard, identityAgents, subagents, subagentsReal, chatContextMenu, chatHistoryFull, workspaceIssueFixes, worktreeChatLayout];
 
 scenarios.push(browserSessionNavigation, workspaceAppearance, trashRestore, activityView, chatTimelineNavigation, speechManualImport, intelligentUi);
-scenarios.push(studio, studioAndroid, studioAndroidPicker, studioFlow, studioFolder, studioExcerpts, studioDraft, studioFind, studioModel, studioInterface, studioData, studioDocuments, studioTable, studioStart, studioOnboard, studioInsight, studioExtract, studioConsent, studioQuestions, studioReading, studioBatch, studioPhoneCalendar, studioAndroidCalendar, studioHandoff, studioCalendar, studioRelay, studioCollect);
+scenarios.push(studio, studioAndroid, studioAndroidPicker, studioFlow, studioFolder, studioExcerpts, studioDraft, studioThemes, studioFind, studioModel, studioInterface, studioData, studioDocuments, studioTable, studioStart, studioOnboard, studioInsight, studioExtract, studioConsent, studioQuestions, studioReading, studioBatch, studioPhoneCalendar, studioAndroidCalendar, studioHandoff, studioCalendar, studioRelay, studioCollect);
 
 export function parseOptions(args) {
   const options = { scenario: 'settings-theme' };

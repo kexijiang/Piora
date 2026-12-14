@@ -1,54 +1,65 @@
 "use client";
 
 import dynamic from "next/dynamic";
-// This glyph is also the Suspense fallback. It must be available synchronously.
-import ModelScopeIcon from "@lobehub/icons/es/ModelScope/components/Mono";
 import { Suspense, type ComponentType, type CSSProperties } from "react";
 
 type IconProps = { size?: number | string; style?: CSSProperties };
 type IconComponent = ComponentType<IconProps>;
 
+// Both the dynamic loader and the outer Suspense boundary must be able to
+// paint before a brand chunk arrives. The placeholder itself cannot suspend.
+function ProviderPlaceholder() {
+  return (
+    <svg data-model-placeholder="" style={{ width: "var(--provider-glyph-size)", height: "var(--provider-glyph-size)" }}
+      viewBox="0 0 16 16" fill="none"
+      stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round">
+      <path d="m8 1.5 6.5 3.6L8 8.7 1.5 5.1 8 1.5Zm-6.5 7L8 12.1l6.5-3.6M1.5 11.6 8 15l6.5-3.4" />
+    </svg>
+  );
+}
+
 // Each provider glyph is its own chunk. The composer normally needs one brand;
 // eagerly importing the whole catalog made every session pay for dozens of SVG
 // component trees before the model picker was opened.
-const AnthropicIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Anthropic/components/Mono"));
-const AntGroupColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/AntGroup/components/Color"));
-const AwsColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Aws/components/Color"));
-const AzureColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Azure/components/Color"));
-const BaiduColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Baidu/components/Color"));
-const CerebrasColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Cerebras/components/Color"));
-const CloudflareColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Cloudflare/components/Color"));
-const CohereColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Cohere/components/Color"));
-const DeepSeekColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/DeepSeek/components/Color"));
-const DoubaoColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Doubao/components/Color"));
-const FireworksColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Fireworks/components/Color"));
-const GithubCopilotIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/GithubCopilot/components/Mono"));
-const GoogleColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Google/components/Color"));
-const GrokIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Grok/components/Mono"));
-const GroqIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Groq/components/Mono"));
-const HuggingFaceColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/HuggingFace/components/Color"));
-const KimiColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Kimi/components/Color"));
-const MetaColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Meta/components/Color"));
-const MinimaxColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Minimax/components/Color"));
-const MistralColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Mistral/components/Color"));
-const MoonshotIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Moonshot/components/Mono"));
-const NvidiaColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Nvidia/components/Color"));
-const OllamaIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Ollama/components/Mono"));
-const OpenAIIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/OpenAI/components/Mono"));
-const OpenCodeIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/OpenCode/components/Mono"));
-const OpenRouterIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/OpenRouter/components/Mono"));
-const PerplexityColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Perplexity/components/Color"));
-const QwenColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Qwen/components/Color"));
-const SiliconCloudColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/SiliconCloud/components/Color"));
-const StepfunIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Stepfun/components/Mono"));
-const TencentCloudColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/TencentCloud/components/Color"));
-const TogetherColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Together/components/Color"));
-const VercelIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Vercel/components/Mono"));
-const XAIIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/XAI/components/Mono"));
-const XiaomiMiMoIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/XiaomiMiMo/components/Mono"));
-const YiColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Yi/components/Color"));
-const ZAIIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/ZAI/components/Mono"));
-const ZhipuColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Zhipu/components/Color"));
+const AnthropicIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Anthropic/components/Mono"), { loading: ProviderPlaceholder });
+const AntGroupColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/AntGroup/components/Color"), { loading: ProviderPlaceholder });
+const AwsColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Aws/components/Color"), { loading: ProviderPlaceholder });
+const AzureColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Azure/components/Color"), { loading: ProviderPlaceholder });
+const BaiduColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Baidu/components/Color"), { loading: ProviderPlaceholder });
+const CerebrasColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Cerebras/components/Color"), { loading: ProviderPlaceholder });
+const CloudflareColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Cloudflare/components/Color"), { loading: ProviderPlaceholder });
+const CohereColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Cohere/components/Color"), { loading: ProviderPlaceholder });
+const DeepSeekColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/DeepSeek/components/Color"), { loading: ProviderPlaceholder });
+const DoubaoColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Doubao/components/Color"), { loading: ProviderPlaceholder });
+const FireworksColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Fireworks/components/Color"), { loading: ProviderPlaceholder });
+const GithubCopilotIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/GithubCopilot/components/Mono"), { loading: ProviderPlaceholder });
+const GoogleColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Google/components/Color"), { loading: ProviderPlaceholder });
+const GrokIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Grok/components/Mono"), { loading: ProviderPlaceholder });
+const GroqIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Groq/components/Mono"), { loading: ProviderPlaceholder });
+const HuggingFaceColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/HuggingFace/components/Color"), { loading: ProviderPlaceholder });
+const KimiColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Kimi/components/Color"), { loading: ProviderPlaceholder });
+const MetaColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Meta/components/Color"), { loading: ProviderPlaceholder });
+const MinimaxColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Minimax/components/Color"), { loading: ProviderPlaceholder });
+const MistralColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Mistral/components/Color"), { loading: ProviderPlaceholder });
+const ModelScopeIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/ModelScope/components/Mono"), { loading: ProviderPlaceholder });
+const MoonshotIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Moonshot/components/Mono"), { loading: ProviderPlaceholder });
+const NvidiaColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Nvidia/components/Color"), { loading: ProviderPlaceholder });
+const OllamaIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Ollama/components/Mono"), { loading: ProviderPlaceholder });
+const OpenAIIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/OpenAI/components/Mono"), { loading: ProviderPlaceholder });
+const OpenCodeIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/OpenCode/components/Mono"), { loading: ProviderPlaceholder });
+const OpenRouterIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/OpenRouter/components/Mono"), { loading: ProviderPlaceholder });
+const PerplexityColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Perplexity/components/Color"), { loading: ProviderPlaceholder });
+const QwenColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Qwen/components/Color"), { loading: ProviderPlaceholder });
+const SiliconCloudColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/SiliconCloud/components/Color"), { loading: ProviderPlaceholder });
+const StepfunIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Stepfun/components/Mono"), { loading: ProviderPlaceholder });
+const TencentCloudColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/TencentCloud/components/Color"), { loading: ProviderPlaceholder });
+const TogetherColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Together/components/Color"), { loading: ProviderPlaceholder });
+const VercelIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Vercel/components/Mono"), { loading: ProviderPlaceholder });
+const XAIIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/XAI/components/Mono"), { loading: ProviderPlaceholder });
+const XiaomiMiMoIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/XiaomiMiMo/components/Mono"), { loading: ProviderPlaceholder });
+const YiColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Yi/components/Color"), { loading: ProviderPlaceholder });
+const ZAIIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/ZAI/components/Mono"), { loading: ProviderPlaceholder });
+const ZhipuColorIcon = dynamic<IconProps>(() => import("@lobehub/icons/es/Zhipu/components/Color"), { loading: ProviderPlaceholder });
 type ModelBrand = keyof typeof MODEL_BRAND_ICONS | "custom";
 
 const MODEL_BRAND_ICONS = {
@@ -228,6 +239,7 @@ export function ModelProviderIcon({
       className={className}
       data-model-brand={brand}
       style={{
+        "--provider-glyph-size": iconSize + "px",
         width: size,
         height: size,
         display: "inline-flex",
@@ -240,11 +252,11 @@ export function ModelProviderIcon({
           : undefined,
         color: brand === "custom" ? "var(--accent)" : "currentColor",
         ...style,
-      }}
+      } as CSSProperties}
     >
       {/* A first-use provider chunk must suspend only this fixed-size glyph,
           never Home's Suspense boundary (which would hide the entire app). */}
-      <Suspense fallback={<ModelScopeIcon size={iconSize} />}>
+      <Suspense fallback={<ProviderPlaceholder />}>
         <iconDefinition.Icon
           size={iconSize}
           style={iconDefinition.hasColor ? undefined : { color: "currentColor" }}
