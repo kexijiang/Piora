@@ -9,6 +9,7 @@ import { useRead, useStudio, useView } from "./state";
 import { Button, Choice, Notice, Problem, SearchBox, s } from "./UI";
 import { fieldName, stamp, stepLabel, steps } from "./labels";
 import { query } from "./client";
+import { Verification } from "./verification/Verification";
 import { ConditionLine } from "./Condition";
 
 type FieldProps = { field: Field; value: string; onChange: (value: string) => void; required?: boolean; preview?: boolean };
@@ -172,6 +173,7 @@ export function StepsList({ spec, expanded, showText = true, values }: { spec: B
         <span className={s.meta}>{stepLabel(step.kind,c)}</span>
       </div>
       {step.when && <ConditionLine spec={spec} index={index} values={values} />}
+      <Verification commands={step.checks} />
       {showText && !!(step.text || step.contains) && <div className={s.hint} style={{ margin: "6px 0 0 22px" }}>
         {expanded ? <pre>{step.text}</pre> : <details><summary>{c("查看内容", "Details")}</summary><pre>{step.text}</pre></details>}
         {step.contains && <p>{c("应包含 ", "Must contain ")}{step.contains}</p>}

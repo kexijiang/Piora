@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { canStart, dispatchable } from "./batches/gate.ts";
 import { requireSources } from "./library.ts";
+import { verified } from "./verification/checks.ts";
 import { appVersion, recordStep } from "./catalog.ts";
 import { matches } from "./conditions.ts";
 import { enqueueResults, reviewResult } from "./relay.ts";
@@ -139,7 +140,7 @@ export function linkSession(db: StudioDb, key: string, owner: string, session: {
   persist(db, run, now, owner);
 }
 
-export interface StepResult extends Pick<Attempt, "output" | "proofs" | "usage" | "error" | "citations"> {
+export interface StepResult extends Pick<Attempt, "output" | "proofs" | "usage" | "error" | "citations" | "verification"> {
   wait?: boolean;
   unknown?: boolean;
 }
@@ -157,6 +158,15 @@ export function finish(db: StudioDb, key: string, owner: string, result: StepRes
   attempt.proofs = result.proofs.slice(0, 40);
   if (result.citations) attempt.citations = result.citations;
   if (result.usage) attempt.usage = result.usage;
+  const step=run.app.spec.steps[run.cursor];
+  if (step.kind==="agent" && step.checks?.length) {
+    if (result.verification) attempt.verification=result.verification;
+    // Fail closed at the durable checkpoint, even for a worker that never
+    // reported verification. Do not lose an underlying error or interruption.
+    if (!result.error && !result.unknown && (result.wait || !verified(step.checks,result.verification))) {
+      result={...result,error:"verificationRequired"};
+    }
+  }
   if (result.error || result.unknown) {
     run.state = attempt.state = result.unknown ? "interrupted" : "failed";
     attempt.error = result.error?.slice(0, 2000) || "interrupted";

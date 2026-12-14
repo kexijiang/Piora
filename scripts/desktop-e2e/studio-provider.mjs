@@ -178,6 +178,23 @@ export async function studioProvider({ paths, registerCleanup, report },project)
           assert.equal(calls.filter(c=>c.kind==="pending-review").length,1);
           tool="node --test proof.test.mjs\nnode consent-marker.mjs";
         }
+      } else if (tools.includes("powershell") && messages.includes("按项目指南复测")) {
+        assert.match(messages,/用户要求用以下检查命令结束这个步骤/);
+        assert.match(messages,/node --test proof\.test\.mjs/);
+        if (last.role==="tool") {
+          const failed=calls.filter(c=>c.kind==="verify-tool").length===1;
+          row.kind=failed ? "verify-failed" : "verify-ok";
+          assert.match(prompt,/STUDIO_REAL_TEST_OK/);
+          if (failed) assert.match(prompt,/Command exited with code 1/);
+          else assert.doesNotMatch(prompt,/Command exited with code|not ok/);
+          content=failed ? "检查返回异常，请核对指南版本。" : "指南版本一致，已完成复测。";
+        } else if (!calls.some(c=>c.kind==="verify-claim")) {
+          row.kind="verify-claim";
+          content="已通过全部测试。";
+        } else {
+          row.kind="verify-tool";
+          tool=true;
+        }
       } else if (tools.includes("powershell") && messages.includes("STUDIO_PROOF")) {
         if (last.role === "tool") {
           row.kind = "terminal-result";

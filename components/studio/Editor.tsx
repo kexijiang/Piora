@@ -88,6 +88,9 @@ function Preview({ spec }: { spec: Blueprint }) {
   </div>;
 }
 
+function checkPlan(spec: Blueprint) {
+  return JSON.stringify(spec.steps.flatMap((step,i)=>step.checks?.length ? [[i,step.title,step.checks]] : []));
+}
 function clean(spec: Blueprint) {
   return parseSpec({ ...spec, fields: spec.fields.map(f => ({
     ...f, choices: f.choices?.map(v => v.trim()).filter(Boolean),
@@ -180,6 +183,9 @@ export function Editor({ draft, initial, returnToDraft }: { draft: Draft; initia
         {proposal && <div className={s.box + " " + s.short}>
           <h3>{proposal.spec.title}</h3><p className={s.hint}>{proposal.spec.description}</p>
           <p>{proposal.spec.fields.map(f => f.name).join(" · ")}</p><StepsList spec={proposal.spec} expanded />
+          {checkPlan(spec)!==checkPlan(proposal.spec) && <Notice warning>{c(
+            "建议改变了必做检查或所在步骤。应用后请核对命令和执行顺序。",
+            "This suggestion changes required checks or their steps. Review the commands and order before saving.")}</Notice>}
           <Cost usage={proposal.usage} />
           <div className={s.row}>
             <Button onClick={() => setProposal(undefined)}>{c("保留原稿", "Keep original")}</Button>

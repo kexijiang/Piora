@@ -55,6 +55,11 @@ export function engine(spec: Blueprint, c: Copy) {
 }
 
 const codes: Record<string, [string, string]> = {
+  invalidChecks:["请为智能体选择 1 到 4 条检查命令。","Choose one to four checks for an agent step."],
+  invalidCheck:["请选择常用命令，或填写一条支持的检查命令。","Choose a preset or specify one supported check."],
+  conditionalChecks:["必做检查不能设置跳过条件。","Required checks cannot be conditional."],
+  duplicateCheck:["同一步内的检查命令不能重复。","Choose distinct commands for this step."],
+  verificationRequired:["未通过必做检查，后续步骤已停止。请核对命令和执行会话。","Required checks were not verified. Later steps are on hold. Review the commands and session."],
   findEntryMissing: ["这条记录已移除或与当前任务不符，请在表格中核对。","This entry was removed or no longer matches the task. Check the table."],
   findScope: ["查找范围有变化，请刷新后重新选择。","The scope changed. Refresh and choose again."],
   batchInvalid:["请选择 1 至 20 条不同的记录并检查每个输入栏。","Select 1–20 distinct records and check each mapped input."],

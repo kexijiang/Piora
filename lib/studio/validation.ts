@@ -1,5 +1,6 @@
 import { appIcons, comparisons, fieldTypes, stepTypes, type Binding, type Blueprint, type Condition, type Field, type Step, type Values } from "./types.ts";
 import { needsValue, numericCondition, decimal } from "./conditions.ts";
+import { checkLimit, checkedCommand } from "./verification/checks.ts";
 
 export class StudioError extends Error {
   readonly status: number;
@@ -97,6 +98,17 @@ export function parseSpec(value: unknown): Blueprint {
     const step: Step = { kind, title: str(s.title, 100).trim(), text: str(s.text, 10000, !["record", "harmony"].includes(kind)) };
     if (kind === "check" && s.contains) step.contains = str(s.contains, 500);
     if (kind === "calculate" && s.column) step.column = parseField({ name: s.column, kind: "number" }).name;
+    if (s.checks !== undefined) {
+      requireThat(kind==="agent" && Array.isArray(s.checks) && s.checks.length>0 && s.checks.length<=checkLimit,"invalidChecks");
+      requireThat(s.when===undefined,"conditionalChecks");
+      const checks=Array.from(s.checks,value=>{
+        const command=checkedCommand(value);
+        requireThat(command,"invalidCheck");
+        return command;
+      });
+      requireThat(new Set(checks).size===checks.length,"duplicateCheck");
+      step.checks=checks;
+    }
     if (s.when !== undefined) step.when = parseCondition(s.when);
     if ((kind === "prompt" || kind === "agent") && s.role) step.role = roleName(s.role);
     return step;
@@ -166,11 +178,15 @@ export function parseBinding(value: unknown): Binding {
 }
 export function parsePortable(raw: unknown): Blueprint {
   const data = object(raw);
-  requireThat(data.format === "piora.app" && data.version === 1, "Unsupported Piora app file");
-  return parseSpec(data.spec);
+  requireThat(data.format === "piora.app" && (data.version === 1 || data.version === 2), "Unsupported Piora app file");
+  const spec=parseSpec(data.spec);
+  requireThat(data.version===2 || !spec.steps.some(step=>step.checks),"Unsupported Piora app file");
+  return spec;
 }
 export function portable(spec: Blueprint): string {
-  return JSON.stringify({ format: "piora.app", version: 1, spec: parseSpec(spec) }, null, 2);
+  // Older readers must not silently discard a required verification step.
+  const safe=parseSpec(spec);
+  return JSON.stringify({ format: "piora.app", version: safe.steps.some(step=>step.checks) ? 2 : 1, spec: safe }, null, 2);
 }
 export function stamp(value: unknown, expected: number): void {
   requireThat(value === expected, "Changed elsewhere. Refresh and try again.", 409);

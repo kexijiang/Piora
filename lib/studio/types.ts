@@ -28,6 +28,8 @@ export interface Step {
   title: string;
   /** Template. For check steps this is a relative file path. */
   text: string;
+  /** Required final foreground checks in the admitted agent session. */
+  checks?: string[];
   /** Optional literal substring in the checked file. */
   contains?: string;
   /** Optional named numeric column evaluated from form fields before a record is saved. */
@@ -181,6 +183,7 @@ export interface UsageReport {
   latest: (Usage & {kind:UsageKind;at:number;runId?:string;appId?:string;index?:number})[];
 }
 export interface Attempt {
+  verification?: import("./verification/checks.ts").Verification;
   index: number;
   state: "running" | "waiting" | "done" | "failed" | "interrupted" | "cancelled" | "skipped";
   started: number;

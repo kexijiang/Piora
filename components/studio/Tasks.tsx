@@ -7,10 +7,13 @@ import { organizeWork } from "@/lib/studio/attention";
 import { modelStep, needsAttention, terminal, type Attempt, type Control, type Proof, type Run, type RunDetail as Task, type RunSummary, type TableOrigin } from "@/lib/studio/types";
 import { AliIcon } from "../AliIcon";
 import { post } from "./client";
-import { useDownload, usePageState, useRequest, useStudio, useView, type Copy } from "./state";
+import { useDownload, usePageState, useRequest, useStudio, useView } from "./state";
 import { Quote } from "./Quote";
 import { relayLabel, ReviewRelay } from "./Relay";
 import { ContinueWith, RelatedTasks } from "./Handoff";
+import { Verification } from "./verification/Verification";
+import { modelDisclaimer } from "./verification/summary";
+import { timeline } from "./verification/trace";
 import { RunRecords } from "./find/Record";
 import { RunMatch } from "./find/FoundText";
 import type { Pointer } from "@/lib/studio/find/contracts";
@@ -18,7 +21,7 @@ import { CitedOutput } from "./CitedOutput";
 import { ReportFiles } from "./Office";
 import { RemoveRun } from "./Removal";
 import { conditionLabel, ConditionLine } from "./Condition";
-import { localError, money, origin, proofLabel, stamp, stateLabel, stepLabel, steps } from "./labels";
+import { localError, money, origin, proofLabel, stamp, stepLabel, steps } from "./labels";
 import { Action, Badge, Button, Confirm, CopyButton, Cost, Empty, Glyph, Heading, Loading, Notice, Pager, Problem, SearchBox, Switcher, Title, s } from "./UI";
 import t from "./tasks.module.css";
 
@@ -165,6 +168,7 @@ function ActionBox({ run, refresh }: { run: Task; refresh: () => void }) {
         <Button icon="chat-bubble" small onClick={() => openSession(last.sessionId!)}>{c("查看并接管", "Open session")}</Button>
       </div>}
     </div>}
+    {(active || retryable || run.state==="paused") && <Verification commands={run.app.spec.steps[run.cursor]?.checks} />}
     {run.reason && <Notice warning>{localError(run.reason, c)}</Notice>}
     {retryable && <>
       <Problem error={last?.error || "interrupted"} />
@@ -206,7 +210,7 @@ function Evidence({ proof }: { proof: Proof }) {
     {proof.digest && <code>SHA-256 · {proof.digest}</code>}
   </div>;
 }
-function AttemptView({ attempt, n, passages }: { attempt: Attempt; n: number; passages: ReturnType<typeof runPassages> }) {
+function AttemptView({ attempt, n, passages,commands }: { commands?:string[]; attempt: Attempt; n: number; passages: ReturnType<typeof runPassages> }) {
   const { c, lang, openSession } = useStudio();
   const confirmation = attempt.proofs.find(p => p.kind === "human" && p.label === "confirmed");
   return <div className={s.short + " " + t.attempt}>
@@ -219,31 +223,21 @@ function AttemptView({ attempt, n, passages }: { attempt: Attempt; n: number; pa
       {attempt.sessionId && <Button small icon="chat-bubble" onClick={() => openSession(attempt.sessionId!)}>{c("执行会话", "Agent session")}</Button>}
     </div>
     {attempt.error && <Problem error={attempt.error} />}
+    <Verification commands={commands} attempt={attempt} />
     {confirmation && <div className={t.proof}>
       <strong>{c("确认时的问题", "Question reviewed")}</strong>
       <pre className={t.question}>{confirmation.detail}</pre>
       <span className={s.meta}>{c("你的答复", "Your reply")} · {stamp(confirmation.at ?? attempt.ended ?? attempt.started,lang,true)}</span>
     </div>}
+    {!!commands?.length && !!attempt.output && <strong className={s.hint}>{modelDisclaimer(c)}</strong>}
     {!!attempt.output && <CitedOutput className={t.output} attempt={attempt} passages={passages} />}
     {attempt.usage && <Cost usage={attempt.usage} />}
     {attempt.proofs.map((proof,i) => proof !== confirmation && <Evidence key={i} proof={proof} />)}
-    {attempt.commandId && <code>{c("命令", "Command")} · {attempt.commandId}</code>}
+    {attempt.commandId && <code>{c("会话请求编号", "Session request")} · {attempt.commandId}</code>}
     {!!attempt.output && <div className={s.row}><CopyButton text={attempt.output} /></div>}
   </div>;
 }
 
-function timeline(run: Run, c: Copy, lang:string) {
-  return ["# " + run.app.spec.title + " · v" + run.app.revision, run.id + " · " + stateLabel(run.state,c) + " · " + new Date(run.updated).toISOString(),
-    relayLabel(run,c,lang),
-    ...Object.entries(run.inputs).map(([k,v]) => "- " + k + " · " + v),
-    ...run.attempts.flatMap(a => [
-      "## " + (a.index + 1) + ". " + run.app.spec.steps[a.index].title + " · " + stateLabel(a.state,c),
-      run.app.spec.steps[a.index].when ? conditionLabel(run.app.spec,a.index,run.app.spec.steps[a.index].when!,c) : "",
-      new Date(a.started).toISOString(), a.output, a.error ? localError(a.error,c) : "",
-      ...a.proofs.map(p => "- " + [proofLabel(p.kind,c), localError(p.label,c),p.detail,p.digest].filter(Boolean).join(" · ")),
-      ...(a.sessionId ? [c("会话", "Session") + " · " + a.sessionId] : []),
-    ])].filter(Boolean).join("\n\n");
-}
 export function RunDetail({ id,focus,found }: { id: string;focus?:TableOrigin;found?:Pointer }) {
   const download = useDownload();
   const reader = useRef<HTMLDivElement>(null);
@@ -278,14 +272,16 @@ export function RunDetail({ id,focus,found }: { id: string;focus?:TableOrigin;fo
   const cost = usage.length && usage.every(u => u.cost) ? usage.reduce((a,u) => a + u.cost!,0) : undefined;
   const ai = run.attempts.filter(a => a.state !== "skipped" && modelStep(spec.steps[a.index].kind)).length;
   const evidence = run.attempts.flatMap(a => a.proofs);
-  const checks = evidence.filter(p => p.kind === "command" || p.kind === "device" && p.label === "scenarioPassed" || p.kind === "local" && p.label === "fileChecked");
+  const checks = run.attempts.flatMap(a=>a.state==="done"?a.proofs:[]).filter(p => p.kind === "command" || p.kind === "device" && p.label === "scenarioPassed" || p.kind === "local" && p.label === "fileChecked");
   return <div className={s.section} data-run-state={run.state}>
     <Title icon={spec.icon} title={spec.title} subtitle={<div className={s.row}>
       {run.batchBlocked ? <span>{c("按顺序等待","In line")}</span> : <Badge status={run.reason==="relayReview" ? "waiting" : run.state} />}<span>v{run.app.revision} · {run.relay ? c("应用接力","Handoff") : origin(run.origin,c)} · {stamp(run.started,lang,true)}</span>
       <span>{run.cursor}/{spec.steps.length}{c(" 步", " steps")}</span>
       {!!skipped.length && <span>{c("跳过 ","Skipped ")}{skipped.length}</span>}
     </div>} actions={<>
-      <Button small icon="download" onClick={() => download(spec.title + "-" + id.slice(0,8) + ".md", timeline(run,c,lang), "text/markdown")}>
+      <Button small icon="download" onClick={() => download(spec.title + "-" + id.slice(0,8) + ".md", timeline(
+        run,c,relayLabel(run,c,lang),index=>conditionLabel(spec,index,spec.steps[index].when!,c),
+      ), "text/markdown")}>
         {c("导出过程", "Export trace")}
       </Button>
       {current && <Button small icon="layout" onClick={() => go({ view: "app", id: current.id })}>{c("打开应用", "Open app")}</Button>}
@@ -329,8 +325,10 @@ export function RunDetail({ id,focus,found }: { id: string;focus?:TableOrigin;fo
           <span>{c("已使用模型步骤 ", "Model steps ")}{ai}/{run.app.binding.budget + (run.extraBudget ?? 0)} · {usage.some(u=>u.tokens) ? usage.reduce((a,u) => a + u.tokens,0).toLocaleString(lang)+" tokens" : c("用量未知","Usage unavailable")} · {c("估算费用 ", "Estimate ")}{money(cost)}</span>
           {current && <Button small variant="plain" onClick={()=>go({view:"usage",appId:current.id})}>{c("应用用量","App usage")}</Button>}
         </div>}
-        {checks.length ? c("可核对的程序或设备检查", "Recorded program or device checks") + " · " + checks.map(p => localError(p.label,c)).join(" / ") :
-          c("未记录独立的程序或设备检查。模型结论仍需核对。", "No independent program or device check recorded. Review model conclusions.")}
+        {checks.length ? c("可核对的程序或设备检查（已完成步骤）", "Checks in completed steps") + " · " + [...new Set(checks.map(p => localError(p.label,c)))].join(" / ") :
+          c("已完成的步骤中未记录独立的程序或设备检查。模型结论仍需核对。", "No independent checks in completed steps. Review model conclusions.")}
+        {spec.steps.map((step,i)=>step.checks?.length && run.attempts.some(a=>a.index===i && a.state==="done") ?
+          <Verification key={i} commands={step.checks} attempt={run.attempts.findLast(a=>a.index===i && a.state==="done")} /> : null)}
       </Notice>}
       <details className={s.shade}>
         <summary>{c("本次输入和运行版本", "Inputs and run version")} · v{run.app.revision}</summary>
@@ -365,7 +363,8 @@ export function RunDetail({ id,focus,found }: { id: string;focus?:TableOrigin;fo
               {step.contains && <div>{c("检查文字", "Match")} · {step.contains}</div>}
             </div>
             {latest?.state === "skipped" && <span className={s.meta}>{c("条件未满足，此步未执行。", "Condition did not match. This step did not run.")}</span>}
-            {attempts.map((a,j) => <AttemptView key={j} attempt={a} n={j + 1} passages={passages} />)}
+            {!latest && <Verification commands={step.checks} />}
+            {attempts.map((a,j) => <AttemptView key={j} commands={step.checks} attempt={a} n={j + 1} passages={passages} />)}
           </div>
         </details>;
       })}</div>

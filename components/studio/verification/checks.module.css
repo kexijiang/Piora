@@ -1,0 +1,29 @@
+.edit {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+.edit > input {
+  min-width: 0;
+  width: 100%;
+  font-family: var(--font-mono, monospace);
+}
+.error { color: var(--studio-bad); font-size: var(--text-sm); }
+.receipt {
+  --tone: var(--studio-blue);
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: color-mix(in srgb,var(--tone) 6%,var(--bg-panel));
+  margin-block: 6px;
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.receipt[data-verification=passed] { --tone: var(--studio-good); }
+.receipt[data-verification=blocked] { --tone: var(--studio-bad); }
+.receipt > strong { color: var(--tone); font-size: var(--text-sm); }
+.receipt code { overflow-wrap: anywhere; min-width: 0; white-space: pre-wrap; }

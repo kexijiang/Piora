@@ -8,6 +8,7 @@ import { useStudio } from "./state";
 import { Action, Button, Choice, Heading, s } from "./UI";
 import { fieldName, stepLabel, steps } from "./labels";
 import { FieldInput } from "./Forms";
+import { CheckEditor } from "./verification/CheckEditor";
 import { ConditionEditor } from "./Condition";
 import b from "./builder.module.css";
 
@@ -111,7 +112,7 @@ function StepEditor({ spec, index, change }: BuilderProps & { index: number }) {
       <label className={s.field}><span>{c("步骤类型", "Action")}</span>
         <select value={step.kind} onChange={e => {
           const kind = e.target.value as StepKind;
-          patch({ kind, contains: undefined, column: undefined, role:kind === "prompt" || kind === "agent" ? step.role : undefined,
+          patch({ kind, checks:undefined, contains: undefined, column: undefined, role:kind === "prompt" || kind === "agent" ? step.role : undefined,
             title: step.title === stepLabel(step.kind,c) ? stepLabel(kind,c) : step.title });
         }}>
           {stepTypes.map(t => <option key={t} value={t}>{stepLabel(t,c)}</option>)}
@@ -154,7 +155,8 @@ function StepEditor({ spec, index, change }: BuilderProps & { index: number }) {
         onChange={e=>patch({role:e.target.value})} />
       <span className={s.meta}>{c("在「连接与用量」中为角色选择助手和模型。同名角色共用一份设置。","Assign assistants and models under Connections. Steps with the same role share that setting.")}</span>
     </label>}
-    <ConditionEditor spec={spec} index={index} change={when => patch({when})} />
+    {step.kind==="agent" && <CheckEditor step={step} change={checks=>patch({checks})} />}
+    {!step.checks?.length && <ConditionEditor spec={spec} index={index} change={when => patch({when})} />}
   </div>;
 }
 
