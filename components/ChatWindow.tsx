@@ -108,11 +108,6 @@ interface Props {
 
 export interface TaskControls {
   disabled: boolean;
-  runCommand: (command: string, excludeFromContext: boolean) => Promise<void>;
-  abort: () => Promise<void>;
-  bashRunning: boolean;
-  pendingCommand: string | null;
-  latestBash: { command: string; output: string; exitCode?: number; cancelled?: boolean; excludeFromContext?: boolean } | null;
 }
 
 function phaseLabel(phase: AgentPhase, t: (key: string, params?: Record<string, string | number>) => string): string {
@@ -417,29 +412,13 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
     copy: chatCommands.copy,
     openStats: onSessionStatsPanelOpen,
   }), [chatCommands, handleComposerSend, chatInputRef, onSessionStatsPanelOpen, t]);
-  const latestHistoricalBash = useMemo(() => {
-    for (let index = messages.length - 1; index >= 0; index -= 1) {
-      const message = messages[index];
-      if (message.role === "bashExecution") return message;
-    }
-    return null;
-  }, [messages]);
-  const latestBash = streamState.streamingMessage?.role === "bashExecution"
-    ? streamState.streamingMessage as BashExecutionMessage : latestHistoricalBash;
   useEffect(() => { onSlashCommandsChange?.(slashCommands); }, [onSlashCommandsChange, slashCommands]);
 
   useEffect(() => {
-    onTaskControlsChange?.({
-      disabled: sessionBusy || sessionReadOnly,
-      runCommand: async (command, excludeFromContext) => {
-        if (!sessionReadOnly) await handleSend(`${excludeFromContext ? "!!" : "!"}${command}`);
-      },
-      abort: handleAbort,
-      bashRunning,
-      pendingCommand: pendingBash?.command ?? null,
-      latestBash,
-    });
-  }, [bashRunning, handleAbort, handleSend, latestBash, onTaskControlsChange, pendingBash?.command, sessionBusy, sessionReadOnly]);
+    // AppShell only reads availability. Saving session callbacks there can
+    // keep the previous conversation's component tree alive after switching.
+    onTaskControlsChange?.({ disabled: sessionBusy || sessionReadOnly });
+  }, [onTaskControlsChange, sessionBusy, sessionReadOnly]);
 
   useEffect(() => () => onTaskControlsChange?.(null), [onTaskControlsChange]);
   useEffect(() => { onCapabilitiesChange?.(capabilities); }, [capabilities, onCapabilitiesChange]);

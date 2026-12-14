@@ -55,7 +55,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         const reactions = getRoomReactionSnapshot(id);
         const submissions = listRoomSubmissions(id);
         if (afterSeq > 0) {
-          const state = { room, tasks, taskRuns: tasks.map((task) => projectRoomTaskRun(task, artifacts)), artifacts, memory, ...reactions, submissions };
+          const state = { room, tasks, taskRuns: tasks.map((task) => projectRoomTaskRun(task, artifacts)), artifacts, audit: listRoomAudit(id), memory, ...reactions, submissions };
           let firstPage = true;
           for (const messages of roomMessagePagesAfter(id, afterSeq)) {
             send({ type: "catchup", messages, ...(firstPage ? state : {}) }, messages.at(-1)?.seq);

@@ -17,19 +17,21 @@ export async function identityWorkspace(requested: unknown) {
   if (typeof requested !== "string" || !isExistingFilePathAllowed(requested, await getAllowedFileRoots())) {
     throw new IdentityError("请先在 Piora 中打开这个项目。", 403);
   }
-  const cwd = realpathSync(requested);
+  const cwd = process.platform === "win32" ? realpathSync.native(requested) : realpathSync(requested);
   if (!statSync(cwd).isDirectory()) throw new IdentityError("项目文件夹不存在。");
-  return { cwd, project: projectKey((await resolveProject(cwd)).projectRoot ?? cwd) };
+  const { projectRoot } = await resolveProject(cwd);
+  // A memory key is case-folded on Windows. Never hand it to the next workspace picker as a path.
+  return { cwd, projectRoot, project: projectKey(projectRoot) };
 }
 
-function info(d: DirectBinding, person: Identity, file: string): SessionInfo {
+function info(d: DirectBinding, person: Identity, file: string, projectRoot = d.project || d.cwd): SessionInfo {
   return {
-    name: person.name, identity: identityBadge(person), path: file, id: d.sessionId, cwd: d.cwd, projectRoot: d.project || d.cwd,
+    name: person.name, identity: identityBadge(person), path: file, id: d.sessionId, cwd: d.cwd, projectRoot,
     projectless: isProjectlessChatCwd(d.cwd), messageCount: 0, firstMessage: "",
     created: new Date(d.createdAt).toISOString(), modified: statSync(file).mtime.toISOString(),
   };
 }
-export async function openDirect(identityId: string, workspace: { cwd: string; project: string }, fresh = false): Promise<SessionInfo> {
+export async function openDirect(identityId: string, workspace: { cwd: string; project: string; projectRoot?: string }, fresh = false): Promise<SessionInfo> {
   const { cwd, project } = workspace;
   // Resolve potentially moved files outside the short metadata lock. Concurrent
   // clicks recheck the newest binding inside it before creating any new file.
@@ -43,7 +45,7 @@ export async function openDirect(identityId: string, workspace: { cwd: string; p
   if (!fresh && previous) {
     const file = await resolveSessionPath(previous.sessionId);
     const header = file ? readSessionHeader(file) : undefined;
-    if (file && header?.id === previous.sessionId && projectKey(header.cwd) === location) return info(previous, person, file);
+    if (file && header?.id === previous.sessionId && projectKey(header.cwd) === location) return info(previous, person, file, workspace.projectRoot);
   }
   const prepare = await prepareIdentitySession(cwd);
   const created = changeDirectory(current => {
@@ -53,7 +55,7 @@ export async function openDirect(identityId: string, workspace: { cwd: string; p
     const { file, sessionId } = prepare(user.name, user.model);
     const binding = { identityId, initialName: user.name, project, cwd, sessionId, createdAt: Date.now() };
     current.directs.unshift(binding);
-    return info(binding, user, file);
+    return info(binding, user, file, workspace.projectRoot);
   });
   return created ?? openDirect(identityId, workspace);
 }

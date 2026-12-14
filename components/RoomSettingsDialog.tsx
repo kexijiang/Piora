@@ -4,7 +4,7 @@ import { APP_DISPLAY_NAME } from "@/lib/branding";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { IdentityPanel } from "./identities/IdentityPanel";
 import { isProjectlessChatCwd } from "@/lib/projectless-chat-path";
-import { IdentityAvatar } from "./identities/IdentityAvatar";
+import { IdentityAvatar, IdentityDirectoryIcon } from "./identities/IdentityAvatar";
 import { useIdentityText } from "./identities/labels";
 import { identityAction } from "./identities/client";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
@@ -18,12 +18,12 @@ import {
   type RoomMemberRole,
 } from "@/lib/room-types";
 import type { TeamAgentProfile, TeamPlanApprovalMode, TeamThinkingLevel } from "@/lib/team-types";
-import { defaultTeamBudget } from "@/lib/team/budget";
 import type { SessionInfo } from "@/lib/types";
 import { ROOM_MEMBER_REMOVED_EVENT } from "@/lib/room-session-visibility";
 import { AliIcon } from "./AliIcon";
 import { AITextAreaField } from "./AITextAreaField";
 import { requestConfirmation } from "./ConfirmDialog";
+import { useCoordinationDraft, useRoomSetting } from "./room-chat/useRoomSetting";
 import styles from "./RoomSettingsDialog.module.css";
 
 type Section = "overview" | "agents" | "workspace" | "coordination";
@@ -96,6 +96,19 @@ function actorSessionId(room: CollaborationRoom): string | undefined {
 
 function initialSettingsSection(section?: Section): Section {
   return section ?? "overview";
+}
+
+function settingsError(error: unknown, status: number) {
+  const message = error && typeof error === "object" && "message" in error ? error.message : error;
+  return new Error(typeof message === "string" && message.trim() ? message : `HTTP ${status}`);
+}
+
+function RecentChanges({ entries }: { entries: readonly RoomAuditEntry[] | undefined }) {
+  if (!entries) return <p>正在同步最近变更…</p>;
+  if (!entries.length) return <p>暂无配置变更。</p>;
+  return entries.slice().reverse().map(entry => (
+    <div key={entry.id}><span>{localizedAuditSummary(entry.summary)}</span><time dateTime={new Date(entry.createdAt).toISOString()}>{auditTimeFormatter.format(entry.createdAt)}</time></div>
+  ));
 }
 
 function MemberPinnedModelFields({
@@ -233,12 +246,14 @@ function MemberHeading({ member, draft, selected }: { member: RoomMember; draft:
 
 export function RoomSettingsDialog({
   room,
+  recentAudit,
   onClose,
   onRoomChange,
   onRoomDeleted,
   initialSection,
 }: {
   room: CollaborationRoom;
+  recentAudit: readonly RoomAuditEntry[] | undefined;
   onClose: () => void;
   onRoomChange: (room: CollaborationRoom) => void;
   onRoomDeleted: (roomId: string) => void;
@@ -250,26 +265,22 @@ export function RoomSettingsDialog({
   const [availableModels, setAvailableModels] = useState<AvailableModelItem[]>([]);
   const [modelThinkingLevels, setModelThinkingLevels] = useState<Record<string, string[]>>({});
   const [customModelMemberIds, setCustomModelMemberIds] = useState<Set<string>>(new Set());
-  const [audit, setAudit] = useState<RoomAuditEntry[]>([]);
-  const [name, setName] = useState(room.name);
-  const [description, setDescription] = useState(room.description ?? "");
-  const [workspaceMode, setWorkspaceMode] = useState(room.workspace.mode);
-  const [workspacePath, setWorkspacePath] = useState(room.workspace.path);
-  const [workspaceLabel, setWorkspaceLabel] = useState(room.workspace.label);
-  const [workspaceInstructions, setWorkspaceInstructions] = useState(room.workspace.instructions ?? "");
+  const [name, setName] = useRoomSetting(room.id, room.name);
+  const [description, setDescription] = useRoomSetting(room.id, room.description ?? "");
+  const [workspaceMode, setWorkspaceMode] = useRoomSetting(room.id, room.workspace.mode);
+  const [workspacePath, setWorkspacePath] = useRoomSetting(room.id, room.workspace.path);
+  const [workspaceLabel, setWorkspaceLabel] = useRoomSetting(room.id, room.workspace.label);
+  const [workspaceInstructions, setWorkspaceInstructions] = useRoomSetting(room.id, room.workspace.instructions ?? "");
   const [memberDrafts, setMemberDrafts] = useState<Record<string, MemberDraft>>({});
   const [newSessionId, setNewSessionId] = useState("");
   const [newRole, setNewRole] = useState<RoomMemberRole>("participant");
   const [newName, setNewName] = useState("");
   const [newInstructions, setNewInstructions] = useState("");
-  const [coordinationMode, setCoordinationMode] = useState(room.coordination.mode);
-  const [coordinatorId, setCoordinatorId] = useState(actorSessionId(room) ?? "");
-  const [maxConcurrency, setMaxConcurrency] = useState(room.coordination.maxConcurrency);
-  const [planApproval, setPlanApproval] = useState<TeamPlanApprovalMode>(() => room.coordination.planApproval ?? "never");
-  const [adaptiveReplan, setAdaptiveReplan] = useState(room.coordination.adaptiveReplan !== false);
-  const [budget, setBudget] = useState(() => room.coordination.budget ?? defaultTeamBudget());
-  const [routerModel, setRouterModel] = useState<{ provider: string; modelId: string } | null>(() => room.coordination.routerModel ?? null);
-  const [leaseMinutes, setLeaseMinutes] = useState(Math.round(room.coordination.leaseDurationMs / 60_000));
+  const {
+    coordinationMode, setCoordinationMode, coordinatorId, setCoordinatorId, maxConcurrency, setMaxConcurrency,
+    planApproval, setPlanApproval, adaptiveReplan, setAdaptiveReplan, budget, setBudget,
+    routerModel, setRouterModel, leaseMinutes, setLeaseMinutes,
+  } = useCoordinationDraft(room, actorSessionId(room));
   const [removeConfirmId, setRemoveConfirmId] = useState<string | null>(null);
   const [advancedMemberIds, setAdvancedMemberIds] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
@@ -301,23 +312,6 @@ export function RoomSettingsDialog({
   useFocusTrap(dialogRef, !identities, { onEscape: busy ? undefined : () => { void closeSettings(); } });
 
   useEffect(() => {
-    setName(room.name);
-    setDescription(room.description ?? "");
-    setWorkspaceMode(room.workspace.mode);
-    setWorkspacePath(room.workspace.path);
-    setWorkspaceLabel(room.workspace.label);
-    setWorkspaceInstructions(room.workspace.instructions ?? "");
-    setCoordinationMode(room.coordination.mode);
-    setCoordinatorId(actorSessionId(room) ?? "");
-    setMaxConcurrency(room.coordination.maxConcurrency);
-    setPlanApproval(room.coordination.planApproval ?? "never");
-    setAdaptiveReplan(room.coordination.adaptiveReplan !== false);
-    setBudget(room.coordination.budget ?? defaultTeamBudget());
-    setRouterModel(room.coordination.routerModel ?? null);
-    setLeaseMinutes(Math.round(room.coordination.leaseDurationMs / 60_000));
-  }, [room]);
-
-  useEffect(() => {
     if (draftRoomId.current !== room.id) {
       draftRoomId.current = room.id;
       dirtyMembers.current.clear();
@@ -330,38 +324,30 @@ export function RoomSettingsDialog({
   }, [room]);
 
   useEffect(() => {
-    let cancelled = false;
-    void Promise.all([
-      fetch("/api/sessions", { cache: "no-store" }).then(async (response) => {
-        const data = await response.json() as { sessions?: SessionInfo[]; error?: string };
-        if (!response.ok) throw new Error(data.error ?? `HTTP ${response.status}`);
-        return data.sessions ?? [];
-      }),
-      fetch(`/api/rooms/${encodeURIComponent(room.id)}`, { cache: "no-store" }).then(async (response) => {
-        const data = await response.json() as { audit?: RoomAuditEntry[]; error?: string };
-        if (!response.ok) throw new Error(data.error ?? `HTTP ${response.status}`);
-        return data.audit ?? [];
-      }),
-      fetch(`/api/models${room.projectRoot ? `?cwd=${encodeURIComponent(room.projectRoot)}` : ""}`, { cache: "no-store" })
-        .then(async (response) => {
-          if (!response.ok) return null;
-          const data = await response.json() as { modelList?: AvailableModelItem[]; thinkingLevels?: Record<string, string[]> };
-          return Array.isArray(data?.modelList) ? data : null;
-        })
-        .catch(() => null),
-    ])
-      .then(([nextSessions, nextAudit, modelsData]) => {
-        if (cancelled) return;
-        setSessions(nextSessions);
-        setAudit(nextAudit);
-        if (modelsData?.modelList) {
-          setAvailableModels(modelsData.modelList);
-          setModelThinkingLevels(modelsData.thinkingLevels ?? {});
+    const controller = new AbortController();
+    const { signal } = controller;
+    setSessions([]);
+    setAvailableModels([]);
+    setModelThinkingLevels({});
+    void fetch("/api/sessions", { cache: "no-store", signal })
+      .then(async (response) => {
+        const data = await response.json() as { sessions?: SessionInfo[]; error?: unknown };
+        if (!response.ok) throw settingsError(data.error, response.status);
+        if (!signal.aborted) setSessions(data.sessions ?? []);
+      })
+      .catch((reason) => { if (!signal.aborted) setError(reason instanceof Error ? reason.message : String(reason)); });
+    void fetch(`/api/models${room.projectRoot ? `?cwd=${encodeURIComponent(room.projectRoot)}` : ""}`, { cache: "no-store", signal })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const data = await response.json() as { modelList?: AvailableModelItem[]; thinkingLevels?: Record<string, string[]> };
+        if (!signal.aborted && Array.isArray(data?.modelList)) {
+          setAvailableModels(data.modelList);
+          setModelThinkingLevels(data.thinkingLevels ?? {});
         }
       })
-      .catch((reason) => { if (!cancelled) setError(reason instanceof Error ? reason.message : String(reason)); });
-    return () => { cancelled = true; };
-  }, [room]);
+      .catch(() => { /* Manual model entry is still available. */ });
+    return () => controller.abort();
+  }, [room.id, room.projectRoot]);
 
   const availableSessions = useMemo(() => {
     const bound = new Set(room.members.map(getRoomMemberSessionId));
@@ -380,8 +366,8 @@ export function RoomSettingsDialog({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...action, sessionId: actor }),
       });
-      const data = await response.json() as { room?: CollaborationRoom; error?: string };
-      if (!response.ok || !data.room) throw new Error(data.error ?? `HTTP ${response.status}`);
+      const data = await response.json() as { room?: CollaborationRoom; error?: unknown };
+      if (!response.ok || !data.room) throw settingsError(data.error, response.status);
       onRoomChange(data.room);
       setSaved(successMessage);
       return data.room;
@@ -415,8 +401,8 @@ export function RoomSettingsDialog({
       const response = await fetch(`/api/rooms/${encodeURIComponent(room.id)}?sessionId=${encodeURIComponent(actor)}`, {
         method: "DELETE",
       });
-      const data = await response.json() as { success?: boolean; error?: string };
-      if (!response.ok || !data.success) throw new Error(data.error ?? `HTTP ${response.status}`);
+      const data = await response.json() as { success?: boolean; error?: unknown };
+      if (!response.ok || !data.success) throw settingsError(data.error, response.status);
       onRoomDeleted(room.id);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
@@ -469,8 +455,8 @@ export function RoomSettingsDialog({
           },
         }),
       });
-      const data = await response.json() as { room?: CollaborationRoom; error?: { message?: string } | string };
-      if (!response.ok || !data.room) throw new Error(typeof data.error === "string" ? data.error : data.error?.message ?? `HTTP ${response.status}`);
+      const data = await response.json() as { room?: CollaborationRoom; error?: unknown };
+      if (!response.ok || !data.room) throw settingsError(data.error, response.status);
       if (draftRoomId.current !== savingRoomId) return;
       dirtyMembers.current.delete(member.memberId);
       const savedMember = data.room.members.find(item => item.memberId === member.memberId);
@@ -513,8 +499,8 @@ export function RoomSettingsDialog({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sessionId: actor, role: newRole, name: newName.trim(), roleDescription: newInstructions }),
       });
-      const data = await response.json() as { room?: CollaborationRoom; error?: { message?: string } | string };
-      if (!response.ok || !data.room) throw new Error(typeof data.error === "string" ? data.error : data.error?.message ?? `HTTP ${response.status}`);
+      const data = await response.json() as { room?: CollaborationRoom; error?: unknown };
+      if (!response.ok || !data.room) throw settingsError(data.error, response.status);
       onRoomChange(data.room);
       setNewSessionId("");
       setNewName("");
@@ -549,8 +535,8 @@ export function RoomSettingsDialog({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sessionId: actor, expectedProfileRevision: member.profile.revision }),
       });
-      const data = await response.json() as { room?: CollaborationRoom; error?: { message?: string } | string };
-      if (!response.ok || !data.room) throw new Error(typeof data.error === "string" ? data.error : data.error?.message ?? `HTTP ${response.status}`);
+      const data = await response.json() as { room?: CollaborationRoom; error?: unknown };
+      if (!response.ok || !data.room) throw settingsError(data.error, response.status);
       onRoomChange(data.room);
       setSaved(`${member.profile.name} 已按配置重新初始化`);
     } catch (reason) {
@@ -588,12 +574,12 @@ export function RoomSettingsDialog({
           <nav className={styles.nav} aria-label="协作空间设置分类">
             {([
               ["overview", "概览", "message"],
-              ["agents", "智能体", "robot"],
+              ["agents", "智能体", "identity"],
               ["workspace", "工作区", "folder-open"],
               ["coordination", "编排", "workflow"],
             ] as const).map(([key, label, icon]) => (
               <button key={key} type="button" className={section === key ? styles.active : ""} onClick={() => { setSection(key); setError(null); setSaved(null); }}>
-                <AliIcon name={icon} size={15} /><span>{label}</span>
+                {icon === "identity" ? <IdentityDirectoryIcon size={15} /> : <AliIcon name={icon} size={15} />}<span>{label}</span>
               </button>
             ))}
           </nav>
@@ -606,9 +592,7 @@ export function RoomSettingsDialog({
                 <div className={styles.metadata}><span>项目</span><code>{room.projectRoot ?? "未绑定项目"}</code><span>协作空间编号</span><code>{room.id}</code></div>
                 <section className={styles.auditList}>
                   <h4>最近变更</h4>
-                  {audit.length === 0 ? <p>暂无配置变更。</p> : audit.slice(-6).reverse().map((entry) => (
-                    <div key={entry.id}><span>{localizedAuditSummary(entry.summary)}</span><time dateTime={new Date(entry.createdAt).toISOString()}>{auditTimeFormatter.format(entry.createdAt)}</time></div>
-                  ))}
+                  <RecentChanges entries={recentAudit} />
                 </section>
                 <div className={styles.actions}><button type="button" className={styles.primary} disabled={Boolean(busy) || !name.trim()} onClick={saveOverview}>保存概览</button></div>
                 <section className={styles.dangerZone}>

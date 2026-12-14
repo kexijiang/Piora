@@ -101,6 +101,12 @@ function ordinaryDirectory(cwd: string): ProjectInfo {
   return { projectRoot: cwd, branch: null, isWorktree: false, isTopLevel: false };
 }
 
+// Legacy chat headers can spell a Windows directory using a lower-case memory key.
+// Align its spelling without collapsing distinct folders opened via links or changing execution cwd.
+function directorySpelling(cwd: string, physical: string): string {
+  return process.platform === "win32" && resolve(cwd).toLowerCase() === physical.toLowerCase() ? physical : cwd;
+}
+
 /** Return null for Git layouts that need Git itself to interpret them. */
 export async function resolveProjectFast(cwd: string): Promise<ProjectInfo | null> {
   if (process.env.GIT_DIR || process.env.GIT_WORK_TREE || process.env.GIT_COMMON_DIR
@@ -124,7 +130,7 @@ export async function resolveProjectFast(cwd: string): Promise<ProjectInfo | nul
       } else return null;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") return null;
-      if (directory === dirname(directory)) return ordinaryDirectory(cwd);
+      if (directory === dirname(directory)) return ordinaryDirectory(directorySpelling(cwd, canonical));
       continue;
     }
     try {
@@ -140,7 +146,7 @@ export async function resolveProjectFast(cwd: string): Promise<ProjectInfo | nul
       if (branch === null && !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(ref)) return null;
       const isTopLevel = directory === canonical;
       const isWorktree = isTopLevel && common !== gitDirectory;
-      const projectRoot = isTopLevel ? isWorktree ? await realpath(dirname(common)) : directory : cwd;
+      const projectRoot = isTopLevel ? isWorktree ? await realpath(dirname(common)) : directory : directorySpelling(cwd, canonical);
       return { projectRoot, branch, isWorktree, isTopLevel };
     } catch { return null; }
   }
@@ -181,6 +187,9 @@ export async function resolveProject(cwd: string): Promise<ProjectInfo> {
     info = ordinaryDirectory(cwd);
   }
 
+  if (process.platform === "win32" && !info.isTopLevel) {
+    info.projectRoot = directorySpelling(cwd, await realpath(cwd).catch(() => cwd));
+  }
   cache.set(cwd, { info, expiresAt: Date.now() + PROJECT_CACHE_TTL_MS });
   return info;
 }

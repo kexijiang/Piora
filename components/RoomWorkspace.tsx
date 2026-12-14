@@ -568,7 +568,8 @@ export function RoomWorkspace({ initialRoom, onRoomChange, onRoomDeleted, onOpen
       member={room.members.find(m => m.memberId === memberPanel)}
       close={() => setMemberPanel(null)} onRoom={data.acceptRoom}
       onAdvanced={() => { setMemberPanel(null); setSettingsOpen("agents"); }}/>}
-    {settingsOpen ? <RoomSettingsDialog initialSection={settingsOpen} room={room} onClose={() => setSettingsOpen(false)} onRoomChange={data.acceptRoom} onRoomDeleted={onRoomDeleted} /> : null}
+    {settingsOpen ? <RoomSettingsDialog initialSection={settingsOpen} room={room} recentAudit={data.recentAudit}
+      onClose={() => setSettingsOpen(false)} onRoomChange={data.acceptRoom} onRoomDeleted={onRoomDeleted} /> : null}
   </section>;
   return renderWorkspace();
 }

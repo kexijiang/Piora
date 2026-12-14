@@ -16,6 +16,7 @@ import { buildPromptWithMaterials, resolvePromptMaterialReferences } from "../pr
 import { beginPromptRun, finishPromptRun, type PromptRunIdentity } from "../prompt-run-registry";
 import { assertNotesSessionCommand, isLegacyNotesSession } from "../notes-session";
 import { getRoom, listRooms } from "../room-store";
+import { noteRoomReplyAttempt } from "../rooms/active-control";
 import { notifyRunningChange, scheduleRunningChange } from "../rpc-running-status";
 import { compactTaskActivityText } from "../rpc-task-activity";
 import { isRunProgressEvent } from "../run-progress";
@@ -689,6 +690,7 @@ export class AgentSessionWrapper {
       if (event.type === "tool_execution_start") {
         const toolCallId = typeof event.toolCallId === "string" ? event.toolCallId : "";
         const toolName = typeof event.toolName === "string" ? event.toolName : "";
+        noteRoomReplyAttempt(this.activePromptRun, this.activeCommandId, toolName, event.args);
         if (toolCallId && toolName) {
           this.runtimeToolCalls.set(toolCallId, { toolName, args: event.args, runId: this.activePromptRun?.runId });
         }
