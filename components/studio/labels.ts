@@ -55,6 +55,8 @@ export function engine(spec: Blueprint, c: Copy) {
 }
 
 const codes: Record<string, [string, string]> = {
+  findEntryMissing: ["这条记录已移除或与当前任务不符，请在表格中核对。","This entry was removed or no longer matches the task. Check the table."],
+  findScope: ["查找范围有变化，请刷新后重新选择。","The scope changed. Refresh and choose again."],
   batchInvalid:["请选择 1 至 20 条不同的记录并检查每个输入栏。","Select 1–20 distinct records and check each mapped input."],
   batchTooLarge:["这批文字太多，请减少条数或缩短文字。","Too much text. Try a smaller batch or shorter inputs."],
   batchNeedsFields:["请选择带输入栏的应用。","Choose an app with form fields."],

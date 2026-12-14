@@ -29,12 +29,14 @@ import { StudioUsage } from "./Usage";
 import { TableDestination, CollectTable, PasteTable } from "./CollectTable";
 import { CaptureEntries } from "./CaptureEntries";
 import { HandoffPage } from "./Handoff";
+import { QuickFind, type FindShortcut } from "./find/QuickFind";
+import { Record } from "./find/Record";
 import layout from "./layout.module.css";
 
 function section(view: Page["view"]): Section {
   if (view === "usage" || view === "agenda-entry") return "today";
   if (view === "app" || view === "new" || view === "table" || view === "paste" || view === "collect" || view === "extract" || view === "editor" || view === "capture" || view === "handoff") return "apps";
-  if (view === "batch-new") return "apps";
+  if (view === "batch-new" || view === "entry") return "apps";
   if (view === "batch" || view === "batches" || view === "run" || view === "inbox") return "tasks";
   if (view === "source" || view === "add-source" || view === "folder") return "library";
   if (view === "rule") return "rules";
@@ -59,7 +61,8 @@ function Screen({ page }: { page: Page }) {
     case "batch-new": return <LaunchBatch page={page}/>;
     case "batch": return <BatchReview id={page.id}/>;
     case "batches": return <BatchHistory held={page.held}/>;
-    case "run": return <RunDetail id={page.id} focus={page.focus} />;
+    case "run": return <RunDetail id={page.id} focus={page.focus} found={page.found} />;
+    case "entry": return <Record page={page} />;
     case "library": return <Library sourceIds={page.sourceIds} />;
     case "folder": return <Folder page={page} />;
     case "add-source": return <AddSource page={page} />;
@@ -94,6 +97,7 @@ export default function Studio({ request, close, sessions, settings, suspendForC
   const [toast, setToast] = useState("");
   const [transition, setTransition] = useState(0);
   const modal = useRef<HTMLDialogElement>(null);
+  const find = useRef<FindShortcut>(null);
   const main = useRef<HTMLElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const { page, memory } = history[history.length - 1];
@@ -171,6 +175,7 @@ export default function Studio({ request, close, sessions, settings, suspendForC
   return <dialog className={s.root + " " + layout.window} ref={modal} data-studio="" aria-label={title}
     onCancel={e => { e.preventDefault(); back(); }} onKeyDown={e => {
       e.stopPropagation();
+      if (find.current?.handle(e.nativeEvent)) { e.preventDefault(); return; }
       if (e.altKey && e.key === "ArrowLeft") { e.preventDefault(); back(); }
     }}>
     <div className={layout.frame}>
@@ -179,6 +184,7 @@ export default function Studio({ request, close, sessions, settings, suspendForC
           <button type="button" className={layout.brand} onClick={() => { setHistory([visit({ view: "today" })]); refresh(); }}>
             <AliIcon name="layers" size={19} /><strong>{title}</strong>
           </button>
+          {data && !suspended && <QuickFind ref={find} state={data} lang={lang} c={c} memory={memory} go={go}/>}
         </div>
         <nav className={layout.navigation} aria-label={title}>
           {navigation.map(([key, icon, zh, en]) => <button type="button" key={key} data-studio-section={key}

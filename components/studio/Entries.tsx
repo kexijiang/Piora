@@ -271,6 +271,8 @@ export function Entries({ app, calendar, board, initialScope }: {
             {columns.map(name => <td key={name}><Cell value={row.values[name]} /></td>)}
             <td><Cell value={row.note} /></td>
             <td><div className={s.line}>
+              <Action label={c("查看记录详情","Entry details")} icon="external-link" disabled={!!editing || importing}
+                onClick={()=>go({view:"entry",id:row.id,appId:app.id})}/>
               {!app.archived && <Action label={c("编辑记录", "Edit entry")} icon="edit" disabled={!!editing || importing} onClick={()=>startEdit(row)} />}
               {row.fromTable && <TableLink source={row.fromTable} compact />}
               {row.runId && <Action icon="history" label={c("查看任务", "Open task")} onClick={() => go({ view: "run", id: row.runId! })} />}

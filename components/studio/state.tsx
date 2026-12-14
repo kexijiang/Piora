@@ -50,7 +50,8 @@ export type Page =
       scope?: import("@/lib/studio/insight-options").EntryScope & { snapshot: number };
       board?: boolean; calendar?: { dateField:string; month:string; day?:string } }
   | { view:"agenda-entry"; appId:string; id:string; revision:number; version:number }
-  | { view: "run"; id: string; focus?:TableOrigin }
+  | { view: "run"; id: string; focus?:TableOrigin; found?:import("@/lib/studio/find/contracts").Pointer }
+  | { view: "entry"; id:string; appId:string; runId?:string; found?:import("@/lib/studio/find/contracts").Pointer }
   | { view: "usage"; appId?: string }
   | { view: "source"; id: string; offset?: number; digest?: string; length?:number; focusAt?:number }
   | { view: "add-source"; seed?: ContextSeed; kind?: "note" | "file" | "upload" }

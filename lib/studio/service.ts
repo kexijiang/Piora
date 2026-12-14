@@ -15,6 +15,8 @@ import { goalProgress, insightReport, saveInsight } from "./insights.ts";
 import { entryActivity, entryFilters, entryPage } from "./entries.ts";
 import { databasePath, read, transact, write, type StudioDb } from "./database.ts";
 import { allowedProject } from "./files.ts";
+import { findPreview } from "./find/lookup.ts";
+import { entryDetail } from "./find/entry.ts";
 import { parseHandoff, runDetail } from "./handoffs.ts";
 import { sources, sourceText } from "./library.ts";
 import { phoneState, studioRuntime } from "./registry.ts";
@@ -108,6 +110,7 @@ export async function studioView(request: Request) {
     case "agenda": return transact(db => agendaPage(db,Date.now(),params.get("period") || undefined,integer(Number(params.get("offset") || "0"),0)));
     case "agenda.entry": return transact(db => agendaDetail(db,key(),id(params.get("app")),
       integer(Number(params.get("revision"))),integer(Number(params.get("version")))));
+    case "entry": return transact(db=>entryDetail(db,key(),id(params.get("app")),params.get("run") ?? undefined));
     case "entries":
     case "runs": return filteredView(params);
     case "versions": return transact(db => versions(db, key(), params.has("before") ? integer(Number(params.get("before"))) : undefined));
@@ -136,6 +139,7 @@ function checkApp(db: StudioDb, appId: unknown, request: Request) {
 export async function studioAction(request: Request, raw: unknown) {
   guardProfile();
   const input = object(raw), action = str(input.action, 40);
+  if (action === "find.preview") return findPreview(input,request.signal);
   if (action === "view.filter") return filteredView(new URLSearchParams(str(input.params,16384)));
   if (action === "office.export") {
     const { publish } = await import("./publishing/publish");

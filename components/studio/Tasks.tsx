@@ -11,6 +11,9 @@ import { useDownload, usePageState, useRequest, useStudio, useView, type Copy } 
 import { Quote } from "./Quote";
 import { relayLabel, ReviewRelay } from "./Relay";
 import { ContinueWith, RelatedTasks } from "./Handoff";
+import { RunRecords } from "./find/Record";
+import { RunMatch } from "./find/FoundText";
+import type { Pointer } from "@/lib/studio/find/contracts";
 import { CitedOutput } from "./CitedOutput";
 import { ReportFiles } from "./Office";
 import { RemoveRun } from "./Removal";
@@ -241,7 +244,7 @@ function timeline(run: Run, c: Copy, lang:string) {
       ...(a.sessionId ? [c("会话", "Session") + " · " + a.sessionId] : []),
     ])].filter(Boolean).join("\n\n");
 }
-export function RunDetail({ id,focus }: { id: string;focus?:TableOrigin }) {
+export function RunDetail({ id,focus,found }: { id: string;focus?:TableOrigin;found?:Pointer }) {
   const download = useDownload();
   const reader = useRef<HTMLDivElement>(null);
   const { c, lang, go, refresh, state } = useStudio();
@@ -288,6 +291,7 @@ export function RunDetail({ id,focus }: { id: string;focus?:TableOrigin }) {
       {current && <Button small icon="layout" onClick={() => go({ view: "app", id: current.id })}>{c("打开应用", "Open app")}</Button>}
     </>} />
     <Problem error={result.error} retry={result.refresh} />
+    <RunMatch run={run} found={found}/>
     {run.batch && <div className={s.shade+" "+s.row} data-task-batch="">
       <span className={s.grow}>{c("批次任务","In batch")} · {run.batch.position} / {run.batch.total}</span>
       <Button small icon="list-check" onClick={()=>go({view:"batch",id:run.batch!.id})}>{c("查看批次","Open batch")}</Button>
@@ -316,6 +320,7 @@ export function RunDetail({ id,focus }: { id: string;focus?:TableOrigin }) {
       </div>
       {exporting && <ReportFiles run={run} attempt={last} passages={passages} close={() => showExport(false)} />}
     </section>}
+    <RunRecords run={run}/>
     <RelatedTasks run={run} showAll={() => showChildren(!allChildren)} />
     {allChildren && run.moreChildren && <History parent={run.id} />}
     <div className={s.short}>

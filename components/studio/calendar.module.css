@@ -17,6 +17,7 @@
 }
 .due:hover, .record:hover { background: var(--studio-soft); }
 .agenda .due:focus-visible { outline-offset: -3px; }
+.chevron { display: flex; align-items: center; }
 .due time, .record time {
   color: var(--text-muted);
   font-size: var(--text-sm);
@@ -101,5 +102,5 @@
   .record time { width: 100%; font-size: var(--text-xs); }
   .due time { min-width: 0; max-width: 66px; }
   .record strong { min-width: 50px; }
-  .due > svg { display: none; }
+  .due .chevron { display: none; }
 }

@@ -33,7 +33,7 @@ export function Agenda() {
           {!!row.title && <span className={s.meta}>{app.spec.title}</span>}
         </span>
         {row.status && <span className={style.status}>{row.status}</span>}
-        <AliIcon name="chevron-right" size={15}/>
+        <span className={style.chevron} aria-hidden="true"><AliIcon name="chevron-right" size={15}/></span>
       </button>)}
     </div>}
     {!number && <div className={style.empty}>{data.active==="today" ? c("今天没有到期事项。","Nothing due today.") :

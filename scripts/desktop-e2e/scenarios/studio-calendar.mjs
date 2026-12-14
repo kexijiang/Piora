@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { studioPage } from "./studio.mjs";
+import { narrowStudio,studioPage } from "./studio.mjs";
 
 function date(delta=0) {
   const value = new Date();
@@ -16,7 +16,8 @@ export const studioCalendar = {
   limits:["dates follow the test computer","no notification delivery","no model or mobile device","no packaged app"],
   async run(context) {
     const {step,page,waitUntil} = context;
-    const {dialog,section,button,action,make,api,fill,capture,open} = await studioPage(context);
+    const board=await studioPage(context);
+    const {dialog,section,button,action,make,api,fill,capture,open} = board;
     const today=date(), offset=today.slice(0,7)===date(1).slice(0,7) ? 1 : -1, target=date(offset);
     const day=value=>dialog().locator('[data-day="'+value+'"]');
     const row=value=>dialog().locator("[data-calendar-entry]").filter({hasText:value});
@@ -79,6 +80,13 @@ export const studioCalendar = {
       assert.equal((await api()).runs[0].preview,"");
       assert.match((await api("?view=runs&id="+app.id))[0].preview,/交第三章校样/);
       await capture("05-today");
+      const due=agenda().getByRole("button").filter({hasText:title});
+      assert.ok(await due.locator("svg").isVisible());
+      await narrowStudio({...board,capture:async name=>{
+        await capture(name);
+        assert.equal(await due.locator("svg").isVisible(),false);
+        assert.ok(await due.getByText(title,{exact:true}).isVisible());
+      }},"05b-narrow",360);
       await agenda().getByRole("button",{name:offset===1 ? /^未来 7 天 1/ : /^已逾期 1/}).click();
       await agenda().getByText("确认编辑回执",{exact:true}).waitFor();
       await capture("06-upcoming");
