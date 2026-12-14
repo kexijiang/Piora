@@ -15,6 +15,7 @@ export type Section = "today" | "apps" | "tasks" | "library" | "rules" | "phone"
 export interface Transfer {
   title: string;
   text: string;
+  fromDraft?: boolean;
   source?: Omit<Handoff,"field">;
   fromApp?: Pick<CompletionTrigger,"appId"|"sourceRevision">;
 }
@@ -38,7 +39,7 @@ export type Page =
   | { view: "batch"; id:string }
   | { view: "batches"; held?:boolean }
   | { view: "capture"; seed: ContextSeed }
-  | { view: "editor"; draft: Draft; prompt?: string }
+  | { view: "editor"; draft: Draft; prompt?: string; returnToDraft?:boolean }
   | { view: "new"; prompt?: string }
   | { view: "table"; preset?:TablePreset }
   | { view: "paste"; appId?:string }

@@ -2847,6 +2847,8 @@ export const zhCNLocale: LocalePlugin = {
     "chat.attachFilesDescription": "将本地内容添加到当前消息",
     "chat.attachFolder": "文件夹",
     "chat.studioReference": "引用资料",
+    "chat.studioDraft": "用应用处理",
+    "chat.studioDraftHint": "用选中的文字或草稿填表，不带附件",
     "chat.studioReferenceHint": "从工作室检索原文，插入当前草稿",
     "chat.attachFolderDescription": "递归添加文件夹中的可读取文件",
     "chat.attachmentCountLimit": "每条消息最多添加 {count} 个非图片文件，已保留前 {count} 个。",

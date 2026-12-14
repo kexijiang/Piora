@@ -3406,7 +3406,7 @@ export function AppShell({ startInStudio = false }: { startInStudio?: boolean } 
       composerKey={!selectedRoom && !settingsDialogOpen && !historyDialogOpen && !shownSubagent ? rightPanelScope : undefined}
       insertQuote={text => {
         if (!chatInputRef.current) return false;
-        chatInputRef.current.insertQuotedText(text);
+        chatInputRef.current.insertQuotedText(text,{ preserveWhitespace:true });
         return true;
       }}
       sessions={runningTaskSnapshots} settings={openSettings} jump={async id => {

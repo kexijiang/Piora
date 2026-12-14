@@ -84,7 +84,7 @@ import {
 import { ImageUnsupportedComposerWarning } from "./chat-input/ImageUnsupportedNotice";
 import type { ModelSettingsFocusTarget } from "@/lib/model-image-error";
 import { FileMentionMenu, InputHistoryMenu, SlashCommandMenu } from "./chat-input/ComposerMenus";
-import { openStudio } from "./studio/events";
+import { openStudio, sendDraftToStudio } from "./studio/events";
 import { ContextUsageRing, SessionStatsBadge } from "./chat-input/ComposerMetrics";
 import { ModelSettingsMenu } from "./chat-input/ModelSettingsMenu";
 import {
@@ -183,7 +183,7 @@ export interface ChatInputHandle {
   focus: () => void;
   submit: () => void;
   insertText: (text: string, options?: { focus?: boolean }) => void;
-  insertQuotedText: (quoted: string) => void;
+  insertQuotedText: (quoted: string, options?: { preserveWhitespace: boolean }) => void;
   insertIfEmpty: (text: string) => void;
   prependText: (text: string, retryOfPromptIds?: string[]) => void;
   addImages: (files: File[]) => void;
@@ -627,17 +627,19 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
         resizeComposerTextarea(ta);
       });
     },
-    insertQuotedText(quoted: string) {
+    insertQuotedText(quoted: string, options?: { preserveWhitespace: boolean }) {
       const trimmed = quoted.trim();
       if (!trimmed) return;
       const ta = textareaRef.current;
       const current = ta ? ta.value : valueRef.current;
-      const combined = `${[current.trimEnd(), trimmed].filter(Boolean).join("\n\n")}\n\n`;
+      const before = options?.preserveWhitespace ? current : current.trimEnd();
+      const combined = `${[before, trimmed].filter(Boolean).join("\n\n")}\n\n`;
+      const origin = draftKeyRef.current;
       setValue(combined);
       setAtQuery(null);
       requestAnimationFrame(() => {
         const element = textareaRef.current;
-        if (!element) return;
+        if (!element || element !== ta || draftKeyRef.current !== origin || element.value !== combined) return;
         element.focus({ preventScroll: true });
         element.setSelectionRange(combined.length, combined.length);
         resizeComposerTextarea(element);
@@ -1869,6 +1871,10 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
               goalWorkflowActive={composerWorkflow.isGoalDrafting || hasActiveGoal}
               workflowDisabled={isStreaming || workflowBusy}
               onToggle={() => setAttachmentMenuOpen((open) => !open)}
+              onDraftToApp={surfacePlacement === "main" && !isCommandInput && !bashMode && !(sideChatEnabled && parseSideSlashTrigger(value).matched) && !localVoiceRecording && !voiceTranscribing ? () => {
+                setAttachmentMenuOpen(false);
+                sendDraftToStudio(textareaRef.current);
+              } : undefined}
               onQuoteLibrary={surfacePlacement === "main" ? () => {
                 setAttachmentMenuOpen(false);
                 openStudio({ section: "library" });

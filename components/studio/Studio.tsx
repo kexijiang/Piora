@@ -50,7 +50,7 @@ function Screen({ page }: { page: Page }) {
     case "extract": return <CaptureEntries page={page} />;
     case "paste": return <PasteTable appId={page.appId} />;
     case "handoff": return <HandoffPage item={page.item} />;
-    case "editor": return <Editor draft={page.draft} initial={page.prompt} />;
+    case "editor": return <Editor draft={page.draft} initial={page.prompt} returnToDraft={page.returnToDraft} />;
     case "capture": return <Capture seed={page.seed} />;
     case "app": return <AppPage page={page} />;
     case "agenda-entry": return <AgendaEntry page={page} />;
@@ -74,7 +74,11 @@ function Screen({ page }: { page: Page }) {
 function visit(page: Page) {
   return { page, memory:new Map<string,unknown>() };
 }
-function initialNavigation(request: HostProps["request"]) {
+function initialNavigation(request: HostProps["request"], c: Copy) {
+  if (request.draft) return [visit({view:"handoff",item:{
+    title:request.draft.selected ? c("草稿中选中的文字","Draft selection") : c("当前对话草稿","Current chat draft"),
+    text:request.draft.text,fromDraft:true,
+  }})];
   if (request.seed) return [visit({ view:"capture",seed:request.seed })];
   if (request.appId) return [visit({ view:"apps" }),visit({ view:"app",id:request.appId })];
   if (request.runId) return [visit({ view:"tasks" }),visit({ view:"run",id:request.runId })];
@@ -85,7 +89,7 @@ export default function Studio({ request, close, sessions, settings, suspendForC
   const { locale } = useI18n();
   const lang = locale === "zh-CN" ? "zh-CN" : "en";
   const c: Copy = (zh, en) => lang === "zh-CN" ? zh : en;
-  const [history, setHistory] = useState(() => initialNavigation(request));
+  const [history, setHistory] = useState(() => initialNavigation(request,c));
   const [origin] = useState(composerKey);
   const [toast, setToast] = useState("");
   const [transition, setTransition] = useState(0);

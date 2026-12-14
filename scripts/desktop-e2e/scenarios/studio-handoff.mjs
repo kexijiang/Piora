@@ -116,7 +116,21 @@ export const studioHandoff = {
       try {
         await section("tasks");
         await row(source.id).waitFor();
-        await fill(q,"第三章仍需确认");
+        await row(child.id).waitFor();
+        const phrase="第三章仍需确认";
+        const [filtered]=await Promise.all([
+          page.waitForResponse(response=>{
+            const request=response.request();
+            if(!response.url().endsWith("/api/studio") || request.method()!=="POST") return false;
+            const body=request.postDataJSON();
+            if(body?.action!=="view.filter") return false;
+            const params=new URLSearchParams(body.params);
+            return params.get("view")==="runs" && params.get("q")===phrase;
+          }),
+          fill(q,phrase),
+        ]);
+        assert.ok(filtered.ok());
+        assert.deepEqual((await filtered.json()).map(run=>run.id),[child.id]);
         await waitUntil(async()=>await row(child.id).isVisible() && await row(source.id).count()===0,"search child only");
         assert.ok(queries.some(([,method,data])=>method==="POST" && data.includes("view.filter")));
         assert.ok(!queries.some(([url])=>decodeURIComponent(url).includes("第三章")));

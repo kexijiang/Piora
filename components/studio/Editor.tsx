@@ -94,7 +94,7 @@ function clean(spec: Blueprint) {
   })) });
 }
 type Tab = "form" | "steps" | "connect";
-export function Editor({ draft, initial }: { draft: Draft; initial?: string }) {
+export function Editor({ draft, initial, returnToDraft }: { draft: Draft; initial?: string; returnToDraft?:boolean }) {
   const { c, go, toast, state, back, settings } = useStudio();
   const [recalled] = useState(() => draft.draftKey ? recalledDraft(draft.draftKey) : undefined);
   const [current, set] = useState<Draft>(recalled?.draft ?? draft);
@@ -127,7 +127,8 @@ export function Editor({ draft, initial }: { draft: Draft; initial?: string }) {
     }, app => {
       if (current.draftKey) forgetDraft(current.draftKey);
       toast(c("已保存", "Saved") + " · " + app.spec.title + " v" + app.revision);
-      go({ view: "app", id: app.id }, true);
+      if (returnToDraft) back();
+      else go({ view: "app", id: app.id }, true);
     });
   }
   const needsSources = uses(spec,"search") && !binding.sources.length;

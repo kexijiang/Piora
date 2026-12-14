@@ -18,6 +18,7 @@ export interface AttachmentAddMenuProps {
   onAttachFiles: () => void;
   onAttachFolder: () => void;
   onQuoteLibrary?: () => void;
+  onDraftToApp?: () => void;
   onTogglePlanWorkflow?: () => void;
   onStartGoalWorkflow?: () => void;
 }
@@ -35,13 +36,14 @@ export function AttachmentAddMenu({
   onAttachFiles,
   onAttachFolder,
   onQuoteLibrary,
+  onDraftToApp,
   onTogglePlanWorkflow,
   onStartGoalWorkflow,
 }: AttachmentAddMenuProps) {
   const { t } = useI18n();
   const triggerRef = React.useRef<HTMLButtonElement>(null);
   const canOpen = canAttachFiles || workflowEnabled;
-  const menuPosition = useAnchoredMenuPosition(menuRef, open, 330, 440, "anchor");
+  const menuPosition = useAnchoredMenuPosition(menuRef, open, 330, onDraftToApp ? 532 : 440, "anchor");
   return (
     <div ref={menuRef} className="composer-add-control" onKeyDown={(event) => {
       if (event.key !== "Escape" || !open) return;
@@ -83,6 +85,13 @@ export function AttachmentAddMenu({
                   <small>{t("chat.attachFolderDescription")}</small>
                 </span>
               </button>
+              {onDraftToApp && <button type="button" role="menuitem" className="composer-add-option" onClick={onDraftToApp}>
+                <span className="composer-add-option-icon"><AliIcon name="layers" size={15} /></span>
+                <span className="composer-add-option-copy">
+                  <strong>{t("chat.studioDraft")}</strong>
+                  <small>{t("chat.studioDraftHint")}</small>
+                </span>
+              </button>}
               {onQuoteLibrary && <button type="button" role="menuitem" className="composer-add-option" onClick={onQuoteLibrary}>
                 <span className="composer-add-option-icon"><AliIcon name="database" size={15} /></span>
                 <span className="composer-add-option-copy">

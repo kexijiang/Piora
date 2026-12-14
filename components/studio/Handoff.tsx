@@ -2,8 +2,9 @@
 
 import type { RefObject } from "react";
 import { shareableResult } from "@/lib/studio/relay-policy";
-import type { Field, RelatedRun, RunDetail } from "@/lib/studio/types";
-import { parseInputs } from "@/lib/studio/validation";
+import type { RelatedRun, RunDetail } from "@/lib/studio/types";
+import { accepts, firstDestination } from "@/lib/studio/draft-inputs";
+import { DraftTemplates, InputReview } from "./drafts/InputReview";
 import { useExcerpt } from "./Quote";
 import { usePageState, useStudio, type Transfer } from "./state";
 import { engine, fieldName, stamp } from "./labels";
@@ -22,14 +23,6 @@ export function ContinueWith({ title, text, source, reader, label, fromApp }: Tr
   </Button>;
 }
 
-function accepts(field: Field, value: string) {
-  if (!value.trim()) return false;
-  try {
-    parseInputs([field],{[field.name]:value});
-    return true;
-  } catch { return false; }
-}
-
 export function HandoffPage({ item }: {item: Transfer}) {
   const { c, go, state } = useStudio();
   const source=state.apps.find(a=>a.id===item.fromApp?.appId && a.revision===item.fromApp.sourceRevision &&
@@ -37,8 +30,9 @@ export function HandoffPage({ item }: {item: Transfer}) {
   const [query, search] = usePageState("query","");
   const list = state.apps.filter(a => !a.archived && a.spec.fields.length);
   const [appId, select] = usePageState("app",() => {
-    const compatible = list.filter(a => a.spec.fields.some(field => accepts(field,item.text)));
-    return (compatible.find(a => a.spec.title !== item.title) ?? compatible[0] ?? list[0])?.id ?? "";
+    if (!item.source) return firstDestination(list,item.text,item.title);
+    const compatible=list.filter(a=>a.spec.fields.some(field=>accepts(field,item.text)));
+    return (compatible.find(a=>a.spec.title!==item.title) ?? compatible[0] ?? list[0])?.id ?? "";
   });
   const [fieldNamePicked, choose] = usePageState("field","");
   const [text, edit] = usePageState("text",item.text);
@@ -56,6 +50,7 @@ export function HandoffPage({ item }: {item: Transfer}) {
         <Heading actions={<Button small variant="plain" onClick={() => edit(item.text)}>{c("还原原文","Restore original")}</Button>}>
           {c("核对这段内容","Review text")}
         </Heading>
+        {item.fromDraft && <p className={s.hint}>{c("只使用这里的文字。原草稿和附件保留在对话里，修改此处不会发送消息。","Only this text is used. The draft and its attachments stay in chat. Editing here sends nothing.")}</p>}
         <label className={s.field}>
           <span>{c("将要填入的文字","Text to insert")}</span>
           <textarea aria-label={c("将要填入的文字", "Text to insert")} rows={9} value={text} onChange={e => edit(e.target.value)} />
@@ -63,6 +58,7 @@ export function HandoffPage({ item }: {item: Transfer}) {
         <p className={s.meta}>{text.length.toLocaleString()} {c("字","characters")} · {c("可以删减、改写或只保留需要的一段。","Trim or edit to include only what you need.")}</p>
       </section>
       <section className={s.stack}>
+        {item.fromDraft && !list.length ? <DraftTemplates text={text}/> : <>
         <Heading>{c("选择应用和参数","Choose an app and input")}</Heading>
         {list.length > 5 && <SearchBox placeholder={c("搜索应用或参数","Find an app or input")} value={query} onChange={q => {
           search(q); select(""); choose("");
@@ -80,6 +76,7 @@ export function HandoffPage({ item }: {item: Transfer}) {
               <Glyph icon={app.spec.icon}/>
               <div className={s.grow}><strong>{engine(app.spec,c)}</strong><p className={s.hint}>{app.spec.description}</p></div>
             </div>
+            <InputReview app={app} key={app.id+":"+app.revision} text={text} title={item.title} single={!!item.source}>
             <label className={s.field}>
               <span>{c("填入参数","Destination input")}</span>
               <select aria-label={c("填入参数","Destination input")} value={field?.name ?? ""} onChange={e => choose(e.target.value)}>
@@ -107,8 +104,10 @@ export function HandoffPage({ item }: {item: Transfer}) {
                   prefill:{title:item.title,source:item.source,field:field.name,appRevision:app.revision}});
               }}>{c("填入表单","Fill form")}</Button>
             </div>
+            </InputReview>
           </>}
         </> : <Empty title={c("没有匹配的应用","No matching apps")} icon="search" />}
+        </>}
       </section>
     </div>
   </div>;

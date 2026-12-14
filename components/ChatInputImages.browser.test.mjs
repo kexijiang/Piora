@@ -154,6 +154,7 @@ function App(){const [draft,setDraft]=useState("image-draft-a"),[sessionBusy,set
         await page.evaluate(() => window.holdImageRead=true);
         await page.getByRole("button", { name: "添加", exact: true }).click();
         const menu = page.locator(".composer-add-menu");
+        await menu.getByRole("menuitem", { name: /用应用处理/ }).waitFor();
         await menu.getByRole("menuitem", { name: /引用资料/ }).waitFor();
         assert.ok(await menu.evaluate(element => {
           const { top, bottom, left, right } = element.getBoundingClientRect();

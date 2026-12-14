@@ -2847,6 +2847,8 @@ export const enLocale: LocalePlugin = {
     "chat.attachFilesDescription": "Add local content to this message",
     "chat.attachFolder": "Folder",
     "chat.studioReference": "Quote from library",
+    "chat.studioDraft": "Use in an app",
+    "chat.studioDraftHint": "Fill a form with the selection or draft, without attachments",
     "chat.studioReferenceHint": "Find a passage in Studio and insert it into your draft",
     "chat.attachFolderDescription": "Recursively add readable files from a folder",
     "chat.attachmentCountLimit": "A message can include up to {count} non-image files; the first {count} were kept.",
