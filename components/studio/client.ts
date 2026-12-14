@@ -29,7 +29,9 @@ export function getStudio<T>(view?: string, params: Params = {}, signal?: AbortS
   return readStudio("/api/studio?" + query({ view, ...params }), signal);
 }
 export function post<T>(action: string, params: object = {}, signal?: AbortSignal): Promise<T> {
-  return fetchJson("/api/studio" + (action === "source.upload" || action === "table.sheet" ? "?upload=1" : ""), {
+  const suffix = action === "source.upload" || action === "table.sheet" ? "?upload=1" :
+    action === "copy.preview" || action === "copy.restore" ? "?transfer=1" : "";
+  return fetchJson("/api/studio" + suffix, {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...params, action }), signal,
   });

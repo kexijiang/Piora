@@ -38,7 +38,17 @@ export function WriteUp({report}:{report:Recap}) {
       <Heading>{c("导出预览","Export preview")}</Heading>
       <p className={s.hint}>{c("默认仅含日期、合计和你填写的内容。不会附上记录正文、任务输入、模型回复或工具输出。",
         "Dates, totals and notes by default. No entry contents, inputs, replies or tool output are attached.")}</p>
-      <pre className={r.preview} tabIndex={0} role="region" aria-label={c("导出预览","Export preview")} data-recap-output="">{output}</pre>
+      <pre className={r.preview} tabIndex={0} role="region" aria-label={c("导出预览","Export preview")} data-recap-output=""
+        onKeyDown={event=>{
+          // A second native key scroll while Chromium finishes the first can
+          // land on the surrounding page. Keep plain Home/End on this preview.
+          if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.nativeEvent.isComposing) return;
+          if (event.key!=="Home" && event.key!=="End") return;
+          const region=event.currentTarget;
+          if (region.scrollHeight<=region.clientHeight) return;
+          event.preventDefault();
+          region.scrollTo({top:event.key==="Home" ? 0 : region.scrollHeight,behavior:"instant"});
+        }}>{output}</pre>
       <div className={s.row}>
         <CopyButton text={output} label={c("复制小结","Copy recap")}/>
         <Button small icon="download" variant="primary" onClick={()=>void download(name,output,"text/markdown")}>

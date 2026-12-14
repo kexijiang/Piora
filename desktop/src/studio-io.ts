@@ -43,7 +43,18 @@ export function exportRequest(raw: unknown): StudioSave & {extension:string} {
       : {...source,format:"xlsx",snapshot:office.snapshot,count:office.count,params:office.params} };
   }
   if (typeof text !== "string" || Buffer.byteLength(text) > 128 * 1024 * 1024) throw new Error("Invalid or oversized Studio export");
-  if (!["csv","json","md"].includes(extension)) throw new Error("Unsupported Studio export type");
+  if (extension === "pioradata") {
+    // Keep the desktop target independent of the renderer. Same v1 envelope
+    // bounds as lib/studio/transfer/envelope.ts. A save never receives a key.
+    const marker = "PIORA-STUDIO-1.";
+    const payload = text.slice(marker.length);
+    if (!text.startsWith(marker) || payload.length < 60 ||
+        payload.length > 4 * Math.ceil((24 * 1024 * 1024 + 44) / 3) ||
+        payload.length % 4 || /[^A-Za-z0-9+/=]/.test(payload) || payload.slice(0, -2).includes("=") ||
+        Buffer.from(payload.slice(-4), "base64").toString("base64") !== payload.slice(-4)) {
+      throw new Error("Invalid encrypted Studio file");
+    }
+  } else if (!["csv","json","md"].includes(extension)) throw new Error("Unsupported Studio export type");
   return { name:filename,extension,text };
 }
 

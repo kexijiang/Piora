@@ -10,6 +10,7 @@ import { localId } from "./client";
 import { StudioContext, useRead, type Copy, type HostProps, type Page, type Section } from "./state";
 import { localError, navigation } from "./labels";
 import { Button, s } from "./UI";
+import { TransferPage } from "./transfer/TransferPage";
 import { WorkRecap } from "./recap/WorkRecap";
 import { Today, Catalog, Create } from "./Home";
 import { Capture } from "./Capture";
@@ -37,7 +38,7 @@ import layout from "./layout.module.css";
 function section(view: Page["view"]): Section {
   if (view === "usage" || view === "recap" || view === "agenda-entry") return "today";
   if (view === "app" || view === "new" || view === "table" || view === "paste" || view === "collect" || view === "extract" || view === "editor" || view === "capture" || view === "handoff") return "apps";
-  if (view === "batch-new" || view === "entry") return "apps";
+  if (view === "batch-new" || view === "entry" || view === "transfer") return "apps";
   if (view === "batch" || view === "batches" || view === "run" || view === "inbox") return "tasks";
   if (view === "source" || view === "add-source" || view === "folder") return "library";
   if (view === "rule") return "rules";
@@ -47,6 +48,7 @@ function Screen({ page }: { page: Page }) {
   switch (page.view) {
     case "today": return <Today />;
     case "apps": return <Catalog />;
+    case "transfer": return <TransferPage />;
     case "new": return <Create initial={page.prompt} />;
     case "table": return <TableDestination preset={page.preset} />;
     case "collect": return <CollectTable page={page} />;

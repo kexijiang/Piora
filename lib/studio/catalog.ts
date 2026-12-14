@@ -40,6 +40,7 @@ export function upsertApp(db: StudioDb, value: unknown): StudioApp {
     spec, binding, pinned: prior?.pinned ?? false, archived: false, updated: Date.now(),
   };
   if (prior) {
+    if (prior.restoredAt) app.restoredAt = prior.restoredAt;
     if (prior.insightRevision) app.insightRevision = prior.insightRevision;
     if (prior.insight) {
       if (supportsInsight(spec,prior.insight)) app.insight = prior.insight;

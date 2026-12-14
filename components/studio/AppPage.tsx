@@ -149,6 +149,10 @@ export function AppPage({ page }: { page: AppScreen }) {
         <Button small icon="export" aria-expanded={exporting} onClick={() => setExporting(!exporting)}>{c("导出应用", "Export app")}</Button>
       </>} />
     <Problem error={request.error} />
+    {app.restoredAt && <div className={s.hint}>
+      {c("备份副本","Backup copy")} · {new Date(app.restoredAt).toLocaleString()}
+      {app.archived && c(" · 目前已归档。启用后请核对项目、资料和模型。"," · Archived. Review projects, sources and models after restoring.")}
+    </div>}
     {exporting && <div className={s.shade + " " + s.short}>
       <p className={s.hint}>{c("文件包含表单默认值和步骤文字，分享前请检查敏感信息。项目路径、授权、资料、历史记录和自动规则不随应用导出。", "The file includes defaults and step text. Review for sensitive content before sharing. It excludes project bindings, permissions, sources, history and triggers.")}</p>
       <div className={s.row}><Button small icon="download" onClick={() => {

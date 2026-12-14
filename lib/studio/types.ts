@@ -88,6 +88,8 @@ export interface AgendaPage {
 }
 export interface CalendarDay { day: string; count: number; title: string }
 export interface StudioApp extends AppVersion {
+  /** A recovered app starts archived and receives no previous grants. */
+  restoredAt?: number;
   /** Home preferences are local. A separate temporary phone grant can expose a narrow agenda projection. */
   agenda?: Agenda;
   agendaRevision?: number;

@@ -1,6 +1,7 @@
 import { InvalidJsonBodyError, JsonBodyTooLargeError, parseJsonWithinLimit } from "@/lib/bounded-json";
 import { hasJsonContentType } from "@/lib/request-security";
-import { studioAction, studioView } from "@/lib/studio/service";
+import { maxTransferBytes } from "@/lib/studio/transfer/contracts";
+import { requireDesktop, studioAction, studioView } from "@/lib/studio/service";
 import { StudioError } from "@/lib/studio/validation";
 
 export const dynamic = "force-dynamic";
@@ -25,9 +26,13 @@ export function GET(request: Request) {
 export function POST(request: Request) {
   return handle(async () => {
     if (!hasJsonContentType(request)) throw new StudioError("JSON is required", 415);
-    const upload = new URL(request.url).searchParams.has("upload");
-    const body = await parseJsonWithinLimit(request, upload ? 12 * 1024 * 1024 : 2 * 1024 * 1024);
+    const params = new URL(request.url).searchParams;
+    const upload = params.has("upload"), transfer = params.has("transfer");
+    if (transfer) requireDesktop(request);
+    const limit = transfer ? maxTransferBytes + 65_536 : upload ? 12 * 1024 * 1024 : 2 * 1024 * 1024;
+    const body = await parseJsonWithinLimit(request, limit);
     const action = (body as { action?: unknown })?.action;
+    if (transfer && action !== "copy.preview" && action !== "copy.restore") throw new StudioError("copyFile");
     if (upload && action !== "source.upload" && action !== "table.sheet") throw new StudioError("Invalid upload");
     return studioAction(request, body);
   });

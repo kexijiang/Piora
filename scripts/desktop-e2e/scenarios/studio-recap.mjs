@@ -121,10 +121,18 @@ export const studioRecap={
       }
       await output().focus();
       assert.ok(await output().evaluate(node=>node===document.activeElement));
-      await page.keyboard.press("End");
-      await waitUntil(()=>output().evaluate(node=>node.scrollHeight-node.clientHeight-node.scrollTop<=2),"keyboard reaches end of preview");
-      await page.keyboard.press("Home");
-      await waitUntil(()=>output().evaluate(node=>node.scrollTop<=2),"keyboard reaches top of preview");
+      const position=()=>output().evaluate(node=>({
+        top:node.scrollTop,remaining:node.scrollHeight-node.clientHeight-node.scrollTop,
+        focused:node===document.activeElement,
+      }));
+      assert.ok((await position()).remaining>2);
+      for (let i=0;i<3;i++) {
+        await page.keyboard.press("End");
+        await waitUntil(async()=> (await position()).remaining<=2,"keyboard reaches end of preview");
+        await page.keyboard.press("Home");
+        await waitUntil(async()=> (await position()).top<=2,"keyboard reaches top of preview");
+        assert.ok((await position()).focused);
+      }
       await capture("07-export");
       await narrowStudio(board,"08-small",360);
       const pid=await fixtureBrowserPid(context.getBrowser());

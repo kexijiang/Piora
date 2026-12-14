@@ -23,6 +23,7 @@ function AppTiles({ apps }: { apps: StudioApp[] }) {
     onClick={() => go({ view: "app", id: app.id })}>
     <span className={s.row}><Glyph icon={app.spec.icon} />
       <strong className={s.grow + " " + s.cut}>{app.spec.title}</strong>
+      {app.restoredAt && <span className={s.meta}>{c("副本","Copy")}</span>}
       {app.pinned && <AliIcon name="pushpin" size={14} style={{ color: "var(--studio-blue)" }} />}
     </span>
     <span className={s.hint + " " + s.clamp}>{app.spec.description || app.spec.steps.map(item => item.title).join(" · ")}</span>
@@ -168,6 +169,7 @@ export function Catalog() {
     (a.spec.title + " " + a.spec.description).toLocaleLowerCase().includes(text.trim().toLocaleLowerCase()));
   return <div className={s.section}>
     <Title title={c("我的应用", "My apps")} actions={<>
+      {state.desktop && <Button icon="archive" onClick={() => go({ view:"transfer" })}>{c("加密备份","Encrypted backup")}</Button>}
       <FromTable /><ImportApp /><Button variant="primary" icon="plus" onClick={() => go({ view: "new" })}>{c("新建应用", "New app")}</Button>
     </>} />
     <DraftLink />

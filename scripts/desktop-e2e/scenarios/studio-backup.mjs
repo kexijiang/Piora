@@ -1,0 +1,215 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { fixtureBrowserPid,menuDialog } from "../browser-menu-dialog.mjs";
+import { narrowStudio,studioPage } from "./studio.mjs";
+
+export const studioBackup={
+  id:"studio-backup",
+  scope:"Windows development desktop, native save and a second startup in an isolated profile, no model.",
+  coverage:["current and historical definitions","scheduled original, archived copy","optional source text",
+    "password validation, wrong key and preview","save encrypted backup and verify round trip","restart and inspect originals"],
+  limits:["lost password recovery","other versions of Piora","unrelated profile settings","packaged app"],
+  async run(context) {
+    const board=await studioPage(context);
+    const {section,button,fill,action,capture,dialog,api,make}=board;
+    const {step,waitUntil,directory}=context;
+    const checkbox=name=>dialog().getByRole("checkbox",{name});
+    const saved=()=>dialog().getByRole("button",{name:"查看副本",exact:true});
+    const pass=randomUUID()+randomUUID();
+    const file=join(directory,"calendar.pioradata");
+    const entry="核对纸船再版合同";
+    const body="合同应盖章后再归档，页码 12。";
+    const name="编辑事务";
+    const entries=async id=>(await api("?view=entries&id="+id)).rows;
+    const versions=async id=>api("?view=versions&id="+id);
+    let original,rule,first,note,copyId,prior,history;
+    let leaked=false,previews=0,writes=0;
+    const readRequest=request=>{
+      const posted=request.postData() || "";
+      leaked ||= posted.includes(pass) || request.url().includes(pass);
+      if (request.url().includes("/api/studio") && posted) {
+        if (posted.includes('"action":"copy.preview"')) previews++;
+        if (posted.includes('"action":"copy.restore"')) writes++;
+      }
+    };
+    const verify=async copies=>{
+      const state=await api();
+      assert.equal(state.apps.length,copies+1);
+      assert.equal(state.sources.length,copies+1);
+      assert.equal(state.rules.length,1);
+      assert.equal(state.runs.length,1);
+      assert.equal(state.runs[0].id,first.id);
+      assert.deepEqual(state.apps.find(app=>app.id===original.id),original);
+      assert.equal(state.rules[0].id,rule.id);
+      assert.equal(state.rules[0].enabled,true);
+      assert.equal(state.rules[0].appId,original.id);
+      assert.deepEqual(await entries(original.id),prior);
+      assert.deepEqual(await versions(original.id),history);
+      if (!copies) return;
+      const copy=state.apps.find(app=>app.id===copyId);
+      assert.ok(copy && copy.restoredAt);
+      assert.equal(copy.archived,true);
+      assert.equal(copy.pinned,false);
+      assert.equal(copy.revision,2);
+      assert.deepEqual(copy.spec,original.spec);
+      assert.deepEqual(copy.agenda,original.agenda);
+      assert.equal(copy.binding.sources.length,1);
+      assert.notEqual(copy.binding.sources[0],note.id);
+      assert.equal(copy.binding.project,undefined);
+      assert.equal(copy.binding.sourceSession,undefined);
+      const source=await api("?view=source&id="+copy.binding.sources[0]);
+      assert.equal(source.kind,"note");
+      assert.equal(source.body,body);
+      const records=await entries(copyId);
+      assert.equal(records.length,1);
+      assert.deepEqual(records[0].values,prior[0].values);
+      assert.notEqual(records[0].id,prior[0].id);
+      assert.equal(records[0].created,prior[0].created);
+      assert.equal(records[0].runId,undefined);
+      const past=await versions(copyId);
+      const snapshot=list=>list.map(({spec,updated,revision})=>({spec,updated,revision}));
+      assert.deepEqual(snapshot(past),snapshot(history));
+      assert.deepEqual(await api("?view=runs&id="+copyId),[]);
+    };
+    await step("create-an-entry-and-attach-a-note-in-the-next-version",async()=>{
+      await button("全部模板").click();
+      original=await make("calendar");
+      await fill("事项",entry);
+      await fill("截止日期","2032-05-16");
+      first=await action("run.start",dialog().locator("[data-run-app]"));
+      await dialog().locator('[data-run-state="completed"]').waitFor();
+      prior=await entries(original.id);
+      assert.equal(prior[0].values.事项,entry);
+      await button("查看记录").click();
+      await button("日历").click();
+      await button("在今天显示").click();
+      await dialog().locator("[data-calendar-settings]").getByLabel("显示标题").selectOption("事项");
+      await action("agenda.set",button("保存日程设置"));
+      await button("日程设置").waitFor();
+      await section("library");
+      await button("添加资料").click();
+      await fill("资料名称","再版核对说明");
+      await fill("正文",body);
+      note=await action("source.note",button("保存资料"));
+      await button("编辑资料").waitFor();
+      await section("apps");
+      await button(/事项清单/).first().click();
+      await button("编辑应用").click();
+      await fill(/^应用名称/,name);
+      await button("连接与用量").click();
+      await checkbox(/再版核对说明/).check();
+      original=await action("app.save",button("保存应用"));
+      await dialog().locator("[data-run-app]").waitFor();
+      assert.equal(original.revision,2);
+      assert.deepEqual(original.binding.sources,[note.id]);
+      assert.equal(original.agenda.title,"事项");
+      history=await versions(original.id);
+      assert.equal(history.length,2);
+    });
+    await step("enable-one-trigger-on-the-original",async()=>{
+      await section("rules");
+      await button("新建规则").click();
+      await fill("规则名称","核对再版合同");
+      await fill("时间",String((new Date().getHours()+4)%24).padStart(2,"0")+":15");
+      await fill("事项",entry);
+      await fill("截止日期","2032-05-16");
+      await checkbox(/已核对输入/).check();
+      rule=await action("rule.enable",button("启用规则"));
+      await button("暂停规则").waitFor();
+      await verify(0);
+      board.page().on("request",readRequest);
+    });
+    await step("save-selected-data-through-windows",async()=>{
+      await section("apps");
+      await button("加密备份").click();
+      const save=button("保存加密文件");
+      await checkbox(/编辑事务/).waitFor();
+      assert.ok(await save.isDisabled());
+      await checkbox(/编辑事务/).check();
+      const linked=checkbox(/附带当前关联/);
+      assert.equal(await linked.isChecked(),false);
+      await linked.check();
+      await capture("02-choice");
+      await narrowStudio(board,"03-narrow");
+      await fill("备份密码",pass);
+      await fill("再次输入密码","wrong confirmation");
+      await save.click();
+      await dialog().getByRole("alert").getByText(/两次输入的密码不一致/).waitFor();
+      await fill("再次输入密码",pass);
+      const pid=await fixtureBrowserPid(context.getBrowser());
+      await save.click();
+      await menuDialog(pid,"save-export",directory,file);
+      await dialog().getByText(/备份已保存/).waitFor();
+      const contents=await readFile(file,"utf8");
+      assert.ok(contents.startsWith("PIORA-STUDIO-1."));
+      assert.ok(contents.length>500);
+      for (const literal of [entry,body,name,note.id,original.id,pass]) assert.ok(!contents.includes(literal));
+      assert.equal(await dialog().getByLabel("备份密码",{exact:true}).inputValue(),"");
+      assert.equal(await dialog().getByLabel("再次输入密码",{exact:true}).inputValue(),"");
+      await verify(0);
+      await capture("04-saved");
+    });
+    await step("wrong-password-makes-no-preview-request",async()=>{
+      await button("从文件恢复").click();
+      await dialog().locator('[data-page="transfer"] input[type=file]').setInputFiles(file);
+      await fill("备份密码","deliberately incorrect");
+      await button("解密并预览").click();
+      await dialog().getByRole("alert").getByText(/无法解密/).waitFor();
+      assert.equal(previews,0);
+      assert.equal(writes,0);
+      await verify(0);
+      await capture("05-wrong");
+    });
+    await step("preview-without-changing-originals",async()=>{
+      await fill("备份密码",pass);
+      await button("解密并预览").click();
+      await dialog().locator("[data-copy-preview]").waitFor();
+      assert.equal(previews,1);
+      assert.equal(writes,0);
+      assert.ok(await button("创建归档副本").isDisabled());
+      await checkbox(/编辑事务/).check();
+      const material=checkbox(/把资料正文存入资料库/);
+      assert.equal(await material.isChecked(),false);
+      await material.check();
+      await dialog().getByText(/2 个版本/).first().waitFor();
+      await verify(0);
+      await capture("06-preview");
+      await narrowStudio(board,"07-preview-narrow");
+    });
+    await step("one-archived-copy-without-rule-or-run",async()=>{
+      const receipt=await action("copy.restore",button("创建归档副本"));
+      await saved().waitFor();
+      assert.equal(writes,1);
+      assert.equal(receipt.ids.length,1);
+      assert.equal(receipt.rows,1);
+      assert.equal(receipt.notes,1);
+      copyId=receipt.ids[0];
+      assert.equal(leaked,false);
+      const stores=await board.page().evaluate(()=>JSON.stringify([localStorage,sessionStorage]));
+      assert.ok(!stores.includes(pass));
+      board.page().off("request",readRequest);
+      await verify(1);
+      await capture("08-recovered");
+      await saved().click();
+      await button("恢复应用").waitFor();
+      await dialog().getByRole("cell",{name:entry}).waitFor();
+      assert.equal(await dialog().locator("[data-run-app]").count(),0);
+      await capture("09-entry");
+    });
+    await step("restart-and-inspect-history",async()=>{
+      await board.restart();
+      await board.open();
+      await section("apps");
+      await button("已归档").click();
+      const item=button(/编辑事务.*副本/);
+      await waitUntil(()=>item.isVisible(),"archived backup tile");
+      await item.click();
+      await button("版本").click();
+      await dialog().locator('[data-saved-version="1"]').waitFor();
+      await verify(1);
+      await capture("10-versions");
+    });
+  },
+};

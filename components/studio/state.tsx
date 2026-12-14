@@ -54,6 +54,7 @@ export type Page =
   | { view: "run"; id: string; focus?:TableOrigin; found?:import("@/lib/studio/find/contracts").Pointer }
   | { view: "entry"; id:string; appId:string; runId?:string; found?:import("@/lib/studio/find/contracts").Pointer }
   | { view: "recap" }
+  | { view: "transfer" }
   | { view: "usage"; appId?: string }
   | { view: "source"; id: string; offset?: number; digest?: string; length?:number; focusAt?:number }
   | { view: "add-source"; seed?: ContextSeed; kind?: "note" | "file" | "upload" }

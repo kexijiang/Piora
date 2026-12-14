@@ -35,7 +35,7 @@ import { id, integer, object, option, parseBinding, parseSpec, requireThat, str,
 function desktop(request: Request) {
   return isValidDesktopToken(request.headers.get(PI_DESKTOP_TOKEN_HEADER));
 }
-function requireDesktop(request: Request) {
+export function requireDesktop(request: Request) {
   requireThat(desktop(request), "Open Piora desktop to use this feature", 403);
 }
 function guardProfile() {
@@ -119,6 +119,11 @@ export async function studioView(request: Request) {
     case "run": return transact(db => runDetail(db, key()));
     case "removal": return transact(db => removalImpact(db,key()));
     case "recap": return transact(db=>workRecap(db,params));
+    case "copies": {
+      requireDesktop(request);
+      const { inventory } = await import("./transfer/inventory");
+      return transact(inventory);
+    }
     case "usage": {
       const range = option(params.get("days") ?? "7",["1","7","30"] as const);
       return transact(db=>usageReport(db,range==="1" ? 1 : range==="7" ? 7 : 30,params.get("id") ? key() : undefined));
@@ -154,6 +159,11 @@ export async function studioAction(request: Request, raw: unknown) {
   }
   if (action !== "phone.stop" && action !== "phone.status") {
     requireThat(!hasPendingApplicationRestore(), "Restart Piora to complete the pending restore", 409);
+  }
+  if (action.startsWith("copy.")) {
+    requireDesktop(request);
+    const { transferAction } = await import("./transfer/actions");
+    return transferAction(action,input,request.signal);
   }
   if (action.startsWith("phone.")) {
     requireDesktop(request);
