@@ -6,6 +6,7 @@ import { templates } from "@/lib/studio/templates";
 import { localSuggestions, outlineDraft, outlineExample } from "@/lib/studio/outline";
 import { parsePortable } from "@/lib/studio/validation";
 import { post } from "./client";
+import { FillButton } from "./fill/FillButton";
 import { fieldName, localError } from "./labels";
 import { bindingFor, usePageState, useRequest, useStudio } from "./state";
 import { useAvailableModels } from "./Forms";
@@ -117,7 +118,7 @@ export function Start({ initial }: { initial?: string }) {
         }} />
       <div className={s.row}>
         <Button small variant="plain" icon="plus" onClick={blank} disabled={busy}>{c("空白应用", "Blank app")}</Button>
-        {!busy && <><FromTable /><ImportApp /></>}
+        {!busy && <><FromTable /><FillButton /><ImportApp /></>}
         <span className={s.grow} />
         {busy ? <Button icon="stop" onClick={cancel}>{c("停止生成", "Stop")}</Button> :
           <Button variant="primary" icon={local ? "arrowright" : "sparkles"} disabled={!ready} onClick={submit}

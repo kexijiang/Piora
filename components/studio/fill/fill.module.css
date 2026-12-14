@@ -1,0 +1,46 @@
+.columns, .input, .add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+  min-width: 0;
+}
+.columns {
+  align-items: start;
+  grid-template-columns: minmax(0, 1.03fr) minmax(0, 1fr);
+  gap: 26px;
+}
+.input { gap: 6px; }
+.input > button { margin-block-end: 4px; }
+.preview {
+  max-height: min(40vh, 330px);
+  overflow: auto;
+}
+.preview mark {
+  color: var(--text);
+  background: color-mix(in srgb, var(--studio-good) 14%, transparent);
+  border-bottom: 2px solid var(--studio-good);
+  border-radius: 3px;
+}
+.selection {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: var(--text-sm);
+}
+.selection span { color: var(--studio-muted); flex-shrink: 0; }
+.selection bdi {
+  color: var(--text);
+  background: var(--studio-soft);
+  border-radius: 5px;
+  padding: 2px 6px;
+  white-space: pre-wrap;
+  max-height: 5lh;
+  overflow: auto;
+}
+@container studio (max-width: 740px) {
+  .columns { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+}
+@container studio (max-width: 400px) {
+  .add { grid-template-columns: minmax(0, 1fr); }
+}

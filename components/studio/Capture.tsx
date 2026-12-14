@@ -5,6 +5,7 @@ import { captureLimit } from "@/lib/studio/capture-rows";
 import { fromConversation } from "@/lib/studio/templates";
 import type { Blueprint, ContextSeed, Usage } from "@/lib/studio/types";
 import { UseTables } from "./CollectTable";
+import { FillButton } from "./fill/FillButton";
 import { ContinueWith } from "./Handoff";
 import { post } from "./client";
 import { bindingFor, usePageState, useRequest, useStudio, type Draft } from "./state";
@@ -14,7 +15,8 @@ const maxSource=500_000;
 const appField=12_000;
 const maxDesign=14_000;
 
-function Passage({label,rows,original,text,set,busy}:{
+function Passage({label,rows,original,text,set,busy,source,make}:{
+  source?:string;make:string;
   label:string;rows:number;original:string;text:string;set:(value:string)=>void;busy:boolean;
 }) {
   const {c,lang}=useStudio();
@@ -40,13 +42,14 @@ function Passage({label,rows,original,text,set,busy}:{
           select(part.trim() && part!==value ? part : "");
         }} />
     </label>
-    {(!!selection || text!==original) && <div className={s.row}>
+    <div className={s.row}>
+      <FillButton source={source} text={text} label={make} disabled={busy} />
       {!!selection && <Button small disabled={busy} icon="check" onMouseDown={event=>event.preventDefault()} onClick={()=>adjust(selection)}>
         {c("只保留选中内容","Keep selection")} · {selection.length.toLocaleString(lang)}
       </Button>}
       {text!==original && <Confirm small disabled={busy} prompt={c("用本轮原文替换这里的修改？","Replace your edits with the original text?")}
         onConfirm={()=>adjust(original)}>{c("恢复原文","Restore original")}</Confirm>}
-    </div>}
+    </div>
   </div>;
 }
 
@@ -70,8 +73,8 @@ export function Capture({ seed }: { seed: ContextSeed }) {
     <Title title={c("保存到工作室", "Save to Studio")} subtitle={c("先删去私密内容，再选择这次问答的用途。", "Remove sensitive details and choose what to keep.")}
       actions={seed.sessionId && <Button small variant="plain" icon="chat-bubble" onClick={() => openSession(seed.sessionId!)}>{c("原会话", "Original chat")}</Button>} />
     <label className={s.field}><span>{c("名称", "Name")}</span><input value={title} disabled={busy} maxLength={80} onChange={e => setTitle(e.target.value)} /></label>
-    <Passage label={c("你的提问","Your question")} rows={3} original={seed.text} text={text} set={setText} busy={busy} />
-    <Passage label={c("回复示例","Answer example")} rows={6} original={seed.reply ?? ""} text={reply} set={setReply} busy={busy} />
+    <Passage source={seed.sessionId} make={c("用提问做模板","Template from question")} label={c("你的提问","Your question")} rows={3} original={seed.text} text={text} set={setText} busy={busy} />
+    <Passage source={seed.sessionId} make={c("用回复做模板","Template from answer")} label={c("回复示例","Answer example")} rows={6} original={seed.reply ?? ""} text={reply} set={setReply} busy={busy} />
     <div className={s.hint}>{c("模型提取会发送上面的文本。手动创建只使用名称和提问，不调用模型。", "Extraction sends the text above to your model. Manual creation uses just the name and question locally.")}</div>
     {(oversized || !manual) && <Notice warning>
       <p>{c("选中需要的文字后点「只保留选中内容」。可以随时恢复原文。","Select text and use Keep selection. You can restore the original.")}</p>

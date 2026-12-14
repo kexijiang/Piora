@@ -40,6 +40,7 @@ export type Page =
   | { view: "batch"; id:string }
   | { view: "batches"; held?:boolean }
   | { view: "capture"; seed: ContextSeed }
+  | { view: "fill"; text?: string; source?: string }
   | { view: "editor"; draft: Draft; prompt?: string; returnToDraft?:boolean }
   | { view: "new"; prompt?: string }
   | { view: "table"; preset?:TablePreset }

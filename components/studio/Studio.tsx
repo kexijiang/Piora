@@ -14,6 +14,7 @@ import { TransferPage } from "./transfer/TransferPage";
 import { WorkRecap } from "./recap/WorkRecap";
 import { Today, Catalog, Create } from "./Home";
 import { Capture } from "./Capture";
+import { Fill } from "./fill/Fill";
 import { Editor } from "./Editor";
 import { AgendaEntry } from "./Agenda";
 import { AppPage } from "./AppPage";
@@ -38,7 +39,7 @@ import layout from "./layout.module.css";
 function section(view: Page["view"]): Section {
   if (view === "usage" || view === "recap" || view === "agenda-entry") return "today";
   if (view === "app" || view === "new" || view === "table" || view === "paste" || view === "collect" || view === "extract" || view === "editor" || view === "capture" || view === "handoff") return "apps";
-  if (view === "batch-new" || view === "entry" || view === "transfer") return "apps";
+  if (view === "batch-new" || view === "entry" || view === "transfer" || view === "fill") return "apps";
   if (view === "batch" || view === "batches" || view === "run" || view === "inbox") return "tasks";
   if (view === "source" || view === "add-source" || view === "folder") return "library";
   if (view === "rule") return "rules";
@@ -57,6 +58,7 @@ function Screen({ page }: { page: Page }) {
     case "handoff": return <HandoffPage item={page.item} />;
     case "editor": return <Editor draft={page.draft} initial={page.prompt} returnToDraft={page.returnToDraft} />;
     case "capture": return <Capture seed={page.seed} />;
+    case "fill": return <Fill page={page} />;
     case "app": return <AppPage page={page} />;
     case "agenda-entry": return <AgendaEntry page={page} />;
     case "tasks": return <Tasks />;

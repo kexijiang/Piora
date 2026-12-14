@@ -6,6 +6,7 @@ import type { RelatedRun, RunDetail } from "@/lib/studio/types";
 import { accepts, firstDestination } from "@/lib/studio/draft-inputs";
 import { DraftTemplates, InputReview } from "./drafts/InputReview";
 import { useExcerpt } from "./Quote";
+import { FillButton } from "./fill/FillButton";
 import { usePageState, useStudio, type Transfer } from "./state";
 import { engine, fieldName, stamp } from "./labels";
 import { Badge, Button, Empty, Glyph, Heading, Notice, SearchBox, Title, s } from "./UI";
@@ -56,6 +57,7 @@ export function HandoffPage({ item }: {item: Transfer}) {
           <textarea aria-label={c("将要填入的文字", "Text to insert")} rows={9} value={text} onChange={e => edit(e.target.value)} />
         </label>
         <p className={s.meta}>{text.length.toLocaleString()} {c("字","characters")} · {c("可以删减、改写或只保留需要的一段。","Trim or edit to include only what you need.")}</p>
+        <div className={s.row}><FillButton text={text} label={c("用这段话做模板","Make a template from this text")} /></div>
       </section>
       <section className={s.stack}>
         {item.fromDraft && !list.length ? <DraftTemplates text={text}/> : <>
