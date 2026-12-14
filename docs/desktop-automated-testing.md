@@ -36,7 +36,7 @@
 
 ## 子代理委派
 
-`node scripts/run-desktop-e2e.mjs --scenario subagents --timeout-ms 1200000 --step-timeout-ms 180000` 使用真实 Electron、SDK 和工具，以及本地脚本模型。场景核对总开关、独立模型选择、只读 Explore、并行子任务跨过旧 token 上限、后台通知、停止、禁用、重启和继续上下文。界面验证包括运行中的侧栏条目、聊天卡片里的历史、按需展开记录、独立调整详情宽度、中英文主题和窄窗口焦点。模型凭据与响应均为本地夹具。
+`node scripts/run-desktop-e2e.mjs --scenario subagents --timeout-ms 1200000 --step-timeout-ms 180000` 使用真实 Electron、SDK 和工具，以及本地脚本模型。场景核对总开关、独立模型选择、只读 Explore、并行子任务跨过旧 token 上限、后台通知、停止、禁用、重启和继续上下文。界面验证包括运行中的侧栏条目、聊天卡片里的历史、按需展开记录、独立调整详情宽度、中英文主题和窄窗口焦点。按 Esc 关闭详情后，直接按 Enter 应能重开同一项任务，再次关闭后原对话的草稿应保持不变。模型凭据与响应均为本地夹具。
 
 使用 GitHub 构建的应用时加 `--executable 'C:\实际目录\Piora.exe'`，不启动开发服务器或本地打包。发布流水线先运行 NSIS 安装器，再对安装后的应用执行这一场景。报告的 `application: packaged` 表示运行发布程序；是否执行过安装器须由调用方安装日志证明，从安装包提取负载运行时必须如实注明。
 

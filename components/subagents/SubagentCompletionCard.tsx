@@ -8,6 +8,7 @@ import { copyText } from "@/lib/clipboard";
 import type { SubagentDetail } from "@/lib/subagent-types";
 import { AliIcon } from "../AliIcon";
 import { LazyMarkdownBody as MarkdownBody } from "../LazyMarkdownBody";
+import { keepSubagentTriggerFocus } from "./keep-trigger-focus";
 import {
   formatSubagentDuration,
   formatSubagentTokens,
@@ -148,6 +149,8 @@ export function SubagentCompletionCard({
               <button
                 type="button"
                 id={`piora-subagent-completion-${record.agentId}`}
+                ref={keepSubagentTriggerFocus}
+                data-subagent-owner={JSON.stringify([record.parentSessionId, record.agentId])}
                 className={styles.btn}
                 onClick={event => openDetails({ parentSessionId: record.parentSessionId, agentId: record.agentId }, event.currentTarget.id)}
               >

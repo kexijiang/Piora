@@ -146,7 +146,28 @@ test("refactored subagent task card, completion card, inspector timeline, fullRe
           </I18nProvider>
         );
       }
-      createRoot(document.getElementById("root")).render(<Showcase />);
+      // Finalizing streamed history can replace a whole virtual row even though
+      // the task and its details button still represent the same action.
+      function HistoryRefresh() {
+        const [revision, refresh] = useState(0);
+        const [session, changeSession] = useState("session_1");
+        const [agent, changeAgent] = useState("agent_done");
+        const [editing, edit] = useState(false);
+        const seed = { ...completedSeed, parentSessionId: session, agentId: agent };
+        return <I18nProvider><OpenSubagentContext.Provider value={() => {}}>
+          <input aria-label="Parent draft" />
+          <button id="refresh" onClick={() => refresh(n => n + 1)}>Refresh</button>
+          <button id="switch" onClick={() => changeSession("session_2")}>Switch session</button>
+          <button id="other" onClick={() => changeAgent("agent_other")}>Replace task</button>
+          <button id="edit" onClick={() => edit(true)}>Edit draft</button>
+          <div key={JSON.stringify([revision, session, agent, editing])}>
+            {editing && <input id="active-editor" autoFocus />}
+            <SubagentTaskCard sessionId={session} toolCallId="tc_done" toolName="Agent" seed={seed} />
+            <SubagentCompletionCard sessionId={session} record={seed} rawText={seed.result} />
+          </div>
+        </OpenSubagentContext.Provider></I18nProvider>;
+      }
+      createRoot(document.getElementById("root")).render(location.search === "?focus" ? <HistoryRefresh /> : <Showcase />);
     `);
 
     const compiler = webpack({
@@ -419,6 +440,42 @@ test("refactored subagent task card, completion card, inspector timeline, fullRe
       document.documentElement.dataset.theme = "dark";
     });
     await page.screenshot({ path: path.join(artifacts, "dark-showcase.png"), fullPage: true, animations: "disabled" });
+
+    await page.goto("http://subagent-ui.test/?focus");
+    const task = page.locator("#piora-subagent-card-tc_done");
+    const notice = page.locator("#piora-subagent-completion-agent_done");
+    const draft = page.getByLabel("Parent draft");
+    await draft.fill("Keep this parent draft");
+    const focused = target => target.evaluate(element => document.activeElement === element);
+    async function replaceRow(target, action = "#refresh") {
+      const original = await target.elementHandle();
+      // A history update, unlike a pointer click, must not focus the test control.
+      await page.locator(action).evaluate(button => button.click());
+      await original.waitForElementState("hidden");
+      assert.equal(await original.evaluate(element => element.isConnected), false);
+      await original.dispose();
+      await target.waitFor();
+    }
+    for (const button of [task, notice]) {
+      await button.focus();
+      for (let i = 0; i < 2; i++) {
+        await replaceRow(button);
+        assert.ok(await focused(button), "the same action keeps keyboard focus after history replacement");
+      }
+    }
+    await draft.focus();
+    await replaceRow(task);
+    assert.ok(await focused(draft), "a refresh must not take focus back from the composer");
+    await task.focus();
+    await replaceRow(task, "#switch");
+    assert.ok(!await focused(task), "a repeated tool call ID in another session is not the opener");
+    await task.focus();
+    await replaceRow(task, "#other");
+    assert.ok(!await focused(task), "a different task must not inherit focus");
+    await task.focus();
+    await replaceRow(task, "#edit");
+    assert.ok(await focused(page.locator("#active-editor")), "focus chosen during the same commit wins");
+    assert.equal(await draft.inputValue(), "Keep this parent draft");
 
     assert.deepEqual(errors, []);
     await page.unrouteAll({ behavior: "ignoreErrors" });
