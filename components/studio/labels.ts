@@ -55,6 +55,8 @@ export function engine(spec: Blueprint, c: Copy) {
 }
 
 const codes: Record<string, [string, string]> = {
+  noReviewTargets:["当前没有可核对的项目，请刷新任务。","Refresh this task. There are no resources to compare."],
+  reviewChanged:["核对期间应用状态有变化，请刷新后重试。","The app changed while comparing. Refresh and try again."],
   invalidChecks:["请为智能体选择 1 到 4 条检查命令。","Choose one to four checks for an agent step."],
   invalidCheck:["请选择常用命令，或填写一条支持的检查命令。","Choose a preset or specify one supported check."],
   conditionalChecks:["必做检查不能设置跳过条件。","Required checks cannot be conditional."],

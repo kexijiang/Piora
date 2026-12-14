@@ -11,6 +11,7 @@ import { useDownload, usePageState, useRequest, useStudio, useView } from "./sta
 import { Quote } from "./Quote";
 import { relayLabel, ReviewRelay } from "./Relay";
 import { ContinueWith, RelatedTasks } from "./Handoff";
+import { Review } from "./review/Review";
 import { Verification } from "./verification/Verification";
 import { modelDisclaimer } from "./verification/summary";
 import { timeline } from "./verification/trace";
@@ -316,6 +317,7 @@ export function RunDetail({ id,focus,found }: { id: string;focus?:TableOrigin;fo
       </div>
       {exporting && <ReportFiles run={run} attempt={last} passages={passages} close={() => showExport(false)} />}
     </section>}
+    <Review key={[run.id,run.revision,current?.revision,current?.archived,current?.shareEpoch].join(":")} run={run}/>
     <RunRecords run={run}/>
     <RelatedTasks run={run} showAll={() => showChildren(!allChildren)} />
     {allChildren && run.moreChildren && <History parent={run.id} />}

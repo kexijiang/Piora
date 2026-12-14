@@ -15,6 +15,7 @@ import { goalProgress, insightReport, saveInsight } from "./insights.ts";
 import { entryActivity, entryFilters, entryPage } from "./entries.ts";
 import { databasePath, read, transact, write, type StudioDb } from "./database.ts";
 import { allowedProject } from "./files.ts";
+import { compareReceipt } from "./review/compare.ts";
 import { findPreview } from "./find/lookup.ts";
 import { entryDetail } from "./find/entry.ts";
 import { parseHandoff, runDetail } from "./handoffs.ts";
@@ -156,6 +157,7 @@ export async function studioAction(request: Request, raw: unknown) {
     requireDesktop(request);
     return studioRuntime().managePhone(action, input);
   }
+  if (action==="run.compare") return compareReceipt(input,request.signal);
   if (action.startsWith("source.")) return sourceAction(action, input, request.signal);
   switch (action) {
     case "app.save": {

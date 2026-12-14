@@ -173,6 +173,8 @@ export default function Studio({ request, close, sessions, settings, suspendForC
   const visible = history.length > 1;
   const attention = data ? data.today.attention + organizeWork(sessions,data.open).additional : 0;
   return <dialog className={s.root + " " + layout.window} ref={modal} data-studio="" aria-label={title}
+    onClickCapture={toast ? () => setToast("") : undefined}
+    onKeyDownCapture={toast ? e => { if (!e.repeat && !e.nativeEvent.isComposing) setToast(""); } : undefined}
     onCancel={e => { e.preventDefault(); back(); }} onKeyDown={e => {
       e.stopPropagation();
       if (find.current?.handle(e.nativeEvent)) { e.preventDefault(); return; }
