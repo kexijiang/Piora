@@ -22,15 +22,26 @@ export function studioEnvironment(source, paths) {
   return env;
 }
 
+// Electron's package entry may download a binary. Check the two local
+// installation stages separately without importing it or touching the network.
+export async function checkStudioRuntime(directory = root) {
+  const electron = join(directory,"node_modules","electron");
+  const present = path=>stat(path).then(info=>info.isFile(),()=>false);
+  if (!await present(join(electron,"install.js"))) {
+    throw new Error("Project dependencies are missing. Run npm ci in "+directory+
+      ", then node node_modules/electron/install.js to install Electron.");
+  }
+  const binary=(await readFile(join(electron,"path.txt"),"utf8").catch(()=>"")).trim();
+  if (!binary || !await present(join(electron,"dist",binary))) {
+    throw new Error("Local Electron is missing. Run node node_modules/electron/install.js in "+directory+" and retry.");
+  }
+}
+
 async function launch() {
   const [major,minor]=process.versions.node.split(".").map(Number);
   if (major<22 || (major===22 && minor<19)) throw new Error("Node.js 22.19 or newer is required.");
   const env=studioEnvironment(process.env);
-  const electron=join(root,"node_modules","electron");
-  const binary=(await readFile(join(electron,"path.txt"),"utf8").catch(()=>"")).trim();
-  if (!binary || !await stat(join(electron,"dist",binary)).then(file=>file.isFile(),()=>false)) {
-    throw new Error("Local Electron is missing. Run npm ci in "+root+" and retry.");
-  }
+  await checkStudioRuntime();
   const parent=join(root,".verification");
   await mkdir(parent,{recursive:true});
   const release=await acquireRunLock(join(parent,"desktop-e2e.lock"));

@@ -2,7 +2,7 @@
 
 > Deterministically generated from the committed npm lockfile. Do not edit by hand; run `npm run licenses:generate`.
 
-Lockfile SHA-256: `1b52a73059d89fb97e9447db3b3791e578d06b6535f73229981e9362b6a63b98`
+Lockfile SHA-256: `80590075b0f64d424bf0b041b944f7e638659bb184ec99716b1489ff2bf1a7e6`
 
 Unique locked packages: **1276**. Runtime packages: **770**. Build/development-only packages: **506**.
 
@@ -75,15 +75,15 @@ Every locked package declares a license.
 | `@codemirror/search` | `6.7.3` | MIT | No |
 | `@codemirror/state` | `6.7.6` | MIT | No |
 | `@codemirror/streamparser` | `6.0.0` | MIT | No |
-| `@codemirror/view` | `6.44.2` | MIT | No |
-| `@earendil-works/pi-agent-core` | `1.8.0` | MIT | No |
-| `@earendil-works/pi-ai` | `1.8.0` | MIT | No |
-| `@earendil-works/pi-codemode` | `1.8.0` | MIT | No |
-| `@earendil-works/pi-coding-agent` | `1.8.0` | MIT | No |
-| `@earendil-works/pi-mcp` | `1.8.0` | MIT | No |
-| `@earendil-works/pi-schema` | `1.8.0` | MIT | No |
-| `@earendil-works/pi-telemetry` | `1.8.0` | MIT | No |
-| `@earendil-works/pi-tui` | `1.8.0` | MIT | No |
+| `@codemirror/view` | `6.44.3` | MIT | No |
+| `@earendil-works/pi-agent-core` | `1.9.1` | MIT | No |
+| `@earendil-works/pi-ai` | `1.9.1` | MIT | No |
+| `@earendil-works/pi-codemode` | `1.9.1` | MIT | No |
+| `@earendil-works/pi-coding-agent` | `1.9.1` | MIT | No |
+| `@earendil-works/pi-mcp` | `1.9.1` | MIT | No |
+| `@earendil-works/pi-schema` | `1.9.1` | MIT | No |
+| `@earendil-works/pi-telemetry` | `1.9.1` | MIT | No |
+| `@earendil-works/pi-tui` | `1.9.1` | MIT | No |
 | `@emnapi/runtime` | `1.11.3` | MIT | Yes |
 | `@google/genai` | `3.6.1` | Apache-2.0 | No |
 | `@grpc/grpc-js` | `1.14.7` | Apache-2.0 | No |
@@ -120,26 +120,26 @@ Every locked package declares a license.
 | `@img/sharp-win32-x64` | `0.35.6` | Apache-2.0 AND LGPL-3.0-or-later | Yes |
 | `@isaacs/nonrecursive-glob-match` | `1.1.0` | BlueOak-1.0.0 | No |
 | `@js-sdsl/ordered-map` | `4.4.2` | MIT | No |
-| `@koromix/koffi-android-arm64` | `3.4.1` | MIT | Yes |
-| `@koromix/koffi-android-x64` | `3.4.1` | MIT | Yes |
-| `@koromix/koffi-darwin-arm64` | `3.4.1` | MIT | Yes |
-| `@koromix/koffi-darwin-x64` | `3.4.1` | MIT | Yes |
-| `@koromix/koffi-freebsd-arm64` | `3.4.1` | MIT | Yes |
-| `@koromix/koffi-freebsd-ia32` | `3.4.1` | MIT | Yes |
-| `@koromix/koffi-freebsd-x64` | `3.4.1` | MIT | Yes |
-| `@koromix/koffi-linux-arm` | `3.4.1` | MIT | Yes |
-| `@koromix/koffi-linux-arm64` | `3.4.1` | MIT | Yes |
-| `@koromix/koffi-linux-ia32` | `3.4.1` | MIT | Yes |
-| `@koromix/koffi-linux-loong64` | `3.4.1` | MIT | Yes |
-| `@koromix/koffi-linux-ppc64` | `3.4.1` | MIT | Yes |
-| `@koromix/koffi-linux-riscv64` | `3.4.1` | MIT | Yes |
-| `@koromix/koffi-linux-x64` | `3.4.1` | MIT | Yes |
-| `@koromix/koffi-openbsd-arm64` | `3.4.1` | MIT | Yes |
-| `@koromix/koffi-openbsd-ia32` | `3.4.1` | MIT | Yes |
-| `@koromix/koffi-openbsd-x64` | `3.4.1` | MIT | Yes |
-| `@koromix/koffi-win32-arm64` | `3.4.1` | MIT | Yes |
-| `@koromix/koffi-win32-ia32` | `3.4.1` | MIT | Yes |
-| `@koromix/koffi-win32-x64` | `3.4.1` | MIT | Yes |
+| `@koromix/koffi-android-arm64` | `3.5.0` | MIT | Yes |
+| `@koromix/koffi-android-x64` | `3.5.0` | MIT | Yes |
+| `@koromix/koffi-darwin-arm64` | `3.5.0` | MIT | Yes |
+| `@koromix/koffi-darwin-x64` | `3.5.0` | MIT | Yes |
+| `@koromix/koffi-freebsd-arm64` | `3.5.0` | MIT | Yes |
+| `@koromix/koffi-freebsd-ia32` | `3.5.0` | MIT | Yes |
+| `@koromix/koffi-freebsd-x64` | `3.5.0` | MIT | Yes |
+| `@koromix/koffi-linux-arm` | `3.5.0` | MIT | Yes |
+| `@koromix/koffi-linux-arm64` | `3.5.0` | MIT | Yes |
+| `@koromix/koffi-linux-ia32` | `3.5.0` | MIT | Yes |
+| `@koromix/koffi-linux-loong64` | `3.5.0` | MIT | Yes |
+| `@koromix/koffi-linux-ppc64` | `3.5.0` | MIT | Yes |
+| `@koromix/koffi-linux-riscv64` | `3.5.0` | MIT | Yes |
+| `@koromix/koffi-linux-x64` | `3.5.0` | MIT | Yes |
+| `@koromix/koffi-openbsd-arm64` | `3.5.0` | MIT | Yes |
+| `@koromix/koffi-openbsd-ia32` | `3.5.0` | MIT | Yes |
+| `@koromix/koffi-openbsd-x64` | `3.5.0` | MIT | Yes |
+| `@koromix/koffi-win32-arm64` | `3.5.0` | MIT | Yes |
+| `@koromix/koffi-win32-ia32` | `3.5.0` | MIT | Yes |
+| `@koromix/koffi-win32-x64` | `3.5.0` | MIT | Yes |
 | `@lezer/common` | `1.5.2` | MIT | No |
 | `@lezer/cpp` | `1.1.6` | MIT | No |
 | `@lezer/css` | `1.3.6` | MIT | No |
@@ -249,7 +249,7 @@ Every locked package declares a license.
 | `@types/mdast` | `4.0.4` | MIT | No |
 | `@types/ms` | `2.1.0` | MIT | No |
 | `@types/node` | `18.19.130` | MIT | No |
-| `@types/node` | `26.6.11` | MIT | No |
+| `@types/node` | `26.6.12` | MIT | No |
 | `@types/prismjs` | `1.26.6` | MIT | No |
 | `@types/retry` | `0.12.0` | MIT | No |
 | `@types/ssh2` | `1.15.6` | MIT | No |
@@ -517,7 +517,7 @@ Every locked package declares a license.
 | `jws` | `4.0.1` | MIT | No |
 | `katex` | `0.19.1` | MIT | No |
 | `khroma` | `2.1.0` | MIT | No |
-| `koffi` | `3.4.1` | MIT | No |
+| `koffi` | `3.5.0` | MIT | No |
 | `layout-base` | `1.0.2` | MIT | No |
 | `layout-base` | `2.0.1` | MIT | No |
 | `lazy-val` | `1.0.5` | MIT | No |
@@ -559,7 +559,7 @@ Every locked package declares a license.
 | `mdast-util-to-markdown` | `2.1.2` | MIT | No |
 | `mdast-util-to-string` | `4.0.0` | MIT | No |
 | `media-typer` | `1.1.1` | MIT | No |
-| `mediabunny` | `1.66.5` | MPL-2.0 | No |
+| `mediabunny` | `1.66.7` | MPL-2.0 | No |
 | `merge-descriptors` | `2.0.0` | MIT | No |
 | `mermaid` | `12.4.1` | MIT | No |
 | `micromark` | `4.0.2` | MIT | No |
@@ -634,7 +634,7 @@ Every locked package declares a license.
 | `picocolors` | `1.1.1` | ISC | No |
 | `pkce-challenge` | `5.0.1` | MIT | No |
 | `pkg-types` | `1.3.1` | MIT | No |
-| `playwright-core` | `1.65.2` | Apache-2.0 | No |
+| `playwright-core` | `1.66.0` | Apache-2.0 | No |
 | `points-on-curve` | `0.2.0` | MIT | No |
 | `points-on-path` | `0.2.1` | MIT | No |
 | `polished` | `4.3.1` | MIT | No |
@@ -722,7 +722,7 @@ Every locked package declares a license.
 | `style-to-object` | `1.0.14` | MIT | No |
 | `styled-jsx` | `5.1.6` | MIT | No |
 | `stylis` | `4.4.0` | MIT | No |
-| `tar` | `8.1.5` | BlueOak-1.0.0 | No |
+| `tar` | `8.1.7` | BlueOak-1.0.0 | No |
 | `tar-stream` | `3.2.1` | MIT | No |
 | `teen_process` | `2.3.3` | Apache-2.0 | No |
 | `teex` | `1.0.1` | MIT | No |
@@ -741,7 +741,7 @@ Every locked package declares a license.
 | `tweetnacl` | `0.14.5` | Unlicense | No |
 | `type-is` | `2.1.0` | MIT | No |
 | `typebox` | `1.3.27` | MIT | No |
-| `typebox` | `1.4.8` | MIT | No |
+| `typebox` | `1.4.9` | MIT | No |
 | `typescript` | `6.0.2` | Apache-2.0 | No |
 | `ufo` | `1.6.4` | MIT | No |
 | `underscore` | `1.13.8` | MIT | No |
@@ -770,7 +770,7 @@ Every locked package declares a license.
 | `which` | `2.0.2` | ISC | No |
 | `wrap-ansi` | `7.0.0` | MIT | No |
 | `wrappy` | `1.0.2` | ISC | No |
-| `ws` | `8.23.1` | MIT | No |
+| `ws` | `8.23.2` | MIT | No |
 | `xmlbuilder` | `10.1.1` | MIT | No |
 | `xmlbuilder2` | `3.1.1` | MIT | No |
 | `xmldom` | `0.9.12` | MIT | No |
@@ -1017,7 +1017,7 @@ Archive SHA-256: `02fe458be20493fbdf43f61ea20610b811ee6c738ab1676c61b9cfcd1a33c8
 | `dotenv-expand` | `11.0.7` | BSD-2-Clause | No |
 | `duplexer2` | `0.1.4` | BSD-3-Clause | No |
 | `ejs` | `3.1.10` | Apache-2.0 | No |
-| `electron` | `45.6.1` | MIT | No |
+| `electron` | `45.7.0` | MIT | No |
 | `electron-builder` | `26.18.0` | MIT | No |
 | `electron-publish` | `26.18.0` | MIT | No |
 | `electron-to-chromium` | `1.5.399` | ISC | No |

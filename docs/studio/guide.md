@@ -6,7 +6,14 @@
 
 ## 打开工作室
 
-已有开发环境的 Windows 用户可以双击 [start.cmd](../../scripts/studio/start.cmd)，也可以在仓库根目录运行 `npm run dev:studio`。需要 Node.js 22.19 或更新版本，以及本仓库的依赖和 Electron。初次检出先执行 `npm ci`。等桌面窗口打开，保留启动终端。退出时请在 Piora 的「文件」菜单中退出。
+已有开发环境的 Windows 用户可以双击 [start.cmd](../../scripts/studio/start.cmd)，也可以在仓库根目录运行 `npm run dev:studio`。需要 Node.js 22.19 或更新版本，以及本仓库的依赖和 Electron。等桌面窗口打开，保留启动终端。退出时请在 Piora 的「文件」菜单中退出。
+
+仅在初次检出或更新依赖后需要准备运行环境。在仓库根目录运行下面两条命令，分别安装锁定的依赖和对应版本的 Electron。安装可能联网。启动器自身不会下载 Electron。
+
+```powershell
+npm ci
+node node_modules/electron/install.js
+```
 
 这个启动方式默认用本机端口 `30149`，可以用 `PIORA_STUDIO_PORT` 调整。它使用独立的 `.piora-data/studio-dev` 数据目录，所以第一次看到的是空白工作室。它不导入日常使用的模型密钥或聊天记录。普通 Piora 入口在左侧导航的「工作室」。右上角的「返回对话」可以回到聊天。
 
