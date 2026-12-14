@@ -16,12 +16,10 @@ export interface RoomReactionSnapshot {
   reactionRevision: number;
 }
 
-function normalizeEmoji(raw: unknown): string {
-  if (typeof raw !== "string") throw new TeamError("TEAM_INVALID_INPUT", "表情格式无效。");
+export function parseRoomReactionEmoji(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return;
   const trimmed = raw.trim();
-  if (!trimmed || trimmed.length > MAX_EMOJI_LENGTH || /[\r\n\t\s<>]/u.test(trimmed)) {
-    throw new TeamError("TEAM_INVALID_INPUT", "表情格式无效。");
-  }
+  if (!trimmed || trimmed.length > MAX_EMOJI_LENGTH || /[\s<>]/u.test(trimmed)) return;
   return trimmed;
 }
 
@@ -70,7 +68,8 @@ export function toggleRoomReaction(roomId: string, input: {
   mode?: "toggle" | "add";
 }): { reactions: RoomMessageReactions; reactionRevision: number; active: boolean } {
   getRoom(roomId);
-  const emoji = normalizeEmoji(input.emoji);
+  const emoji = parseRoomReactionEmoji(input.emoji);
+  if (!emoji) throw new TeamError("TEAM_INVALID_INPUT", "表情格式无效。");
   const message = findRoomMessage(roomId, input.messageId);
   if (!message) throw new TeamError("TEAM_INVALID_INPUT", "目标消息不存在。");
   const mode = input.mode ?? "toggle";

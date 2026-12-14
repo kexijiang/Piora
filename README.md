@@ -16,7 +16,7 @@ Piora 是本地优先、开源的 AI 桌面应用。选一个项目，描述要�
 
 基于 [Pi](https://github.com/earendil-works/pi)，由 [pi-web](https://github.com/agegr/pi-web) 演进而来，保留 Pi 的会话、模型和扩展机制。项目由社区独立维护，不隶属于 Pi、pi-web、OpenAI 或 Codex。Piora 不提供统一模型订阅或内置 API Key；使用自己的模型服务账号，费用与额度由服务商管理。
 
-**稳定版：[`0.7.0`](https://github.com/kexijiang/Piora/releases/tag/v0.7.0) · Beta：[`0.7.1-beta.4`](https://github.com/kexijiang/Piora/releases/tag/v0.7.1-beta.4)** · [更新记录](CHANGELOG.md)
+**稳定版：[`0.7.0`](https://github.com/kexijiang/Piora/releases/tag/v0.7.0) · Beta：[`0.7.1-beta.5`](https://github.com/kexijiang/Piora/releases/tag/v0.7.1-beta.5)** · [更新记录](CHANGELOG.md)
 
 [下载安装](#下载与安装) · [首次使用](#第一次完成任务) · [功能导览](#功能导览) · [工作室预览](#工作室开发预览) · [版本更新](#版本更新) · [开发贡献](#开发与贡献) · [中文手册](docs/user-manual.zh-CN.md)
 
@@ -30,7 +30,7 @@ Piora 是本地优先、开源的 AI 桌面应用。选一个项目，描述要�
 | 版本 | 安装包 | 校验与说明 |
 | --- | --- | --- |
 | 稳定版 `0.7.0` | [下载 setup.exe](https://github.com/kexijiang/Piora/releases/download/v0.7.0/Piora-0.7.0-win-x64-setup.exe) | [SHA256SUMS.txt](https://github.com/kexijiang/Piora/releases/download/v0.7.0/SHA256SUMS.txt) · [发布说明](https://github.com/kexijiang/Piora/releases/tag/v0.7.0) |
-| Beta `0.7.1-beta.4` | [下载 setup.exe](https://github.com/kexijiang/Piora/releases/download/v0.7.1-beta.4/Piora-0.7.1-beta.4-win-x64-setup.exe) | [SHA256SUMS.txt](https://github.com/kexijiang/Piora/releases/download/v0.7.1-beta.4/SHA256SUMS.txt) · [发布说明](https://github.com/kexijiang/Piora/releases/tag/v0.7.1-beta.4) |
+| Beta `0.7.1-beta.5` | [下载 setup.exe](https://github.com/kexijiang/Piora/releases/download/v0.7.1-beta.5/Piora-0.7.1-beta.5-win-x64-setup.exe) | [SHA256SUMS.txt](https://github.com/kexijiang/Piora/releases/download/v0.7.1-beta.5/SHA256SUMS.txt) · [发布说明](https://github.com/kexijiang/Piora/releases/tag/v0.7.1-beta.5) |
 
 下载后运行安装器，选择安装目录并启动。安装包暂未签名，Windows 可能显示信誉提示。其他版本见[历史发布](https://github.com/kexijiang/Piora/releases)。
 
@@ -170,7 +170,9 @@ Piora 中的“项目”就是你选中的**本地文件夹**。它不会自动�
 
 从 `0.7.1-beta.3` 开始，在侧栏点**「智能体」**就能找一位助手私聊。想让几个人一起做，点「新建群聊」，选好成员后点「发起群聊」。群名、角色和模型都可以留给 Piora 处理。需要固定分工或复用已有会话时，打开「高级建群」。
 
-在 `0.7.1-beta.4` 中，侧栏的花瓣星芒是智能体入口。海浪、新芽、星光等六种头像让你在私聊和群聊里认出同一位助手。已有助手会沿用原来的颜色。
+侧栏的花瓣星芒是智能体入口。海浪、新芽、星光等六种头像让你在私聊和群聊里认出同一位助手。已有助手会沿用原来的颜色。
+
+在 `0.7.1-beta.5` 中，点「拒绝」后，这位助手本轮就不会再请求发群消息或贴表情。你可以在下一条消息里重新请它回复。
 
 试着告诉助手“以后审查先列风险”，再从「记忆已更新」查看它记住了什么。遇到复杂任务，助手可以邀请同伴一起做。展开协作卡片可以看分工与结果，群聊里也能用 `@` 指定回复人。见[智能体使用说明](docs/user-manual.zh-CN.md#多-agent-协作)。
 

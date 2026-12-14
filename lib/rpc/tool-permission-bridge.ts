@@ -2,6 +2,8 @@ import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { AgentSessionLike } from "../pi-types";
 import { isSubagentTool } from "../subagent-types";
 import { recordPromptFileTouch } from "../prompt-file-changes";
+import { getActivePromptRun } from "../prompt-run-registry";
+import { isRoomReplyTool } from "../rooms/active-control";
 import { readEffectiveToolPermission, readToolApprovalSettings } from "../tool-approval-settings";
 import { ToolReviewController } from "../tool-permission-gate";
 import { isPermissionMode } from "../tool-permission-policy";
@@ -32,6 +34,7 @@ export class ToolPermissionBridge {
   private readonly hostActions = new Map<string, AbortSignal>();
   private permissionRunners = new WeakSet<object>();
   private toolReviews: ToolReviewController | undefined;
+  private declinedRoomReplyRunId?: string;
   private reviewModel: { provider: string; id: string } | undefined;
   private readonly reviewInvoker: ToolReviewModel;
 
@@ -150,6 +153,13 @@ export class ToolPermissionBridge {
       // Delegation itself has no external effect; every actual child tool still
       // passes through the parent's ordinary permission controller below.
       if (isSubagentTool(event.toolName)) return active() && this.host.isToolAllowedByCapability(event.toolName) ? result : { block: true, reason: "Subagents are disabled." };
+      // A public explanation of a rejected reply is still a public reply.
+      // Restrict retries to this member's current room run, including tool batches.
+      const prompt = isRoomReplyTool(event.toolName, event.input) ? getActivePromptRun(this.host.sessionId) : undefined;
+      const roomRunId = prompt?.source === "room" && prompt.roomContext ? prompt.runId : undefined;
+      if (roomRunId && roomRunId === this.declinedRoomReplyRunId) {
+        return { block: true, reason: "The user declined this room reply. Do not post a message or reaction in this turn." };
+      }
       const allowActiveTool = async () => {
         const filePath = (event.input as { path?: unknown } | undefined)?.path;
         if (!hostSignal && active() && (event.toolName === "write" || event.toolName === "edit") && typeof filePath === "string") {
@@ -177,6 +187,9 @@ export class ToolPermissionBridge {
         }),
         ask: (message, signal, layout) => owner.host.requestToolApprovalUi(event.toolName, message,
           hostSignal && signal ? AbortSignal.any([signal, hostSignal]) : hostSignal ?? signal, layout),
+        onManualDeny: () => {
+          if (roomRunId) this.declinedRoomReplyRunId = roomRunId;
+        },
         grantFull: () => {
           const permission = selectToolPermission(owner.host.sessionId, "full", getAgentDir());
           owner.host.emit({ type: "tool_permission_changed", permission });

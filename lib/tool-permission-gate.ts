@@ -13,6 +13,7 @@ interface ApprovalInput {
   active(): boolean;
   evidence(signal: AbortSignal): Promise<ReviewEvidence>;
   ask(message: string, signal: AbortSignal, layout: ToolApprovalLayout): Promise<"once" | "full" | "deny">;
+  onManualDeny?(): void;
   grantFull(): void;
 }
 
@@ -174,7 +175,11 @@ export class ToolReviewController {
             });
             if (!input.active() || this.paused) { this.update(record, "cancelled", "Operation cancelled."); return false; }
             if (manual.signal.aborted || authRevision !== this.authorizationRevision || input.read().revision !== before.revision) { this.update(record, "invalidated", "Authorization or permission changed."); continue; }
-            if (decision === "deny") { this.update(record, "cancelled", "The user declined or cancelled this operation."); return false; }
+            if (decision === "deny") {
+              input.onManualDeny?.();
+              this.update(record, "cancelled", "The user declined or cancelled this operation.");
+              return false;
+            }
             const verified = await input.evidence(manual.signal);
             if (!input.active() || this.paused) { this.update(record, "cancelled", "Operation cancelled."); return false; }
             if (manual.signal.aborted || authRevision !== this.authorizationRevision || input.read().revision !== before.revision) { this.update(record, "invalidated", "Authorization or permission changed."); continue; }
