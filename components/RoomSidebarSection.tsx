@@ -10,6 +10,7 @@ import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { useI18n } from "@/hooks/useI18n";
 import { AliIcon } from "./AliIcon";
 import { DirectoryPicker } from "./DirectoryPicker";
+import { IdentityDirectoryIcon } from "./identities/IdentityAvatar";
 import { IdentityPanel, type IdentityView } from "./identities/IdentityPanel";
 import { useIdentityText } from "./identities/labels";
 import identityStyles from "./identities/IdentityPanel.module.css";
@@ -332,7 +333,7 @@ export function RoomSidebarSection({ sessions, selectedSessionId, selectedRoomId
 
   return <>
     {onSelectSession && <button type="button" className={identityStyles.launcher} onClick={() => setIdentityView("directory")}>
-      <AliIcon name="robot" size={18}/>{label("directory")}<AliIcon name="chevron-right" size={13}/>
+      <IdentityDirectoryIcon/>{label("directory")}<AliIcon name="chevron-right" size={13}/>
     </button>}
     {identityView && <IdentityPanel mode={identityView} cwd={activeProjectRoot} close={() => setIdentityView(undefined)}
       onDirect={onSelectSession} onAdvanced={openAdvanced} onRoom={saved => {

@@ -1,3 +1,5 @@
+import type { PromptRunIdentity } from "../prompt-run-registry";
+
 /**
  * Cohesive in-process control registry for active free-form room operations
  * (routing calls, active member commands, handoff chains, and multi-stage discussions).
@@ -18,7 +20,7 @@ interface RoomControlState {
   generation: number;
   memberGenerations: Map<string, number>;
   controllers: Set<AbortController>;
-  commands: Map<string, TrackedRoomCommand>;
+  commands: Map<string, TrackedRoomCommand & { explicitReply?: boolean }>;
   regenerations?: Set<string>;
 }
 
@@ -96,13 +98,33 @@ export function registerRoomController(roomId: string, controller: AbortControll
   };
 }
 
-export function registerRoomCommand(roomId: string, command: Omit<TrackedRoomCommand, "registeredAt">): () => void {
+export function isRoomReplyTool(name: string, input: unknown): boolean {
+  if (name !== "piora_room" || !input || typeof input !== "object") return false;
+  const { action } = input as { action?: unknown };
+  return action === "send_shared" || action === "react";
+}
+
+// Capture the attempt before validation or permission can reject it. Neither a denied
+// draft nor a reaction gives permission to publish the assistant's closing narration.
+export function noteRoomReplyAttempt(run: PromptRunIdentity | undefined, commandId: string | undefined, name: string, input: unknown): void {
+  if (!commandId || run?.source !== "room" || !run.roomContext || !isRoomReplyTool(name, input)) return;
+  const { roomId, messageId } = run.roomContext;
+  const tracked = registry().get(roomId)?.commands.get(commandId);
+  if (tracked?.sessionId === run.sessionId && tracked.messageId === messageId) tracked.explicitReply = true;
+}
+
+/** The owner unregisters the command and learns whether an explicit response was attempted. */
+export function registerRoomCommand(roomId: string, command: Omit<TrackedRoomCommand, "registeredAt">): () => boolean {
   const state = getOrCreate(roomId);
-  const tracked = { ...command, registeredAt: Date.now() };
+  // An idempotent replay can observe the original command but must not replace or remove it.
+  const current = state.commands.get(command.commandId);
+  if (current) return () => Boolean(current.explicitReply);
+  const tracked: TrackedRoomCommand & { explicitReply?: boolean } = { ...command, registeredAt: Date.now() };
   state.commands.set(command.commandId, tracked);
   return () => {
     if (state.commands.get(command.commandId) === tracked) state.commands.delete(command.commandId);
     pruneIfEmpty(roomId, state);
+    return Boolean(tracked.explicitReply);
   };
 }
 

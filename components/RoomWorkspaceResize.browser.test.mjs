@@ -21,11 +21,29 @@ import {useState} from "react";
 import {createRoot} from "react-dom/client";
 import {I18nProvider} from "@/hooks/useI18n";
 import {RoomWorkspace} from "@/components/RoomWorkspace";
-const room={id:"11111111-1111-4111-8111-111111111111",name:"调整布局",projectRoot:"F:/fixture",coordination:{mode:"manual",coordinatorMemberId:"m",maxConcurrency:1},members:[{memberId:"m",profile:{name:"执行者",role:"worker",modelPolicy:{mode:"session"}},binding:{sessionId:"live",status:"ready"}}]};
+import {createRoomChatProfile} from "@/lib/team-agent-templates";
+const room={id:"11111111-1111-4111-8111-111111111111",name:"调整布局",projectRoot:"F:/fixture",
+  workspace:{mode:"managed",path:"F:/fixture",label:"共享"},coordination:{mode:"manual",coordinatorMemberId:"m",maxConcurrency:1,leaseDurationMs:60000},
+  members:[{memberId:"m",profile:createRoomChatProfile({name:"执行者",role:"worker"}),binding:{sessionId:"live",status:"ready",cwd:"F:/fixture"}}]};
 const messages=Array.from({length:6},(_,i)=>({id:"msg"+i,seq:i+1,createdAt:Date.now(),author:{id:"user",kind:"user",name:"我"},content:"群聊消息 "+i,payload:{truncated:false,lineCount:1,byteLength:30}}));
-const snapshot={type:"snapshot",room,messages,tasks:[],artifacts:[],runs:[],submissions:[]};
-window.EventSource=class{constructor(){setTimeout(()=>{this.onopen?.();this.onmessage?.({data:JSON.stringify(snapshot)});},0)}addEventListener(){}close(){}};
+const audit=n=>({id:"change-"+n,roomId:room.id,createdAt:1000+n,summary:"修改说明 "+n});
+const snapshot={type:"snapshot",room,messages,tasks:[],artifacts:[],runs:[],submissions:[],audit:[1,2,3,4,5,6].map(audit)};
+window.EventSource=class{constructor(){
+  const send=frame=>this.onmessage?.({data:JSON.stringify(frame)});
+  window.change=n=>send({type:"audit",audit:audit(n)});
+  window.catchup=ids=>send({type:"catchup",room,audit:ids.map(audit)});
+  window.syncRoom=patch=>send({type:"room",room:{...room,...patch}});
+  setTimeout(()=>{this.onopen?.();send(snapshot)},0);
+}addEventListener(){}close(){}};
+window.missingSession=[];
 window.fetch=async(url,init)=>{
+  const target=new URL(url,location.href);
+  if(target.pathname==="/api/rooms/"+room.id&&!target.searchParams.has("sessionId")){
+    window.missingSession.push(url);
+    return Response.json({error:{message:"sessionId is required."}},{status:400});
+  }
+  if(target.pathname==="/api/sessions")return Response.json({sessions:[{id:"other",name:"备选会话",cwd:"F:/fixture"}]});
+  if(target.pathname==="/api/models")return Response.json({modelList:[{provider:"sample",id:"available-model"}]});
   const fixture=window.roomSendFixture;
   if (!fixture || !new URL(url,location.href).pathname.endsWith('/messages')) return Response.json(snapshot);
   if (init?.method !== 'POST') return Response.json({...snapshot,messages:[...messages,...fixture.messages],submissions:fixture.submissions});
@@ -51,6 +69,7 @@ createRoot(document.getElementById("root")).render(<App/>);`);
     await new Promise((resolve, reject) => compiler.run((error, stats) => compiler.close(() => error || stats.hasErrors() ? reject(error || new Error(stats.toString({ all: false, errors: true }))) : resolve())));
     const css = (await readFile(path.join(repo, "node_modules/tailwindcss/preflight.css"), "utf8"))
       + (await readFile(path.join(repo, "app/globals.css"), "utf8")).replace(/^@import.*$/gm, "")
+      + await readFile(path.join(repo, "components/RoomSettingsDialog.module.css"), "utf8")
       + (await readFile(path.join(repo, "components/RoomWorkspace.module.css"), "utf8")).replace(/:global\(([^)]+)\)/gu, "$1");
     browser = await chromium.launch({ channel: process.platform === "win32" ? "msedge" : "chromium", headless: true });
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale: "zh-CN" });
@@ -122,6 +141,53 @@ createRoot(document.getElementById("root")).render(<App/>);`);
     await page.waitForFunction(() => Number(document.querySelector('[aria-label="调整群聊正文宽度"]').getAttribute("aria-valuenow")) < 2000);
     assert.equal(await page.evaluate(() => localStorage.getItem("pi-room-column-width:ratio")), "1");
     assert.deepEqual(errors, []);
+
+    await t.test("settings reuse recent changes and preserve in-progress edits across sync and reconnects", async () => {
+      await page.setViewportSize({ width: 1200, height: 900 });
+      await page.reload();
+      await page.getByRole("button", { name: "群聊设置", exact: true }).click();
+      const settings = page.getByRole("dialog", { name: "协作空间设置" });
+      const tab = name => settings.getByRole("button", { name, exact: true }).click();
+      const changes = settings.getByText(/^修改说明 /);
+      await settings.getByText("修改说明 6", { exact: true }).waitFor();
+      const name = settings.getByLabel("群聊名称");
+      await name.fill("还在输入的群名");
+      await tab("工作区");
+      const workspace = settings.getByLabel("工作区名称");
+      await workspace.fill("共享工作区草稿");
+      await tab("编排");
+      const router = settings.getByRole("combobox", { name: /智能路由模型/ });
+      await router.locator("option").filter({ hasText: "available-model" }).waitFor({ state: "attached" });
+      await router.selectOption({ index: 1 });
+      const concurrency = settings.getByLabel("最大并发");
+      await concurrency.fill("3");
+      await page.evaluate(() => {
+        window.change(7);
+        window.change(7);
+        window.catchup([1,2,3,4,5,6]);
+        window.catchup([7,8]);
+      });
+      await tab("概览");
+      await settings.getByText("修改说明 8", { exact: true }).waitFor();
+      assert.deepEqual(await changes.allTextContents(), [8,7,6,5,4,3].map(n => "修改说明 " + n));
+      assert.equal(await name.inputValue(), "还在输入的群名");
+      assert.equal(await settings.getByRole("alert").count(), 0);
+      await page.evaluate(() => window.syncRoom({ name: "已保存的新群名" }));
+      await page.waitForFunction(() => [...document.querySelectorAll("input")].some(el => el.value === "已保存的新群名"));
+      assert.equal(await name.inputValue(), "已保存的新群名");
+      await tab("工作区");
+      assert.equal(await workspace.inputValue(), "共享工作区草稿");
+      await tab("编排");
+      assert.equal(await concurrency.inputValue(), "3");
+      assert.match(await router.inputValue(), /available-model/);
+      await tab("智能体");
+      await settings.getByRole("button", { name: "显示高级设置" }).click();
+      const binding = settings.getByLabel("绑定会话");
+      assert.equal(await binding.inputValue(), "live");
+      assert.equal(await binding.locator("option[value='other']").count(), 1);
+      assert.deepEqual(await page.evaluate(() => window.missingSession), []);
+      assert.deepEqual(errors, []);
+    });
 
     await t.test("an unaddressed send stays pending until its receipt, and retry keeps the original ID", async () => {
       await page.setViewportSize({ width: 1200, height: 900 });

@@ -40,7 +40,7 @@ function relayRoomReply(
   member: RoomMember,
   messageId: string,
   receipt: DispatchReceipt,
-  unregisterCommand: () => void,
+  unregisterCommand: ReturnType<typeof registerRoomCommand>,
   options: {
     generation: number;
     suppressAutoMentions?: boolean;
@@ -56,7 +56,7 @@ function relayRoomReply(
     if (settled) return;
     settled = true;
     unsubscribe();
-    unregisterCommand();
+    const explicitReplyAttempted = unregisterCommand();
     const stoppedByUser = status === "aborted" || isRoomGenerationStale(room.id, options.generation, member.sessionId);
     if (stoppedByUser) {
       emitRoomPresence(room.id, { sessionId: member.sessionId, messageId, status: "completed", detail: "已停止回复" });
@@ -70,7 +70,7 @@ function relayRoomReply(
         && (options.minSharedSeq === undefined || message.seq > options.minSharedSeq)
         && (!promptRunId || !message.promptRunId || message.promptRunId === promptRunId)
       ));
-      if (!alreadyShared && !receipt.idempotent) {
+      if (!explicitReplyAttempted && !alreadyShared && !receipt.idempotent) {
         const content = getRpcSession(member.sessionId)?.inner.getLastAssistantText()?.trim();
         if (content) {
           const reply = appendRoomMessage(room.id, {
@@ -204,7 +204,7 @@ export async function dispatchRoomChat(
     }> => {
       const generation = capturedRoomGeneration(stopSnapshot, sessionId);
       const canDispatch = () => !isRoomGenerationStale(roomId, generation, sessionId);
-      let unregisterCommand: (() => void) | undefined;
+      let unregisterCommand: ReturnType<typeof registerRoomCommand> | undefined;
       const onAccepted = (commandId: string) => {
         unregisterCommand = registerRoomCommand(roomId, { commandId, sessionId, messageId: input.messageId, generation });
       };

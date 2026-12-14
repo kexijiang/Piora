@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   CollaborationRoom,
   RoomArtifact,
+  RoomAuditEntry,
   RoomMessage,
   RoomMessageReactions,
   RoomPresence,
@@ -56,6 +57,7 @@ export function useRoomData(initialRoom: CollaborationRoom, onRoomChange?: (room
   const [tasks, setTasks] = useState<RoomTask[]>([]);
   const [runs, setRuns] = useState<TeamRunState[]>([]);
   const [artifacts, setArtifacts] = useState<RoomArtifact[]>([]);
+  const [recentAudit, setRecentAudit] = useState<RoomAuditEntry[]>();
   const [activities, setActivities] = useState<RoomActivity[]>([]);
   const [submissions, setSubmissions] = useState<RoomSubmission[]>([]);
   const [memory, setMemoryState] = useState<RoomSharedMemory>(EMPTY_MEMORY);
@@ -111,8 +113,21 @@ export function useRoomData(initialRoom: CollaborationRoom, onRoomChange?: (room
     connectionRef.current = "connecting";
     setUiRequests([]); setRoom(initialRoom); setMessages([]); setTasks([]); setRuns([]); setArtifacts([]); setActivities([]); setSubmissions([]); setMemoryState(EMPTY_MEMORY); setReactionState(EMPTY_REACTIONS); setPresence(new Map()); setConnection("connecting");
     setCheckingSubmissions(true);
+    setRecentAudit(undefined);
     const base = `/api/rooms/${encodeURIComponent(id)}`;
     const query = `sessionId=${encodeURIComponent(actor)}`;
+
+    // The room stream and reconciliation can overlap. A late snapshot must not
+    // undo a live settings change or show the same entry twice.
+    const applyAudit = (incoming: RoomAuditEntry[]) => {
+      setRecentAudit(previous => {
+        const entries = new Map(previous?.map(entry => [entry.id, entry]));
+        for (const entry of incoming) {
+          if (entry.roomId === id) entries.set(entry.id, entry);
+        }
+        return [...entries.values()].sort((a, b) => a.createdAt - b.createdAt).slice(-6);
+      });
+    };
 
     const applyMessages = (incoming: RoomMessage[]) => {
       if (!incoming.length) return;
@@ -150,6 +165,7 @@ export function useRoomData(initialRoom: CollaborationRoom, onRoomChange?: (room
       if (snapshot?.messages) applyMessages(snapshot.messages);
       if (snapshot?.tasks) setTasks(snapshot.tasks);
       if (snapshot?.artifacts) setArtifacts(snapshot.artifacts);
+      if (Array.isArray(snapshot?.audit)) applyAudit(snapshot.audit);
       if (snapshot?.memory) setMemory(snapshot.memory);
       if (snapshot?.reactions) acceptReactionSnapshot(snapshot.reactions, snapshot.reactionRevision ?? 0);
       if (deliveries?.messages) applyMessages(deliveries.messages);
@@ -181,6 +197,7 @@ export function useRoomData(initialRoom: CollaborationRoom, onRoomChange?: (room
           if (Array.isArray(data.messages)) applyMessages(data.messages);
           if (data.tasks) setTasks(data.tasks);
           if (data.artifacts) setArtifacts(data.artifacts);
+          if (Array.isArray(data.audit)) applyAudit(data.audit);
           if (data.memory) setMemory(data.memory);
           if (data.reactions) acceptReactionSnapshot(data.reactions, data.reactionRevision ?? 0);
           if (Array.isArray(data.submissions)) {
@@ -188,6 +205,7 @@ export function useRoomData(initialRoom: CollaborationRoom, onRoomChange?: (room
             setCheckingSubmissions(false);
           }
         } else if (data.type === "message" && data.message) applyMessages([data.message]);
+        else if (data.type === "audit" && data.audit) applyAudit([data.audit]);
         else if (data.type === "memory" && data.memory) setMemory(data.memory);
         else if (data.type === "reaction" && data.messageId) {
           acceptReaction(data.messageId, data.reactions ?? {}, data.reactionRevision);
@@ -260,7 +278,7 @@ export function useRoomData(initialRoom: CollaborationRoom, onRoomChange?: (room
   }, [id, actor, activeRunId, acceptRun]);
 
   return {
-    uiRequests, room, messages, setMessages, tasks, runs, artifacts, activities, submissions, setSubmissions,
+    uiRequests, room, messages, setMessages, tasks, runs, artifacts, recentAudit, activities, submissions, setSubmissions,
     memory, setMemory, reactions: reactionState.reactions, acceptReaction, checkingSubmissions, presence, connection, acceptRoom, acceptRun,
     refresh: useCallback(() => refreshRef.current(), []),
   };

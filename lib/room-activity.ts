@@ -1,3 +1,5 @@
+import { isRoomReplyTool } from "./rooms/active-control.ts";
+
 /** Bounded, display-only projection of a member's current room turn. */
 export interface RoomActivity {
   sessionId: string;
@@ -33,11 +35,13 @@ export function projectRoomActivity(input: {
   while (start > 0 && runtimeMessage(input.messages[start - 1]).role !== "user") start--;
   if (input.startedAt !== undefined && (runtimeMessage(input.messages[start - 1]).timestamp ?? 0) < input.startedAt) start = input.messages.length;
   if (start === 0) start = input.messages.length;
-  const recent = input.messages.slice(Math.max(start, input.messages.length - 32)).map(runtimeMessage);
+  const firstDetail = Math.max(start, input.messages.length - 32);
+  const recent = input.messages.slice(firstDetail).map(runtimeMessage);
   if (input.streamingMessage && !recent.includes(runtimeMessage(input.streamingMessage))) recent.push(runtimeMessage(input.streamingMessage));
   const results = new Map(recent.filter((message) => message.role === "toolResult").map((message) => [message.toolCallId, message]));
   const tools: RoomActivity["tools"] = [];
   let text = "", thinking = "";
+  let explicitReply = false;
   let model: string | undefined;
   for (const message of recent) {
     if (message.role !== "assistant") continue;
@@ -50,20 +54,31 @@ export function projectRoomActivity(input: {
         const result = results.get(id);
         const name = String(block.name ?? block.toolName ?? "tool");
         const args = (block.arguments ?? block.input ?? {}) as Record<string, unknown>;
+        // While arguments stream, content can arrive before the action that identifies a draft.
+        const response = isRoomReplyTool(name, args) || (name === "piora_room" && message === input.streamingMessage);
+        explicitReply ||= response;
         const delegated = name === "Agent" || name === "SendMessage";
         tools.push({ id, name,
           status: result ? result.isError ? "error" : "completed" : "running",
           ...(delegated && { collaborator: tail(args.subagent_type, 200) || "Agent",
             specialistId: completedSpecialist(result, input.sessionId, args.subagent_type) }),
-          input: delegated ? tail(args.description, 260) : tail(JSON.stringify(args), 2_000),
-          output: delegated ? "" : tail(blocks(result).filter((item) => item.type === "text").map((item) => tail(item.text, 2_000)).join("\n"), 2_000),
+          input: response ? "" : delegated ? tail(args.description, 260) : tail(JSON.stringify(args), 2_000),
+          output: delegated || response ? "" : tail(blocks(result).filter((item) => item.type === "text").map((item) => tail(item.text, 2_000)).join("\n"), 2_000),
         });
       }
     }
   }
+  // Older tool details fall outside the display window. A send decision still
+  // applies to the whole turn, including any later narration or process details.
+  for (let i = firstDetail - 1; !explicitReply && i >= start; i--) {
+    const message = runtimeMessage(input.messages[i]);
+    explicitReply = message.role === "assistant" && blocks(message).some(block =>
+      block.type === "toolCall" && isRoomReplyTool(String(block.name ?? block.toolName), block.arguments ?? block.input));
+  }
   const active = tools.filter((tool) => input.pendingToolCalls.has(tool.id));
   return { sessionId: input.sessionId, runId: input.runId, status: "working",
     phase: input.compacting ? "正在整理上下文" : active.some(tool => tool.collaborator) ? "正在协作" : active.length ? `正在使用 ${active.map((tool) => tool.name).join("、")}` : input.streamingMessage ? blocks(runtimeMessage(input.streamingMessage)).at(-1)?.type === "thinking" ? "正在思考" : "正在回复" : "正在处理",
-    model, text, thinking, tools: tools.slice(-12), browser: tools.some((tool) => /browser/i.test(tool.name)),
+    model, text: explicitReply ? "" : text, thinking: explicitReply ? "" : thinking,
+    tools: tools.slice(-12), browser: tools.some((tool) => /browser/i.test(tool.name)),
     startedAt: input.startedAt ?? runtimeMessage(input.messages[start - 1]).timestamp, updatedAt: Date.now() };
 }

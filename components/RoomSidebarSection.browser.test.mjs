@@ -184,6 +184,45 @@ test("pick a starter, create inline, filter and retry one group; return to a pri
   } finally { await page.close(); }
 });
 
+test("six avatar choices have distinct shapes and retain the selected tone in the directory", async () => {
+  const { page, state } = await fixture("zh-CN", "empty");
+  try {
+    await page.clock.resume();
+    await page.setViewportSize({ width: 355, height: 650 });
+    await page.addStyleTag({ content: await readFile(path.join(repo, "components/identities/IdentityPanel.module.css"), "utf8") });
+    const launcher = page.getByRole("button", { name: "智能体", exact: true });
+    const dialog = page.getByRole("dialog");
+    await launcher.click();
+    await dialog.getByRole("button", { name: "新建", exact: true }).click();
+    const picker = dialog.getByRole("group", { name: "选择头像" });
+    await picker.waitFor();
+    const shapes = icons => icons.evaluateAll(elements => elements.map(svg =>
+      Array.from(svg.querySelectorAll("path"), path => path.getAttribute("d")).join(" ")));
+    const icons = picker.locator("button > svg[aria-hidden=true]");
+    const choices = await shapes(icons);
+    assert.equal(choices.length, 6);
+    assert.equal(new Set(choices).size, 6, "each tone is identifiable without its color");
+    assert.ok(await icons.evaluateAll(elements => elements.every(svg => {
+      const box = svg.getBoundingClientRect();
+      const references = svg.outerHTML.matchAll(/url\(#([^)]+)\)/g);
+      return box.width > 0 && box.width === box.height && box.left >= 0 && box.right <= innerWidth
+        && Array.from(references, ([, id]) => svg.contains(document.getElementById(id))).every(Boolean);
+    })), "each icon fits on screen and resolves paint references inside its own SVG");
+    const graphite = picker.getByRole("button", { name: "石墨" });
+    await graphite.press("Space");
+    assert.equal(await graphite.getAttribute("aria-pressed"), "true");
+    assert.equal(await picker.locator("button[aria-pressed=true]").count(), 1);
+    const selected = await shapes(graphite.locator("svg"));
+    await dialog.getByLabel("名字").fill("小行星");
+    await dialog.getByRole("button", { name: "保存", exact: true }).click();
+    const saved = dialog.getByRole("button", { name: /^小行星 / });
+    await saved.waitFor();
+    assert.equal(state.actions[0].profile.tone, "graphite");
+    assert.deepEqual(await shapes(saved.locator("svg").first()), selected);
+    assert.deepEqual(state.errors, []);
+  } finally { await page.close(); }
+});
+
 test("empty group text and add icon align with the group heading", async () => {
   const { page, section } = await fixture("zh-CN", "empty");
   try {

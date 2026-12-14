@@ -48,6 +48,10 @@ const replySource = (id = "b") => window.sources.findLast(source => {
 window.replyConnected = id => Boolean(replySource(id)?.onmessage);
 window.emitReplyEvent = (event, id) => replySource(id).onmessage({ data: JSON.stringify(event) });
 window.stream = (text, id) => window.emitReplyEvent({ type: "message_update", message: { role: "assistant", content: [{ type: "text", text }], timestamp: Date.now() } }, id);
+window.taskChanges=[];
+function recordTaskControls(value) {
+  window.taskChanges.push(value === null ? null : { keys: Object.keys(value), disabled: value.disabled });
+}
 function App(){const[selectedSession,setSelectedSession]=useState(sessions.a),[sessionKey,setSessionKey]=useState(0),[focused,setFocusedEntryId]=useState(null);
   const runningTasks = useRunningTaskSnapshots();
   const isRunning = id => id === "b" || runningTasks.some(task => task.id === id && task.runtime === "running");
@@ -58,7 +62,7 @@ function App(){const[selectedSession,setSelectedSession]=useState(sessions.a),[s
   const select=${selection};
   return <><nav>{Object.keys(sessions).map(id=><button key={id} data-target={id} data-running={isRunning(id)} onClick={()=>void select(sessions[id])}>Chat {id}</button>)}</nav>
     <h1>Chat {selectedSession.id}</h1><div id="view">
-      <ChatWindow key={sessionKey} session={selectedSession} initialRunning={isRunning(selectedSession.id)} newSessionCwd={null} focusEntryId={focused} chatInputRef={chatInputRef}/>
+      <ChatWindow key={sessionKey} session={selectedSession} initialRunning={isRunning(selectedSession.id)} newSessionCwd={null} focusEntryId={focused} chatInputRef={chatInputRef} onTaskControlsChange={recordTaskControls}/>
     </div></>;
 }createRoot(document.getElementById("root")).render(<I18nProvider><App/></I18nProvider>);`);
     const compiler=webpack({
@@ -179,6 +183,10 @@ function App(){const[selectedSession,setSelectedSession]=useState(sessions.a),[s
         await gates.get("state:"+id)?.promise;
         return route.fulfill({json:runtime(id)});
       }
+      if (pathname.endsWith("/permissions")) {
+        await gates.get("permissions")?.promise;
+        return route.fulfill({ json: { mode: "ask", revision: 0 } });
+      }
       if(pathname.endsWith("/submissions"))return route.fulfill({json:{items:[],nextOffset:null,taskTimings:[]}});
       if(pathname==="/api/models")return route.fulfill({json:{models:{},modelList:[{id:"fixture-model",provider:"fixture",name:"Fixture model",input:["text","image"]}],defaultModel:{provider:"fixture",modelId:"fixture-model"}}});
       if(pathname==="/api/settings/laboratory")return route.fulfill({json:{planGoalEnabled:false}});
@@ -202,8 +210,12 @@ function App(){const[selectedSession,setSelectedSession]=useState(sessions.a),[s
     const processToggle = page.locator(".compact-process-toggle");
     page.setDefaultTimeout(22_000);
     checkpoint = "initial history";
+    hold("permissions");
     await page.goto(origin);
     await lastReply("a").waitFor();
+    assert.equal(await page.evaluate(() => window.taskChanges.at(-1)?.disabled), true, "unresolved permissions keep actions disabled");
+    release("permissions");
+    await page.waitForFunction(() => window.taskChanges.at(-1)?.disabled === false);
     const aReply = page.locator('[data-chat-entry-id="a-assistant"] .markdown-body');
     await aReply.locator(".markdown-code-action").waitFor({ state: "attached" });
     const codeSizes = await aReply.evaluate(element => {
@@ -283,6 +295,13 @@ function App(){const[selectedSession,setSelectedSession]=useState(sessions.a),[s
     await select("b");
     await lastReply("b").waitFor();
     assert.equal(await processToggle.getAttribute("aria-expanded"), "true", "active process starts expanded");
+    const taskChanges = await page.evaluate(() => window.taskChanges);
+    assert.equal(taskChanges.at(-1).disabled, true, "a running session disables task actions");
+    assert.ok(taskChanges.includes(null), "unmount clears the previous session's availability");
+    for (const change of taskChanges.filter(Boolean)) {
+      assert.deepEqual(change.keys, ["disabled"], "never carry session callbacks or command history into shell state");
+      assert.equal(typeof change.disabled, "boolean");
+    }
     assert.equal(await composer.inputValue(), "DRAFT_B_WHILE_LOADING");
     checkpoint = "warm idle session and conditional request";
     const aRequests = requests.filter(url => url === "/api/sessions/a").length;
