@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { listenForBrowser } from "../lib/http/browser-listener.mjs";
 import test from "node:test";
 import { mkdtemp, readFile, writeFile, mkdir, rm } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -100,7 +101,7 @@ function App(){const[selectedSession,setSelectedSession]=useState(sessions.a),[s
         response.writeHead(404).end();
       }
     });
-    await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+    await listenForBrowser(server, "127.0.0.1");
     const origin = "http://127.0.0.1:" + server.address().port;
     browser=await chromium.launch({channel:process.platform==="win32"?"msedge":"chromium",headless:true});
     const page=await browser.newPage({viewport:{width:1100,height:900}}),errors=[];

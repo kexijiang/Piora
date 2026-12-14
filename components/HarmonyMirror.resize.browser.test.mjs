@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { listenForBrowser } from "../lib/http/browser-listener.mjs";
 import test from "node:test";
 import { createServer } from "node:http";
 import { mkdtemp, readFile, writeFile, mkdir, rm } from "node:fs/promises";
@@ -40,7 +41,7 @@ export function useHarmonyMirror(options){const surfaceRef=useRef(null);useEffec
       if(url.pathname.startsWith("/api/")){response.setHeader("content-type","application/json");response.end(JSON.stringify({devices:[{serial:"phone",state:"online",generation:1,capabilities:{screenshot:true}}]}));return;}
       response.setHeader("content-type","text/html");response.end(`<!doctype html><meta charset="utf-8"><style>${css}body{margin:0}</style><div id="root"></div><script src="/bundle.js"></script>`);
     });
-    await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+    await listenForBrowser(server, "127.0.0.1");
     const origin=`http://127.0.0.1:${server.address().port}`;
     await writeFile(path.join(root,"native-electron.cjs"),`const electron=require("electron");for(const name of ["show","showInactive","focus"])electron.BrowserWindow.prototype[name]=()=>{};module.exports=electron;`);
     for(const name of ["harmony-window-bounds","harmony-windows"]){
