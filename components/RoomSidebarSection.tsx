@@ -13,7 +13,6 @@ import { DirectoryPicker } from "./DirectoryPicker";
 import { IdentityDirectoryIcon } from "./identities/IdentityAvatar";
 import { IdentityPanel, type IdentityView } from "./identities/IdentityPanel";
 import { useIdentityText } from "./identities/labels";
-import identityStyles from "./identities/IdentityPanel.module.css";
 import { RoomAvatar } from "./RoomUi";
 import styles from "./RoomSidebarSection.module.css";
 import sidebarStyles from "./SessionSidebar.module.css";
@@ -332,9 +331,15 @@ export function RoomSidebarSection({ sessions, selectedSessionId, selectedRoomId
   };
 
   return <>
-    {onSelectSession && <button type="button" className={identityStyles.launcher} onClick={() => setIdentityView("directory")}>
-      <IdentityDirectoryIcon/>{label("directory")}<AliIcon name="chevron-right" size={13}/>
-    </button>}
+    {onSelectSession && (
+      <div className={sidebarStyles.primaryNav}>
+        <button type="button" className={sidebarStyles.navButton} onClick={() => setIdentityView("directory")}>
+          <IdentityDirectoryIcon />
+          <span>{label("directory")}</span>
+          <AliIcon name="chevron-right" size={13} />
+        </button>
+      </div>
+    )}
     {identityView && <IdentityPanel mode={identityView} cwd={activeProjectRoot} close={() => setIdentityView(undefined)}
       onDirect={onSelectSession} onAdvanced={openAdvanced} onRoom={saved => {
         setRooms(previous => [saved, ...previous.filter(item => item.id !== saved.id)]);

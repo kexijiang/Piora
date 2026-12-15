@@ -80,17 +80,17 @@
 
 .primaryNav {
   display: grid;
-  gap: 1px;
-  padding: 1px 8px 7px;
+  padding: 1px 8px 4px;
   flex-shrink: 0;
 }
 
 .navButton {
-  display: flex;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
   align-items: center;
   gap: 9px;
   width: 100%;
-  height: 31px;
+  min-height: 34px;
   padding: 0 8px;
   border: 0;
   border-radius: var(--radius-control);
@@ -100,6 +100,9 @@
   text-align: left;
   cursor: pointer;
 }
+
+.navButton > svg:first-child { justify-self: center; }
+.navButton > svg:last-child { color: var(--text-dim); }
 
 .navButton:hover,
 .navButton:focus-visible {

@@ -56,7 +56,7 @@
 .panel :is(button,input,select,textarea):focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .panel :is(h2,h3,p,small) { margin: 0; padding: 0; }
 .panel small, .hint { color: var(--muted); font-size: 0.857rem; font-weight: 400; }
-.panel svg, .launcher svg { flex: none; }
+.panel svg { flex: none; }
 .head, .tools, .foot, .search, .caption, .row, .actions, .switchRow, .utility, .note>div { display: flex; align-items: center; }
 .head { padding: 23px var(--pad) 18px; gap: 12px; }
 .head h2 { margin-right: auto; font-size: 1.571rem; font-weight: 650; letter-spacing: -.035em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -161,10 +161,6 @@
 .error, .warning { margin: 0 var(--pad) 10px; color: light-dark(#b12821,#ff9991); font-size: 0.929rem; overflow-wrap: anywhere; max-height: 100px; overflow-y: auto; }
 .warning, .notes .error { margin-inline: 0; }
 .panel .danger { color: light-dark(#c8342f,#ff928d); }
-.launcher { display: flex; align-items: center; margin: 2px 0 4px; gap: 9px; width: 100%; padding: 6px 9px; min-height: 36px; border: 0; border-radius: 9px; background: transparent; color: var(--text); font: inherit; font-size: var(--text-sm, 0.929rem); text-align: left; cursor: pointer; }
-.launcher:hover { background: var(--bg-hover); }
-.launcher svg:last-child { margin-left: auto; color: var(--text-dim); }
-.launcher svg:first-child { color: var(--accent); }
 .titleButton {
   display: flex;
   flex: 0 1 auto;
