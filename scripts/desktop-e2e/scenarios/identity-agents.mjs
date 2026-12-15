@@ -48,6 +48,8 @@ async function trayWindow(port, action, handle = '0') {
 }
 
 let fixture, release, reopen, windowExecutable;
+let finishModelProbe;
+const modelProbes = ['核对第一次选用的模型', '核对生成时的模型', '核对下一轮的模型'];
 const summary = '已完成两项复核。建议保留撤销入口，再检查小屏布局与键盘焦点。';
 const initial = '我会先列出风险，再给出具体建议。';
 const task = '请找同伴一起审查这份界面设计';
@@ -90,9 +92,15 @@ async function prepare(context) {
   fixture = await prepareSubagentModel(context);
   const gate = new Promise(resolve => { release = resolve; });
   context.registerCleanup(release);
+  const modelGate = new Promise(resolve => { finishModelProbe = resolve; });
+  context.registerCleanup(finishModelProbe);
   fixture.final = 0;
   fixture.reply = async (request, messages) => {
     if (request.systemPrompt.includes('exact contiguous quote from assistantText')) return { text: '{"groups":[]}' };
+    if (request.tools.length && modelProbes.includes(request.task)) {
+      if (request.task === modelProbes[1]) await modelGate;
+      return { text: request.task + '完成' };
+    }
     if (request.systemPrompt.includes('fast message router')) {
       const { members } = JSON.parse(request.task);
       return { text: JSON.stringify({ mode: 'direct', memberIds: [members[0].memberId], reason: '由阿码归纳检查结果' }) };
@@ -120,7 +128,8 @@ export const identityAgents = {
   scope: 'Windows Electron UI with isolated agent, rooms and two local model IDs.',
   coverage: ['identity directory, workspace selection and inline profile', 'private and room identities', 'private drafts after reload', 'learning from a correction',
     'native close to tray with two collaborators', 'collaboration card and reload', 'edit and remove a private note',
-    'session schedule retry after response loss and pause', 'room-specific name', 'member usage and reusable specialist'],
+    'session schedule retry after response loss and pause', 'room-specific name', 'member usage and reusable specialist',
+    'direct model labels before send, after reset and during an active reply'],
   limits: ['Scripted loopback provider, no hosted models or real billing.', 'Simulated response loss after a real local schedule POST.', 'Restore by opening Piora again, no tray menu click or machine sleep.', 'Installer execution requires separate verification.'],
   prepare,
   async run({ page, paths, directory, step, waitUntil, reload }) {
@@ -303,6 +312,44 @@ export const identityAgents = {
         assert.doesNotMatch(helper.systemPrompt, /审查时先列风险/);
       }
       assert.match(fixture.requests.filter(r => r.task.includes(task) && r.tools.length).at(-1).systemPrompt, /审查时先列风险/);
+      assert.deepEqual(fixture.failures, []);
+    });
+    await step('private-model-before-send', async () => {
+      const primary = 'subagent', reader = 'subagent-reader';
+      const modelButton = id => button('选择模型，当前为' + (id === reader ? 'Subagent Reader Fixture' : 'Subagent Fixture'));
+      const update = async id => {
+        await click('查看资料 小满');
+        const more = button('更多设置', dialog);
+        if (await more.getAttribute('aria-expanded') === 'false') await more.click();
+        await dialog.locator('select').selectOption({ value: id ? JSON.stringify(['desktop-subagent-fixture', id]) : '' });
+        await choose('保存'); await dialog.waitFor({ state: 'hidden' });
+      };
+      const probe = async (index, model) => {
+        await send(modelProbes[index]);
+        const requests = () => fixture.requests.filter(r => r.tools.length && r.task === modelProbes[index]);
+        await waitUntil(() => requests().length > 0, 'provider received model probe');
+        assert.deepEqual(requests().map(r => r.model), [model]);
+      };
+      await open('小满');
+      await update(primary); await modelButton(primary).waitFor();
+      await probe(0, primary); await hit(modelProbes[0] + '完成');
+      await button('停止智能体').waitFor({ state: 'hidden' });
+      const draft = '改完模型再发送';
+      await editor.fill(draft);
+      await update(reader); await modelButton(reader).waitFor();
+      assert.equal(await editor.inputValue(), draft);
+      await reload(); await button('查看资料 小满').waitFor(); await modelButton(reader).waitFor();
+      await update(''); await modelButton(primary).waitFor();
+      assert.equal(await editor.inputValue(), draft);
+      await update(reader); await modelButton(reader).waitFor(); await shot('model-before-send');
+      await probe(1, reader);
+      await update(primary);
+      assert.ok(await modelButton(reader).isVisible(), 'a live reply keeps its current model');
+      finishModelProbe();
+      await hit(modelProbes[1] + '完成'); await modelButton(primary).waitFor();
+      await probe(2, primary); await hit(modelProbes[2] + '完成');
+      assert.deepEqual(fixture.requests.filter(r => r.tools.length && modelProbes.includes(r.task)).map(r => r.model),
+        [primary, reader, primary]);
       assert.deepEqual(fixture.failures, []);
     });
   },

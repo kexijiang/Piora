@@ -7,6 +7,7 @@ import type { CollaborationRoom, RoomMember } from "@/lib/room-types";
 import type { SessionInfo } from "@/lib/types";
 import { isProjectlessChatCwd } from "@/lib/projectless-chat-path";
 import { announceProfileChange } from "./profileChanges";
+import { announceDirectModelChanges } from "@/hooks/useDirectModelChanges";
 import { identityKey, identityTones, starterIdentities, type Identity, type IdentityDraft } from "@/lib/identities/types";
 import { AliIcon } from "../AliIcon";
 import { DirectoryPicker } from "../DirectoryPicker";
@@ -210,7 +211,8 @@ export function IdentityPanel({ mode, cwd: initial, room, member, directSession,
         });
         onRoom(updated); close(); return;
       }
-      const { identity } = await identityAction("save", { profile: draft, id: person?.id, revision: person?.revision });
+      const { identity, modelSessionIds } = await identityAction("save", { profile: draft, id: person?.id, revision: person?.revision });
+      announceDirectModelChanges(modelSessionIds, identity.model);
       announceProfileChange(identity);
       if (directId) return close();
       setPeople([identity, ...people.filter(p => p.id !== identity.id)]);

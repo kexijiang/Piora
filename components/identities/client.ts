@@ -6,7 +6,8 @@ export type NoteView = Pick<IdentityNote, "id" | "revision" | "updatedAt" | "sou
 export type NotesResult = { notes: NoteView[]; scopes: NoteScope[] };
 type Results = {
   specialist: { identity: Identity };
-  save: { identity: Identity }; archive: { identity: Identity }; direct: { session: SessionInfo };
+  save: { identity: Identity; modelSessionIds: string[] };
+  archive: { identity: Identity }; direct: { session: SessionInfo };
   createRoom: { room: CollaborationRoom }; invite: { room: CollaborationRoom }; override: { room: CollaborationRoom };
   notes: NotesResult; note: NotesResult; copyMember: { identity: Identity };
 };

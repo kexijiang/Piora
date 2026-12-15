@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
+import { preparePackagedTestProfile } from "./desktop-e2e/packaged-profile.mjs";
 import {
   createIsolatedProcessEnvironment,
   prepareIsolatedEnvironment,
@@ -353,6 +354,7 @@ async function main() {
   const temporaryDirectory = await mkdtemp(join(resolve(tmpdir()), "piora-companion-ui-test-"));
   assertSafeTemporaryDirectory(temporaryDirectory);
   const paths = await prepareIsolatedEnvironment(temporaryDirectory);
+  await preparePackagedTestProfile(paths.userData);
   const isolatedAgentDirectory = join(temporaryDirectory, "agent");
   await mkdir(isolatedAgentDirectory, { recursive: true });
   await writeFile(join(isolatedAgentDirectory, "models.json"), `${JSON.stringify({

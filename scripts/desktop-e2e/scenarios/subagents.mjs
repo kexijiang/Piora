@@ -27,23 +27,40 @@ export const subagents = {
       const result = await page.evaluate(async id => { const response = await fetch(`/api/agent/${id}/subagents`); return { status: response.status, data: await response.json() }; }, sessionId);
       assert.equal(result.status, 200); observed.push(result.data.records); return result.data.records;
     };
-    const openLaboratory = async () => {
-      await page.locator('[data-app-hydrated]').waitFor();
+    // A cold dev reload or the ensuing session restore can dismiss Settings.
+    // Only repeat navigation inside Settings, never a toggle or a chat submission.
+    const visitSettings = async (tab, ready, label) => {
       const dialog = page.getByRole('dialog', { name: /^(Settings|设置)$/ });
+      const entry = page.getByRole('button', { name: /^(Settings|设置)$/ });
+      const attempt = { timeout: 2000 };
+      let visit;
       await waitUntil(async () => {
-        if (await dialog.isVisible()) return true;
+        if (!await page.locator('[data-app-hydrated]').count()) return false;
         try {
-          await page.getByRole('button', { name: /^(Settings|设置)$/ }).click({ timeout: 2000 });
-          await dialog.waitFor({ state: 'visible', timeout: 2000 });
-          return true;
+          if (!await dialog.isVisible()) {
+            visit = undefined;
+            await entry.click(attempt);
+            await dialog.waitFor({ ...attempt, state: 'visible' });
+          }
+          if (!visit) {
+            const section = tab(dialog);
+            if (!await section.isVisible()) return false;
+            await section.click(attempt);
+            visit = {};
+          }
+          return await ready(dialog, visit, attempt);
         } catch (error) {
-          if (error.name !== 'TimeoutError') throw error;
-          return dialog.isVisible();
+          if (error.name !== 'TimeoutError' || await dialog.isVisible()) throw error;
+          return false;
         }
-      }, 'settings to hydrate and open');
-      await dialog.getByTestId('settings-laboratory').click();
+      }, label);
       return dialog;
     };
+    const openLaboratory = () => visitSettings(
+      dialog => dialog.getByTestId('settings-laboratory'),
+      dialog => dialog.getByTestId('subagent-toggle').isVisible(),
+      'laboratory settings visible',
+    );
     const toggle = async enabled => {
       const dialog = await openLaboratory();
       const control = dialog.getByTestId('subagent-toggle');
@@ -122,6 +139,7 @@ export const subagents = {
         await waitUntil(() => fixture.requests.some(request => request.task.includes('SUBAGENT_E2E_OFF')), 'first UI prompt to reach the model');
         await idle();
         assert.ok(fixture.requests.some(request => request.task.includes('SUBAGENT_E2E_OFF') && !request.tools.includes('Agent')));
+        await page.getByText('SUBAGENTS_OFF_OK', { exact: true }).waitFor();
         await toggle(true); await reloadInitialParent();
       });
       const readerModel = 'desktop-subagent-fixture/subagent-reader';
@@ -211,6 +229,13 @@ export const subagents = {
           await details.waitFor({ state: 'hidden' });
           await waitUntil(() => opener.evaluate((element, id) => element.id === id && element === document.activeElement, openerId), 'focus returned to chat card');
           await page.screenshot({ path: join(directory, 'subagent-return-to-chat.png') });
+          // Open the same task again without a click or a programmatic refocus.
+          await page.keyboard.press('Enter');
+          await inspectorFor(record.agentId).locator('[data-subagent-transcript]').first().waitFor();
+          await page.keyboard.press('Escape');
+          await details.waitFor({ state: 'hidden' });
+          await waitUntil(() => opener.evaluate((element, id) => element.id === id && element === document.activeElement, openerId), 'same task remains keyboard-accessible after reopening');
+          assert.equal(await composer.inputValue(), 'Keep this independent parent draft');
           await composer.fill('');
         } finally { if (oldViewport) await page.setViewportSize(oldViewport); }
       });
@@ -318,13 +343,19 @@ export const subagents = {
             { locale: 'en', theme: 'dark', title: 'Subagent details', activity: 'Activity', outcome: 'Result' },
             { locale: 'zh-CN', theme: 'light', title: '子代理详情', activity: '执行记录', outcome: '执行结论' },
           ]) {
-            await page.getByRole('button', { name: /^(Settings|设置)$/ }).click();
-            const dialog = page.getByRole('dialog', { name: /^(Settings|设置)$/ });
-            await dialog.getByRole('button', { name: /^(Appearance & Language|外观与界面)$/ }).click();
-            const language = dialog.locator('[data-settings-id="language"]').getByRole('combobox');
-            await language.selectOption(view.locale);
-            await waitUntil(async () => await language.inputValue() === view.locale
-              && await page.locator('html').getAttribute('lang') === view.locale, 'language applied');
+            const dialog = await visitSettings(
+              dialog => dialog.getByRole('button', { name: /^(Appearance & Language|外观与界面)$/ }),
+              async (dialog, visit, attempt) => {
+                const language = dialog.locator('[data-settings-id="language"]').getByRole('combobox');
+                if (!await language.isVisible()) return false;
+                if (!visit.chosen) {
+                  await language.selectOption(view.locale, attempt);
+                  visit.chosen = true;
+                }
+                return await language.inputValue(attempt) === view.locale && await page.locator('html').getAttribute('lang') === view.locale;
+              },
+              'language applied',
+            );
             await dialog.locator(`[role="radio"][data-theme-id="${view.theme}"]`).click();
             await page.waitForFunction(theme => document.documentElement.dataset.theme === theme, view.theme);
             try {

@@ -9,6 +9,7 @@ import { AliIcon } from "./AliIcon";
 import { ChatDisclosure } from "./ChatDisclosure";
 import { CollaboratorName, SaveSpecialist } from "./identities/Collaboration";
 import { SubagentActivity, SubagentStopButton, SubagentSummary } from "./SubagentInspector";
+import { keepSubagentTriggerFocus } from "./subagents/keep-trigger-focus";
 import {
   describeSubagentToolCall,
   formatSubagentDuration,
@@ -130,6 +131,8 @@ export function SubagentTaskCard({
               <button
                 type="button"
                 id={`piora-subagent-card-${toolCallId ?? current.agentId}`}
+                ref={keepSubagentTriggerFocus}
+                data-subagent-owner={JSON.stringify([current.parentSessionId, current.agentId])}
                 className={`${css.btn} ${css.btnGhost}`}
                 onClick={event => openDetails({ parentSessionId: current.parentSessionId, agentId: current.agentId }, event.currentTarget.id)}
               >

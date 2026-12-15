@@ -23,6 +23,7 @@ import{SidebarProjectArea}from'@/components/sidebar/SidebarProjectArea';
 import{SidebarActivityArea}from'@/components/sidebar/activity-view/SidebarActivityArea';
 import{SidebarChatArea}from'@/components/sidebar/SidebarChatArea';
 import{SidebarShell}from'@/components/sidebar/SidebarShell';
+import{SidebarNavigation}from'@/components/sidebar/SidebarNavigation';
 import{RoomSidebarSection}from'@/components/RoomSidebarSection';
 import{useSidebarState}from'@/components/sidebar/useSidebarState';
 import{buildSessionProjectGroups}from'@/lib/session-project-groups';
@@ -51,7 +52,16 @@ return <I18nProvider><main style={{width:320,height:'100vh'}}><SidebarShell>
 <div id='projects' style={{display:'contents'}}><SidebarProjectArea {...common} loading={false} error={null} projectGroups={groups} selectedProject='C:/fixture' collapsedProjectKeys={state.collapsedProjectKeys} setCollapsedProjectKeys={state.setCollapsedProjectKeys} handleDefaultCwd={()=>{window.events.newProject++;return Promise.resolve()}} handleCustomPathClick={()=>window.events.newProject++} setSelectedCwd={noop} homeDir='' handleSelectSessionFromList={session=>setSelected(session.id)} handleNewSessionInProject={()=>window.events.newSession++} loadSessions={asyncNoop} handleSessionDeletedWithUndo={noop} patchSessionFlag={asyncNoop} duplicateSession={asyncNoop} markSessionUnread={noop} moveSession={asyncNoop} pinnedProjectRoots={empty} projectAliases={{}} mutedProjectRoots={empty} toggleProjectMuted={noop} togglePinnedProject={noop} renameProject={noop} removeProject={noop} onReorderProjects={(...args)=>{(window.events.projectReorders??=[]).push(args)}}/></div>
 <div id='chats' style={{display:'contents'}}><SidebarChatArea {...common} sessions={Array.from({length:chatCount},(_,i)=>({...make(i?'Personal chat '+i:'Personal chat',1),projectless:true}))} onNewChat={()=>window.events.newChat++} onSelectSession={session=>setSelected(session.id)} onRenamed={noop} onSessionDeleted={noop} onFlagChange={noop} onDuplicate={noop} onMarkUnread={noop} onMoveSession={asyncNoop}/></div>
 <footer id='account-fixture' style={{flex:'0 0 40px'}}/>
-</SidebarShell></main></I18nProvider>};createRoot(document.getElementById('root')).render(location.search==='?activity'?<ActivityFixture/>:<App/>);`);
+</SidebarShell></main></I18nProvider>}
+function NavigationFixture(){
+  const pinned=location.search.includes('pinned');
+  return <I18nProvider><main style={{width:260,height:'100vh'}}><SidebarShell>
+    <SidebarNavigation activityView={false} onToggleActivity={noop} projectGroups={groups} projectAliases={{}}
+      pinnedProjectGroups={pinned?groups.slice(0,1):[]} onRequestNewSession={()=>window.events.newChat++}/>
+    <RoomSidebarSection sessions={[]} selectedSessionId={null} selectedRoomId={null} onSelectSession={noop} onSelectRoom={noop}/>
+  </SidebarShell></main></I18nProvider>
+}
+createRoot(document.getElementById('root')).render(location.search==='?activity'?<ActivityFixture/>:location.search.startsWith('?navigation')?<NavigationFixture/>:<App/>);`);
     const compiler = webpack({ mode: "development", target: "web", devtool: false, entry: path.join(directory, "entry.tsx"), output: { path: directory, filename: "bundle.js" }, resolve: { extensions: [".tsx", ".ts", ".js"], modules: [path.join(repo, "node_modules")], alias: { "@": repo } }, module: { rules: [{ test: /\.tsx?$/, exclude: /node_modules/, use: path.join(directory, "loader.cjs") }, { test: /\.css$/, use: path.join(directory, "css.cjs") }] } });
     await new Promise((resolve, reject) => compiler.run((error, stats) => compiler.close(() => error || stats.hasErrors() ? reject(error || new Error(stats.toString({ all: false, errors: true }))) : resolve())));
     const css = (await readFile(path.join(repo, "app/globals.css"), "utf8")).replace(/^@import.*$/gm, "");
@@ -73,6 +83,7 @@ return <I18nProvider><main style={{width:320,height:'100vh'}}><SidebarShell>
         if (name.endsWith(".js")) return route.fulfill({ contentType: "text/javascript", body: await readFile(path.join(directory, name)) });
         return route.fulfill({ contentType: "text/html", body: `<!doctype html><meta charset="utf-8"><style>${css}body{margin:0}</style><div id="root"></div><script src="/bundle.js"></script>` });
       });
+      await checkNavigationAlignment(page, locale);
       await page.goto("https://sidebar.test/");
       const project = page.locator('[data-project-drag-root="C:/fixture"]');
       const previewIds = () => project.getByRole("treeitem").evaluateAll(rows => rows.map(row => row.dataset.sessionDragId));
@@ -371,6 +382,32 @@ return <I18nProvider><main style={{width:320,height:'100vh'}}><SidebarShell>
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+async function checkNavigationAlignment(page, locale) {
+  const measure = button => button.evaluate(el => {
+    const box = el.getBoundingClientRect();
+    const icon = el.querySelector("svg").getBoundingClientRect();
+    const text = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    range.selectNodeContents(text.nextNode());
+    const label = range.getBoundingClientRect();
+    return { left: box.left, right: box.right, height: box.height, icon: icon.left + icon.width / 2,
+      text: label.left, labelBottom: label.bottom - box.top };
+  });
+  for (const pinned of [false, true]) {
+    await page.goto("https://sidebar.test/?navigation" + (pinned ? "&pinned" : ""));
+    const chat = page.getByRole("button", { name: locale === "en" ? "New chat" : "新对话", exact: true });
+    const agents = page.getByRole("button", { name: locale === "en" ? "Agents" : "智能体", exact: true });
+    for (const width of [208, 320]) {
+      await page.locator("main").evaluate((el, w) => { el.style.width = w + "px"; }, width);
+      const [a, b] = await Promise.all([measure(chat), measure(agents)]);
+      assert.ok(a.left > 0 && a.right < width && a.icon < a.text && a.text < a.right);
+      assert.deepEqual(b, a, `sidebar action alignment (${locale}, ${width}px, pinned=${pinned})`);
+    }
+    await chat.press("Enter");
+    assert.equal(await page.evaluate(() => window.events.newChat), 1);
+  }
+}
 
 async function checkCompactActivity(page, locale) {
   const row = i => page.locator(`[data-activity-session="item-${String(i).padStart(2, "0")}"]`);
