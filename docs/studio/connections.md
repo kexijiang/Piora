@@ -123,6 +123,14 @@ stateDiagram-v2
 
 `agenda=view` 和 `agenda=complete` 都不能同时开启任务授权。应用修订、归档代次和日程修订必须有效。允许勾选还需要不同的标题列和状态列、完成值，且没有活动的表格变化规则监听该应用。详见[日程控制](../../lib/studio/phone/agenda.ts)。
 
+下图展示同一件「交第三章校样」在两次配对中的变化。前两张是允许勾选的连接，第三张是断开、在桌面撤销完成、再按只读权限配对后的结果。主题由测试浏览器选择，与权限无关。
+
+| 已授权勾选 | 完成后可撤销 | 重新配对，只读 |
+| --- | --- | --- |
+| [![待办旁有完成按钮](images/agenda-can-complete.png)](images/agenda-can-complete.png) | [![今天已无待办，上方提示已同步到电脑并可撤销](images/agenda-completed.png)](images/agenda-completed.png) | [![只读连接只列出日程和状态，没有完成按钮](images/agenda-read-only.png)](images/agenda-read-only.png) |
+
+图片来自 [`studio-phone-calendar`](../../scripts/desktop-e2e/scenarios/studio-phone-calendar.mjs) 的本机浏览器复测，分别使用 390 和 320 像素宽的触摸视口。Android 实机记录见[验收边界](acceptance.md#手机实机与待补验收)。
+
 | 手机动作 | 输入 | 返回与限制 |
 | --- | --- | --- |
 | `overview` | `pages?={period?,offset?}` | `{agenda,today,counts,active,offset,limit,rows}`。只在已共享应用内统计逾期、今天和未来七天，每页 6 行。只读行只含应用名、标题、日期、状态和截断标志。 |
