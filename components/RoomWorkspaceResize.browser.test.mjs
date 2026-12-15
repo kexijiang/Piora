@@ -109,6 +109,9 @@ createRoot(document.getElementById("root")).render(<App/>);`);
     browser = await chromium.launch({ channel: process.platform === "win32" ? "msedge" : "chromium", headless: true });
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale: "zh-CN" });
     const errors = [];
+    page.on("console", message => {
+      if (message.type() === "error" && message.text().includes("two children with the same key")) errors.push(message.text());
+    });
     page.on("pageerror", (error) => { errors.push(error.message); t.diagnostic(error.stack); });
     await page.addInitScript(() => localStorage.setItem("pi-locale", "zh-CN"));
     await page.route("https://room-resize.test/**", async (route) => {
@@ -196,6 +199,9 @@ createRoot(document.getElementById("root")).render(<App/>);`);
     });
     assert.equal(await page.evaluate(() => localStorage.getItem("pi-room-details-width")), "504");
     await page.getByRole("button", { name: "成员", exact: true }).click();
+    const usageTitle = details.locator(".usageSection h4");
+    await usageTitle.waitFor();
+    assert.equal(await usageTitle.evaluate(el => getComputedStyle(el).borderTopWidth), "0px", "usage heading has a single section divider");
     const member = details.locator("details").filter({ hasText: "执行者" }).first();
     await member.locator("summary").first().click();
     const avatar = member.locator('[data-role="worker"]');

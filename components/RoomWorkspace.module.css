@@ -141,7 +141,6 @@
 }
 .message[data-room-author="user"] .quote { margin-left: auto; }
 .message[data-room-author="user"] .messageMeta { flex-direction: row-reverse; justify-content: flex-start; }
-.message[data-room-author="user"] .messageMeta strong { display: none; }
 .messageFooter { margin-top: 5px; display: flex; flex-wrap: wrap; gap: 0 10px; align-items: center; }
 .messageFooter .reactionRow { margin: 0; }
 .messageFooter .messageActions { margin: 0; }
@@ -308,11 +307,11 @@
 .approvalPill { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg); color: var(--text-muted); font-size: var(--text-xs); }
 .approvalPill[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--bg)); color: var(--accent); font-weight: 550; }
 .approvalError { color: var(--status-error, #c44); font-size: var(--text-xs); }
-.usagePill { flex: 0 0 auto; padding: 4px 9px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-panel); color: var(--text-muted); font-size: var(--text-xs); white-space: nowrap; }
+.usagePill { flex: 0 1 auto; min-width: 0; max-width: 19%; overflow: hidden; text-overflow: ellipsis; padding: 4px 9px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-panel); color: var(--text-muted); font-size: var(--text-xs); white-space: nowrap; }
 .usagePill:hover { border-color: var(--accent); color: var(--text); }
 .usageSection { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
 .usageHeader { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.usageHeader h4 { margin: 0; font-size: var(--text-sm); font-weight: 600; }
+.detailsScroll .usageSection h4 { margin: 0; padding: 0; border: 0; font-size: var(--text-sm); font-weight: 600; }
 .usageHeader span { font-size: var(--text-xs); color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .usageStatsRow { display: flex; flex-wrap: wrap; gap: 6px; }
 .usageMemberList { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }

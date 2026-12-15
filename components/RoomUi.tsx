@@ -16,7 +16,7 @@ export function RoomAvatar({ member, name, role, user, small, savedTone }: { mem
   // In a group, keep the saved identity color in the dot and the role in the icon.
   const label = name ?? member?.profile.name ?? "π";
   const resolvedRole = user ? "user" : role ?? member?.profile.role ?? "participant";
-  const icon = resolvedRole === "user" ? undefined : roleIcons[resolvedRole];
+  const icon = resolvedRole === "user" ? "user" : roleIcons[resolvedRole];
   const tone = !user && resolvedRole === "participant"
     ? profileTone ? identityTones.indexOf(profileTone) : memberAvatarTone(member?.memberId ?? label.trim())
     : undefined;
@@ -28,7 +28,7 @@ export function RoomAvatar({ member, name, role, user, small, savedTone }: { mem
       data-identity-tone={!user && resolvedRole === "participant" ? profileTone : undefined}
       aria-hidden="true"
     >
-      {icon ? <AliIcon name={icon} size={small ? 14 : 19} /> : Array.from(label.trim())[0]}
+      <AliIcon name={icon} size={small ? 14 : 19} />
     </span>
   );
 }

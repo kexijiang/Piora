@@ -171,9 +171,28 @@ test("team settings fields explain their purpose and only replace text when the 
 
   const nav = dialog.getByRole("navigation", { name: "协作空间设置分类" });
   await nav.getByRole("button", { name: "智能体", exact: true }).click();
-  const memberField = dialog.getByRole("article").locator("label").filter({ has: page.getByText("成员设定（可选）", { exact: true }) });
+  // The separate add-member form uses the same label, so target the existing member by its disclosure.
+  const member = dialog.locator("details").filter({ has: page.locator("summary").getByText("小林", { exact: true }) });
+  const summary = member.locator("summary");
+  const memberField = member.locator("label").filter({ has: page.getByText("成员设定（可选）", { exact: true }) });
   await memberField.getByRole("textbox").waitFor();
   await memberField.getByText("自由定义擅长领域、性格、说话风格或工作方式；留空也能正常交流。", { exact: true }).waitFor();
+  const memberDraft = "负责复核安装流程。";
+  await memberField.getByRole("textbox").fill(memberDraft);
+  await summary.click();
+  await memberField.getByRole("textbox").waitFor({ state: "hidden" });
+  await summary.click();
+  assert.equal(await memberField.getByRole("textbox").inputValue(), memberDraft);
+  const [memberRequest] = await Promise.all([
+    page.waitForRequest(optimizeUrl),
+    memberField.getByRole("button", { name: "AI 优化成员设定（可选）", exact: true }).click(),
+  ]);
+  assert.equal(memberRequest.postDataJSON().prompt, memberDraft);
+  assert.match(memberRequest.postDataJSON().systemPrompt, /小林的自定义设定/u);
+  await memberField.getByText(optimized, { exact: true }).waitFor();
+  assert.equal(await memberField.getByRole("textbox").inputValue(), memberDraft);
+  await memberField.getByRole("button", { name: "保留原文", exact: true }).click();
+  assert.equal(await memberField.getByRole("textbox").inputValue(), memberDraft);
   await nav.getByRole("button", { name: "工作区", exact: true }).click();
   const workspaceField = dialog.locator("label").filter({ has: page.getByText("协作约定", { exact: true }) });
   await workspaceField.getByRole("textbox").waitFor();

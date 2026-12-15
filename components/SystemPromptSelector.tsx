@@ -118,7 +118,7 @@ export function SystemPromptSelector({ selection, binding, sessionId, projectRoo
     searchRef.current?.focus();
   }, [open, position]);
 
-  const defaultId = catalog ? systemPromptDefaultForProject(catalog, projectRoot) : null;
+  const defaultId = catalog ? systemPromptDefaultForProject(catalog, projectRoot) ?? null : null;
   const defaultTemplate = catalog?.templates.find((template) => template.id === defaultId);
   const defaultName = defaultTemplate?.name ?? t("system.piDefault");
   const projectDefault = projectRoot && catalog?.projectDefaults?.[systemPromptProjectKey(projectRoot)];
@@ -130,7 +130,7 @@ export function SystemPromptSelector({ selection, binding, sessionId, projectRoo
   const selectedId = selection.mode === "template" ? selection.templateId
     : binding?.source === "default" ? binding.templateId : defaultId;
   const selectedTemplate = catalog?.templates.find(template => template.id === selectedId);
-  const selectedName = binding?.templateId === selectedId ? binding.templateName ?? t("system.piDefault")
+  const selectedName = binding && binding.templateId === selectedId ? binding.templateName ?? t("system.piDefault")
     : selectedTemplate?.name ?? (selectedId ? t("system.snapshot") : t("system.piDefault"));
   const defaultRowSelected = selectedId === defaultId;
   const selectedValue = defaultRowSelected ? DEFAULT_VALUE : selectedId ?? SNAPSHOT_VALUE;

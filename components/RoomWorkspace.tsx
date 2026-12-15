@@ -495,7 +495,7 @@ export function RoomWorkspace({ initialRoom, onRoomChange, onRoomDeleted, onOpen
               {data.tasks.length || room.coordination.mode !== "team" ? <RoomLegacyTasks room={room} tasks={data.tasks} actor={actor} onRefresh={data.refresh} /> : null}
             </>);
 
-  const renderHeader = () => <RoomHeader key={room.id} room={room} usage={usage} panel={panel}
+  const renderHeader = () => <RoomHeader key={`header:${room.id}`} room={room} usage={usage} panel={panel}
     status={<>{!personalGroup && <>{t("roomUx.ownedBy", { name: coordinator?.profile.name ?? t("roomUx.lead") })}<span>·</span></>}{routing.length ? <span role="status">{t("roomUx.routingHandler")}</span> : selectingCount ? <span role="status">{t("roomUx.selectingHandler", { count: selectingCount })}</span> : working.length ? t("roomUx.workingCount", { count: working.length }) : t("roomUx.memberCount", { count: room.members.length })}{data.connection !== "connected" ? <><span>·</span><span role="status">{t(`roomUx.${data.connection}`)}</span></> : null}</>}
     waiting={activeRun?.phase === "waiting_user"} searchOpen={searchOpen}
     onPanel={openPanel} onSearch={() => setSearchOpen(open => !open)}
