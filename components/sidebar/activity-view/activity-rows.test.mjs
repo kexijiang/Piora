@@ -73,3 +73,14 @@ test("trailing folded groups remain reachable after a full five-session batch", 
   assert.deepEqual(keys([], 10), [...first, "yesterday", "f", "older", "g"]);
   assert.deepEqual(keys(["today"]), ["today", "yesterday", "f", "older", "g"]);
 });
+
+test("activity merges older local days across years and regroups at midnight", () => {
+  const today = new Date(2027, 0, 3, 23, 59);
+  const input = { flags: {}, snapshots: [], running: new Set(), unread: new Set(), options: activityDefaults,
+    sessions: [365, 2, 7, 1, 6, 0].map(n => session(String(n), { modified: new Date(2027, 0, 3 - n, 1).toISOString() })) };
+  const keys = today => buildActivityRows({ ...input, today }).rows.map(row => row.key);
+  assert.deepEqual(keys(today), ["heading:bucket:today", "0", "heading:bucket:yesterday", "1",
+    "heading:bucket:week", "2", "6", "heading:bucket:older", "7", "365"]);
+  assert.deepEqual(keys(new Date(2027, 0, 4)), ["heading:bucket:yesterday", "0",
+    "heading:bucket:week", "1", "2", "heading:bucket:older", "6", "7", "365"]);
+});

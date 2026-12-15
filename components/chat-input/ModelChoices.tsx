@@ -9,6 +9,13 @@ import type { ModelOption } from "./shared";
 const PROVIDER_PREFERENCE_KEY = "piora:model-picker-provider-expansion:v1";
 const MODEL_ROW_SELECTOR = 'button[role="menuitem"], button[role="menuitemradio"]';
 
+// Only strip a gateway envelope on a raw ID. Preserve explicit display names
+// and model family/version suffixes that distinguish neighboring deployments.
+function choiceLabel(option: ModelOption) {
+  if (option.name && option.name !== option.modelId) return option.name;
+  return option.modelId.replace(/^maas-(.+)-codeagent$/i, "$1");
+}
+
 function readProviderExpansion(): Map<string, boolean> {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(PROVIDER_PREFERENCE_KEY) ?? "null");
@@ -116,6 +123,7 @@ export function ModelChoices({ groups, model, showFilter, filter, onFilterChange
             <div id={optionsId} className="model-settings-provider-models" role="group" aria-labelledby={nameId} hidden={!expanded}>
               {expanded && options.map((option) => {
                 const isActive = isCurrent && option.modelId === model?.modelId;
+                const label = choiceLabel(option);
                 return (
                   <button
                     key={option.modelId}
@@ -124,6 +132,7 @@ export function ModelChoices({ groups, model, showFilter, filter, onFilterChange
                     onClick={event => onSelectModel(option.provider, option.modelId, isActive, event.detail === 0)}
                     role="menuitemradio"
                     aria-checked={isActive}
+                    title={option.modelId}
                   >
                     <ModelProviderIcon
                       className="model-settings-choice-icon"
@@ -132,7 +141,7 @@ export function ModelChoices({ groups, model, showFilter, filter, onFilterChange
                       modelName={option.name}
                       size={15}
                     />
-                    <span className="model-settings-choice-label">{option.name}</span>
+                    <span className="model-settings-choice-label">{label}</span>
                     {isActive ? <AliIcon name="check" size={11} /> : null}
                   </button>
                 );

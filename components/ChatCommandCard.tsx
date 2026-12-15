@@ -133,7 +133,7 @@ function QueuedCommandRow({ record, actions }: { record: ChatCommandView; action
     <div className={styles.queueRow}>
       <span className={styles.queueIcon} aria-hidden="true"><AliIcon name="menu" size={13} /></span>
       <button type="button" className={styles.queuePreview} title={preview} disabled={pending || preparing} onClick={() => void edit()}>{record.queuePaused ? t(editing ? "chatCommands.editing" : "chatCommands.paused") + " · " : ""}{preview}</button>
-      {record.queuePaused && value === null && <button type="button" className={styles.queueMode} disabled={pending || preparing} onClick={() => void run(() => actions.resume(record))}>{t("chatCommands.resumeQueue")}</button>}
+      {record.queuePaused && value === null && <button type="button" className={styles.resumeButton} disabled={pending || preparing} onClick={() => void run(() => actions.resume(record))}>{t("chatCommands.resumeQueue")}</button>}
       {actions.openInSideChat && value === null && !record.attachments && record.preview?.trim() ? <button type="button" className={styles.queueMode} disabled={pending || preparing} title={t("sideChat.openInSideChat")} onClick={() => void run(() => actions.openInSideChat!(record))}><AliIcon name="chat-bubble-plus" size={12} />{t("sideChat.openInSideChat")}</button> : null}
       <button type="button" className={styles.queueMode} data-live-tooltip={record.commandId} title={t("chat.switchToSteerHelp")} aria-disabled={pending} disabled={preparing || !!operation || !!record.queuePaused || value !== null} onClick={() => void run(() => actions.steer(record))}><AliIcon name="arrowup" size={12} />{t("chat.switchToSteer")}</button>
       <button type="button" className={styles.queueAction} disabled={pending || preparing} title={t("chatCommands.cancel")} aria-label={t("chatCommands.cancel")} onClick={() => void run(() => actions.cancel(record))}><AliIcon name="delete" size={14} /></button>
@@ -207,10 +207,13 @@ export function ChatCommandQueue({ records, actions, pendingMessages, onRecall, 
     const timers = queueTimers.current;
     return () => { for (const timer of timers.values()) clearTimeout(timer); timers.clear(); };
   }, []);
-  const visibleWaiting = waiting.filter(record => visibleQueueIds.has(record.commandId));
+  const visibleWaiting = waiting.filter(record => record.queuePaused || visibleQueueIds.has(record.commandId));
   const delivered = [...(pendingMessages?.steering ?? []).map(text => ({ text, label: t("chat.steer") })), ...(pendingMessages?.followUp ?? []).map(text => ({ text, label: t("chat.followUp") }))];
   if (!visibleWaiting.length && !delivered.length) return null;
   return <section className={styles.queue} data-tooltip-scope aria-label={t("chatCommands.next")}>
+    {visibleWaiting.some(record => record.queuePaused) && <div className={styles.pauseNotice} role="status">
+      <AliIcon name="pause" size={14} /><span>{t("chatCommands.queueNotice")}</span>
+    </div>}
     <div className={styles.queueList}>
       {pendingMessages?.pendingInputs && onPendingAction ? pendingMessages.pendingInputs.map(item => {
         const attachments = records.find(record => record.commandId === item.commandId)?.attachments;

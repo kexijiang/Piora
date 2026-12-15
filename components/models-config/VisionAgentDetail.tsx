@@ -106,8 +106,10 @@ export function VisionAgentDetail({ cwd }: { cwd?: string }) {
           <select
             aria-label={t("models.visualModel")}
             value={selectedValue}
-            disabled={saving}
+            disabled={saving || testState.phase === "testing"}
             onChange={(event) => {
+              setTestState({ phase: "idle" });
+              setSaved(false);
               if (!event.target.value) {
                 setConfig((current) => ({ ...current, provider: null, modelId: null }));
                 return;

@@ -11,7 +11,7 @@ import {
   selectionForSessionSystemPromptBinding,
 } from "@/lib/session-system-prompt";
 import { invalidateSessionListCache, resolveSessionPath } from "@/lib/session-reader";
-import { readSessionPromptBinding } from "@/lib/session-read-repository";
+import { readRecordedSystemPrompt, readSessionPromptBinding } from "@/lib/session-read-repository";
 import { readProjectSystemPromptConfig } from "@/lib/system-prompt-config";
 import type { SystemPromptSelection } from "@/lib/system-prompt-types";
 import { resolveProject } from "@/lib/worktree";
@@ -40,6 +40,17 @@ export async function GET(
 ) {
   const { id } = await params;
   try {
+    if (new URL(request.url).searchParams.get("view") === "effective") {
+      const live = getRpcSession(id);
+      const headers = { "Cache-Control": "no-store" };
+      if (live?.isAlive()) {
+        return NextResponse.json({ source: "live", systemPrompt: live.getEffectiveSystemPrompt() }, { headers });
+      }
+      const path = await resolveSessionPath(id);
+      if (!path) return NextResponse.json({ error: "Session not found" }, { status: 404 });
+      const systemPrompt = await readRecordedSystemPrompt(path, request.signal);
+      return NextResponse.json({ source: "recorded", systemPrompt }, { headers });
+    }
     const binding = await readBinding(id, request.signal);
     if (binding === undefined) return NextResponse.json({ error: "Session not found" }, { status: 404 });
     return NextResponse.json({ binding, selection: selectionForSessionSystemPromptBinding(binding) });

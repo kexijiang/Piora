@@ -11,6 +11,17 @@ export function prepareChatHistoryStructure(
   saved: AgentMessage[], ids: string[],
   compact: boolean, direct: boolean, operations: ChatCommandView[], notices: ModelChangeNotice[],
 ) {
+  // A durable queue receipt explains a local copy, but does not confirm delivery.
+  // Keep the unmodified recovery data until the SDK journal confirms this exact id.
+  const queued = new Map(operations.filter(record => !record.local && record.status === "queued")
+    .map(record => [record.idempotencyKey, record.queuePaused ? "paused" as const : "queued" as const]));
+  if (queued.size) {
+    saved = saved.map(message => {
+      if (message.role !== "user" || !message.sendUnconfirmed || !message.clientPromptId) return message;
+      const queueDelivery = queued.get(message.clientPromptId);
+      return queueDelivery ? { ...message, queueDelivery, sendError: undefined } : message;
+    });
+  }
   const toolResults = new Map<string, ToolResultMessage>();
   const userIndices = new Map<number, number>();
   const showTimestamps = new Set<number>();

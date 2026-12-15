@@ -167,6 +167,8 @@
 .nativeServerList { display: grid; gap: 8px; }
 .nativeServerDetails { margin-bottom: 12px; color: var(--text-muted); font-size: var(--text-xs); overflow-wrap: anywhere; }
 .nativeServerDetails p { margin: 3px 0; }
+.nativeHint { color: var(--text-muted); font-size: var(--text-xs); line-height: 1.5; overflow-wrap: anywhere; }
+.nativeHint[role="alert"] { color: var(--danger, var(--text)); }
 .nativeMeta, .nativeActions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .nativeMeta { justify-content: flex-end; white-space: normal; }
 .nativeActions { margin-top: 10px; }

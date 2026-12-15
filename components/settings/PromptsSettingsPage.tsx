@@ -35,6 +35,7 @@ import primitiveStyles from "./SettingsPrimitives.module.css";
 interface Props {
   open: boolean;
   modelCwd?: string;
+  sessionId?: string;
   systemPrompt: string | null;
   onSystemPromptSaved: () => void;
 }
@@ -43,7 +44,7 @@ function modelPreferenceValue(model: SessionTitleModelPreference): string {
   return JSON.stringify(model);
 }
 
-export function PromptsSettingsPage({ open, modelCwd, systemPrompt, onSystemPromptSaved }: Props) {
+export function PromptsSettingsPage({ open, modelCwd, sessionId, systemPrompt, onSystemPromptSaved }: Props) {
   const { t } = useI18n();
   const [models, setModels] = useState<ModelCatalogEntry[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
@@ -263,7 +264,7 @@ export function PromptsSettingsPage({ open, modelCwd, systemPrompt, onSystemProm
         closeLabel={t("settings.closeAction")}
         onClose={() => setSystemModalOpen(false)}
       >
-        <SystemPromptEditor effectivePrompt={systemPrompt} onSaved={onSystemPromptSaved} />
+        <SystemPromptEditor sessionId={sessionId} onSaved={onSystemPromptSaved} />
       </SettingsModal>
 
       <SettingsModal

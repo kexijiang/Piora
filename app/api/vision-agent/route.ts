@@ -11,6 +11,8 @@ import {
 } from "@/lib/vision-agent";
 import { ModelRequestCwdError, resolveModelRequestCwd } from "@/lib/model-runtime-context";
 import { getAgentRuntimeProfile } from "@/lib/agent-runtime-profile";
+import { isModelImagePreparationError } from "@/lib/model-image-context";
+import { MODEL_PROBE_IMAGE } from "@/lib/models/probe-image";
 
 export const dynamic = "force-dynamic";
 
@@ -82,12 +84,6 @@ export async function PUT(request: Request) {
   }
 }
 
-const TEST_IMAGE = {
-  type: "image" as const,
-  mimeType: "image/png",
-  data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nXsAAAAASUVORK5CYII=",
-};
-
 export async function POST(request: Request) {
   if (!isApiRequestAllowed(request)) {
     return NextResponse.json({ ok: false, error: "Untrusted API request" }, { status: 403 });
@@ -103,11 +99,15 @@ export async function POST(request: Request) {
     const observation = await analyzeImagesWithVisionModel({
       config,
       cwd,
-      images: [TEST_IMAGE],
+      images: [MODEL_PROBE_IMAGE],
+      signal: request.signal,
       question: "This is a visual-model connectivity test. Briefly confirm that you received an image; do not infer application state.",
     });
     return NextResponse.json({ ok: true, latencyMs: Date.now() - startedAt, observation: observation.slice(0, 300) });
   } catch (error) {
+    if (isModelImagePreparationError(error)) {
+      return NextResponse.json({ ok: false, error: "Piora 内置测试图解码失败，请向开发者反馈此问题。" }, { status: 500 });
+    }
     if (error instanceof JsonBodyTooLargeError) {
       return NextResponse.json({ ok: false, error: "Request body too large" }, { status: 413 });
     }

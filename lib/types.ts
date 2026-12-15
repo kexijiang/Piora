@@ -73,6 +73,8 @@ export interface UserMessage extends DeferredHistoryContent {
   sendErrorCode?: string;
   sendErrorDetails?: Record<string, unknown>;
   sendUnconfirmed?: boolean;
+  /** Derived only for a local recovery row with an exact durable queue receipt. */
+  queueDelivery?: "paused" | "queued";
   /** Stable delivery identity persisted with the SDK user message. */
   clientPromptId?: string;
   commandSubmission?: boolean;

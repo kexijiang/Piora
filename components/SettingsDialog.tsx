@@ -25,6 +25,7 @@ interface Props {
   modelCwd?: string;
   sections?: Partial<Record<SettingsKey, ReactNode>>;
   conversation: {
+    sessionId?: string;
     systemPrompt: string | null;
     onSystemPromptSaved: () => void;
     notificationEnabled: boolean;
@@ -308,6 +309,7 @@ export function SettingsDialog({
                 <PromptsSettingsPage
                   open={open}
                   modelCwd={modelCwd}
+                  sessionId={conversation.sessionId}
                   systemPrompt={conversation.systemPrompt}
                   onSystemPromptSaved={conversation.onSystemPromptSaved}
                 />

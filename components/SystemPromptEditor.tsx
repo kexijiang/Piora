@@ -14,6 +14,7 @@ import type { SystemPromptApplyMode, SystemPromptCatalog, SystemPromptTemplate }
 import { publishSystemPromptCatalog } from "@/lib/system-prompt-client";
 import { AliIcon } from "./AliIcon";
 import { requestConfirmation } from "./ConfirmDialog";
+import { EffectiveSystemPrompt } from "./settings/EffectiveSystemPrompt";
 import { SystemPromptProjectDefaults } from "./settings/SystemPromptProjectDefaults";
 import styles from "./SystemPromptEditor.module.css";
 
@@ -22,7 +23,7 @@ interface SystemPromptResponse extends SystemPromptCatalog {
 }
 
 interface Props {
-  effectivePrompt: string | null;
+  sessionId?: string;
   compact?: boolean;
   onSaved?: () => void;
 }
@@ -57,7 +58,7 @@ async function requestCatalog(method: string, body?: Record<string, unknown>): P
   return data;
 }
 
-export function SystemPromptEditor({ effectivePrompt, compact = false, onSaved }: Props) {
+export function SystemPromptEditor({ sessionId, compact = false, onSaved }: Props) {
   const { t } = useI18n();
   const promptFieldId = useId();
   const [catalog, setCatalog] = useState<SystemPromptCatalog>(EMPTY_CATALOG);
@@ -522,14 +523,7 @@ export function SystemPromptEditor({ effectivePrompt, compact = false, onSaved }
         ) : null}
       </div>
 
-      {!compact ? (
-        <details className={styles.effectivePrompt}>
-          <summary>
-            <span><strong>{t("system.effectiveLabel")}</strong><small>{t("system.effectiveDescription")}</small></span>
-          </summary>
-          <pre>{effectivePrompt === null ? t("system.load") : effectivePrompt || t("system.empty")}</pre>
-        </details>
-      ) : null}
+      {!compact ? <EffectiveSystemPrompt sessionId={sessionId} /> : null}
     </div>
   );
 }

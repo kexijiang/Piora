@@ -2363,6 +2363,7 @@ export function AppShell() {
         ),
       }}
       conversation={{
+        sessionId: selectedRoom ? undefined : selectedSession?.id,
         systemPrompt,
         onSystemPromptSaved: handleSystemPromptSaved,
         notificationEnabled,
@@ -3001,7 +3002,6 @@ export function AppShell() {
                   <div className="soft-top-panel-body">
                     <SystemPromptEditor
                       compact
-                      effectivePrompt={systemPrompt}
                       onSaved={handleSystemPromptSaved}
                     />
                   </div>

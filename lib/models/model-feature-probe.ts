@@ -1,12 +1,12 @@
 import { setTimeout as delay } from "node:timers/promises";
 import type { Api, Context, Model } from "@earendil-works/pi-ai";
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
+import { MODEL_PROBE_IMAGE } from "./probe-image";
 
 export type Feature = "image" | "tools" | "reasoning";
 export type Acceptance = "accepted" | "rejected" | "unknown";
 export type ProbeFeatures = Record<Feature, Acceptance>;
 
-const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 const featureTerms = {
   image: /\b(?:images?(?: inputs?)?|image_url|input_image|multimodal|vision)\b|(?:图片|图像)(?:输入)?/gi,
   tools: /\b(?:tool calling|tools?|function calling|functions?|function_declarations)\b|工具(?:调用)?|函数调用/gi,
@@ -21,6 +21,7 @@ function rejection(feature: Feature, status: number | undefined, message: string
   if (status === undefined && !/\b(?:400|422)\b/.test(text)) return "unknown";
   // Reject only when the message names the feature itself. A refused image
   // format, reasoning level, or unrelated parameter isn't a capability verdict.
+  if (feature === "image" && /\b(?:image_url|input_image) is only supported by certain models\b/i.test(text)) return "rejected";
   for (const match of text.matchAll(featureTerms[feature])) {
     const before = text.slice(0, match.index);
     const after = text.slice(match.index + match[0].length);
@@ -54,7 +55,7 @@ async function probeFeature(runtime: Pick<ModelRuntime, "streamSimple">, model: 
   const content: Context["messages"][number] = {
     role: "user", timestamp: Date.now(), content: [
       { type: "text", text: "Reply OK." },
-      ...(feature === "image" ? [{ type: "image" as const, mimeType: "image/png", data: PNG }] : []),
+      ...(feature === "image" ? [MODEL_PROBE_IMAGE] : []),
     ],
   };
   const context: Context = { messages: [content] };
@@ -76,7 +77,7 @@ async function probeFeature(runtime: Pick<ModelRuntime, "streamSimple">, model: 
         }
         // Do not claim acceptance when an adapter silently removed the field.
         const body = JSON.stringify(payload);
-        sent = body.includes(feature === "image" ? PNG : '"ping"');
+        sent = body.includes(feature === "image" ? MODEL_PROBE_IMAGE.data : '"ping"');
       },
       onResponse: response => { status = response.status; },
     });

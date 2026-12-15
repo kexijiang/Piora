@@ -1,0 +1,45 @@
+.notice {
+  --notice-accent: var(--text-muted);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-inline-size: 0;
+  max-inline-size: min(100%, 46em);
+  margin-block: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--bg-panel);
+  color: var(--text);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.notice[data-tone="warning"] { --notice-accent: var(--status-attention); }
+.notice[data-tone="error"] { --notice-accent: var(--status-failed); }
+
+.lead {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.lead > svg { flex: none; margin-top: calc((1.55em - 16px) / 2); color: var(--notice-accent); }
+.lead > strong { font-weight: 600; }
+.description { max-inline-size: 44em; color: var(--text-muted); }
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-block-start: 4px;
+}
+
+.actions :is(button, select):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.actions :is(button, select):active:not(:disabled) { filter: brightness(0.91); }
+.actions :is(button, select):disabled { opacity: 0.48; cursor: not-allowed; }

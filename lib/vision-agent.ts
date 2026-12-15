@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { prepareModelImageContext } from "./model-image-context";
+import { ModelImagePreparationError, prepareModelImageContext } from "./model-image-context";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -152,7 +152,7 @@ export async function analyzeImagesWithVisionModel(options: {
     throw new Error("Visual agent is not configured");
   }
   if (images.length === 0 || images.some((image) => !isBase64ImageWithinLimits(image))) {
-    throw new Error("Visual input is invalid or exceeds the attachment limit");
+    throw new ModelImagePreparationError("Visual input is invalid or exceeds the attachment limit");
   }
 
   const registry = options.modelRegistry ?? await createVisionModelRegistry(options.cwd ?? process.cwd());

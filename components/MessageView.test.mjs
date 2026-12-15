@@ -13,6 +13,7 @@ const jiti = createJiti(import.meta.url, {
     "./IdentityPanel.module.css": fileURLToPath(new URL("../lib/css-module-test-stub.mjs", import.meta.url)),
     "../settings/SettingsPrimitives.module.css": fileURLToPath(new URL("../lib/css-module-test-stub.mjs", import.meta.url)),
     "./ImageUnsupportedNotice.module.css": fileURLToPath(new URL("../lib/css-module-test-stub.mjs", import.meta.url)),
+    "./ActionNotice.module.css": fileURLToPath(new URL("../lib/css-module-test-stub.mjs", import.meta.url)),
     "./SubagentTaskCard.module.css": fileURLToPath(new URL("../lib/css-module-test-stub.mjs", import.meta.url)),
     "../SubagentTaskCard.module.css": fileURLToPath(new URL("../lib/css-module-test-stub.mjs", import.meta.url)),
     "./ChatContentContextMenu.module.css": fileURLToPath(new URL("../lib/css-module-test-stub.mjs", import.meta.url)),
@@ -637,6 +638,15 @@ test("MODEL_IMAGE_UNSUPPORTED failure renders actionable guidance and hides remo
   assert.match(withText, /切换支持图片的模型/);
   assert.match(withText, /GPT-4o/);
   assert.match(withText, /移除图片继续发送/);
+  assert.match(withText, /DeepSeek R1/);
+  const withoutDetails = renderMessage({
+    role: "user",
+    content: [{ type: "image", source: { type: "base64", media_type: "image/png", data: "YWJj" } }],
+    sendError: "The selected model does not support image input.",
+    sendErrorCode: "MODEL_IMAGE_UNSUPPORTED",
+  });
+  assert.match(withoutDetails, /这 1 张图片暂时无法发送/);
+  assert.doesNotMatch(withoutDetails, /「模型」/);
 
   const imageOnly = renderMessage(
     {

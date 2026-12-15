@@ -7,6 +7,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { STATELESS_PROTOCOL_VERSION, StreamableHttpTransport, type McpTransport } from "@earendil-works/pi-mcp";
 import { ManagedMcpStdioTransport } from "./native-mcp/stdio-lifecycle";
+import { nativeMcpCommandIssue, nativeMcpSignIn, type NativeMcpCommandIssue, type NativeMcpSignIn } from "./native-mcp/connection-controls";
 import {
   loadNativeMcpConfig, nativeMcpApprovalIdentity, readNativeMcpPreferences,
   writeNativeMcpPreferences, updateNativeMcpServer, validateNativeMcpConfig, type NativeMcpEntry, type NativeMcpOptions,
@@ -20,9 +21,18 @@ export interface NativeMcpServerState {
   name: string; source: string; scope: "global" | "project" | "extension";
   transport: "stdio" | "http"; endpoint: string; exposure: string;
   state: NativeMcpState; tools: Array<{ name: string; exposure: ToolExposure }>;
+  signIn?: NativeMcpSignIn;
+  commandIssue?: NativeMcpCommandIssue;
   resources: boolean; owner: "native" | "replacement"; approvalRequired?: boolean; configurationCurrent?: boolean; connectionAuthorized?: boolean;
 }
 type Permission = (tool: string, input?: Record<string, unknown>) => boolean;
+
+class NativeMcpAuthorizationError extends Error {
+  constructor(readonly reason: "closed" | "authorization") {
+    super(reason === "closed" ? "Native MCP session has closed"
+      : "Native MCP connection authorization was revoked or its configuration changed. Check the current configuration and reload the task.");
+  }
+}
 
 function expandHome(value: string): string {
   return value === "~" ? homedir() : value.startsWith("~/") || process.platform === "win32" && value.startsWith("~\\") ? join(homedir(), value.slice(2)) : value;
@@ -169,8 +179,8 @@ export class NativeMcpController {
     } catch { return false; }
   }
   private assertServerAuthorized(server: string): void {
-    if (this.retirement) throw new Error("Native MCP session has closed");
-    if (!this.isServerAuthorized(server)) throw new Error("Native MCP connection authorization was revoked or its configuration changed. Reload after approving the current configuration.");
+    if (this.retirement) throw new NativeMcpAuthorizationError("closed");
+    if (!this.isServerAuthorized(server)) throw new NativeMcpAuthorizationError("authorization");
   }
 
   get activeTransportCount(): number {
@@ -238,6 +248,7 @@ export class NativeMcpController {
     const previous = this.states.get(entry.name);
     const endpoint = "url" in config ? new URL(config.url).origin : config.command;
     this.states.set(entry.name, { name: entry.name, source: entry.source, scope: entry.scope ?? "extension",
+      signIn: nativeMcpSignIn(config),
       transport: "url" in config ? "http" : "stdio", endpoint, exposure: config.exposure ?? "codemode",
       state: !enabled || config.enabled === false ? "disabled" : previous?.state ?? "configured",
       tools: previous?.tools ?? [], resources: previous?.resources ?? false, owner: "native" });
@@ -288,10 +299,13 @@ export class NativeMcpController {
   private safeError(error: unknown): Error {
     return error instanceof Error ? this.sanitize(error) : new Error(typeof error === "string" ? this.redact(error) : "Native MCP operation failed");
   }
-  private context<T extends ExtensionContext>(ctx: T): T {
+  private context<T extends ExtensionContext>(ctx: T, onCommandError?: (message: string) => void): T {
     return new Proxy(ctx, { get: (target, key) => {
       if (key === "tools" && "tools" in target) return (target as unknown as ExtensionToolContext).tools.filter(tool => this.isAllowed(tool.name, RESOURCE_TOOLS.has(tool.name) ? { server: [...this.states.values()].find(server => server.resources && this.resourcePermission(server.name))?.name } : undefined));
-      if (key === "ui") return { ...target.ui, notify: (message: string, type?: "info" | "warning" | "error") => target.ui.notify(type === "error" || message.startsWith("MCP servers need attention:") ? "Native MCP operation failed. Check the connection status and configuration." : this.redact(message), type) };
+      if (key === "ui") return { ...target.ui, notify: (message: string, type?: "info" | "warning" | "error") => {
+        if (type === "error") onCommandError?.(message);
+        target.ui.notify(type === "error" || message.startsWith("MCP servers need attention:") ? "Native MCP operation failed. Check the connection status and configuration." : this.redact(message), type);
+      } };
       return Reflect.get(target, key);
     } });
   }
@@ -363,16 +377,33 @@ export class NativeMcpController {
     }) as ExtensionAPI["on"];
     const registerCommand = api.registerCommand;
     api.registerCommand = (name, options) => registerCommand(name, { ...options,
-      handler: async (args, ctx) => { try {
-        if (kind === "mcp" && name === "mcp") {
-          const [action, server] = args.trim().split(/\s+/);
-          if (action === "login" || action === "reconnect") {
+      handler: async (args, ctx) => {
+        const [action, server] = args.trim().split(/\s+/);
+        const management = kind === "mcp" && name === "mcp" && (action === "login" || action === "reconnect");
+        const state = management ? this.states.get(server) : undefined;
+        const report = (error: unknown) => {
+          if (!management) return;
+          const issue = error instanceof NativeMcpAuthorizationError ? error.reason : nativeMcpCommandIssue(action, error);
+          // Only log host-owned reason codes. Remote error text, URLs and slash-command arguments are private.
+          console.warn(`[piora:mcp] ${action} failed (${issue})`);
+          if (state) { state.commandIssue = issue; this.announce(); }
+        };
+        try {
+          if (management) {
             if (!server) throw new Error("Specify an authorized MCP server");
+            if (state) delete state.commandIssue;
             this.assertServerAuthorized(server);
           }
+          // The SDK reports OAuth and reconnect failures through ui.notify as
+          // well as thrown exceptions. Retain the reason until the next try.
+          return await options.handler(args, this.context(ctx, report) as typeof ctx);
+        } catch (error) {
+          report(error);
+          if (error instanceof NativeMcpAuthorizationError) throw error;
+          throw new Error("Native MCP command failed. Check connection status, authorization and sign-in requirements.");
         }
-        return await options.handler(args, this.context(ctx) as typeof ctx);
-      } catch { throw new Error("Native MCP command failed. Check connection status, authorization and sign-in requirements."); } } });
+      },
+    });
     return api;
   }
 

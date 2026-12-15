@@ -216,6 +216,9 @@ export function UserMessageView({
         </div>
       </div>
 
+      {message.queueDelivery && <div role="status" style={{ color: "var(--text-muted)", marginTop: 6, fontSize: "var(--text-xs)" }}>
+        {t(message.queueDelivery === "paused" ? "chatCommands.deliveryPaused" : "chatCommands.deliveryQueued")}
+      </div>}
       {sendError && message.sendErrorCode === MODEL_IMAGE_UNSUPPORTED ? (
         <ImageUnsupportedFailureCard
           message={message}
@@ -223,7 +226,7 @@ export function UserMessageView({
           disabled={retryDisabled || retrying}
           onOpenModels={onOpenModels}
           onSelectModel={onSelectModel}
-          onRetry={onRetry ? () => onRetry(message, entryId) : undefined}
+          onRetry={onRetry && !message.queueDelivery ? () => onRetry(message, entryId) : undefined}
           onRetryWithoutImages={onRetryWithoutImages ? () => onRetryWithoutImages(message, entryId) : undefined}
         />
       ) : sendError && (

@@ -10,7 +10,8 @@ export type ActivityOptions = typeof activityDefaults;
 export type ActivityState = "approval" | "input" | "interaction" | "running" | "retry" | "compacting" | "stopping" | "subagents" | "unread";
 type ActivityStatus = { state: ActivityState; tier: 0 | 1 | 2; at?: number; sideId?: string };
 export type ActivityRow =
-  | { kind: "heading"; key: string; label: "pinned" | "date"; date?: number }
+  | { kind: "heading"; key: string; label: "pinned" }
+  | { kind: "heading"; key: string; label: "date"; bucket: "today" | "yesterday" | "week" | "older" }
   | { kind: "session"; key: string; session: SessionInfo; status?: ActivityStatus };
 
 function getStatus(snapshot: TaskRuntimeSnapshot | undefined, running: boolean, unread: boolean): ActivityStatus | undefined {
@@ -50,9 +51,10 @@ interface ActivityRowInput {
   running: ReadonlySet<string>;
   unread: ReadonlySet<string>;
   options: ActivityOptions;
+  today?: Date;
 }
 
-export function buildActivityRows({ sessions, flags, snapshots, running, unread, options }: ActivityRowInput) {
+export function buildActivityRows({ sessions, flags, snapshots, running, unread, options, today = new Date() }: ActivityRowInput) {
   type SessionRow = Extract<ActivityRow, { kind: "session" }>;
   const byId = new Map(snapshots.map(snapshot => [snapshot.id, snapshot]));
   const eligible = new Set<string>();
@@ -87,22 +89,28 @@ export function buildActivityRows({ sessions, flags, snapshots, running, unread,
 
   const rows: ActivityRow[] = [...priority];
   if (pinned.length) rows.push({ kind: "heading", key: "heading:pinned", label: "pinned" }, ...pinned);
-  let previousDay: number | undefined;
+  let previousBucket: string | undefined;
+  const now = calendarDay(today);
   for (const row of dated) {
-    const day = activityDay(row.session);
-    if (day !== previousDay) {
-      rows.push({ kind: "heading", key: "heading:" + day, label: "date", date: day });
-      previousDay = day;
+    const age = (now - calendarDay(new Date(activityTime(row.session)))) / 86_400_000;
+    const bucket = age <= 0 ? "today" : age === 1 ? "yesterday" : age <= 6 ? "week" : "older";
+    if (bucket !== previousBucket) {
+      rows.push({ kind: "heading", key: "heading:bucket:" + bucket, label: "date", bucket });
+      previousBucket = bucket;
     }
     rows.push(row);
   }
   return { rows, eligible, hasPriority: priority.length > 0 };
 }
 
+function calendarDay(date: Date) {
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+// Project trees retain their individual calendar days.
 export function activityDateLabel(day: number, today: Date, locale: string, todayLabel: string, yesterdayLabel: string): string {
   const date = new Date(day);
-  const calendarDaysAgo = (Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())
-    - Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())) / 86_400_000;
+  const calendarDaysAgo = (calendarDay(today) - calendarDay(date)) / 86_400_000;
   if (calendarDaysAgo === 0) return todayLabel;
   if (calendarDaysAgo === 1) return yesterdayLabel;
   if (calendarDaysAgo >= 2 && calendarDaysAgo <= 6) return new Intl.DateTimeFormat(locale, { weekday: "long" }).format(date);

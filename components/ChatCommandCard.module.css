@@ -40,6 +40,10 @@
 .query button { padding: 4px 0; }
 .actionError { padding: 9px 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .queue { position: relative; margin: 0 12px -14px; padding: 3px 10px 14px; border: 1px solid var(--border); border-bottom: 0; border-radius: 16px 16px 0 0; background: color-mix(in srgb, var(--bg-panel) 94%, var(--text) 6%); color: var(--text); font-size: var(--text-sm, 13px); }
+.pauseNotice { display: flex; align-items: center; gap: 7px; padding: 7px 4px; color: color-mix(in srgb, var(--status-warning, #c58522) 60%, var(--text)); font-weight: 550; border-bottom: 1px solid var(--border); }
+.pauseNotice svg { flex: none; }
+.queue .resumeButton { flex: none; font-weight: 550; padding: 4px 9px; border-radius: 8px; color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.queue .resumeButton:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .queueList { max-height: 180px; overflow-y: auto; scrollbar-width: thin; }
 .queueItem + .queueItem { border-top: 1px solid var(--border); }
 .queueRow { min-width: 0; min-height: 32px; gap: 7px; }

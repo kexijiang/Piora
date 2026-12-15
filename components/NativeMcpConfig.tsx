@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { sendAgentCommand } from "@/lib/agent-client";
+import { nativeMcpConnectionIssue, type NativeMcpCommandIssue, type NativeMcpSignIn } from "@/lib/native-mcp/connection-controls";
 import { useI18n } from "@/hooks/useI18n";
 import styles from "./PluginsConfig.module.css";
 import { SettingsDisclosure, SettingsPage, SettingsRow, SettingsSection, SettingsSegmented, SettingsSwitch } from "./settings/SettingsPrimitives";
@@ -10,8 +11,14 @@ interface Server {
   name: string; source: string; scope: "global" | "project" | "extension"; override?: string; globalSettings?: { enabled: boolean; exposure: string };
   enabled?: boolean; liveEndpoint?: string; configurationCurrent?: boolean; connectionAuthorized?: boolean; approvalRequired?: boolean; transport: string; endpoint: string; exposure: string; state: string;
   tools: Array<{ name: string; exposure: string }>; resources: boolean;
+  signIn?: NativeMcpSignIn;
+  commandIssue?: NativeMcpCommandIssue;
 }
-interface State { enabled: boolean; projectTrusted: boolean; owner: string; live: boolean; reloadRequired: boolean; servers: Server[]; diagnostics: string[] }
+interface State {
+  enabled: boolean; projectTrusted: boolean; owner: string; live: boolean; running?: boolean;
+  reloadRequired: boolean; servers: Server[]; diagnostics: string[];
+  paths?: { global: string; preferences: string; project?: string };
+}
 const exposures = ["direct", "deferred", "codemode", "hidden"];
 
 export function NativeMcpConfig({ cwd, sessionId, onReloaded, onOpenProjectTools }: { cwd: string; sessionId: string | null; onReloaded?: () => void; onOpenProjectTools?: (server: { name: string; toolNames: string[] }) => void }) {
@@ -67,6 +74,10 @@ export function NativeMcpConfig({ cwd, sessionId, onReloaded, onOpenProjectTools
     catch (error) { if (mounted.current && lifetime.current === generation) setError(error instanceof Error ? error.message : "Session reload failed"); }
     finally { if (mounted.current && lifetime.current === generation) { busyRef.current = false; setBusy(false); } }
   };
+  const notLoaded = data?.live && data.enabled && data.owner !== "native";
+  const canReload = sessionId && data?.live && (data.reloadRequired || notLoaded || data.servers.some(server =>
+    server.configurationCurrent === false || server.state === "closed"
+    || (data.enabled && server.enabled !== false && server.scope !== "extension" && server.connectionAuthorized === false)));
   return (
     <div className={styles.nativePanel} data-native-mcp-settings>
       <SettingsPage title={t("nativeMcp.title")} description={t("nativeMcp.description")} actions={data && (
@@ -85,9 +96,17 @@ export function NativeMcpConfig({ cwd, sessionId, onReloaded, onOpenProjectTools
               title={t("nativeMcp.owner", { owner: t(data.owner === "native" ? "nativeMcp.native" : data.owner === "replacement" ? "nativeMcp.replacement" : "nativeMcp.notStarted") })}
               description={!data.live ? t("nativeMcp.noLiveSession") : undefined}
             />
-            {data.reloadRequired && <SettingsRow title={t("nativeMcp.reloadHint")}>
-              <button type="button" className={controls.button} disabled={busy || !sessionId} onClick={() => { void reload(); }}>{t("i18n.reloadSession")}</button>
+            {canReload && <SettingsRow title={t("nativeMcp.reloadHint")}
+              description={data.running ? t("nativeMcp.block.running") : notLoaded ? t("nativeMcp.replacementHint") : undefined}>
+              <button type="button" className={controls.button} disabled={busy || data.running} onClick={() => { void reload(); }}>{t("i18n.reloadSession")}</button>
             </SettingsRow>}
+            {data.paths && <SettingsDisclosure summary={t("nativeMcp.configFiles")}>
+              <div className={styles.nativeServerDetails}>
+                <p>{t("nativeMcp.global")} · <code>{data.paths.global}</code></p>
+                {data.paths.project && <p>{t("nativeMcp.project")} · <code>{data.paths.project}</code></p>}
+                <p>{t("nativeMcp.connectionsSection")} · <code>{data.paths.preferences}</code></p>
+              </div>
+            </SettingsDisclosure>}
           </SettingsSection>
 
           <SettingsSection title={t("nativeMcp.serversSection")}>
@@ -97,14 +116,15 @@ export function NativeMcpConfig({ cwd, sessionId, onReloaded, onOpenProjectTools
                 const editing = editScope === "global" ? server.globalSettings ?? server : server;
                 const exposedToolCount = server.tools.filter(tool => tool.exposure !== "hidden").length;
                 const approvalRequired = server.approvalRequired ?? server.state === "approval-required";
-                const connectionDisabled = busy || !sessionId || !data.enabled || data.owner !== "native"
-                  || server.enabled === false || server.configurationCurrent === false || server.connectionAuthorized === false
-                  || server.approvalRequired || ["disabled", "approval-required", "closed"].includes(server.state);
+                const issue = nativeMcpConnectionIssue(data, server, !!sessionId, busy);
+                const blocked = issue && t("nativeMcp.block." + issue);
+                const showLogin = server.transport === "http" && (server.signIn === "oauth"
+                  || (server.signIn === "discover" && server.state === "needs-auth"));
                 return (
                   <SettingsDisclosure key={server.scope + ":" + server.name} defaultOpen summary={server.name} meta={
                     <span className={styles.nativeMeta}>
                       <span>{server.transport}</span>
-                      <span className={styles.statusBadge}>{t("nativeMcp.state." + server.state)}</span>
+                      <span className={styles.statusBadge}>{t(server.state === "needs-auth" && !showLogin ? "nativeMcp.checkCredentials" : "nativeMcp.state." + server.state)}</span>
                       <span className={controls.rowBadge}>{t("nativeMcp.liveTools", { count: exposedToolCount })}</span>
                     </span>
                   }>
@@ -152,9 +172,13 @@ export function NativeMcpConfig({ cwd, sessionId, onReloaded, onOpenProjectTools
                     </>}
                     {server.tools.length ? <ul className={styles.toolList}>{server.tools.map(tool => <li key={tool.name}><code>{tool.name}</code> · {tool.exposure}</li>)}</ul> : null}
                     {server.resources && <p>{t("nativeMcp.resources")}</p>}
+                    {server.signIn && server.signIn !== "oauth" && (server.signIn !== "discover" || showLogin)
+                      ? <small className={styles.nativeHint}>{t("nativeMcp.signIn." + server.signIn)}</small> : null}
+                    {blocked && <small className={styles.nativeHint} role="status">{blocked}</small>}
+                    {server.commandIssue && <small className={styles.nativeHint} role="alert">{t("nativeMcp.command." + server.commandIssue)}</small>}
                     <div className={styles.nativeActions}>
-                      <button type="button" className={controls.button} disabled={connectionDisabled} onClick={() => { void command("/mcp reconnect " + server.name); }}>{t("nativeMcp.reconnect")}</button>
-                      {server.transport === "http" && <button type="button" className={controls.button} disabled={connectionDisabled} onClick={() => { void command("/mcp login " + server.name); }}>{t("nativeMcp.login")}</button>}
+                      <button type="button" className={controls.button} disabled={!!issue} title={blocked} onClick={() => { void command("/mcp reconnect " + server.name); }}>{t("nativeMcp.reconnect")}</button>
+                      {showLogin && <button type="button" className={controls.button} disabled={!!issue} title={blocked} onClick={() => { void command("/mcp login " + server.name); }}>{t(server.signIn === "discover" ? "nativeMcp.discoverLogin" : "nativeMcp.login")}</button>}
                       {onOpenProjectTools && <button type="button" className={controls.button} onClick={() => onOpenProjectTools({ name: server.name, toolNames: server.tools.map(tool => tool.name) })}>{t("nativeMcp.openProjectTools")}</button>}
                     </div>
                   </SettingsDisclosure>

@@ -5,7 +5,7 @@ import type { CSSProperties } from "react";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { useI18n } from "@/hooks/useI18n";
-import { systemPromptDefaultForProject } from "@/lib/system-prompt-types";
+import { systemPromptDefaultForProject, systemPromptProjectKey } from "@/lib/system-prompt-types";
 import type {
   SessionSystemPromptBinding,
   SystemPromptSelection,
@@ -32,10 +32,7 @@ interface PopupPosition {
 }
 
 const DEFAULT_VALUE = "__default__";
-
-function selectionValue(selection: SystemPromptSelection): string {
-  return selection.mode === "template" ? selection.templateId : DEFAULT_VALUE;
-}
+const SNAPSHOT_VALUE = "__snapshot__";
 
 export function SystemPromptSelector({ selection, binding, sessionId, projectRoot, disabled = false, onChange }: Props) {
   const { t } = useI18n();
@@ -124,22 +121,23 @@ export function SystemPromptSelector({ selection, binding, sessionId, projectRoo
   const defaultId = catalog ? systemPromptDefaultForProject(catalog, projectRoot) : null;
   const defaultTemplate = catalog?.templates.find((template) => template.id === defaultId);
   const defaultName = defaultTemplate?.name ?? t("system.piDefault");
+  const projectDefault = projectRoot && catalog?.projectDefaults?.[systemPromptProjectKey(projectRoot)];
   const defaultSubtitle = defaultTemplate
-    ? [t("system.defaultPreset"), t(defaultTemplate.applyMode === "append" ? "system.applyMode.badgeAppend" : "system.applyMode.badgeReplace")].join(" · ")
+    ? [t(projectDefault ? "system.projectDefaults" : "system.defaultPreset"), t(defaultTemplate.applyMode === "append" ? "system.applyMode.badgeAppend" : "system.applyMode.badgeReplace")].join(" · ")
     : t("system.defaultPreset");
-  const selectedTemplateExists = selection.mode === "template"
-    && Boolean(catalog?.templates.some((template) => template.id === selection.templateId));
-  const boundDefault = binding?.source === "default" ? binding : null;
-  const displayedDefault = boundDefault ? boundDefault.templateName ?? t("system.piDefault") : defaultName;
-  const hasDefaultTemplate = boundDefault ? Boolean(boundDefault.templateId) : Boolean(defaultTemplate);
-  const label = selection.mode === "template"
-    ? catalog?.templates.find((template) => template.id === selection.templateId)?.name
-      ?? binding?.templateName
-      ?? t("system.snapshot")
-    : hasDefaultTemplate ? t("system.defaultOption", { name: displayedDefault }) : displayedDefault;
-  const selectedValue = selectionValue(selection);
-  const defaultRowSelected = selectedValue === DEFAULT_VALUE || selectedValue === defaultTemplate?.id;
-  const unavailableSnapshot = selection.mode === "template" && !selectedTemplateExists;
+  // A saved default is a snapshot. A later project/global change only
+  // affects the first row, never the checkmark of an existing conversation.
+  const selectedId = selection.mode === "template" ? selection.templateId
+    : binding?.source === "default" ? binding.templateId : defaultId;
+  const selectedTemplate = catalog?.templates.find(template => template.id === selectedId);
+  const selectedName = binding?.templateId === selectedId ? binding.templateName ?? t("system.piDefault")
+    : selectedTemplate?.name ?? (selectedId ? t("system.snapshot") : t("system.piDefault"));
+  const defaultRowSelected = selectedId === defaultId;
+  const selectedValue = defaultRowSelected ? DEFAULT_VALUE : selectedId ?? SNAPSHOT_VALUE;
+  const label = selection.mode === "template" ? selectedName
+    : !defaultRowSelected ? t("system.previousDefaultOption", { name: selectedName })
+    : defaultTemplate ? t("system.defaultOption", { name: selectedName }) : defaultName;
+  const unavailableSnapshot = !defaultRowSelected && !selectedTemplate;
   const snapshotKey = sessionId && binding?.promptDeferred ? sessionId + ":" + binding.revision : null;
   const bindingRevision = binding?.revision;
   useEffect(() => {
@@ -160,7 +158,7 @@ export function SystemPromptSelector({ selection, binding, sessionId, projectRoo
     return () => request.abort();
   }, [bindingRevision, open, savedPrompt?.key, sessionId, snapshotKey, unavailableSnapshot]);
   const snapshotPrompt = snapshotKey && savedPrompt?.key === snapshotKey ? savedPrompt.text : binding?.prompt;
-  const snapshotDisplay = snapshotPrompt || (snapshotKey
+  const snapshotDisplay = selectedId === null ? t("system.piDefaultDescription") : snapshotPrompt || (snapshotKey
     ? t(savedPrompt?.key === snapshotKey ? "system.snapshotLoadFailed" : "system.snapshotLoading")
     : t("system.emptyTemplate"));
   const isDisabled = disabled || loading;
@@ -168,7 +166,7 @@ export function SystemPromptSelector({ selection, binding, sessionId, projectRoo
   const templates = catalog?.templates.filter(template => template.id !== defaultTemplate?.id && matches(template.name, template.prompt)) ?? [];
   const showDefault = matches(defaultName, [defaultSubtitle, defaultTemplate?.prompt ?? ""].join(" "));
   const previewTemplate = catalog?.templates.find(template => template.id === previewId);
-  const previewName = previewId === DEFAULT_VALUE ? defaultTemplate?.name ?? t("system.piDefault") : previewTemplate?.name ?? binding?.templateName ?? t("system.snapshot");
+  const previewName = previewId === DEFAULT_VALUE ? defaultName : previewTemplate?.name ?? selectedName;
   const previewText = previewId === DEFAULT_VALUE ? defaultTemplate?.prompt || t("system.piDefaultDescription") : previewTemplate?.prompt || snapshotDisplay;
 
   const select = (next: SystemPromptSelection) => {
@@ -262,17 +260,18 @@ export function SystemPromptSelector({ selection, binding, sessionId, projectRoo
             {selectedValue === template.id ? <AliIcon name="check" size={15} /> : null}
           </button>
         ))}
-        {unavailableSnapshot && matches(binding?.templateName ?? "", snapshotPrompt ?? "") ? (
-          <button type="button" role="option" aria-selected="true" onClick={() => setOpen(false)}>
+        {unavailableSnapshot && matches(selectedName, snapshotPrompt ?? "") ? (
+          <button type="button" role="option" aria-selected="true" onClick={() => setOpen(false)}
+            onFocus={() => setPreviewId(selectedValue)} onMouseEnter={() => setPreviewId(selectedValue)}>
             <span className={styles.optionIcon}><AliIcon name="archive" size={15} /></span>
             <span className={styles.optionCopy}>
-              <strong>{binding?.templateName ?? t("system.snapshot")}</strong>
+              <strong>{selectedName}</strong>
               <small>{snapshotDisplay}</small>
             </span>
             <AliIcon name="check" size={15} />
           </button>
         ) : null}
-        {!showDefault && templates.length === 0 && !(unavailableSnapshot && matches(binding?.templateName ?? "", snapshotPrompt ?? "")) ? <p className={styles.empty}>{t("system.noMatchingTemplates")}</p> : null}
+        {!showDefault && templates.length === 0 && !(unavailableSnapshot && matches(selectedName, snapshotPrompt ?? "")) ? <p className={styles.empty}>{t("system.noMatchingTemplates")}</p> : null}
       </div>
       <details className={styles.preview}>
         <summary>{t("system.previewTemplate")}</summary>
@@ -299,6 +298,8 @@ export function SystemPromptSelector({ selection, binding, sessionId, projectRoo
         onKeyDown={(event) => {
           if (event.key !== "ArrowDown") return;
           event.preventDefault();
+          setQuery("");
+          setPreviewId(selectedValue);
           setOpen(true);
         }}
       >

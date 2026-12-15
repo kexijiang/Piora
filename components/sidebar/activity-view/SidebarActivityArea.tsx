@@ -13,7 +13,7 @@ import { useSidebarClock } from "../useSidebarClock";
 import { VirtualList, type VirtualListHandle } from "../../VirtualList";
 import { ActivityOptionsMenu } from "./ActivityOptionsMenu";
 import {
-  ACTIVITY_OPTIONS_KEY, activityDateLabel, activityDefaults, activityTime, buildActivityRows,
+  ACTIVITY_OPTIONS_KEY, activityDefaults, activityTime, buildActivityRows,
   type ActivityOptions, type ActivityState,
 } from "./activity-rows";
 import { useActivityPreviews, useActivitySessions } from "./useActivitySessions";
@@ -75,8 +75,8 @@ export function SidebarActivityArea({
   const selection = useRef(0);
   const savedScroll = useRef(0);
   const sessions = useActivitySessions(active, catalog, snapshots);
-  const { rows, eligible, hasPriority } = useMemo(() => buildActivityRows({ sessions, flags, snapshots, running, unread, options }),
-    [sessions, flags, snapshots, running, unread, options]);
+  const { rows, eligible, hasPriority } = useMemo(() => buildActivityRows({ sessions, flags, snapshots, running, unread, options, today }),
+    [sessions, flags, snapshots, running, unread, options, today]);
   const rowIndex = useMemo(() => new Map(rows.map((row, index) => [row.key, { row, index }])), [rows]);
   const keys = useMemo(() => rows.map(row => row.key), [rows]);
   const canMarkRead = flagsReady && catalogComplete && [...unread].some(id => eligible.has(id));
@@ -166,7 +166,7 @@ export function SidebarActivityArea({
             const { row, index } = rowIndex.get(key)!;
             if (row.kind === "heading") {
               const label = row.label === "pinned" ? t("activity.pinned")
-                : activityDateLabel(row.date!, today, locale, t("activity.today"), t("activity.yesterday"));
+                : t(`activity.${row.bucket}`);
               return <h3 className={styles.heading} data-activity-group={row.label}>{label}</h3>;
             }
             const { session, status } = row;

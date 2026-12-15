@@ -49,7 +49,9 @@ function readInputModalities(record: Record<string, unknown>): string[] | undefi
   const candidates = [
     isRecord(record.modalities) ? record.modalities.input : undefined,
     record.input_modalities,
+    record.inputModalities,
     isRecord(record.architecture) ? record.architecture.input_modalities : undefined,
+    record.input,
   ];
   for (const candidate of candidates) {
     if (!Array.isArray(candidate)) continue;

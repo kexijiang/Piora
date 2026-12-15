@@ -1,3 +1,4 @@
+import { getCurrentSystemPrompt, type SystemMessage } from "@earendil-works/pi-ai";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { createHash } from "node:crypto";
 import { fileRevision } from "./jsonl-file-index";
@@ -354,4 +355,15 @@ export async function readSessionPromptBinding(path: string, signal?: AbortSigna
   if ("binding" in result) return result.binding;
   if ("stale" in result) throw new SessionHistoryPageError(409, "History changed; retry the system prompt query");
   return readLatestSessionSystemPromptBinding(SessionManager.open(path).getEntries());
+}
+
+/** Replay only the selected branch. Inspecting an idle chat must never start its agent or extensions. */
+export async function readRecordedSystemPrompt(path: string, signal?: AbortSignal): Promise<string | null> {
+  const read = () => readHistoryWorker<{ messages: SystemMessage[] } | WorkerReadFailure>("sessionSystemMessages", { path }, signal);
+  let result = await read();
+  if ("stale" in result) result = await read();
+  if ("stale" in result) throw new SessionHistoryPageError(409, "History changed; retry the system prompt query");
+  const messages = "messages" in result ? result.messages : SessionManager.open(path).getBranch()
+    .flatMap(entry => entry.type === "message" && entry.message.role === "system" ? [entry.message] : []);
+  return messages.length ? getCurrentSystemPrompt(messages) : null;
 }

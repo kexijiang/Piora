@@ -8,11 +8,10 @@ export function parseRuntimeStateView(requested: unknown): SessionRuntimeStateVi
 }
 
 export function projectRuntimeContext(
-  session: Pick<AgentSessionLike, "agent" | "getContextUsage"> & { readonly systemPrompt?: string },
-  forceEmptySystemPrompt: boolean,
+  session: Pick<AgentSessionLike, "agent" | "getContextUsage">,
+  systemPrompt: string,
 ): { systemPrompt: string; contextUsage: ContextUsage | null } {
   const state = session.agent.state;
-  const systemPrompt = forceEmptySystemPrompt ? "" : (session.systemPrompt ?? state?.systemPrompt ?? "");
   const usage = session.getContextUsage();
   if (!usage) return { systemPrompt, contextUsage: null };
   const breakdown = estimateContextUsageBreakdown({

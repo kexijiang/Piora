@@ -61,7 +61,11 @@ test("user message previews follow the rendered lines and expand in place", { ti
           <section id="failed-image"><UserMessageView message={user("请解释这张图", {
             sendError: "The selected model is text-only", sendErrorCode: "MODEL_IMAGE_UNSUPPORTED",
             sendErrorDetails: { provider:"fixture", modelId:"text-only", modelName:"Text model", imageCount:1 }
-          })} onOpenModels={target=>{window.imageModelTarget=target}} onRetryWithoutImages={async()=>{window.removedImages=true}}/></section>
+          })} onOpenModels={target=>{window.imageModelTarget=target}} onRetryWithoutImages={async()=>{window.removedImages=true}}
+            modelList={[{provider:"fixture",id:"text-only",name:"Text model",supportsImages:false},
+              {provider:"fixture",id:"image-model",name:"Vision model",supportsImages:true}]}
+            onSelectModel={async(provider,id)=>{window.picked=[provider,id];return new Promise(resolve=>window.finishSwitch=resolve)}}
+            onRetry={async()=>{window.retried=true}}/></section>
         </main>
       </div>
     </I18nProvider>);
@@ -83,6 +87,7 @@ test("user message previews follow the rendered lines and expand in place", { ti
   const css = (await readFile(path.join(repo, "node_modules/tailwindcss/preflight.css"), "utf8"))
     + (await readFile(path.join(repo, "app/globals.css"), "utf8")).replace(/^@import.*$/gm, "")
     + await readFile(path.join(repo, "components/settings/SettingsPrimitives.module.css"), "utf8")
+    + await readFile(path.join(repo, "components/ActionNotice.module.css"), "utf8")
     + await readFile(path.join(repo, "components/chat-input/ImageUnsupportedNotice.module.css"), "utf8");
   const bundle = await readFile(path.join(directory, "bundle.js"));
   browser = await chromium.launch({ channel: process.platform === "win32" ? "msedge" : "chromium", headless: true });
@@ -198,12 +203,46 @@ test("user message previews follow the rendered lines and expand in place", { ti
   const failedImage = page.locator("#failed-image").getByRole("alert");
   const openModels = failedImage.getByRole("button", { name: "去模型配置" });
   const removeImage = failedImage.getByRole("button", { name: "移除图片继续发送" });
+  const picker = failedImage.getByRole("combobox", { name: "切换支持图片的模型" });
+  assert.equal(await failedImage.getAttribute("data-tone"), "info");
+  assert.equal(await failedImage.locator("svg").count(), 1);
+  assert.equal(await picker.locator("option").count(), 2, "only the placeholder and the vision model are shown");
+  assert.equal(await removeImage.evaluate(button => getComputedStyle(button).borderTopWidth), "0px");
+  assert.equal(await picker.evaluate(select => getComputedStyle(select).borderTopWidth), "1px");
   assert.notEqual(await openModels.evaluate(button => getComputedStyle(button).backgroundColor),
     await removeImage.evaluate(button => getComputedStyle(button).backgroundColor));
+  for (const [width, dark] of [[1100, false], [390, true]]) {
+    await page.setViewportSize({ width, height: 880 });
+    await page.evaluate(dark => document.documentElement.classList.toggle("dark", dark), dark);
+    await failedImage.scrollIntoViewIfNeeded();
+    assert.ok(await failedImage.evaluate(card => card.scrollWidth <= card.clientWidth));
+    const contrast = await openModels.evaluate(button => {
+      function luminance(rgb) {
+        const [r, g, b] = rgb.match(/\d+/g).slice(0, 3).map(channel => {
+          const n = Number(channel) / 255;
+          return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4;
+        });
+        return r * 0.2126 + g * 0.7152 + b * 0.0722;
+      }
+      const style = getComputedStyle(button);
+      const [low, high] = [style.backgroundColor, style.color].map(luminance).sort((a, b) => a - b);
+      return (high + 0.05) / (low + 0.05);
+    });
+    assert.ok(contrast >= 4.5, "primary action contrast " + contrast);
+    if (screenshotDir) await failedImage.screenshot({ path: path.join(screenshotDir, "image-notice-" + width + ".png") });
+  }
   await openModels.click();
   assert.deepEqual(await page.evaluate(() => window.imageModelTarget), {
     provider: "fixture", modelId: "text-only", focus: "imageInput",
   });
+  await page.keyboard.press("Tab");
+  assert.ok(await picker.evaluate(control => control === document.activeElement && getComputedStyle(control).outlineStyle === "solid"));
+  await picker.selectOption({ index: 1 });
+  assert.deepEqual(await page.evaluate(() => window.picked), ["fixture", "image-model"]);
+  for (const control of [openModels, picker, removeImage]) assert.ok(await control.isDisabled());
+  assert.equal(await page.evaluate(() => window.retried), undefined);
+  await page.evaluate(() => window.finishSwitch(true));
+  await page.waitForFunction(() => window.retried);
   await removeImage.click();
   assert.equal(await page.evaluate(() => window.removedImages), true);
   assert.deepEqual(errors, []);

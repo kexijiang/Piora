@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { getAllowedFileRoots, isExistingFilePathAllowed } from "@/lib/file-access";
 import { getRpcSession, invalidateServicesCache } from "@/lib/rpc-manager";
 import { isApiRequestAllowed, hasJsonContentType } from "@/lib/request-security";
+import { nativeMcpSignIn } from "@/lib/native-mcp/connection-controls";
 import {
-  loadNativeMcpConfig, readNativeMcpPreferences, writeNativeMcpPreferences,
+  loadNativeMcpConfig, nativeMcpPreferencesPath, readNativeMcpPreferences, writeNativeMcpPreferences,
   updateNativeMcpServer, NATIVE_MCP_EXPOSURES, type NativeMcpExposure,
 } from "@/lib/native-mcp-config";
 
@@ -33,11 +34,17 @@ function view(ctx: Context) {
   const globals = new Map(loadNativeMcpConfig(ctx.agentDir, ctx.cwd, false).servers.map(entry => [entry.name, entry.config]));
   return { enabled: readNativeMcpPreferences(ctx.agentDir).enabled, projectTrusted: ctx.projectTrusted,
     owner: live?.owner ?? "not-started", live: !!live,
+    running: ctx.session?.isRunning?.() ?? false,
+    paths: {
+      global: join(ctx.agentDir, "mcp.json"), preferences: nativeMcpPreferencesPath(ctx.agentDir),
+      ...(ctx.projectTrusted ? { project: join(ctx.cwd, ".pi", "mcp.json") } : {}),
+    },
     diagnostics: config.errors,
     servers: [...config.servers.map(entry => {
       const state = liveStates.get(entry.name);
       return { name: entry.name, source: entry.source, scope: entry.scope,
         override: entry.override, enabled: entry.config.enabled !== false,
+        signIn: nativeMcpSignIn(entry.config), commandIssue: state?.commandIssue,
         ...(entry.scope === "global" && globals.has(entry.name) ? { globalSettings: { enabled: globals.get(entry.name)!.enabled !== false, exposure: globals.get(entry.name)!.exposure ?? "codemode" } } : {}),
         exposure: entry.config.exposure ?? "codemode", transport: "url" in entry.config ? "http" : "stdio",
         endpoint: "url" in entry.config ? new URL(entry.config.url).origin : entry.config.command,

@@ -1,6 +1,9 @@
 export const chatCommandsZh = {
   "chatCommands.unsent": "未发送",
   "chatCommands.paused": "已暂停",
+  "chatCommands.queueNotice": "排队已暂停。点击「继续排队」或完成编辑后发送。",
+  "chatCommands.deliveryPaused": "此消息已暂停，请在输入框上方点击「继续排队」。",
+  "chatCommands.deliveryQueued": "消息已排队，等待发送。",
   "chatCommands.resumeQueue": "继续排队",
   "chatCommands.editRecoveryFailed": "打开编辑失败：{error}。恢复排队也失败：{resumeError}。请重试或点击继续排队。",
   "chatCommands.editMessage": "编辑消息",
@@ -100,6 +103,9 @@ export const chatCommandsZh = {
 };
 
 export const chatCommandsEn: Record<keyof typeof chatCommandsZh, string> = {
+  "chatCommands.queueNotice": "Queue paused. Resume the paused message or finish editing to send.",
+  "chatCommands.deliveryPaused": "Paused. Resume this message above the composer.",
+  "chatCommands.deliveryQueued": "Queued for delivery.",
   "chatCommands.unsent": "Not sent",
   "chatCommands.paused": "Paused",
   "chatCommands.resumeQueue": "Resume queue",

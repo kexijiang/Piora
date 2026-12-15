@@ -9,6 +9,15 @@ type ImageBlock = { type: "image"; data: string; mimeType: string; [key: string]
 type PreparedImage = { image: ImageBlock; note?: string };
 export type ModelImageCache = WeakMap<object, { maxBytes: number; value: Promise<PreparedImage> }>;
 
+export class ModelImagePreparationError extends Error {
+  readonly code = "MODEL_IMAGE_PREPARATION_FAILED";
+}
+
+export function isModelImagePreparationError(error: unknown): error is ModelImagePreparationError {
+  // Route and runtime bundles can load separate copies of this class.
+  return error instanceof Error && "code" in error && error.code === "MODEL_IMAGE_PREPARATION_FAILED";
+}
+
 async function prepareImage(image: ImageBlock, maxBytes: number): Promise<PreparedImage> {
   const size = typeof image.data === "string" ? getBase64DecodedByteLength(image.data) : null;
   if (!size || size > MAX_ATTACHED_IMAGE_BYTES) throw new Error("图片数据无效或超过附件大小限制，请重新附加图片。");
@@ -76,7 +85,7 @@ export async function prepareModelImageContext<T>(messages: readonly T[], signal
         cache.delete(block);
         signal?.throwIfAborted();
         const detail = error instanceof Error && /^[\u4e00-\u9fff]/u.test(error.message) ? error.message : "无法解码，图片可能损坏或格式不受支持，请转换为 PNG/JPEG 后重试。";
-        throw new Error(`第 ${imageIndex} 张图片发送失败：${detail}`);
+        throw new ModelImagePreparationError(`第 ${imageIndex} 张图片发送失败：${detail}`, { cause: error });
       }
     }
     result.push({ ...messages[index], content: prepared });

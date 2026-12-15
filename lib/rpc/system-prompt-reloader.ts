@@ -12,6 +12,17 @@ import { readProjectSystemPromptConfig } from "../system-prompt-config";
 import type { SessionSystemPromptBinding, SystemPromptSelection } from "../system-prompt-types";
 import type { AgentEvent } from "./types";
 
+// Use the host's calendar day, not a UTC slice. Keep the prompt cache stable
+// between requests on the same day and refresh even during a multi-turn run.
+function localDateInstruction(now = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const day = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const offset = -now.getTimezoneOffset();
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    || `UTC${offset < 0 ? "-" : "+"}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`;
+  return `Today's local date is ${day} (${zone}). Use this for relative dates. Dates in earlier messages, summaries and tool results are historical, including previous date command output.`;
+}
+
 export interface SystemPromptReloaderHost {
   readonly sessionId: string;
   readonly runtimeProfile: AgentRuntimeProfile;
@@ -30,7 +41,7 @@ export interface SystemPromptReloaderHost {
 
 export class SystemPromptReloader {
   forceEmptySystemPrompt = false;
-  private emptySystemPromptProjectionInstalled = false;
+  private promptProjectionInstalled = false;
   private reloadTimer: ReturnType<typeof setTimeout> | null = null;
   private reloadRequested = 0;
   private reloadApplied = 0;
@@ -44,13 +55,27 @@ export class SystemPromptReloader {
   }
 
   applyForcedEmptySystemPrompt(): void {
-    if (this.emptySystemPromptProjectionInstalled) return;
-    this.emptySystemPromptProjectionInstalled = true;
+    if (this.promptProjectionInstalled) return;
+    this.promptProjectionInstalled = true;
     const inner = this.host.getInner();
     const previous = inner.agent.transformContext?.bind(inner.agent);
     inner.agent.transformContext = async (messages, signal) => {
       const projected = previous ? await previous(messages, signal) : messages;
-      if (!this.forceEmptySystemPrompt) return projected;
+      if (!this.forceEmptySystemPrompt) {
+        if (this.host.runtimeProfile !== "normal") return projected;
+        // Project onto a copy of the leading message. Persisting the date in
+        // the SDK transcript would make yesterday's instructions reappear.
+        const head = projected[0];
+        if (head?.role !== "system") {
+          // Older chats may begin with a user message, before the SDK started
+          // recording system messages in the transcript.
+          return [{ role: "system", content: localDateInstruction(), timestamp: Date.now() }, ...projected];
+        }
+        return [
+          { ...head, sections: { ...head.sections, pioraLocalDate: localDateInstruction() } },
+          ...projected.slice(1),
+        ];
+      }
       // Pi 1.0 replays prompt state from system messages; the state getter is
       // readonly and SessionManager remains authoritative for raw history.
       return [
@@ -58,6 +83,13 @@ export class SystemPromptReloader {
         ...projected.filter(message => message.role !== "system"),
       ];
     };
+  }
+
+  getEffectivePrompt(): string {
+    if (this.forceEmptySystemPrompt) return "";
+    const inner = this.host.getInner();
+    const prompt = inner.systemPrompt ?? inner.agent.state?.systemPrompt ?? "";
+    return this.host.runtimeProfile === "normal" && prompt ? `${prompt}\n\n${localDateInstruction()}` : prompt;
   }
 
   getBinding(): SessionSystemPromptBinding | null {
@@ -127,7 +159,7 @@ export class SystemPromptReloader {
       this.host.emit({
         type: "system_prompt_reloaded",
         sessionId: this.host.sessionId,
-        systemPrompt: inner.systemPrompt ?? inner.agent.state?.systemPrompt ?? "",
+        systemPrompt: this.getEffectivePrompt(),
         ...(promptBudget ? { promptBudget } : {}),
       });
     } finally {

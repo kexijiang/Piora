@@ -485,6 +485,10 @@ export class AgentSessionWrapper {
     return this.systemPromptReloader.getBinding();
   }
 
+  getEffectiveSystemPrompt(): string {
+    return this.systemPromptReloader.getEffectivePrompt();
+  }
+
   setSystemPromptBinding(selection: SystemPromptSelection): Promise<SessionSystemPromptBinding> {
     return this.systemPromptReloader.setBinding(selection);
   }
@@ -971,7 +975,7 @@ export class AgentSessionWrapper {
 
   getPromptBudget() {
     const inner = this.inner;
-    const chars = (inner.systemPrompt ?? inner.agent.state?.systemPrompt ?? "").length;
+    const chars = this.getEffectiveSystemPrompt().length;
     return readPromptBudgetReport(inner.resourceLoader, chars);
   }
 
@@ -1016,7 +1020,7 @@ export class AgentSessionWrapper {
         steering: [...this.inner.getSteeringMessages()],
         followUp: [...this.inner.getFollowUpMessages()],
       },
-      ...projectRuntimeContext(this.inner, this.systemPromptReloader.forceEmptySystemPrompt),
+      ...projectRuntimeContext(this.inner, this.getEffectiveSystemPrompt()),
       ...(() => { const promptBudget = this.getPromptBudget(); return promptBudget ? { promptBudget } : {}; })(),
       systemPromptBinding: view === "full" ? this.getSystemPromptBinding() : summarizeSessionSystemPromptBinding(this.getSystemPromptBinding()),
       thinkingLevel: this.inner.agent.state?.thinkingLevel ?? "off",
