@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type {
   CollaborationRoom,
   RoomArtifact,
@@ -66,7 +66,10 @@ export function useRoomData(initialRoom: CollaborationRoom, onRoomChange?: (room
   const [presence, setPresence] = useState<Map<string, RoomPresence>>(new Map());
   const [connection, setConnection] = useState("connecting");
   const callbackRef = useRef(onRoomChange);
-  callbackRef.current = onRoomChange;
+  useLayoutEffect(() => {
+    callbackRef.current = onRoomChange;
+    return () => { callbackRef.current = undefined; };
+  }, [onRoomChange]);
   const refreshRef = useRef<() => Promise<void>>(async () => {});
   const connectionRef = useRef("connecting");
   const lastSeqRef = useRef(0);

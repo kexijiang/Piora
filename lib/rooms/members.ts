@@ -34,10 +34,11 @@ import { listRoomTasks, writeTask } from "./tasks";
 
 // Remember contamination before moving the first binding: the remaining room
 // must also stop using the old shared history even after it becomes its sole owner.
-function hasSharedRoomHistory(roomId: string, sessionId: string): boolean {
+function hasSharedRoomHistory(roomId: string, sessionId: string, otherSessions?: ReadonlySet<string>): boolean {
   const marker = join(getRoomsRoot(), ".shared-session-histories", createHash("sha256").update(sessionId).digest("hex"));
   if (existsSync(marker)) return true;
-  if (!listRooms(sessionId).some((room) => room.id !== roomId)) return false;
+  const shared = otherSessions?.has(sessionId) ?? listRooms(sessionId).some((room) => room.id !== roomId);
+  if (!shared) return false;
   mkdirSync(join(getRoomsRoot(), ".shared-session-histories"), { recursive: true });
   writeFileSync(marker, "shared\n", { flush: true });
   return true;
@@ -299,8 +300,15 @@ export function addManagedRoomMember(roomId: string, input: {
   return getRoom(roomId);
 }
 
+// Resolve migrations before taking the room lock. A late removal must not let
+// withRoomLockSync create an empty directory for a room already deleted.
+function withExistingRoomLock<T>(roomId: string, operation: () => T) {
+  getRoom(roomId);
+  return withRoomLockSync(roomId, operation);
+}
+
 export async function removeRoomMember(roomId: string, sessionId: string, requestedBy?: string): Promise<CollaborationRoom> {
-  const { room, member, archive } = await withSessionFlagsLock((flags, saveFlags) => withRoomLockSync(roomId, () => {
+  const { room, member, archive } = await withSessionFlagsLock((flags, saveFlags) => withExistingRoomLock(roomId, () => {
     const room = getRoom(roomId);
     if (requestedBy) {
       const requester = requireMember(room, requestedBy);
@@ -350,18 +358,41 @@ export async function removeRoomMember(roomId: string, sessionId: string, reques
   return getRoom(roomId);
 }
 
-export function deleteRoom(roomId: string, requestedBy: string): void {
-  const room = getRoom(roomId);
-  const member = requireMember(room, requestedBy);
-  if (member.role !== "coordinator" && room.coordination.coordinatorSessionId !== requestedBy) {
-    throw new Error("Only the room coordinator can delete this collaboration room.");
-  }
-  emitRoomEvent({ type: "room", roomId, room });
-  const paths = roomPaths(roomId);
-  bumpRoomStopGeneration(roomId);
-  rmSync(paths.root, { recursive: true, force: false });
-  roomListeners().delete(roomId);
-  roomEventListeners().delete(roomId);
+export async function deleteRoom(roomId: string, requestedBy: string): Promise<void> {
+  await withSessionFlagsLock((flags, saveFlags) => withExistingRoomLock(roomId, () => {
+    const room = getRoom(roomId);
+    const member = requireMember(room, requestedBy);
+    if (member.role !== "coordinator" && room.coordination.coordinatorSessionId !== requestedBy) {
+      throw new Error("Only the room coordinator can delete this collaboration room.");
+    }
+    // Once room.json disappears, any unarchived managed chats become ordinary
+    // project sessions. Commit all flags together before removing membership.
+    const otherSessions = new Set(listRooms().filter(other => other.id !== roomId)
+      .flatMap(other => other.members.map(m => m.binding.sessionId)));
+    let updated = flags;
+    for (const { binding } of room.members) {
+      const { sessionId } = binding;
+      // Remember shared history even if the borrowing room is deleted first.
+      const shared = hasSharedRoomHistory(roomId, sessionId, otherSessions);
+      if (binding.managedByPiora && !shared && !updated[sessionId]?.archived) {
+        updated = applySessionFlagPatch(updated, sessionId, { archived: true });
+      }
+    }
+    const paths = roomPaths(roomId);
+    if (updated !== flags) saveFlags(updated);
+    try {
+      emitRoomEvent({ type: "room", roomId, room });
+      bumpRoomStopGeneration(roomId);
+      rmSync(paths.root, { recursive: true, force: false });
+    } catch (error) {
+      // Restore prior flags only if the room still owns the histories. A
+      // partially removed directory without metadata no longer hides them.
+      if (updated !== flags && existsSync(paths.metadata)) saveFlags(flags);
+      throw error;
+    }
+    roomListeners().delete(roomId);
+    roomEventListeners().delete(roomId);
+  }));
 }
 
 export function updateRoomProfile(roomId: string, requestedBy: string, input: { name: string; description?: string }): CollaborationRoom {

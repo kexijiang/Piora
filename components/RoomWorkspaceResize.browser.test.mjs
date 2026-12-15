@@ -173,6 +173,7 @@ createRoot(document.getElementById("root")).render(<App/>);`);
     await remove.click();
     await confirm.waitFor();
     assert.match(await confirm.innerText(), /调整布局.*永久删除/u);
+    assert.match(await confirm.innerText(), /专属的成员会话会归档，其他会话不受影响/u);
     await page.waitForFunction(() => document.activeElement?.textContent === "取消");
     await page.keyboard.press("Escape");
     await confirm.waitFor({ state: "hidden" });

@@ -363,7 +363,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
     const { id } = await params;
     const sessionId = new URL(request.url).searchParams.get("sessionId");
     if (!sessionId) return NextResponse.json({ error: "sessionId is required" }, { status: 400 });
-    deleteRoom(id, sessionId);
+    await deleteRoom(id, sessionId);
     return NextResponse.json({ success: true });
   } catch (error) {
     return errorResponse(error);

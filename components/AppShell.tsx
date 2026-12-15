@@ -29,6 +29,7 @@ import { shouldDefaultChatFileToPreview } from "@/lib/file-preview/html-preview"
 import { useAnswerLinkNavigation } from "@/hooks/useAnswerLinkNavigation";
 import { useBrowserPanelNavigation } from "@/hooks/useBrowserPanelNavigation";
 import { isWorkflowSidePanelTab, OPEN_WORKFLOW_PANEL_EVENT, type OpenWorkflowPanelDetail } from "./workflow/workflow-events";
+import { useRoomSelection } from "@/hooks/useRoomSelection";
 import type { RoomWorkspaceHandle } from "./RoomWorkspace";
 import type { SettingsKey } from "@/lib/settings-search";
 import type { ModelSettingsFocusTarget } from "@/lib/model-image-error";
@@ -279,7 +280,7 @@ export function AppShell() {
   const lastClaimedInitialPromptRef = useRef<string | null>(null);
   const automaticTitleRequestsRef = useRef<Set<string>>(new Set());
   const titleRunningSessionsRef = useRef<Set<string>>(new Set());
-  const [selectedRoom, setSelectedRoom] = useState<CollaborationRoom | null>(null);
+  const { selectedRoom, setSelectedRoom, updateSelectedRoom, clearDeletedRoom } = useRoomSelection();
   const roomWorkspaceRef = useRef<RoomWorkspaceHandle>(null);
   const [roomBrowser, setRoomBrowser] = useState<{ roomId: string; sessionId: string; manual: boolean } | null>(null);
   const roomPanelMember = selectedRoom?.members.find((member) => roomBrowser?.roomId === selectedRoom.id && member.binding.sessionId === roomBrowser.sessionId)
@@ -986,7 +987,7 @@ export function AppShell() {
     if (!cwdBelongsToCurrentSelection) {
       replaceUrlWithoutNextNavigation("/");
     }
-  }, [activeFileTabId, fileTabs, newSessionCwd, selectedRoom, selectedSession, translate]);
+  }, [setSelectedRoom, activeFileTabId, fileTabs, newSessionCwd, selectedRoom, selectedSession, translate]);
 
   useEffect(() => {
     if (!activeProjectRoot) return;
@@ -1059,7 +1060,7 @@ export function AppShell() {
       });
     }
     return true;
-  }, [isMobile]);
+  }, [setSelectedRoom, isMobile]);
 
   const closeSubagent = useCallback(() => {
     if (subagentFocus.current) subagentFocus.current.restore = true;
@@ -1182,7 +1183,7 @@ export function AppShell() {
     setActiveTopPanel(null);
     if (isMobile) setSidebarOpen(false);
     replaceUrlWithoutNextNavigation("/");
-  }, [isMobile]);
+  }, [setSelectedRoom, isMobile]);
 
   const handleRequestNewSession = useCallback((project?: ProjectChoice) => {
     workspaceNavigationVersionRef.current++;
@@ -1203,7 +1204,7 @@ export function AppShell() {
     setActiveTopPanel(null);
     if (isMobile) setSidebarOpen(false);
     replaceUrlWithoutNextNavigation("/");
-  }, [isMobile]);
+  }, [setSelectedRoom, isMobile]);
 
   const handleNewSessionLaunch = useCallback((request: NewSessionLaunch) => {
     if (request.projectRoot) {
@@ -1247,15 +1248,15 @@ export function AppShell() {
     setInitialSessionRestored(true);
     if (isMobile && !isRestore) setSidebarOpen(false);
     if (!isRestore) replaceUrlWithoutNextNavigation(`?room=${encodeURIComponent(room.id)}`);
-  }, [isMobile]);
+  }, [setSelectedRoom, isMobile]);
 
   const handleRoomDeleted = useCallback((roomId: string) => {
-    setSelectedRoom((current) => current?.id === roomId ? null : current);
     setRefreshKey((key) => key + 1);
+    if (!clearDeletedRoom(roomId)) return;
     setSessionKey((key) => key + 1);
     setSystemPrompt(null);
     replaceUrlWithoutNextNavigation("/");
-  }, []);
+  }, [clearDeletedRoom]);
 
   const handleRoomBrowser = useCallback((sessionId: string, options?: { automatic?: boolean }) => {
     if (!selectedRoom?.members.some((member) => member.binding.sessionId === sessionId)) return;
@@ -3168,7 +3169,7 @@ export function AppShell() {
               <RoomWorkspace
                 key={`${sessionKey}:${selectedRoom.id}`}
                 initialRoom={selectedRoom}
-                onRoomChange={setSelectedRoom}
+                onRoomChange={updateSelectedRoom}
                 onRoomDeleted={handleRoomDeleted}
                 onOpenBrowser={handleRoomBrowser}
                 handleRef={roomWorkspaceRef}

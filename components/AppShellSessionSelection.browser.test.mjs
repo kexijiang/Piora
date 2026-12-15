@@ -46,6 +46,7 @@ test("one project-session click keeps the chosen chat through cwd effects and de
 import React from 'react'; import {createRoot} from 'react-dom/client';
 import {GitToolsPopover} from "@/components/workspace/GitToolsPopover";
 import {SessionSidebar} from '@/components/SessionSidebar'; import {I18nProvider} from '@/hooks/useI18n';
+import {useRoomSelection} from '@/hooks/useRoomSelection';
 import {useBrowserPanelNavigation} from '@/hooks/useBrowserPanelNavigation';
 import {parseWorkspaceContinuity,workspaceContinuityStorageKey} from '@/lib/workspace-continuity';
 import {isProjectlessChatCwd} from '@/lib/projectless-chat-path';
@@ -54,7 +55,8 @@ const sessions=${JSON.stringify(sessions)};
 window.states=[]; window.confirmations=[];
 function App(){
   const [selectedSession,setSelectedSession]=React.useState(sessions[0]);
-  const [selectedRoom,setSelectedRoom]=React.useState(null);
+  const { selectedRoom, setSelectedRoom, updateSelectedRoom, clearDeletedRoom } = useRoomSelection();
+  const [refreshKey,setRefreshKey]=React.useState(0);
   const [newSessionCwd,setNewSessionCwd]=React.useState(null);
   const [sessionKey,setSessionKey]=React.useState(0);
   const [activeCwd,setActiveCwd]=React.useState(sessions[0].cwd);
@@ -80,6 +82,10 @@ function App(){
   const handleNewSession=React.useCallback(${callbacks.get("handleNewSession")},[isMobile]);
   const handleRequestNewSession=React.useCallback(${callbacks.get("handleRequestNewSession")},[isMobile]);
   const handleNewSessionLaunch=React.useCallback(${callbacks.get("handleNewSessionLaunch")},[activeCwd,fileTabs,handleNewSession]);
+  const handleSelectRoom=React.useCallback(${callbacks.get("handleSelectRoom")},[setSelectedRoom,isMobile]);
+  const handleRoomDeleted=React.useCallback(${callbacks.get("handleRoomDeleted")},[clearDeletedRoom]);
+  window.rooms={select:handleSelectRoom,deleted:handleRoomDeleted,update:updateSelectedRoom,
+    read:()=>({id:selectedRoom?.id??null,name:selectedRoom?.name??null,refreshKey,sessionKey})};
   window.navigation=()=>({id:selectedSession?.id??null,cwd:activeCwd,project:activeProjectRoot,sessionKey,newSessionCwd,launcherRequest,tabs:fileTabs.map(tab=>tab.id)});
   window.submitNewProjectChat=()=>handleNewSessionLaunch({cwd:launcherRequest.project.cwd,projectRoot:launcherRequest.project.root,prompt:{id:'fixture-launch',message:'Hello'}});
   window.startCwdChange=(cwd)=>{window.pendingCwdChange=handleCwdChange(cwd,cwd)};
@@ -314,5 +320,45 @@ createRoot(document.getElementById('root')).render(<App/>);`);
   await page.evaluate(() => window.confirmations.at(-1)(false));
   await page.waitForFunction(() => window.navigation().project === "F:\\Beta");
   assert.deepEqual(await page.evaluate(() => window.navigation().tabs), ["dirty"]);
+
+  await t.test("late deletion and member saves cannot navigate away from the next room or chat", async () => {
+    await page.evaluate(() => window.rooms.select({ id: "one", name: "First" }));
+    await page.waitForFunction(() => window.rooms.read().id === "one");
+    const first = await page.evaluate(() => window.rooms.read());
+    await page.evaluate(() => {
+      const { select, deleted, update } = window.rooms;
+      select({ id: "two", name: "Second" });
+      deleted("one");
+      update({ id: "one", name: "Stale save" });
+    });
+    await page.waitForFunction(k => window.rooms.read().refreshKey === k + 1, first.refreshKey);
+    const second = await page.evaluate(() => window.rooms.read());
+    assert.deepEqual(second, { ...first, id: "two", name: "Second", refreshKey: first.refreshKey + 1, sessionKey: first.sessionKey + 1 });
+    assert.equal(new URL(page.url()).search, "?room=two");
+    await page.evaluate(() => window.rooms.update({ id: "two", name: "Current save" }));
+    await page.waitForFunction(() => window.rooms.read().name === "Current save");
+    await page.evaluate(() => {
+      window.rooms.deleted("two");
+      window.rooms.update({ id: "two", name: "Deleted" });
+    });
+    await page.waitForFunction(k => window.rooms.read().refreshKey === k + 1, second.refreshKey);
+    const cleared = await page.evaluate(() => window.rooms.read());
+    assert.equal(cleared.id, null);
+    assert.equal(cleared.sessionKey, second.sessionKey + 1);
+    assert.equal(new URL(page.url()).search, "");
+
+    await page.evaluate(() => window.rooms.select({ id: "three", name: "Third" }));
+    await page.waitForFunction(() => window.rooms.read().id === "three");
+    await page.getByRole("treeitem", { name: "Alpha existing chat", exact: true }).click();
+    await page.waitForFunction(() => window.navigation().id === "a");
+    const chat = await page.evaluate(() => window.rooms.read());
+    await page.evaluate(() => {
+      window.rooms.deleted("three");
+      window.rooms.update({ id: "three", name: "Stale rename" });
+    });
+    await page.waitForFunction(k => window.rooms.read().refreshKey === k + 1, chat.refreshKey);
+    assert.deepEqual(await page.evaluate(() => window.rooms.read()), { ...chat, id: null, refreshKey: chat.refreshKey + 1 });
+    assert.equal(new URL(page.url()).search, "?session=a");
+  });
   assert.deepEqual(errors,[]);
 });

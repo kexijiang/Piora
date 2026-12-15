@@ -9,8 +9,8 @@ export async function confirmAndDeleteRoom(room: CollaborationRoom, locale: stri
   if (!actor) throw new Error(zh ? "群聊没有可用的协调者会话，无法删除。" : "The group coordinator is unavailable.");
   const confirmed = await requestConfirmation({
     title: zh ? "删除群聊" : "Delete group",
-    message: zh ? `确定删除“${room.name}”吗？群聊消息、任务、共享产物和配置记录都会被永久删除，无法撤销。`
-      : `Delete “${room.name}”? All messages, tasks, shared artifacts and group settings will be permanently removed. This cannot be undone.`,
+    message: zh ? `确定删除“${room.name}”吗？群聊消息、任务、共享产物和配置将永久删除，无法撤销。本群专属的成员会话会归档，其他会话不受影响。`
+      : `Delete “${room.name}”? Group messages, tasks, shared artifacts and settings will be permanently deleted. Member chats created exclusively for this group will be archived. Other chats will stay as they are.`,
     confirmLabel: zh ? "删除群聊" : "Delete group",
     tone: "danger",
     focusCancel: true,
