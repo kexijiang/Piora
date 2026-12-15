@@ -187,6 +187,56 @@ test("pick a starter, create inline, filter and retry one group; return to a pri
   } finally { await page.close(); }
 });
 
+test("new group keeps selected people, search and both creation paths accessible across sizes", async () => {
+  const { page, state, section } = await fixture("zh-CN", "ok");
+  try {
+    await page.clock.resume();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.addStyleTag({ content: await readFile(path.join(repo, "components/identities/IdentityPanel.module.css"), "utf8") });
+    await page.setViewportSize({ width: 900, height: 810 });
+    const open = section.getByRole("button", { name: "新建群聊", exact: true });
+    assert.ok(await open.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+    }), "new group is directly reachable before hovering the section");
+    await open.click();
+    const dialog = page.getByRole("dialog", { name: "新建群聊" });
+    const search = dialog.getByRole("searchbox");
+    const start = dialog.getByRole("button", { name: "发起群聊" });
+    const advanced = dialog.getByRole("button", { name: "高级建群" });
+    const people = dialog.locator("[data-identity-row]");
+    await people.first().waitFor();
+    assert.equal(await start.isDisabled(), true);
+    const top = (await search.boundingBox()).y;
+    for (const name of ["阿码", "小研"]) await people.filter({ hasText: name }).click();
+    const picked = dialog.getByRole("group", { name: "已选" });
+    assert.equal(await picked.getByRole("button").count(), 2);
+    assert.ok(await start.isEnabled());
+    assert.equal((await search.boundingBox()).y, top, "adding people doesn't move the search box");
+    await page.mouse.move(1, 1);
+    for (const [width, height, dark] of [[900, 810, false], [390, 720, true], [320, 570, false]]) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(value => document.documentElement.classList.toggle("dark", value), dark);
+      for (const target of [start, advanced, search, picked.getByRole("button").last()]) {
+        assert.ok(await target.evaluate(el => {
+          const r = el.getBoundingClientRect();
+          return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight &&
+            el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        }), `creation controls should be visible at ${width}px`);
+      }
+      if (process.env.PIORA_ROOM_SNAPSHOTS) {
+        await dialog.screenshot({ path: path.join(process.env.PIORA_ROOM_SNAPSHOTS, `new-group-${width}.png`) });
+      }
+    }
+    await picked.getByRole("button", { name: "取消选择 小研" }).click();
+    assert.equal(await people.filter({ hasText: "小研" }).getAttribute("aria-pressed"), "false");
+    await advanced.click();
+    await page.getByRole("dialog", { name: "高级建群" }).waitFor();
+    assert.equal(state.actions, undefined, "opening advanced setup must not create a room");
+    assert.deepEqual(state.errors, []);
+  } finally { await page.close(); }
+});
+
 test("six avatar choices have distinct shapes and retain the selected tone in the directory", async () => {
   const { page, state } = await fixture("zh-CN", "empty");
   try {

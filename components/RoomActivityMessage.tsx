@@ -6,7 +6,7 @@ import type { RoomMember } from "@/lib/room-types";
 import { useI18n } from "@/hooks/useI18n";
 import { AliIcon } from "./AliIcon";
 import { LazyMarkdownBody as MarkdownBody } from "./LazyMarkdownBody";
-import { RoomAvatar } from "./RoomUi";
+import { RoomPortrait } from "./RoomUi";
 import { CollaboratorName, SaveSpecialist } from "./identities/Collaboration";
 import { useIdentityText } from "./identities/labels";
 import styles from "./RoomWorkspace.module.css";
@@ -23,7 +23,7 @@ export const RoomActivityMessage = memo(function RoomActivityMessage({ activity,
   const helpers = activity.tools.filter(tool => tool.collaborator && tool.name === "Agent");
   const showBrowser = !member?.identity || activity.browser;
   return <article className={styles.activityMessage} data-room-activity={activity.runId} aria-label={`${name} · ${t("roomUx.viewProcess")}`}>
-    <RoomAvatar member={member} name={name} small />
+    <RoomPortrait member={member} name={name} />
     <div className={styles.activityBody}>
       <details className={styles.processDisclosure}>
         <summary>
@@ -59,7 +59,7 @@ export const RoomActivityMessage = memo(function RoomActivityMessage({ activity,
           </div>
         </div>
       </details>
-      {activity.text && !hasFinalReply ? <div className={`${styles.streamingText} message-assistant-blocks`}><MarkdownBody cwd={cwd} className="markdown-assistant-message" isStreaming={isStreaming}>{activity.text}</MarkdownBody></div> : null}
+      {activity.text && !hasFinalReply ? <div className={`${styles.streamingText} ${styles.assistantBody}`}><MarkdownBody cwd={cwd} className="markdown-assistant-message" isStreaming={isStreaming}>{activity.text}</MarkdownBody></div> : null}
     </div>
   </article>;
 });

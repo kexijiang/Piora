@@ -246,7 +246,7 @@ export function IdentityPanel({ mode, cwd: initial, room, member, directSession,
           <button type="button" data-identity-row onKeyDown={browse} aria-pressed={choose ? checked : undefined}
             className={styles.person} disabled={disabled}
             onClick={() => { if (archived && saved) archive(saved); else if (choose) select(key); else void direct(key); }}>
-            <IdentityAvatar tone={item.tone}/>
+            <IdentityAvatar tone={item.tone} size={choose ? 38 : 44} shape={choose ? "tile" : "circle"} />
             <span className={styles.bio}><strong>{item.name}</strong><span>{item.specialty || t("general")}</span></span>
             {joined || archived ? <small>{t(archived ? "restore" : "joined")}</small>
               : choose ? <span className={styles.check}>{checked && <AliIcon name="check" size={15}/>}</span>
@@ -267,7 +267,8 @@ export function IdentityPanel({ mode, cwd: initial, room, member, directSession,
   }) : [];
   return createPortal(<>
     <div className={styles.shade} onMouseDown={e => { if (e.target === e.currentTarget && !busy) back(); }}>
-      <section ref={dialog} className={styles.panel} data-group={group && list} role="dialog" aria-modal="true" aria-label={title}>
+      <section ref={dialog} className={styles.panel} data-group={group && list}
+        data-short-list={active.length + suggested.length <= 4 || undefined} role="dialog" aria-modal="true" aria-label={title}>
         <header className={styles.head}>
           {hasBack && <button type="button" className={styles.icon} onClick={back} aria-label={t("back")} disabled={busy}><AliIcon name="arrowleft" size={18}/></button>}
           {member && <IdentityAvatar tone={member.identity?.tone ?? "ocean"} size={32}/>}
@@ -282,7 +283,7 @@ export function IdentityPanel({ mode, cwd: initial, room, member, directSession,
             <input ref={search} type="search" aria-label={t("search")} placeholder={t("search")} autoComplete="off"
               value={query} onKeyDown={browse} onChange={e => setQuery(e.target.value)} />
           </label>
-          {!archived && <button type="button" className={styles.link} disabled={busy || loading || (group && selected.length >= limit)}
+          {!archived && <button type="button" className={styles.link} title={t("create")} disabled={busy || loading || (group && selected.length >= limit)}
             onClick={() => openProfile()}><AliIcon name="plus" size={17}/>{t("add")}</button>}
         </div>}
         {roster.length > 0 && <div className={styles.roster} role="group" aria-label={t("selected")}>

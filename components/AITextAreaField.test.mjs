@@ -138,12 +138,12 @@ test("team settings fields explain their purpose and only replace text when the 
   });
   await page.goto(origin + "/");
 
-  const dialog = page.getByRole("dialog", { name: "协作空间设置" });
+  const dialog = page.getByRole("dialog", { name: "群聊设置" });
   const descriptionField = dialog.locator("label").filter({ has: page.getByText("团队说明", { exact: true }) });
   const description = descriptionField.getByRole("textbox");
   const optimize = descriptionField.getByRole("button", { name: "AI 优化团队说明", exact: true });
   const preview = descriptionField.getByText("优化结果预览", { exact: true });
-  await descriptionField.getByText(/^说明团队要解决什么/).waitFor();
+  await descriptionField.getByText("写下团队目标与要求，也可以用几个关键词让 AI 补全。", { exact: true }).waitFor();
   await description.fill(original);
 
   const [request] = await Promise.all([page.waitForRequest(optimizeUrl), optimize.click()]);
@@ -169,7 +169,7 @@ test("team settings fields explain their purpose and only replace text when the 
   await preview.waitFor({ state: "detached" });
   assert.equal(await description.inputValue(), optimized);
 
-  const nav = dialog.getByRole("navigation", { name: "协作空间设置分类" });
+  const nav = dialog.getByRole("navigation", { name: "群聊设置分类" });
   await nav.getByRole("button", { name: "智能体", exact: true }).click();
   // The separate add-member form uses the same label, so target the existing member by its disclosure.
   const member = dialog.locator("details").filter({ has: page.locator("summary").getByText("小林", { exact: true }) });

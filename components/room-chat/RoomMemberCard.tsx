@@ -9,7 +9,7 @@ import type { CollaborationRoom, RoomMember } from "@/lib/room-types";
 import type { TeamAgentProfile, TeamThinkingLevel } from "@/lib/team-types";
 import { AliIcon } from "../AliIcon";
 import { useIdentityText } from "../identities/labels";
-import { RoomAvatar } from "../RoomUi";
+import { RoomAvatar, RoomPortrait } from "../RoomUi";
 import styles from "./RoomMemberCard.module.css";
 
 type Policy = TeamAgentProfile["modelPolicy"];
@@ -148,7 +148,7 @@ export function RoomMemberCard({ room, actor, member, running, phase, onRoom, on
     : binding.status === "missing" ? "missing" : "needsRestart";
   return <details className={styles.card} onToggle={event => setExpanded(event.currentTarget.open)}>
     <summary>
-      <RoomAvatar member={member} />
+      {member.identity ? <RoomPortrait member={member} name={member.profile.name} /> : <RoomAvatar member={member} />}
       <span className={styles.heading}>
         <strong>{profile.name}</strong>
         <small>{room.coordination.mode === "team" && `${t(`roomUx.${profile.role === "coordinator" ? "lead" : profile.role}`)} · `}

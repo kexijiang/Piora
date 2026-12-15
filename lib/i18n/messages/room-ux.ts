@@ -124,7 +124,7 @@ const copy = {
   handoff: ["任务交接", "Work handoff"], viewTask: ["查看任务", "View task"], viewDetails: ["查看详情", "View details"], stop: ["停止", "Stop"],
   resume: ["继续处理", "Continue"], retry: ["重试未完成项", "Retry unfinished work"], fullObjective: ["查看完整目标", "View full objective"], completedCount: ["已完成 {done}/{total} 项", "{done}/{total} tasks completed"],
   waitingPlan: ["正在整理任务计划", "Preparing a task plan"], noPercent: ["正在准备工作", "Preparing work"],
-  placeholder: ["发消息，或输入 @ 指定成员……", "Message your team, or @mention a teammate…"], answerPlaceholder: ["回答这个问题……", "Answer this question…"],
+  placeholder: ["发消息，或 @ 成员", "Message or @mention a teammate"], answerPlaceholder: ["回答这个问题……", "Answer this question…"],
   newTask: ["新任务", "New task"], newTaskHint: ["独立目标，当前任务结束后开始", "An independent goal, queued after the current task"],
   attach: ["添加附件", "Attach files"], removeAttachment: ["移除附件", "Remove attachment"], send: ["发送", "Send"], sendEnter: ["Enter 发送 · Shift+Enter 换行", "Enter to send · Shift+Enter for a new line"],
   sendCtrl: ["Ctrl+Enter 发送 · Enter 换行", "Ctrl+Enter to send · Enter for a new line"],

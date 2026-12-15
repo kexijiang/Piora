@@ -10,6 +10,44 @@ const require = createRequire(import.meta.url);
 const { webpack } = require("next/dist/compiled/webpack/webpack.js");
 const repo = path.resolve(import.meta.dirname, "..");
 
+async function checkSettingsNavigation(page) {
+  const settings = page.getByRole("dialog", { name: "群聊设置" });
+  const nav = settings.getByRole("navigation", { name: "群聊设置分类" });
+  const remove = settings.getByRole("button", { name: "删除群聊", exact: true });
+  const confirm = page.getByRole("dialog", { name: "删除群聊" });
+  const viewport = page.viewportSize();
+  for (const size of [viewport, { width: 320, height: 640 }]) {
+    await page.setViewportSize(size);
+    assert.ok(await nav.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    for (const name of ["概览", "工作区", "编排", "智能体"]) {
+      const tab = nav.getByRole("button", { name, exact: true });
+      await tab.click();
+      assert.equal(await tab.getAttribute("aria-current"), "page");
+      assert.equal(await nav.locator("[aria-current=page]").count(), 1);
+      if (name === "工作区") {
+        const custom = settings.getByRole("button", { name: "项目内目录" });
+        await custom.click();
+        assert.equal(await custom.getAttribute("aria-pressed"), "true");
+        await settings.getByRole("button", { name: /托管/ }).click();
+        assert.equal(await custom.getAttribute("aria-pressed"), "false");
+      }
+      // Check the hit target before Playwright has a chance to auto-scroll it into view.
+      assert.ok(await remove.evaluate(button => {
+        const { x, y, width, height } = button.getBoundingClientRect();
+        return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+      }), `Delete group should be directly accessible from ${name} at ${size.width}px`);
+    }
+    await remove.click();
+    await confirm.waitFor();
+    await page.waitForFunction(() => document.activeElement?.textContent === "取消");
+    await page.keyboard.press("Enter");
+    await confirm.waitFor({ state: "hidden" });
+    assert.equal(await page.evaluate(() => window.deleteRequested), undefined);
+    await settings.waitFor();
+  }
+  await page.setViewportSize(viewport);
+}
+
 test("group creation and member settings use custom identities without required workflow roles", { timeout: 180000 }, async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "piora-room-members-"));
   let browser;
@@ -20,6 +58,7 @@ test("group creation and member settings use custom identities without required 
 import {useState} from "react";
 import {createRoot} from "react-dom/client";
 import {I18nProvider} from "@/hooks/useI18n";
+import {ConfirmationHost} from "@/components/ConfirmDialog";
 import {RoomSidebarSection} from "@/components/RoomSidebarSection";
 import {RoomSettingsDialog} from "@/components/RoomSettingsDialog";
 import {createRoomChatProfile} from "@/lib/team-agent-templates";
@@ -27,6 +66,7 @@ const member={memberId:"member",profile:createRoomChatProfile({name:"小林",rol
 let room={id:"room",name:"写作群",projectRoot:"F:/fixture",workspace:{mode:"managed",path:"F:/fixture/shared",label:"共享"},coordination:{mode:"manual",coordinatorMemberId:"member",maxConcurrency:1,leaseDurationMs:60000},members:[member]};
 window.requests=[];
 window.fetch=async(url,options={})=>{
+  if(options.method === "DELETE") window.deleteRequested=true;
   const body=options.body ? JSON.parse(options.body) : null;
   if(url==="/api/identities") return Response.json({identities:[]});
   if(body) window.requests.push({url,body});
@@ -38,7 +78,7 @@ window.fetch=async(url,options={})=>{
   }
   return new Response(JSON.stringify(options.method==="POST"?{room}:url==="/api/sessions"?{sessions:[]}:{rooms:[],audit:[]}),{headers:{"Content-Type":"application/json"}});
 };
-function App(){const[settings,setSettings]=useState(false);const[current,setCurrent]=useState(room);window.refreshRoom=(rename)=>{room={...room,members:room.members.map(m=>({...m,profile:{...m.profile,...(rename?{name:rename,revision:m.profile.revision+1}:{})}}))};setCurrent(room)};return <I18nProvider>{settings?<RoomSettingsDialog initialSection="agents" room={current} onClose={()=>setSettings(false)} onRoomChange={setCurrent} onRoomDeleted={()=>{}}/>:<RoomSidebarSection sessions={[]} selectedSessionId={null} selectedRoomId={null} activeProjectRoot="F:/fixture" onSelectRoom={()=>setSettings(true)}/>}</I18nProvider>}
+function App(){const[settings,setSettings]=useState(false);const[current,setCurrent]=useState(room);window.refreshRoom=(rename)=>{room={...room,members:room.members.map(m=>({...m,profile:{...m.profile,...(rename?{name:rename,revision:m.profile.revision+1}:{})}}))};setCurrent(room)};return <I18nProvider><ConfirmationHost/>{settings?<RoomSettingsDialog initialSection="agents" room={current} onClose={()=>setSettings(false)} onRoomChange={setCurrent} onRoomDeleted={()=>{}}/>:<RoomSidebarSection sessions={[{id:'source',name:'编辑会议',cwd:'F:/fixture'}]} selectedSessionId={null} selectedRoomId={null} activeProjectRoot="F:/fixture" onSelectRoom={()=>setSettings(true)}/>}</I18nProvider>}
 createRoot(document.getElementById("root")).render(<App/>);`);
     const compiler = webpack({ mode: "development", target: "web", devtool: false,
       entry: path.join(directory, "entry.tsx"), output: { path: directory, filename: "bundle.js" },
@@ -53,7 +93,7 @@ createRoot(document.getElementById("root")).render(<App/>);`);
     };
     const css = await readFile(path.join(repo, "node_modules/tailwindcss/preflight.css"), "utf8")
       + (await readFile(path.join(repo, "app/globals.css"), "utf8")).replace(/^@import.*$/gm, "")
-      + await sheet("RoomSidebarSection") + await sheet("RoomSettingsDialog")
+      + await sheet("RoomSidebarSection") + await sheet("RoomSettingsDialog") + await sheet("ConfirmDialog")
       + await sheet("identities/IdentityPanel") + await sheet("RoomWorkspace");
     browser = await chromium.launch({ channel: process.platform === "win32" ? "msedge" : "chromium", headless: true });
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -81,21 +121,50 @@ createRoot(document.getElementById("root")).render(<App/>);`);
     await page.getByRole("button", { name: "高级建群", exact: true }).click();
     assert.equal(await page.getByRole("button", { name: /自由群聊/ }).getAttribute("aria-pressed"), "true");
     assert.equal(await page.getByRole("combobox").count(), 0);
+    await page.getByRole("button", { name: /任务编排（高级）/ }).click();
+    assert.equal(await page.getByRole("checkbox", { name: "可复用已有会话" }).count(), 0);
+    await snapshot("advanced-project");
+    await page.getByRole("button", { name: /自由群聊/ }).click();
     await page.getByRole("textbox", { name: "成员名称 1", exact: true }).fill("小林");
     await page.getByRole("textbox", { name: "成员设定（可选） 1", exact: true }).fill("善于追问的写作搭档");
+    const advanced = page.getByRole("dialog", { name: "高级建群" });
+    const createGroup = advanced.getByRole("button", { name: "创建群聊", exact: true });
+    const reuse = advanced.getByRole("checkbox", { name: "可复用已有会话" });
+    const firstMember = advanced.getByRole("textbox", { name: "成员名称 1", exact: true });
+    const groupName = advanced.getByRole("textbox", { name: "群名称" });
+    assert.ok((await groupName.boundingBox()).x < (await firstMember.boundingBox()).x, "desktop uses adjacent groups");
+    await reuse.check();
+    assert.equal(await firstMember.count(), 0, "do not offer edits to names discarded when sessions are reused");
+    assert.equal(await createGroup.isEnabled(), false);
+    await advanced.getByRole("checkbox", { name: /编辑会议/ }).check();
+    assert.equal(await createGroup.isEnabled(), true);
+    await reuse.uncheck();
+    assert.equal(await firstMember.inputValue(), "小林");
     await snapshot("advanced");
+    await page.evaluate(() => document.documentElement.classList.add("dark"));
+    await snapshot("advanced-dark");
+    await page.evaluate(() => document.documentElement.classList.remove("dark"));
     await page.setViewportSize({ width: 390, height: 844 });
     const noHorizontalOverflow = async () => assert.ok(await page.getByRole("dialog").evaluate(dialog =>
       [dialog, ...dialog.querySelectorAll('[class$="_content"],[class$="_dialogBody"]')].every(el => el.scrollWidth <= el.clientWidth + 1)));
     await noHorizontalOverflow();
     await snapshot("advanced-mobile");
+    await page.setViewportSize({ width: 320, height: 640 });
+    await noHorizontalOverflow();
+    assert.ok((await groupName.boundingBox()).y < (await firstMember.boundingBox()).y, "narrow layout stacks the form above the roster");
+    await firstMember.scrollIntoViewIfNeeded();
+    assert.ok(await createGroup.evaluate(button => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    }), "submit stays visible while working in the narrow roster");
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.getByRole("button", { name: "创建群聊", exact: true }).click();
-    await page.getByRole("heading", { name: "协作空间设置" }).waitFor();
+    await page.getByRole("heading", { name: "群聊设置" }).waitFor();
     const created = await page.evaluate(() => window.requests[0].body);
     assert.equal(created.template, "custom");
     assert.equal(created.agents[0].roleDescription, "善于追问的写作搭档");
     assert.equal(created.agents[0].role, undefined);
+    await checkSettingsNavigation(page);
     const assertRoleIcon = async () => {
       const avatar = page.locator('[data-role="coordinator"]').first();
       await avatar.locator("svg").waitFor();

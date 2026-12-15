@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useImperativeHandle, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type Ref } from "react";
+import { useEffect, useId, useImperativeHandle, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type Ref } from "react";
 import { clearDraft, deferDraftPersistence, getDraft, hydrateDraft, setDraft, type ChatDraft, type ChatDraftImage } from "@/lib/draft-store";
 import { confirmPendingPrompts, dismissPendingPrompt, dismissPendingPrompts, PROMPT_RECOVERY_CONFIRMED_EVENT, readPendingPrompts, savePendingPrompt, type PendingPrompt } from "@/lib/prompt-recovery";
 import { storeBrowserFiles } from "@/lib/file-attachments";
@@ -14,10 +14,11 @@ import { useSendShortcut } from "@/hooks/useSendShortcut";
 import { isRoomContextLimit } from "@/lib/rooms/context-errors";
 import { useI18n } from "@/hooks/useI18n";
 import { AliIcon } from "./AliIcon";
-import { RoomAvatar } from "./RoomUi";
+import { RoomPortrait } from "./RoomUi";
 import { RoomSendHint } from "./room-team/RoomSendHint";
 import { insertComposerNewline } from "./chat-input/insert-composer-newline";
 import styles from "./RoomWorkspace.module.css";
+import bar from "./RoomComposer.module.css";
 
 export interface RoomComposerHandle {
   mention: (memberId: string, prompt?: string) => void;
@@ -202,7 +203,7 @@ function RoomComposerPopovers({
   t: (key: string) => string;
 }) {
   if (slashCandidates.length > 0) {
-    return <div className={styles.mentionMenu} role="listbox" aria-label={t("roomUx.slashCommands")}>
+    return <div className={bar.mentionMenu} role="listbox" aria-label={t("roomUx.slashCommands")}>
       {slashCandidates.map((item, index) => (
         <button key={item.command} type="button" role="option" aria-selected={index === slashIndex} onMouseDown={(event) => event.preventDefault()} onClick={() => onSelectSlash(item.command)}>
           <span><strong>/{item.command} · {t(item.labelKey)}</strong><small>{t(item.hintKey)}</small></span>
@@ -211,11 +212,13 @@ function RoomComposerPopovers({
     </div>;
   }
   if (mentionCandidates.length > 0) {
-    return <div className={styles.mentionMenu} role="listbox" aria-label={t("roomUx.selectMember")}>
+    return <div className={bar.mentionMenu} role="listbox" aria-label={t("roomUx.selectMember")}>
       {mentionCandidates.map((candidate, index) => (
         <button key={candidate.id} type="button" role="option" aria-selected={index === mentionIndex} onMouseDown={(event) => event.preventDefault()} onClick={() => onSelectMention(candidate.id)}>
-          <RoomAvatar member={candidate.member} name={candidate.name} small />
-          <span><strong>{candidate.name}</strong><small>{candidate.detail}</small></span>
+          {candidate.member
+            ? <RoomPortrait member={candidate.member} name={candidate.name} stacked />
+            : <span className={bar.everyone}><AliIcon name="group-chat" size={18} /></span>}
+          <span><strong title={candidate.name}>{candidate.name}</strong><small>{candidate.detail}</small></span>
         </button>
       ))}
     </div>;
@@ -230,6 +233,7 @@ export function RoomComposer({ room, actorSessionId, submissions, checkingSubmis
 }) {
   const { t } = useI18n();
   const { shortcut, newlineShortcut } = useSendShortcut();
+  const hintId = useId();
   const scope = `room:${room.id}`;
   const [draft, updateDraft] = useState<ChatDraft>(() => getDraft(scope) ?? { value: "", images: [], files: [] });
   const [sendingId, setSendingId] = useState<string | null>(null);
@@ -534,7 +538,7 @@ export function RoomComposer({ room, actorSessionId, submissions, checkingSubmis
       t={t}
     />
     {error ? <div className={styles.error} role="alert">{error}</div> : null}
-    <div className={styles.composer} onDragOver={(event) => { if (event.dataTransfer?.types?.includes("Files")) event.preventDefault(); }} onDrop={handleDrop}>
+    <div className={bar.composer} onDragOver={(event) => { if (event.dataTransfer?.types?.includes("Files")) event.preventDefault(); }} onDrop={handleDrop}>
       <RoomReplyStrip
         reply={roomInput.reply}
         intent={roomInput.intent}
@@ -558,12 +562,6 @@ export function RoomComposer({ room, actorSessionId, submissions, checkingSubmis
         </span>
       ))}</div> : null}
       {draft.files.length ? <div className={styles.attachments}>{draft.files.map((file, index) => <span key={`${file.path}:${index}`}><AliIcon name="file" size={14} />{file.name}<button type="button" className={styles.iconButton} aria-label={`${t("roomUx.removeAttachment")} ${file.name}`} onClick={() => commit({ ...draft, files: draft.files.filter((_, item) => item !== index) })}><AliIcon name="close" size={12} /></button></span>)}</div> : null}
-      <textarea ref={textarea} value={draft.value} rows={2} aria-label={t("roomUx.placeholder")} placeholder={t(roomInput.intent === "answer" ? "roomUx.answerPlaceholder" : "roomUx.placeholder")}
-        onChange={(event) => { const value = event.target.value; commit({ ...current.current, value, roomInput: { ...roomInput, mentions: adjustRoomMentions(current.current.value, value, roomInput.mentions) } }); syncQuery(value, event.target.selectionStart); }}
-        onClick={(event) => syncQuery(event.currentTarget.value, event.currentTarget.selectionStart)}
-        onPaste={handlePaste}
-        onKeyDown={keyDown}
-        onCompositionStart={() => { composing.current = true; }} onCompositionEnd={(event) => { composing.current = false; compositionEnded.current = event.timeStamp; }} />
       <RoomComposerPopovers
         slashCandidates={slashCandidates}
         slashIndex={slashIndex}
@@ -573,18 +571,40 @@ export function RoomComposer({ room, actorSessionId, submissions, checkingSubmis
         onSelectMention={insertMention}
         t={t}
       />
-      <div className={styles.composerFooter}>
-        <button type="button" className={styles.iconButton} aria-label={t("roomUx.attach")} disabled={uploading} onClick={() => fileInput.current?.click()}><AliIcon name="plus" size={19} /></button>
-        <button type="button" className={styles.iconButton} aria-label={t("roomUx.selectMember")} onClick={() => { const caret = textarea.current?.selectionStart ?? draft.value.length; setQuery({ start: caret, end: caret, text: "" }); setSlashQuery(null); setMentionIndex(0); focus(); }}>@</button>
-        {room.coordination.mode === "team" ? <button type="button" className={styles.newTaskButton} aria-pressed={roomInput.intent === "new_task"} title={t("roomUx.newTaskHint")} onClick={() => { commit({ ...draft, roomInput: { intent: "new_task", mentions: roomInput.mentions } }); focus(); }}>{t("roomUx.newTask")}</button> : null}
-        <RoomSendHint sending={busy} receipt={latestReceipt} shortcut={shortcut} newlineShortcut={newlineShortcut} />
+      <div className={bar.editorRow}>
+        <button type="button" className={bar.tool} aria-label={t("roomUx.attach")} title={t("roomUx.attach")} disabled={uploading} onClick={() => fileInput.current?.click()}>
+          <AliIcon name="plus" size={21} />
+        </button>
+        <textarea ref={textarea} value={draft.value} rows={1} aria-label={t("roomUx.placeholder")} placeholder={t(roomInput.intent === "answer" ? "roomUx.answerPlaceholder" : "roomUx.placeholder")}
+          onChange={(event) => { const value = event.target.value; commit({ ...current.current, value, roomInput: { ...roomInput, mentions: adjustRoomMentions(current.current.value, value, roomInput.mentions) } }); syncQuery(value, event.target.selectionStart); }}
+          onClick={(event) => syncQuery(event.currentTarget.value, event.currentTarget.selectionStart)}
+          onPaste={handlePaste}
+          onKeyDown={keyDown}
+          onCompositionStart={() => { composing.current = true; }} onCompositionEnd={(event) => { composing.current = false; compositionEnded.current = event.timeStamp; }} />
+        <div id={hintId} className={bar.sendFeedback}>
+          <RoomSendHint sending={busy} receipt={latestReceipt} shortcut={shortcut} newlineShortcut={newlineShortcut} />
+        </div>
+        {room.coordination.mode === "team" ? (
+          <button type="button" className={bar.tool} aria-label={t("roomUx.newTask")} aria-pressed={roomInput.intent === "new_task"} title={t("roomUx.newTaskHint")} onClick={() => { commit({ ...draft, roomInput: { intent: "new_task", mentions: roomInput.mentions } }); focus(); }}>
+            <AliIcon name="list-check" size={18} />
+            <span>{t("roomUx.newTask")}</span>
+          </button>
+        ) : null}
+        <button type="button" className={bar.tool} aria-label={t("roomUx.selectMember")} title={t("roomUx.selectMember")} aria-haspopup="listbox" aria-expanded={mentionCandidates.length > 0}
+          onClick={() => { const caret = textarea.current?.selectionStart ?? draft.value.length; setQuery({ start: caret, end: caret, text: "" }); setSlashQuery(null); setMentionIndex(0); focus(); }}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+            <path d="M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0m0-4v6c0 4 6 1 6-2a10 10 0 1 0-4 8" />
+          </svg>
+        </button>
         {canStop && onStop ? (
-          <button type="button" className={styles.stopButton} disabled={stopping} aria-label={t("roomUx.stopReplies")} onClick={onStop}>
+          <button type="button" className={`${bar.tool} ${bar.stop}`} disabled={stopping} aria-label={t("roomUx.stopReplies")} title={t("roomUx.stopReplies")} onClick={onStop}>
             <AliIcon name="stop" size={13} />
             <span>{t("roomUx.stop")}</span>
           </button>
         ) : null}
-        <button type="button" className={styles.sendButton} aria-label={t("roomUx.send")} disabled={busy || uploading || !hasDraftPayload(draft)} onClick={() => void send()}><AliIcon name="send" size={18} /></button>
+        <button type="button" className={bar.sendButton} aria-label={t("roomUx.send")} aria-describedby={hintId} disabled={busy || uploading || !hasDraftPayload(draft)} onClick={() => void send()}>
+          <AliIcon name="arrowup" size={22} strokeWidth={2.2} />
+        </button>
       </div>
       <input ref={fileInput} type="file" hidden multiple onChange={(event) => {
         const files = Array.from(event.target.files ?? []); event.target.value = "";

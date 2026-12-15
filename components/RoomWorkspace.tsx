@@ -1,7 +1,7 @@
 "use client";
 import { roomMessageMember } from "@/lib/room-sender";
 
-import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
+import { Fragment, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import type { CollaborationRoom, RoomArtifact, RoomMessage, RoomSearchHit, RoomSubmission, RoomUsageSummary } from "@/lib/room-types";
 import type { TeamRunState } from "@/lib/team-types";
 import type { RoomSubmissionInput } from "@/lib/room-submissions";
@@ -25,7 +25,7 @@ import { RoomActivityMessage } from "./RoomActivityMessage";
 import { RoomComposer, type RoomComposerHandle } from "./RoomComposer";
 import { GroupPortrait } from "./identities/ConversationIdentity";
 import { RoomMemberCard } from "./room-chat/RoomMemberCard";
-import { RoomAvatar, RoomArtifactRows, RoomTaskSummary } from "./RoomUi";
+import { RoomPortrait, RoomArtifactRows, RoomTaskSummary } from "./RoomUi";
 import { RoomLegacyTasks } from "./RoomLegacyTasks";
 import { RoomMemoryPanel } from "./room-chat/RoomMemoryPanel";
 import { RoomMessageReactionsBar } from "./room-chat/RoomMessageReactions";
@@ -44,12 +44,15 @@ import styles from "./RoomWorkspace.module.css";
 export interface RoomWorkspaceHandle { guideMember: (sessionId: string | null, prompt?: string) => void }
 type Panel = "members" | "tasks" | "memory" | "artifacts" | "thread";
 const terminal = new Set(["completed", "failed", "cancelled"]);
+const defaultColumnWidth = 780;
 
 export function RoomWorkspace({ initialRoom, onRoomChange, onRoomDeleted, onOpenBrowser, handleRef }: {
   initialRoom: CollaborationRoom; onRoomChange?: (room: CollaborationRoom) => void;
   onRoomDeleted: (roomId: string) => void; onOpenBrowser: (sessionId: string, options?: { automatic?: boolean }) => void; handleRef?: Ref<RoomWorkspaceHandle>;
 }) {
   const { t, locale } = useI18n();
+  const dateFormat = useMemo(() => new Intl.DateTimeFormat(locale, { dateStyle: "medium" }), [locale]);
+  const timeFormat = useMemo(() => new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }), [locale]);
   const data = useRoomData(initialRoom, onRoomChange);
   const { room, messages, activities, runs } = data;
   const actor = roomActor(room);
@@ -83,10 +86,10 @@ export function RoomWorkspace({ initialRoom, onRoomChange, onRoomDeleted, onOpen
   const pinned = useRef(true);
   const currentRoomId = useRef(room.id);
   currentRoomId.current = room.id;
-  const columnWidth = useRef(840);
+  const columnWidth = useRef(defaultColumnWidth);
   const getMaxWidth = useCallback(() => Math.max(260, (conversationRef.current?.clientWidth ?? 880) - 48), []);
-  const getDefaultWidth = useCallback(() => Math.min(840, getMaxWidth()), [getMaxWidth]);
-  const resizer = useResizablePanel({ ariaLabel: "调整群聊正文宽度", cssVariable: "--room-column-width", defaultWidth: 840,
+  const getDefaultWidth = useCallback(() => Math.min(defaultColumnWidth, getMaxWidth()), [getMaxWidth]);
+  const resizer = useResizablePanel({ ariaLabel: "调整群聊正文宽度", cssVariable: "--room-column-width", defaultWidth: defaultColumnWidth,
     getDefaultWidth, getMaxWidth, growthDirection: "left", dragScale: 2, followDefaultWidth: true,
     proportional: true, maxWidth: Number.MAX_SAFE_INTEGER, minWidth: 260, panelRef: conversationRef, storageKey: "pi-room-column-width", widthRef: columnWidth });
   const detailsWidth = useRef(324);
@@ -403,7 +406,7 @@ export function RoomWorkspace({ initialRoom, onRoomChange, onRoomDeleted, onOpen
           <span className={styles.handoffIdentity}><strong>{name}</strong><AliIcon name="arrowright" size={17} />{message.targetMemberIds?.length ? message.targetMemberIds.map((id) => <strong key={id}>{room.members.find((candidate) => candidate.memberId === id)?.profile.name ?? t("roomUx.participant")}</strong>) : <strong>{t("roomUx.handoff")}</strong>}</span>
           <MarkdownBody cwd={room.projectRoot}>{message.content}</MarkdownBody><button type="button" className={styles.textButton} onClick={() => openTask(message.teamRunId)}>{t("roomUx.viewTask")}</button>
         </section> : isDelivery ? <section className={styles.deliveryCard}><div className={styles.taskTitle}><strong>{t("roomUx.delivery")}</strong><span className={styles.badge} data-phase="completed">{t("roomUx.phase.completed")}</span></div><MarkdownBody cwd={room.projectRoot}>{message.content}</MarkdownBody><RoomArtifactRows artifacts={allArtifacts.filter((artifact) => !run || Boolean(run.artifacts[artifact.id]))} room={room} actorSessionId={actor} onSource={artifactSource} />{run ? <button type="button" className={styles.textButton} onClick={() => openTask(run.id)}>{t("roomUx.verified")}</button> : null}</section>
-          : <div className={isUser ? styles.bubble : `${styles.assistantBody} message-assistant-blocks`}>{isUser ? <CollapsibleUserContent message={message} sessionId={actor} /> : <MarkdownBody cwd={room.projectRoot} className="markdown-assistant-message">{message.content}</MarkdownBody>}</div>);
+          : <div className={isUser ? styles.bubble : styles.assistantBody}>{isUser ? <CollapsibleUserContent message={message} sessionId={actor} /> : <MarkdownBody cwd={room.projectRoot} className="markdown-assistant-message">{message.content}</MarkdownBody>}</div>);
   };
 
   const renderMessageMedia = (message: RoomMessage) => <>
@@ -423,12 +426,18 @@ export function RoomWorkspace({ initialRoom, onRoomChange, onRoomDeleted, onOpen
     const isBotMessage = message.author.kind === "session";
     const isCopied = copiedMessageId === message.id;
     const isRegenerating = regeneratingId === message.id;
+    const pinnedToMemory = pinnedMessageIds.has(message.id);
+    const copyLabel = t(isCopied ? "roomUx.copiedMessage" : "roomUx.copyMessage");
+    const regenerateLabel = t(isRegenerating ? "roomUx.regeneratingReply" : "roomUx.regenerateReply");
+    const pinLabel = t(pinnedToMemory ? "roomUx.pinnedToMemory" : "roomUx.pinToMemory");
     return (
       <div className={styles.messageActions}>
-        {!interactive ? <button type="button" onClick={() => reply(message, insideThread ? "thread" : "inline")}><AliIcon name="messages" size={13} />{t("roomUx.reply")}</button> : null}
-        {!interactive ? <button type="button" onClick={() => { void copyMessage(message); }}><AliIcon name={isCopied ? "check" : "copy"} size={13} />{t(isCopied ? "roomUx.copiedMessage" : "roomUx.copyMessage")}</button> : null}
-        {!interactive && isBotMessage && !activeRun ? <button type="button" disabled={Boolean(regeneratingId)} onClick={() => { void regenerateMessage(message); }}><AliIcon name="reload" size={13} />{t(isRegenerating ? "roomUx.regeneratingReply" : "roomUx.regenerateReply")}</button> : null}
-        {!interactive ? <button type="button" onClick={() => { void pinMessageToMemory(message); }}><AliIcon name="bookmark" size={13} />{t(pinnedMessageIds.has(message.id) ? "roomUx.pinnedToMemory" : "roomUx.pinToMemory")}</button> : null}
+        {!interactive && <>
+          <button type="button" aria-label={t("roomUx.reply")} title={t("roomUx.reply")} onClick={() => reply(message, insideThread ? "thread" : "inline")}><AliIcon name="messages" size={15} /></button>
+          <button type="button" aria-label={copyLabel} title={copyLabel} onClick={() => { void copyMessage(message); }}><AliIcon name={isCopied ? "check" : "copy"} size={15} />{isCopied && <span>{copyLabel}</span>}</button>
+          {isBotMessage && !activeRun && <button type="button" aria-label={regenerateLabel} title={regenerateLabel} disabled={Boolean(regeneratingId)} onClick={() => { void regenerateMessage(message); }}><AliIcon name="reload" size={15} />{isRegenerating && regenerateLabel}</button>}
+          <button type="button" aria-label={pinLabel} title={pinLabel} onClick={() => { void pinMessageToMemory(message); }}><AliIcon name="bookmark" size={15} />{pinnedToMemory && <span>{pinLabel}</span>}</button>
+        </>}
         {!insideThread && replyCount ? <button type="button" onClick={() => openThread(message)}>{t("roomUx.viewThread", { count: replyCount })}</button> : null}
         {insideThread ? <button type="button" onClick={() => {
           const content = `${t("roomUx.syncGroup")} · ${name}\n\n${message.content}`;
@@ -451,9 +460,9 @@ export function RoomWorkspace({ initialRoom, onRoomChange, onRoomDeleted, onOpen
     if (message.author.kind === "system" && !interactive) return <div key={message.id} className={styles.systemMessage}>{message.content}</div>;
     return <article key={message.id} ref={(element) => { if (!insideThread) { if (element) messageRefs.current.set(message.id, element); else messageRefs.current.delete(message.id); } }}
       tabIndex={-1} className={styles.message} data-room-message={message.id} data-room-author={isUser ? "user" : "assistant"}>
-      <RoomAvatar member={member} name={name} user={isUser} savedTone={message.author.identitySnapshot?.tone} />
+      {!isUser && <RoomPortrait member={member} name={name} savedTone={message.author.identitySnapshot?.tone} />}
       <div className={styles.messageColumn}>
-        <div className={styles.messageMeta}><strong>{name}</strong>{model && <small title={model}>{model}</small>}{member && room.coordination.mode === "team" ? <span className={styles.roleBadge}>{t(`roomUx.${member.profile.role === "coordinator" ? "lead" : member.profile.role}`)}</span> : null}<time dateTime={new Date(message.createdAt).toISOString()}>{new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(message.createdAt)}</time></div>
+        <div className={styles.messageMeta}><strong title={name}>{name}</strong>{model && <small title={model}>{model}</small>}{member && room.coordination.mode === "team" ? <span className={styles.roleBadge}>{t(`roomUx.${member.profile.role === "coordinator" ? "lead" : member.profile.role}`)}</span> : null}<time dateTime={new Date(message.createdAt).toISOString()}>{timeFormat.format(message.createdAt)}</time></div>
         {parent && (isUser || insideThread || parent.seq < message.seq - 1) ? <button type="button" className={styles.quote} onClick={() => jumpToMessage(parent.id)}><AliIcon name="messages" size={13} /><span>{parent.author.name ?? t("roomUx.participant")}：{parent.content.slice(0, 130)}</span></button> : null}
         {renderMessageBody(message, name, run)}
         {renderMessageMedia(message)}
@@ -510,10 +519,14 @@ export function RoomWorkspace({ initialRoom, onRoomChange, onRoomDeleted, onOpen
   const renderTimelineEntries = () => (
     <div className={styles.messageInner}>
       {messages.length > 0 && messages[0].seq > 1 ? <button type="button" className={styles.loadOlder} disabled={loadingOlder} onClick={() => void loadOlder()}>{t("roomUx.loadEarlier")}</button> : null}
-      {!entries.length ? <div className={styles.emptyState}>{personalGroup ? <><GroupPortrait room={room} /><h2>{identityText("together")}</h2><p>{identityText("togetherHint")}</p></> : <><span className={styles.emptyIcon}><AliIcon name="messages" size={29} /></span><h2>{t("roomUx.start")}</h2><p>{t("roomUx.startHint")}</p></>}<div className={styles.emptyMembers}>{room.members.map((member) => <button key={member.memberId} type="button" onClick={() => composer.current?.mention(member.memberId)}><RoomAvatar member={member} small /><span>{member.profile.name}</span></button>)}</div></div> : null}
-      {entries.map((entry) => entry.kind === "message" ? renderMessage(entry.message) : <RoomActivityMessage key={entry.key} activity={entry.activity} member={members.get(entry.activity.sessionId)} cwd={room.projectRoot}
+      {!entries.length ? <div className={styles.emptyState}>{personalGroup ? <><GroupPortrait room={room} /><h2>{identityText("together")}</h2><p>{identityText("togetherHint")}</p></> : <><span className={styles.emptyIcon}><AliIcon name="messages" size={29} /></span><h2>{t("roomUx.start")}</h2><p>{t("roomUx.startHint")}</p></>}<div className={styles.emptyMembers}>{room.members.map((member) => <button key={member.memberId} type="button" onClick={() => composer.current?.mention(member.memberId)}><RoomPortrait member={member} name={member.profile.name} stacked /><span>{member.profile.name}</span></button>)}</div></div> : null}
+      {entries.map((entry, index) => <Fragment key={entry.key}>
+        {(!index || new Date(entry.timestamp).toDateString() !== new Date(entries[index - 1].timestamp).toDateString()) &&
+          <time className={styles.dayStamp} dateTime={new Date(entry.timestamp).toISOString()}>{dateFormat.format(entry.timestamp)}</time>}
+        {entry.kind === "message" ? renderMessage(entry.message) : <RoomActivityMessage activity={entry.activity} member={members.get(entry.activity.sessionId)} cwd={room.projectRoot}
         hasFinalReply={entry.hasFinalReply} onBrowser={onOpenBrowser} onMention={() => { const member = members.get(entry.activity.sessionId); if (member) composer.current?.mention(member.memberId); }}
-        onStop={!activeRun ? (sessionId) => { void stopRoom(sessionId); } : undefined} stopping={stoppingRoom} />)}
+        onStop={!activeRun ? (sessionId) => { void stopRoom(sessionId); } : undefined} stopping={stoppingRoom} />}
+      </Fragment>)}
       {activeRun ? <RoomTaskSummary run={activeRun} busy={pendingAction} onDetails={() => openTask(activeRun.id)} onWaitingAction={() => reviewWaitingRun(activeRun)} onAction={(action) => void mutateRun(activeRun, action)} /> : null}
       {queued.length ? <div className={styles.queueHint}><AliIcon name="timer" size={14} /><span>{t("roomUx.taskQueue")} · {queued.length}</span><button type="button" className={styles.textButton} onClick={() => openTask()}>{t("roomUx.viewDetails")}</button></div> : null}
       {error ? <div className={styles.error} role="alert">{error}</div> : null}

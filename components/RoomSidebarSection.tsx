@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import type { CollaborationRoom } from "@/lib/room-types";
 import type { TeamAgentRole } from "@/lib/team-types";
 import type { SessionInfo } from "@/lib/types";
-import { getRoomBlueprint, getRoomBlueprintMembers, ROOM_BLUEPRINTS, type RoomBlueprintId } from "@/lib/rooms/blueprints";
+import { getRoomBlueprint, getRoomBlueprintMembers, memberAvatarTone, ROOM_BLUEPRINTS, type RoomBlueprintId } from "@/lib/rooms/blueprints";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { useI18n } from "@/hooks/useI18n";
 import { AliIcon } from "./AliIcon";
@@ -13,7 +13,8 @@ import { DirectoryPicker } from "./DirectoryPicker";
 import { IdentityDirectoryIcon } from "./identities/IdentityAvatar";
 import { IdentityPanel, type IdentityView } from "./identities/IdentityPanel";
 import { useIdentityText } from "./identities/labels";
-import { RoomAvatar } from "./RoomUi";
+import { RoomAvatar, RoomPortrait } from "./RoomUi";
+import { identityTones } from "@/lib/identities/types";
 import styles from "./RoomSidebarSection.module.css";
 import sidebarStyles from "./SessionSidebar.module.css";
 import { useSectionDisclosure } from "./sidebar/useSectionDisclosure";
@@ -31,6 +32,16 @@ const basename = (path: string) => path.replace(/[\\/]+$/u, "").split(/[\\/]/u).
 const submissionKey = "piora-room-creation-draft";
 const draftKey = "piora-room-creation-form";
 const pinKey = "piora-room-pins";
+
+// Derive a stable mark from the ID so renaming or reordering a group keeps its icon.
+const roomMarks = [
+  <g key="hills"><circle cx="26" cy="13" r="6" fill="#fff9e0" /><path d="M0 18 9 13 21 25 32 16 40 21V42H0" fill="#7499a5" /><path d="M0 20q10-2 25 11l15-8v19H0" fill="#2a696f" /></g>,
+  <path key="cube" d="m20 8 12 7v11l-12 7-12-7V15zm0 25V21l12-6M20 21 8 15" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinejoin="round" />,
+  <path key="plane" d="m7 18 26-10-8 25-6-9 8-10-11 8z" />,
+  <path key="peak" d="M4 30 18 9l7 10 3-4 9 15H4Z" />,
+  <path key="spark" d="M20 6Q22 18 34 20 22 22 20 34 18 22 6 20 18 18 20 6Z" />,
+  <path key="wave" d="M6 17Q10 10 20 17T34 17M6 25Q10 18 20 25T34 25" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />,
+];
 
 function readRoomDraft(key: string): RoomDraft | undefined {
   try {
@@ -330,6 +341,120 @@ export function RoomSidebarSection({ sessions, selectedSessionId, selectedRoomId
     return loading ? <p className={styles.loading} role="status">{t("roomUx.loadingGroups")}</p> : <button type="button" className={styles.empty} onClick={openCreate}>{t("roomUx.noGroups")}<AliIcon name="plus" size={13} /></button>;
   };
 
+  const renderAdvancedDialog = () => createPortal(
+    <div className={styles.backdrop} onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setOpen(false); }}>
+      <section ref={dialogRef} className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="room-create-title">
+        <header className={styles.dialogHeader}>
+          <div>
+            <h2 id="room-create-title">{label("advanced")}</h2>
+            <p>{t(template === "project" ? "roomUx.projectTeamHint" : "roomUx.customHint")}</p>
+          </div>
+          <div className={styles.templates} role="group" aria-label={t("roomUx.projectTeam")}>
+            {(["custom", "project"] as const).map((value) => (
+              <button key={value} type="button" aria-pressed={template === value} disabled={busy}
+                title={t(value === "project" ? "roomUx.projectTeamHint" : "roomUx.customHint")} onClick={() => selectTemplate(value)}>
+                {t(value === "project" ? "roomUx.projectTeam" : "roomUx.custom")}
+              </button>
+            ))}
+          </div>
+          <button type="button" className={styles.closeButton} aria-label={t("roomUx.close")} disabled={busy} onClick={() => setOpen(false)}><AliIcon name="close" size={16} /></button>
+        </header>
+        <div className={styles.dialogBody}>
+          {template === "custom" && !reuse && (
+            <div className={styles.blueprints} role="group" aria-label={t("roomUx.blueprintsLabel")}>
+              <span>{t("roomUx.blueprintsLabel")}</span>
+              {ROOM_BLUEPRINTS.map((item) => (
+                <button key={item.id} type="button" aria-pressed={blueprintId === item.id} disabled={busy}
+                  title={t(item.hintKey)} onClick={() => applyBlueprint(item.id)}>{t(item.labelKey)}</button>
+              ))}
+            </div>
+          )}
+          <div className={styles.createColumns}>
+            <div className={styles.createFields}>
+              <label className={styles.field}>
+                <span>{t("roomUx.name")}</span>
+                <input ref={nameRef} value={name} disabled={busy} maxLength={120} placeholder="Piora 协作群" onChange={(event) => { edit(); setName(event.target.value); }} />
+              </label>
+              <div className={styles.field}>
+                <span>{t("roomUx.project")}</span>
+                <button type="button" className={styles.projectPicker} disabled={busy} onClick={() => setPicker(true)}>
+                  <AliIcon name="folder-open" size={18} /><span>{cwd ? basename(cwd) : t("roomUx.project")}</span><AliIcon name="chevron-down" size={15} />
+                </button>
+                <small>{cwd || t("roomUx.autoSessions")}</small>
+              </div>
+              <label className={styles.field}>
+                <span className={styles.descriptionLabel}>{t("roomUx.description")}<small>{description.length}/2000</small></span>
+                <textarea value={description} disabled={busy} rows={4} maxLength={2000} placeholder={t("roomUx.descriptionHint")} onChange={(event) => { edit(); setDescription(event.target.value); }} />
+              </label>
+              {template === "custom" && (sessions.length > 0 || reuse) && (
+                <label className={styles.reuseOption}>
+                  <span>{t("roomUx.reuse")}</span>
+                  <input type="checkbox" checked={reuse} disabled={busy} onChange={(event) => { edit(); setReuse(event.target.checked); }} />
+                </label>
+              )}
+            </div>
+            <section className={styles.createMembers}>
+              <div className={styles.memberHeading}>
+                <h3>{t("roomUx.initialMembers")}</h3>
+                <span>{reuse ? sessions.filter(session => selectedIds.includes(session.id)).length : agents.length}</span>
+              </div>
+              {reuse ? (
+                <div className={styles.existingSessions}>
+                  {sessions.map((session) => (
+                    <label key={session.id}>
+                      <input type="checkbox" checked={selectedIds.includes(session.id)} disabled={busy} onChange={() => {
+                        edit();
+                        setSelectedIds(previous => previous.includes(session.id) ? previous.filter(id => id !== session.id) : [...previous, session.id]);
+                      }} />
+                      <span>{session.name || session.firstMessage?.slice(0, 40) || session.id.slice(0, 8)}<small>{session.cwd}</small></span>
+                    </label>
+                  ))}
+                </div>
+              ) : <>
+                {agents.map((agent, index) => (
+                  <div key={index} className={styles.agentRow}>
+                    {template === "custom" ? <RoomPortrait name={agent.name} savedTone={identityTones[index % identityTones.length]} /> : <RoomAvatar name={agent.name} role={agent.role} />}
+                    <div className={styles.agentCopy}>
+                      <div className={styles.agentHeader}>
+                        <input aria-label={`${t("roomUx.memberName")} ${index + 1}`} value={agent.name} maxLength={120} disabled={busy}
+                          onChange={(event) => { edit(); setAgents((previous) => previous.map((item, i) => i === index ? { ...item, name: event.target.value } : item)); }} />
+                        {template === "project" && (
+                          <select aria-label={`${t("roomUx.role")} ${index + 1}`} value={agent.role ?? "worker"} disabled={busy} onChange={(event) => updateProjectAgentRole(index, event.target.value as TeamAgentRole)}>
+                            {projectRoleOptions.map((roleOption) => <option key={roleOption} value={roleOption}>{roleLabel(roleOption)}</option>)}
+                          </select>
+                        )}
+                      </div>
+                      {template === "custom" ? (
+                        <textarea aria-label={`${t("roomUx.customIdentity")} ${index + 1}`} placeholder={t("roomUx.customIdentityHint")} rows={2}
+                          value={agent.roleDescription ?? ""} maxLength={4000} disabled={busy}
+                          onChange={(event) => { edit(); setAgents((previous) => previous.map((item, i) => i === index ? { ...item, roleDescription: event.target.value } : item)); }} />
+                      ) : <small>{roleHint(agent.role)}</small>}
+                    </div>
+                    <button type="button" className={styles.closeButton} disabled={busy || agents.length === 1} aria-label={`${t("roomUx.removeMember")} ${agent.name}`} onClick={() => removeAgentAt(index)}><AliIcon name="close" size={15} /></button>
+                  </div>
+                ))}
+                <button type="button" className={styles.addMember} disabled={busy || agents.length >= 12} onClick={addMemberRow}>
+                  <AliIcon name="plus" size={16} />{t("roomUx.addMember")}
+                </button>
+                <p className={styles.memberHint}>{t("roomUx.autoSessions")}</p>
+                {memberError ? <p className={styles.error}>{t(memberError)}</p> : null}
+              </>}
+            </section>
+          </div>
+        </div>
+        {busy ? <p className={styles.creating} role="status"><span />{t("roomUx.creating")}</p> : null}
+        {error ? <div className={styles.error} role="alert">{error}</div> : null}
+        <footer className={styles.dialogActions}>
+          <span><AliIcon name="setting" size={17} />{t("roomUx.inheritModel")}</span>
+          <button type="button" disabled={busy} onClick={() => setOpen(false)}>{t("roomUx.cancel")}</button>
+          <button type="button" className={styles.primary} disabled={busy || !canCreateRoom} onClick={() => void create()}>
+            {t(busy ? "roomUx.creating" : error ? "roomUx.retryCreate" : "roomUx.createGroup")}
+          </button>
+        </footer>
+      </section>
+    </div>, document.body,
+  );
+
   return <>
     {onSelectSession && (
       <div className={sidebarStyles.primaryNav}>
@@ -350,18 +475,21 @@ export function RoomSidebarSection({ sessions, selectedSessionId, selectedRoomId
       <button type="button" className={sidebarStyles.projectsHeaderToggle} onClick={toggle} aria-expanded={!collapsed}>
         <span>{t("roomUx.groups")}</span><AliIcon name="chevron-right" size={11} className={collapsed ? undefined : sidebarStyles.projectsHeaderChevronOpen} />
       </button>
-      <div className={sidebarStyles.sectionLabelActions}>
-        <button type="button" className={sidebarStyles.rowAction} onClick={openCreate} aria-label={t("roomUx.create")} title={t("roomUx.create")}><AliIcon name="plus" size={12} /></button>
-      </div>
+      <button type="button" className={`${sidebarStyles.rowAction} ${styles.createRoom}`} onClick={openCreate}
+        aria-label={t("roomUx.create")} title={t("roomUx.create")}><AliIcon name="plus" size={15} /></button>
     </div>
     {!collapsed && <div className={`${sidebarStyles.chatSessionList} ${styles.list}`}>
       {ordered.map((room) => {
+        const mark = memberAvatarTone(room.id);
         const summary = room.summary; const attention = ["waiting_user", "interrupted", "failed"].includes(summary?.phase ?? "");
         let unread = false;
         try { unread = room.id !== selectedRoomId && (summary?.lastMessage?.seq ?? 0) > Number(localStorage.getItem(`pi-room-read:${room.id}`) ?? 0); } catch { /* No persistent unread state. */ }
         return <div key={room.id} className={`${styles.roomRow}${room.id === selectedRoomId ? ` ${styles.selected}` : ""}`}>
           <button type="button" className={styles.roomMain} onClick={() => onSelectRoom(room)}>
-            <span className={styles.roomIcon}><AliIcon name="group-chat" size={19} />{unread ? <i className={styles.unreadDot} aria-label={t("roomUx.unread")} /> : null}</span>
+            <span className={styles.roomIcon} data-mark={mark}>
+              <svg width="32" height="32" viewBox="0 0 40 40" fill="currentColor" aria-hidden="true">{roomMarks[mark]}</svg>
+              {unread ? <i className={styles.unreadDot} aria-label={t("roomUx.unread")} /> : null}
+            </span>
             <span className={styles.roomCopy}><strong>{room.name}</strong><small>{summary?.pending ? t("roomUx.preparing") : attention ? `${t("roomUx.attention")} · ${t(`roomUx.phase.${summary?.phase}`)}` : summary?.lastMessage ? `${summary.lastMessage.author}：${summary.lastMessage.content.replace(/\s+/gu, " ")}` : t("roomUx.noPreview")}</small></span>
             {attention ? <i className={styles.attentionDot} /> : summary?.phase ? <span className={styles.workingDot} /> : null}
           </button>
@@ -370,29 +498,7 @@ export function RoomSidebarSection({ sessions, selectedSessionId, selectedRoomId
       })}
       {renderListStatus()}
     </div>}
-    {open ? createPortal(<div className={styles.backdrop} onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setOpen(false); }}>
-      <section ref={dialogRef} className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="room-create-title">
-        <header className={styles.dialogHeader}><div><h2 id="room-create-title">{t("roomUx.create")}</h2><p>{t("roomUx.createHint")}</p></div><button type="button" className={styles.closeButton} aria-label={t("roomUx.close")} disabled={busy} onClick={() => setOpen(false)}><AliIcon name="close" size={20} /></button></header>
-        <div className={styles.dialogBody}>
-          <div className={styles.templates} role="group" aria-label={t("roomUx.projectTeam")}>{(["custom", "project"] as const).map((value) => <button key={value} type="button" aria-pressed={template === value} disabled={busy} onClick={() => selectTemplate(value)}><span className={styles.templateIcon}><AliIcon name={value === "project" ? "messages" : "plus"} size={23} /></span><span><strong>{t(value === "project" ? "roomUx.projectTeam" : "roomUx.custom")}</strong><small>{t(value === "project" ? "roomUx.projectTeamHint" : "roomUx.customHint")}</small></span><i /></button>)}</div>
-          <div className={styles.createColumns}>
-            <div className={styles.createFields}>
-              <label className={styles.field}><span>{t("roomUx.name")}</span><input ref={nameRef} value={name} disabled={busy} maxLength={120} placeholder="Piora 协作群" onChange={(event) => { edit(); setName(event.target.value); }} /></label>
-              <div className={styles.field}><span>{t("roomUx.project")}</span><button type="button" className={styles.projectPicker} disabled={busy} onClick={() => setPicker(true)}><AliIcon name="folder-open" size={18} /><span>{cwd ? basename(cwd) : t("roomUx.project")}</span><AliIcon name="chevron-right" style={{ transform: "rotate(90deg)" }} size={15} /></button><small>{cwd || t("roomUx.autoSessions")}</small></div>
-              <label className={styles.field}><span>{t("roomUx.description")}</span><textarea value={description} disabled={busy} rows={4} maxLength={2000} placeholder={t("roomUx.descriptionHint")} onChange={(event) => { edit(); setDescription(event.target.value); }} /><small className={styles.counter}>{description.length}/2000</small></label>
-              {template === "custom" ? <details className={styles.advancedCreate}><summary>{t("roomUx.advanced")}<AliIcon name="chevron-right" style={{ transform: "rotate(90deg)" }} size={14} /></summary><label className={styles.reuseOption}><input type="checkbox" checked={reuse} disabled={busy || !sessions.length} onChange={(event) => { edit(); setReuse(event.target.checked); }} />{t("roomUx.reuse")}</label>{reuse ? <div className={styles.existingSessions}>{sessions.map((session) => <label key={session.id}><input type="checkbox" checked={selectedIds.includes(session.id)} disabled={busy} onChange={() => { edit(); setSelectedIds((previous) => previous.includes(session.id) ? previous.filter((id) => id !== session.id) : [...previous, session.id]); }} /><span>{session.name || session.firstMessage?.slice(0, 40) || session.id.slice(0, 8)}<small>{session.cwd}</small></span></label>)}</div> : null}</details> : null}
-            </div>
-            <section className={styles.createMembers}><div className={styles.memberHeading}><h3>{t("roomUx.initialMembers")}</h3><span>{agents.length}</span></div>{template === "custom" && !reuse ? <div className={styles.blueprints}><span className={styles.blueprintsLabel}>{t("roomUx.blueprintsLabel")}</span><div className={styles.blueprintChips} role="group" aria-label={t("roomUx.blueprintsLabel")}>{ROOM_BLUEPRINTS.map((item) => <button key={item.id} type="button" className={styles.blueprintChip} aria-pressed={blueprintId === item.id} disabled={busy} title={t(item.hintKey)} onClick={() => applyBlueprint(item.id)}>{t(item.labelKey)}</button>)}</div></div> : null}{agents.map((agent, index) => <div key={index} className={styles.agentRow}>
-              <RoomAvatar name={agent.name} role={agent.role} />
-              <div className={styles.agentCopy}>{template === "custom" ? <><input aria-label={`${t("roomUx.memberName")} ${index + 1}`} value={agent.name} maxLength={120} disabled={busy} onChange={(event) => { edit(); setAgents((previous) => previous.map((item, i) => i === index ? { ...item, name: event.target.value } : item)); }} /><textarea aria-label={`${t("roomUx.customIdentity")} ${index + 1}`} placeholder={t("roomUx.customIdentityHint")} rows={2} value={agent.roleDescription ?? ""} maxLength={4000} disabled={busy} onChange={(event) => { edit(); setAgents((previous) => previous.map((item, i) => i === index ? { ...item, roleDescription: event.target.value } : item)); }} /></> : <><div className={styles.projectAgentHeader}><input aria-label={`${t("roomUx.memberName")} ${index + 1}`} value={agent.name} maxLength={120} disabled={busy} onChange={(event) => { edit(); setAgents((previous) => previous.map((item, i) => i === index ? { ...item, name: event.target.value } : item)); }} /><select aria-label={`${t("roomUx.role")} ${index + 1}`} value={agent.role ?? "worker"} disabled={busy} onChange={(event) => updateProjectAgentRole(index, event.target.value as TeamAgentRole)}>{projectRoleOptions.map((roleOption) => <option key={roleOption} value={roleOption}>{roleLabel(roleOption)}</option>)}</select></div><small>{roleHint(agent.role)}</small></>}</div>
-              <button type="button" className={styles.closeButton} disabled={busy || agents.length === 1} aria-label={`${t("roomUx.removeMember")} ${agent.name}`} onClick={() => removeAgentAt(index)}><AliIcon name="close" size={15} /></button>
-            </div>)}<button type="button" className={styles.addMember} disabled={busy || agents.length >= 12} onClick={addMemberRow}><AliIcon name="plus" size={19} />{t("roomUx.addMember")}</button><p className={styles.memberHint}><AliIcon name="info" size={14} />{t("roomUx.autoSessions")}</p>{memberError ? <p className={styles.error}>{t(memberError)}</p> : null}</section>
-          </div>
-          {busy ? <p className={styles.creating} role="status"><span />{t("roomUx.creating")}</p> : null}{error ? <div className={styles.error} role="alert">{error}</div> : null}
-        </div>
-        <footer className={styles.dialogActions}><span><AliIcon name="setting" size={17} />{t("roomUx.inheritModel")}</span><button type="button" disabled={busy} onClick={() => setOpen(false)}>{t("roomUx.cancel")}</button><button type="button" className={styles.primary} disabled={busy || !canCreateRoom} onClick={() => void create()}>{t(busy ? "roomUx.creating" : error ? "roomUx.retryCreate" : "roomUx.createGroup")}</button></footer>
-      </section>
-    </div>, document.body) : null}
+    {open && renderAdvancedDialog()}
     {picker ? <DirectoryPicker onCancel={() => setPicker(false)} onSelect={(path) => { edit(); setCwd(path); if (!name.trim()) setName(`${basename(path)} 协作群`); setPicker(false); }} /> : null}
     </section>
   </>;

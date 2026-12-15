@@ -6,7 +6,7 @@ import { IdentityPanel } from "./identities/IdentityPanel";
 import { confirmAndDeleteRoom } from "./room-chat/delete-room";
 import { isProjectlessChatCwd } from "@/lib/projectless-chat-path";
 import { IdentityDirectoryIcon } from "./identities/IdentityAvatar";
-import { RoomAvatar } from "./RoomUi";
+import { RoomAvatar, RoomPortrait } from "./RoomUi";
 import { useIdentityText } from "./identities/labels";
 import { identityAction } from "./identities/client";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
@@ -238,7 +238,9 @@ function MemberHeading({ member, draft, selected }: { member: RoomMember; draft:
   const workspace = selected?.worktreeBranch ?? selected?.cwd ?? member.binding.cwd;
   const status = member.binding.managedByPiora ? bindingStatusLabel(member.binding.status) : "复用会话";
   return <div className={styles.agentIdentity}>
-    <RoomAvatar member={member} name={draft.name} role={draft.role} />
+    {member.identity
+      ? <RoomPortrait member={member} name={draft.name} />
+      : <RoomAvatar member={member} name={draft.name} role={draft.role} />}
     <div>
       <strong>{draft.name || "未命名智能体"}</strong>
       <small>{status}{draft.modelPolicy.mode === "pinned" ? ` · ${draft.modelPolicy.modelId}` : ""}{workspace && !isProjectlessChatCwd(workspace) ? ` · ${workspace}` : ""}</small>
@@ -552,51 +554,54 @@ export function RoomSettingsDialog({
     <div className={styles.backdrop} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) void closeSettings(); }}>
       <section ref={dialogRef} className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="room-settings-title">
         <header className={styles.header}>
-          <div><h2 id="room-settings-title">协作空间设置</h2><p>{room.name}</p></div>
-          <button type="button" onClick={() => { void closeSettings(); }} aria-label="关闭协作空间设置" disabled={Boolean(busy)}><AliIcon name="close" size={16} /></button>
+          <h2 id="room-settings-title">{t("roomUx.settings")}</h2>
+          <p title={room.name}>{room.name}</p>
+          <button className={styles.close} type="button" onClick={() => { void closeSettings(); }} aria-label={t("roomUx.close")} disabled={Boolean(busy)}><AliIcon name="close" size={16} /></button>
         </header>
+        <nav className={styles.nav} aria-label="群聊设置分类">
+          {([
+            ["overview", "概览", "message"],
+            ["agents", "智能体", "identity"],
+            ["workspace", "工作区", "folder-open"],
+            ["coordination", "编排", "workflow"],
+          ] as const).map(([key, label, icon]) => (
+            <button key={key} type="button" aria-current={section === key ? "page" : undefined} onClick={() => { setSection(key); setError(null); setSaved(null); }}>
+              <span className={styles.navIcon}>{icon === "identity" ? <IdentityDirectoryIcon size={18} /> : <AliIcon name={icon} size={18} />}</span>
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
         <div className={styles.body}>
-          <nav className={styles.nav} aria-label="协作空间设置分类">
-            {([
-              ["overview", "概览", "message"],
-              ["agents", "智能体", "identity"],
-              ["workspace", "工作区", "folder-open"],
-              ["coordination", "编排", "workflow"],
-            ] as const).map(([key, label, icon]) => (
-              <button key={key} type="button" className={section === key ? styles.active : ""} onClick={() => { setSection(key); setError(null); setSaved(null); }}>
-                {icon === "identity" ? <IdentityDirectoryIcon size={15} /> : <AliIcon name={icon} size={15} />}<span>{label}</span>
-              </button>
-            ))}
-          </nav>
-          <div className={styles.content}>
+          <div className={styles.toolbar}>
+            <h3>{{ overview: "概览", agents: "智能体团队", workspace: "共享工作区", coordination: "任务编排" }[section]}</h3>
+            <div className={styles.actions}>
+              {section === "overview" && <button type="button" className={styles.primary} disabled={Boolean(busy) || !name.trim()} onClick={saveOverview}>{label("save")}</button>}
+              {section === "agents" && <button type="button" className={styles.primary} disabled={Boolean(busy)} onClick={() => setIdentities("invite")}><AliIcon name="plus" size={15}/>{label("invite")}</button>}
+              {section === "workspace" && <button type="button" className={styles.primary} disabled={Boolean(busy) || !workspaceLabel.trim() || (workspaceMode === "custom" && !workspacePath.trim())} onClick={saveWorkspace}>保存工作区</button>}
+              {section === "coordination" && <button type="button" className={styles.primary} disabled={Boolean(busy) || !coordinatorId} onClick={saveCoordination}>保存编排策略</button>}
+            </div>
+          </div>
+          <div key={section} className={styles.content}>
             {section === "overview" ? (
               <div className={styles.page}>
-                <div className={styles.pageHeading}><h3>概览</h3><p>设置群名和团队目标，查看最近的配置变更。</p></div>
-                <label className={styles.field}><span>群聊名称</span><input value={name} onChange={(event) => setName(event.target.value)} maxLength={120} /></label>
-                <AITextAreaField label="团队说明" help="说明团队要解决什么、不能做什么，以及怎样算完成；写几个关键词也可以，再用 AI 补全。" purpose="团队说明" value={description} onChange={setDescription} cwd={room.projectRoot} rows={5} maxLength={2_000} placeholder="例如：审计项目、修复问题、测试通过并出报告" />
-                <div className={styles.metadata}><span>项目</span><code>{room.projectRoot ?? "未绑定项目"}</code><span>协作空间编号</span><code>{room.id}</code></div>
+                <div className={styles.group}>
+                  <label className={styles.field}><span>群聊名称</span><input value={name} onChange={(event) => setName(event.target.value)} maxLength={120} /></label>
+                  <AITextAreaField label="团队说明" help="写下团队目标与要求，也可以用几个关键词让 AI 补全。" purpose="团队说明" value={description} onChange={setDescription} cwd={room.projectRoot} rows={4} maxLength={2_000} placeholder="例如，检查项目、修复问题并提交测试报告" />
+                </div>
+                <dl className={styles.metadata}>
+                  <div><dt>项目</dt><dd>{room.projectRoot ?? "未绑定项目"}</dd></div>
+                  <div><dt>群聊 ID</dt><dd>{room.id}</dd></div>
+                </dl>
                 <section className={styles.auditList}>
                   <h4>最近变更</h4>
                   <RecentChanges entries={recentAudit} />
-                </section>
-                <div className={styles.actions}><button type="button" className={styles.primary} disabled={Boolean(busy) || !name.trim()} onClick={saveOverview}>保存概览</button></div>
-                <section className={styles.dangerZone}>
-                  <div><h4>删除群聊</h4><p>永久删除群聊消息、任务、共享产物和所有协作配置。</p></div>
-                  <button type="button" disabled={Boolean(busy)} onClick={() => { void deleteCurrentRoom(); }}>
-                    {busy === "delete_room" ? "删除中…" : "删除群聊"}
-                  </button>
                 </section>
               </div>
             ) : null}
 
             {section === "agents" ? (
               <div className={styles.page}>
-                <div className={styles.agentHeading}>
-                  <div className={styles.pageHeading}><h3>智能体团队</h3><p>邀请已有智能体，或在下方单独添加群成员。</p></div>
-                  <div className={styles.actions}><button type="button" disabled={Boolean(busy)} onClick={() => setIdentities("invite")}>
-                    <AliIcon name="plus" size={15}/>{label("invite")}
-                  </button></div>
-                </div>
+                <p className={styles.intro}>邀请已有智能体，或在下方单独添加群成员。</p>
                 {renderDirectory()}
                 <div className={styles.agentList}>
                   {room.members.map((member, index) => {
@@ -615,8 +620,8 @@ export function RoomSettingsDialog({
                             <button type="button" disabled={Boolean(busy)} onClick={() => { void reconfigureAgent(member); }}>应用配置</button>
                           </div>
                         ) : null}
-                        <fieldset disabled={Boolean(busy)} className={styles.agentGrid} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-                          {member.identity ? <div className={styles.full}>
+                        <fieldset disabled={Boolean(busy)} className={styles.agentGrid}>
+                          {member.identity ? <div className={`${styles.full} ${styles.profile}`}>
                             <p>{member.profile.roleDescription || label("general")}</p>
                             <div className={styles.cardActions}><button type="button" onClick={() => setIdentities(member.memberId)}>{label("groupOnly")} · {label("editProfile")}</button></div>
                           </div> : <>
@@ -673,15 +678,13 @@ export function RoomSettingsDialog({
                           <label className={styles.field}><span>技能策略</span><select value={draft.skillPolicy.mode} onChange={(event) => updateDraft(member.memberId, { skillPolicy: event.target.value === "inherit" ? { mode: "inherit" } : { mode: "allowlist", skillNames: [] } })}><option value="inherit">继承</option><option value="allowlist">仅允许指定技能</option></select></label>
                           {draft.toolPolicy.mode === "allowlist" ? <label className={`${styles.field} ${styles.full}`}><span>允许工具（逗号分隔）</span><input value={draft.toolNamesText} onChange={(event) => updateDraft(member.memberId, { toolNamesText: event.target.value })} /></label> : null}
                           {draft.skillPolicy.mode === "allowlist" ? <label className={`${styles.field} ${styles.full}`}><span>允许技能（逗号分隔）</span><input value={draft.skillNamesText} onChange={(event) => updateDraft(member.memberId, { skillNamesText: event.target.value })} /></label> : null}
-                          <label className={`${styles.field} ${styles.full}`}>
-                            <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-                              <input
-                                type="checkbox"
-                                checked={draft.memoryPolicy.includePrivateNotes}
-                                onChange={(event) => updateDraft(member.memberId, { memoryPolicy: { ...draft.memoryPolicy, includePrivateNotes: event.target.checked } })}
-                              />
-                              {t("roomUx.includePrivateNotes")}
-                            </span>
+                          <label className={`${styles.toggle} ${styles.full}`}>
+                            <span>{t("roomUx.includePrivateNotes")}</span>
+                            <input
+                              type="checkbox"
+                              checked={draft.memoryPolicy.includePrivateNotes}
+                              onChange={(event) => updateDraft(member.memberId, { memoryPolicy: { ...draft.memoryPolicy, includePrivateNotes: event.target.checked } })}
+                            />
                             <small>{t("roomUx.includePrivateNotesHint")}</small>
                           </label>
                           </> : null}
@@ -723,31 +726,40 @@ export function RoomSettingsDialog({
 
             {section === "workspace" ? (
               <div className={styles.page}>
-                <div className={styles.pageHeading}><h3>共享工作区</h3><p>智能体在这里交换文件；消息、任务与审计仍由 {APP_DISPLAY_NAME} 独立托管。</p></div>
-                <div className={styles.segmented}><button type="button" className={workspaceMode === "managed" ? styles.selected : ""} onClick={() => setWorkspaceMode("managed")}>{APP_DISPLAY_NAME} 托管</button><button type="button" className={workspaceMode === "custom" ? styles.selected : ""} onClick={() => setWorkspaceMode("custom")}>项目内目录</button></div>
-                <label className={styles.field}><span>工作区名称</span><input value={workspaceLabel} onChange={(event) => setWorkspaceLabel(event.target.value)} /></label>
-                <label className={styles.field}><span>目录</span><div className={styles.pathField}><input value={workspacePath} onChange={(event) => { setWorkspacePath(event.target.value); setWorkspaceMode("custom"); }} aria-describedby="workspace-path-help" /><button type="button" onClick={() => { void chooseWorkspacePath(); }}>浏览…</button></div><small id="workspace-path-help">编辑目录会切换为自定义模式；目录必须位于任一群成员的项目内，保存时会自动创建。</small></label>
-                <AITextAreaField label="协作约定" help="约定文件放哪里、如何命名、怎样交付，以及哪些范围禁止覆盖；团队成员会共同遵守。" purpose="多智能体共享工作区的协作约定" value={workspaceInstructions} onChange={setWorkspaceInstructions} cwd={room.projectRoot} rows={6} placeholder="例如：每个任务写独立报告，不覆盖其他成员目录" />
-                <div className={styles.actions}><button type="button" className={styles.primary} disabled={Boolean(busy) || !workspaceLabel.trim() || (workspaceMode === "custom" && !workspacePath.trim())} onClick={saveWorkspace}>保存工作区</button></div>
+                <p className={styles.intro}>智能体在这里交换文件；消息、任务与审计仍由 {APP_DISPLAY_NAME} 独立托管。</p>
+                <div className={styles.group}>
+                  <div className={styles.segmented}>
+                    <button type="button" aria-pressed={workspaceMode === "managed"} onClick={() => setWorkspaceMode("managed")}>{APP_DISPLAY_NAME} 托管</button>
+                    <button type="button" aria-pressed={workspaceMode === "custom"} onClick={() => setWorkspaceMode("custom")}>项目内目录</button>
+                  </div>
+                  <label className={styles.field}><span>工作区名称</span><input value={workspaceLabel} onChange={(event) => setWorkspaceLabel(event.target.value)} /></label>
+                  <label className={styles.field}><span>目录</span><div className={styles.pathField}><input value={workspacePath} onChange={(event) => { setWorkspacePath(event.target.value); setWorkspaceMode("custom"); }} aria-describedby="workspace-path-help" /><button type="button" onClick={() => { void chooseWorkspacePath(); }}>浏览…</button></div><small id="workspace-path-help">编辑目录会切换为自定义模式；目录必须位于任一群成员的项目内，保存时会自动创建。</small></label>
+                </div>
+                <div className={styles.group}>
+                  <AITextAreaField label="协作约定" help="约定文件放哪里、如何命名、怎样交付，以及哪些范围禁止覆盖；团队成员会共同遵守。" purpose="多智能体共享工作区的协作约定" value={workspaceInstructions} onChange={setWorkspaceInstructions} cwd={room.projectRoot} rows={6} placeholder="例如：每个任务写独立报告，不覆盖其他成员目录" />
+                </div>
               </div>
             ) : null}
 
             {section === "coordination" ? (
               <div className={styles.page}>
-                <div className={styles.pageHeading}><h3>任务编排</h3><p>控制谁负责协调、同时运行多少任务，以及失联任务何时自动释放。</p></div>
-                <label className={styles.field}><span>运行模式</span><select value={coordinationMode} onChange={(event) => setCoordinationMode(event.target.value as "manual" | "team")}><option value="manual">自由群聊</option><option value="team">协调者编排</option></select></label>
-                <label className={styles.field}><span>协调智能体</span><select value={coordinatorId} onChange={(event) => setCoordinatorId(event.target.value)}>{room.members.map((member) => <option key={member.memberId} value={getRoomMemberSessionId(member)}>{getRoomMemberName(member)}</option>)}</select></label>
-                <RouterModelSelect routerModel={routerModel} availableModels={availableModels} onChange={setRouterModel} t={t} />
-                <div className={styles.agentGrid}><label className={styles.field}><span>最大并发</span><input type="number" min={1} max={16} value={maxConcurrency} onChange={(event) => setMaxConcurrency(Number(event.target.value))} /></label><label className={styles.field}><span>任务租约（分钟）</span><input type="number" min={1} max={60} value={leaseMinutes} onChange={(event) => setLeaseMinutes(Number(event.target.value))} /></label></div>
-                <label className={styles.field}><span>{t("roomUx.planApprovalPolicy")}</span>
-                  <select value={planApproval} onChange={(event) => setPlanApproval(event.target.value as TeamPlanApprovalMode)}>
-                    <option value="never">{t("roomUx.planApprovalNever")}</option>
-                    <option value="auto">{t("roomUx.planApprovalAuto")}</option>
-                    <option value="always">{t("roomUx.planApprovalAlways")}</option>
-                  </select>
-                </label>
-                <label><input type="checkbox" checked={adaptiveReplan} onChange={(event) => setAdaptiveReplan(event.target.checked)} /> {t("roomUx.adaptiveReplan")}</label>
-                <div className={styles.agentGrid}>
+                <p className={styles.intro}>控制谁负责协调、同时运行多少任务，以及失联任务何时自动释放。</p>
+                <div className={styles.rows}>
+                  <label className={styles.field}><span>运行模式</span><select value={coordinationMode} onChange={(event) => setCoordinationMode(event.target.value as "manual" | "team")}><option value="manual">自由群聊</option><option value="team">协调者编排</option></select></label>
+                  <label className={styles.field}><span>协调智能体</span><select value={coordinatorId} onChange={(event) => setCoordinatorId(event.target.value)}>{room.members.map((member) => <option key={member.memberId} value={getRoomMemberSessionId(member)}>{getRoomMemberName(member)}</option>)}</select></label>
+                  <RouterModelSelect routerModel={routerModel} availableModels={availableModels} onChange={setRouterModel} t={t} />
+                  <label className={styles.field}><span>{t("roomUx.planApprovalPolicy")}</span>
+                    <select value={planApproval} onChange={(event) => setPlanApproval(event.target.value as TeamPlanApprovalMode)}>
+                      <option value="never">{t("roomUx.planApprovalNever")}</option>
+                      <option value="auto">{t("roomUx.planApprovalAuto")}</option>
+                      <option value="always">{t("roomUx.planApprovalAlways")}</option>
+                    </select>
+                  </label>
+                  <label className={styles.toggle}><span>{t("roomUx.adaptiveReplan")}</span><input type="checkbox" checked={adaptiveReplan} onChange={(event) => setAdaptiveReplan(event.target.checked)} /></label>
+                </div>
+                <div className={`${styles.group} ${styles.agentGrid}`}>
+                  <label className={styles.field}><span>最大并发</span><input type="number" min={1} max={16} value={maxConcurrency} onChange={(event) => setMaxConcurrency(Number(event.target.value))} /></label>
+                  <label className={styles.field}><span>任务租约（分钟）</span><input type="number" min={1} max={60} value={leaseMinutes} onChange={(event) => setLeaseMinutes(Number(event.target.value))} /></label>
                   <label className={styles.field}><span>{t("roomUx.budgetTimeMinutes")}</span>
                     <input type="number" min={0} step="any" value={budget.maxWallClockMs / 60_000}
                       onChange={(event) => setBudget({ ...budget, maxWallClockMs: Math.round(Number(event.target.value) * 60_000) })} />
@@ -760,13 +772,16 @@ export function RoomSettingsDialog({
                   </label>
                 </div>
                 <div className={styles.roleGuide}>{roleOptions.map((role) => <div key={role.value}><strong>{role.label}</strong><span>{role.detail}</span></div>)}</div>
-                <div className={styles.actions}><button type="button" className={styles.primary} disabled={Boolean(busy) || !coordinatorId} onClick={saveCoordination}>保存编排策略</button></div>
               </div>
             ) : null}
-            {error ? <div className={styles.error} role="alert">{error}</div> : null}
-            {saved ? <div className={styles.saved} role="status"><AliIcon name="check" size={14} />{saved}</div> : null}
           </div>
+          {error ? <div className={styles.error} role="alert">{error}</div> : null}
+          {saved ? <div className={styles.saved} role="status"><AliIcon name="check" size={14} />{saved}</div> : null}
         </div>
+        <button className={styles.deleteRoom} type="button" disabled={Boolean(busy)} onClick={() => { void deleteCurrentRoom(); }}
+          title="永久删除群聊消息、任务、共享产物和所有协作配置。">
+          <AliIcon name="delete" size={16} />{busy === "delete_room" ? "删除中…" : "删除群聊"}
+        </button>
       </section>
     </div>
   );

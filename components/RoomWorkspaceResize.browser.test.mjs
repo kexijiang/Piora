@@ -46,6 +46,8 @@ window.EventSource=class{constructor(){
   window.change=n=>send({type:"audit",audit:audit(n)});
   window.catchup=ids=>send({type:"catchup",room,audit:ids.map(audit)});
   window.syncRoom=patch=>send({type:"room",room:{...room,...patch}});
+  window.reactToMessage=id=>send({type:"reaction",roomId:room.id,messageId:id,reactionRevision:5,
+    reactions:Object.fromEntries(["👍","✅","🎉"].map(emoji=>[emoji,[{actorKind:"session",actorName:"知夏"}]]))});
   setTimeout(()=>{this.onopen?.();send(snapshot)},0);
 }addEventListener(){}close(){}};
 window.missingSession=[];
@@ -105,7 +107,8 @@ createRoot(document.getElementById("root")).render(<App/>);`);
       + await readFile(path.join(repo, "components/ConfirmDialog.module.css"), "utf8")
       + await readFile(path.join(repo, "components/RoomSettingsDialog.module.css"), "utf8")
       + await readFile(path.join(repo, "components/room-chat/RoomMemberCard.module.css"), "utf8")
-      + (await readFile(path.join(repo, "components/RoomWorkspace.module.css"), "utf8")).replace(/:global\(([^)]+)\)/gu, "$1");
+      + (await readFile(path.join(repo, "components/RoomWorkspace.module.css"), "utf8")).replace(/:global\(([^)]+)\)/gu, "$1")
+      + await readFile(path.join(repo, "components/RoomComposer.module.css"), "utf8");
     browser = await chromium.launch({ channel: process.platform === "win32" ? "msedge" : "chromium", headless: true });
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale: "zh-CN" });
     const errors = [];
@@ -148,11 +151,56 @@ createRoot(document.getElementById("root")).render(<App/>);`);
     const own = page.locator('[data-room-message="chat2"] .bubble');
     const reply = page.locator('[data-room-message="chat3"] .assistantBody');
     assert.ok((await own.boundingBox()).x > (await reply.boundingBox()).x + 120);
+    const header = page.locator(".room-workspace-header");
+    const stack = header.getByRole("button", { name: "成员", exact: true });
+    const faces = stack.locator("[data-identity-tone]");
+    assert.equal(await faces.count(), 3);
+    assert.equal(await faces.nth(1).getAttribute("data-identity-tone"), await page.locator('[data-room-message="chat3"] [data-identity-tone]').getAttribute("data-identity-tone"));
+    assert.equal(await page.locator(".dayStamp").count(), 1);
+    assert.ok(await own.evaluate(el => getComputedStyle(el).backgroundImage.includes("gradient")));
+    assert.ok(await reply.evaluate(el => {
+      const style = getComputedStyle(el);
+      return style.backgroundColor !== "rgba(0, 0, 0, 0)" && el.offsetWidth < el.parentElement.offsetWidth;
+    }), "short replies get a content-sized bubble");
+    await stack.click();
+    await details.getByRole("heading", { name: "成员", exact: true }).waitFor();
+    await stack.click();
+    await details.waitFor({ state: "hidden" });
+    const composer = page.locator(".composer");
+    const input = composer.locator("textarea");
+    const initialHeight = (await composer.boundingBox()).height;
+    assert.ok(initialHeight < 65);
+    await input.fill("第一行");
+    await input.press("Shift+Enter");
+    await input.pressSequentially("test");
+    assert.equal(await input.inputValue(), "第一行\ntest");
+    assert.ok((await composer.boundingBox()).height > initialHeight + 12);
+    await input.fill("");
+    await input.blur();
+    assert.equal((await composer.boundingBox()).height, initialHeight);
+    await page.mouse.move(1, 1);
     await snapshot("conversation");
     await page.evaluate(() => document.documentElement.classList.add("dark"));
     await snapshot("conversation-dark");
     await page.setViewportSize({width:390,height:820});
     await snapshot("conversation-narrow");
+    await page.setViewportSize({ width: 320, height: 740 });
+    for (const id of ["chat2", "chat3"]) {
+      await page.evaluate(id => window.reactToMessage(id), id);
+      const message = page.locator(`[data-room-message="${id}"]`);
+      await message.locator(".reactionPill").nth(2).waitFor();
+      const add = message.getByRole("button", { name: "添加表情" });
+      await add.focus();
+      assert.equal(await add.evaluate(el => getComputedStyle(el).opacity), "1");
+      await add.press("Enter");
+      const picker = message.getByRole("menu");
+      assert.equal(await picker.getByRole("menuitem").count(), 8);
+      assert.ok(await picker.evaluate(el => [...el.children].every(item => {
+        const r = item.getBoundingClientRect();
+        return item.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      })), "all reactions stay reachable beside an existing group of reactions");
+      await add.press("Enter");
+    }
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto("https://room-resize.test/");
     await remove.waitFor();
@@ -271,7 +319,7 @@ createRoot(document.getElementById("root")).render(<App/>);`);
       await page.setViewportSize({ width: 1200, height: 900 });
       await page.reload();
       await page.getByRole("button", { name: "群聊设置", exact: true }).click();
-      const settings = page.getByRole("dialog", { name: "协作空间设置" });
+      const settings = page.getByRole("dialog", { name: "群聊设置" });
       const tab = name => settings.getByRole("button", { name, exact: true }).click();
       const changes = settings.getByText(/^修改说明 /);
       await settings.getByText("修改说明 6", { exact: true }).waitFor();

@@ -67,7 +67,7 @@ function Motif({ tone, shade }: { tone: IdentityTone; shade: string }) {
   }
 }
 
-export function IdentityAvatar({ tone, size = 44 }: { tone: IdentityTone; size?: number }) {
+export function IdentityAvatar({ tone, size = 44, shape = "circle" }: { tone: IdentityTone; size?: number; shape?: "circle" | "tile" }) {
   const id = useId();
   const [light, tint, base, deep] = colors[tone] ?? colors.ocean;
   return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 64 64" style={{ flex: "none", display: "block" }}>
@@ -88,7 +88,9 @@ export function IdentityAvatar({ tone, size = 44 }: { tone: IdentityTone; size?:
         <stop offset=".5" stopColor={base}/>
         <stop offset="1" stopColor={deep}/>
       </linearGradient>
-      <clipPath id={id + "clip"}><circle cx="32" cy="32" r="31.7"/></clipPath>
+      <clipPath id={id + "clip"}>
+        {shape === "tile" ? <rect width="64" height="64" rx="21"/> : <circle cx="32" cy="32" r="31.7"/>}
+      </clipPath>
     </defs>
     <g clipPath={`url(#${id}clip)`}>
       <rect width="64" height="64" fill={`url(#${id}bg)`}/>

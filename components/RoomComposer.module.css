@@ -1,0 +1,163 @@
+.composer {
+  --control-size: 34px;
+  --send-color: var(--room-blue, var(--accent));
+  container: composer / inline-size;
+  position: relative;
+  padding: 9px;
+  border: 1px solid var(--border);
+  border-radius: 27px;
+  background: var(--bg);
+  box-shadow: 0 4px 22px color-mix(in srgb, var(--text) 7%, transparent);
+}
+
+.composer:has(textarea:focus) {
+  border-color: color-mix(in srgb, var(--send-color) 58%, var(--border));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--send-color) 10%, transparent),
+              0 4px 22px color-mix(in srgb, var(--text) 7%, transparent);
+}
+
+.editorRow {
+  display: flex;
+  align-items: flex-end;
+  gap: 5px;
+}
+
+.editorRow textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--control-size);
+  max-height: min(200px, 30vh);
+  field-sizing: content;
+  resize: none;
+  padding: max(0px, (var(--control-size) - 1lh) / 2) 2px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--text-base);
+  line-height: 1.55;
+}
+
+/* The capsule draws focus, so the editor itself has no inset rectangle. */
+.editorRow textarea:focus:enabled { outline: none; }
+.editorRow textarea:placeholder-shown { field-sizing: fixed; overflow: hidden; }
+.editorRow textarea::placeholder {
+  color: var(--text-muted);
+  opacity: .82;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.editorRow button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex: none;
+  min-width: var(--control-size);
+  height: var(--control-size);
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+}
+
+.tool { background: transparent; color: var(--text-muted); }
+.tool:has(span) { padding-inline: 9px; font-size: var(--text-sm); }
+.tool[aria-pressed="true"],
+.tool[aria-expanded="true"] {
+  color: color-mix(in srgb, var(--send-color) 76%, var(--text));
+  background: color-mix(in srgb, var(--send-color) 10%, transparent);
+}
+.stop {
+  color: var(--status-failed);
+  background: color-mix(in srgb, var(--status-failed) 9%, transparent);
+}
+.stop svg { fill: currentColor; }
+.sendButton { background: var(--send-color); color: #fff; }
+.editorRow .sendButton:disabled { opacity: .8; }
+
+/* Keep delivery state in view. Reveal shortcut help next to the send control on demand. */
+.sendFeedback {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-size);
+  max-width: 34%;
+}
+.sendFeedback:not(:has([role="status"])) {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 6px);
+  right: 0;
+  max-width: 100%;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow: 0 3px 14px color-mix(in srgb, var(--text) 9%, transparent);
+  pointer-events: none;
+}
+.composer:has(.sendButton:is(:hover, :focus-visible)) .sendFeedback:has(> span:not(:empty)) {
+  display: flex;
+}
+
+.mentionMenu {
+  position: absolute;
+  z-index: 8;
+  right: 0;
+  bottom: calc(100% + 8px);
+  left: 0;
+  max-height: min(300px, 42vh);
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--bg);
+  box-shadow: 0 8px 28px color-mix(in srgb, var(--text) 10%, transparent);
+}
+.mentionMenu > button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+.mentionMenu > button[aria-selected="true"] {
+  background: color-mix(in srgb, var(--send-color) 9%, transparent);
+}
+.everyone {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--send-color);
+  color: #fff;
+}
+.mentionMenu > button > span:last-child { min-width: 0; }
+.mentionMenu strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-base);
+  font-weight: 550;
+}
+.mentionMenu small { display: block; margin-top: 2px; color: var(--text-muted); font-size: var(--text-xs); }
+
+@container room (max-width: 600px) {
+  .everyone { width: 30px; height: 30px; }
+}
+
+@container composer (max-width: 520px) {
+  .editorRow { flex-wrap: wrap; gap: 2px; }
+  .sendFeedback { order: -1; flex-basis: 100%; max-width: 100%; min-height: auto; }
+  .tool:has(span) { padding-inline: 0; }
+  .tool span { display: none; }
+}

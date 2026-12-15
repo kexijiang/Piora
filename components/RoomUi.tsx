@@ -6,18 +6,32 @@ import { memberAvatarTone } from "@/lib/rooms/blueprints";
 import { identityTones, type IdentityTone } from "@/lib/identities/types";
 import { useI18n } from "@/hooks/useI18n";
 import { AliIcon } from "./AliIcon";
+import { IdentityAvatar } from "./identities/IdentityAvatar";
 import { roomRunPhaseKey, roomWaitingActionKey } from "./room-team/waiting-copy";
 import styles from "./RoomWorkspace.module.css";
 
 const roleIcons = { coordinator: "group-chat", planner: "file", worker: "code", reviewer: "check-circle", participant: "user" } as const;
+const roleTones = { coordinator: "amber", planner: "iris", worker: "ocean", reviewer: "mint" } as const;
 
-export function RoomAvatar({ member, name, role, user, small, savedTone }: { member?: RoomMember; name?: string; role?: RoomMember["profile"]["role"]; user?: boolean; small?: boolean; savedTone?: IdentityTone }) {
-  const profileTone = savedTone ?? member?.identity?.tone;
+// Keep the same face in the header, live activity and saved replies, even for legacy members.
+export function RoomPortrait({ member, name, savedTone, stacked }: {
+  member?: RoomMember; name: string; savedTone?: IdentityTone; stacked?: boolean;
+}) {
+  const role = member?.profile.role;
+  const tone = savedTone ?? member?.identity?.tone ??
+    (role && role !== "participant" ? roleTones[role] : identityTones[memberAvatarTone(member?.memberId ?? name)]);
+  return <span className={styles.portrait} data-identity-tone={tone} aria-hidden="true">
+    <IdentityAvatar tone={tone} size={stacked ? 30 : 34} shape={stacked ? "circle" : "tile"} />
+  </span>;
+}
+
+export function RoomAvatar({ member, name, role, small }: { member?: RoomMember; name?: string; role?: RoomMember["profile"]["role"]; small?: boolean }) {
+  const profileTone = member?.identity?.tone;
   // In a group, keep the saved identity color in the dot and the role in the icon.
   const label = name ?? member?.profile.name ?? "π";
-  const resolvedRole = user ? "user" : role ?? member?.profile.role ?? "participant";
-  const icon = resolvedRole === "user" ? "user" : roleIcons[resolvedRole];
-  const tone = !user && resolvedRole === "participant"
+  const resolvedRole = role ?? member?.profile.role ?? "participant";
+  const icon = roleIcons[resolvedRole];
+  const tone = resolvedRole === "participant"
     ? profileTone ? identityTones.indexOf(profileTone) : memberAvatarTone(member?.memberId ?? label.trim())
     : undefined;
   return (
@@ -25,7 +39,7 @@ export function RoomAvatar({ member, name, role, user, small, savedTone }: { mem
       className={`${styles.avatar}${small ? ` ${styles.smallAvatar}` : ""}`}
       data-role={resolvedRole}
       data-tone={tone}
-      data-identity-tone={!user && resolvedRole === "participant" ? profileTone : undefined}
+      data-identity-tone={resolvedRole === "participant" ? profileTone : undefined}
       aria-hidden="true"
     >
       <AliIcon name={icon} size={small ? 14 : 19} />
