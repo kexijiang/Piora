@@ -2,7 +2,7 @@
 
 > Deterministically generated from the committed npm lockfile. Do not edit by hand; run `npm run licenses:generate`.
 
-Lockfile SHA-256: `877fc35a77631ae618627e0a00a8b78ded20f1b5786b06bc0432fb13ab55f843`
+Lockfile SHA-256: `89e65fadcb3a43af3bef0622bd8b1dc294424d59ad641b9fe9c31b46a9f640bf`
 
 Unique locked packages: **1272**. Runtime packages: **768**. Build/development-only packages: **504**.
 
@@ -76,14 +76,14 @@ Every locked package declares a license.
 | `@codemirror/state` | `6.7.6` | MIT | No |
 | `@codemirror/streamparser` | `6.0.0` | MIT | No |
 | `@codemirror/view` | `6.44.3` | MIT | No |
-| `@earendil-works/pi-agent-core` | `1.9.1` | MIT | No |
-| `@earendil-works/pi-ai` | `1.9.1` | MIT | No |
-| `@earendil-works/pi-codemode` | `1.9.1` | MIT | No |
-| `@earendil-works/pi-coding-agent` | `1.9.1` | MIT | No |
-| `@earendil-works/pi-mcp` | `1.9.1` | MIT | No |
-| `@earendil-works/pi-schema` | `1.9.1` | MIT | No |
-| `@earendil-works/pi-telemetry` | `1.9.1` | MIT | No |
-| `@earendil-works/pi-tui` | `1.9.1` | MIT | No |
+| `@earendil-works/pi-agent-core` | `1.10.0` | MIT | No |
+| `@earendil-works/pi-ai` | `1.10.0` | MIT | No |
+| `@earendil-works/pi-codemode` | `1.10.0` | MIT | No |
+| `@earendil-works/pi-coding-agent` | `1.10.0` | MIT | No |
+| `@earendil-works/pi-mcp` | `1.10.0` | MIT | No |
+| `@earendil-works/pi-schema` | `1.10.0` | MIT | No |
+| `@earendil-works/pi-telemetry` | `1.10.0` | MIT | No |
+| `@earendil-works/pi-tui` | `1.10.0` | MIT | No |
 | `@emnapi/runtime` | `1.11.3` | MIT | Yes |
 | `@google/genai` | `3.6.1` | Apache-2.0 | No |
 | `@grpc/grpc-js` | `1.14.7` | Apache-2.0 | No |
