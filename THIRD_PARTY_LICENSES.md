@@ -2,9 +2,9 @@
 
 > Deterministically generated from the committed npm lockfile. Do not edit by hand; run `npm run licenses:generate`.
 
-Lockfile SHA-256: `877fc35a77631ae618627e0a00a8b78ded20f1b5786b06bc0432fb13ab55f843`
+Lockfile SHA-256: `3df1a78e2d574369cf76b1c81f0cef99857660c8a93e7f196297c36c2f4b5b42`
 
-Unique locked packages: **1272**. Runtime packages: **768**. Build/development-only packages: **504**.
+Unique locked packages: **1270**. Runtime packages: **768**. Build/development-only packages: **502**.
 
 This source inventory records lockfile package-declared license labels plus exact version-scoped reviewed declarations before reviewed postinstall replacements. The packaged application additionally contains a build-derived SBOM, the final package-copy inventory, every published LICENSE/LICENCE/COPYING/NOTICE file, and version-scoped reviewed upstream fallbacks when a compiled npm package omits its required license text. A runtime package marked `UNDECLARED` fails generation.
 
@@ -639,7 +639,7 @@ Every locked package declares a license.
 | `points-on-path` | `0.2.1` | MIT | No |
 | `polished` | `4.3.1` | MIT | No |
 | `portfinder` | `1.0.38` | MIT | No |
-| `postcss` | `8.5.34` | MIT | No |
+| `postcss` | `8.5.35` | MIT | No |
 | `prismjs` | `1.30.0` | MIT | No |
 | `process` | `0.11.10` | MIT | No |
 | `process-nextick-args` | `2.0.1` | MIT | No |
@@ -884,7 +884,6 @@ Archive SHA-256: `02fe458be20493fbdf43f61ea20610b811ee6c738ab1676c61b9cfcd1a33c8
 | `@tybys/wasm-util` | `0.10.1` | MIT | Yes |
 | `@tybys/wasm-util` | `0.10.3` | MIT | Yes |
 | `@types/cacheable-request` | `6.0.3` | MIT | No |
-| `@types/esrecurse` | `4.3.1` | MIT | No |
 | `@types/fs-extra` | `9.0.13` | MIT | No |
 | `@types/http-cache-semantics` | `4.2.0` | MIT | No |
 | `@types/json-schema` | `7.0.15` | MIT | No |
@@ -1029,7 +1028,7 @@ Archive SHA-256: `02fe458be20493fbdf43f61ea20610b811ee6c738ab1676c61b9cfcd1a33c8
 | `es-to-primitive` | `1.3.0` | MIT | No |
 | `es6-error` | `4.1.1` | MIT | Yes |
 | `escape-string-regexp` | `4.0.0` | MIT | No |
-| `eslint` | `10.16.0` | MIT | No |
+| `eslint` | `10.17.0` | MIT | No |
 | `eslint-config-next` | `16.5.1` | MIT | No |
 | `eslint-import-resolver-node` | `0.3.9` | MIT | No |
 | `eslint-import-resolver-typescript` | `3.10.1` | ISC | No |
@@ -1038,12 +1037,11 @@ Archive SHA-256: `02fe458be20493fbdf43f61ea20610b811ee6c738ab1676c61b9cfcd1a33c8
 | `eslint-plugin-jsx-a11y` | `6.10.2` | MIT | No |
 | `eslint-plugin-react` | `7.37.5` | MIT | No |
 | `eslint-plugin-react-hooks` | `7.1.1` | MIT | No |
-| `eslint-scope` | `9.1.2` | BSD-2-Clause | No |
+| `eslint-scope` | `9.1.3` | BSD-2-Clause | No |
 | `eslint-visitor-keys` | `3.4.3` | Apache-2.0 | No |
 | `eslint-visitor-keys` | `5.0.1` | Apache-2.0 | No |
 | `espree` | `11.2.0` | BSD-2-Clause | No |
 | `esquery` | `1.7.0` | BSD-3-Clause | No |
-| `esrecurse` | `4.3.0` | BSD-2-Clause | No |
 | `estraverse` | `5.3.0` | BSD-2-Clause | No |
 | `esutils` | `2.0.3` | BSD-2-Clause | No |
 | `exponential-backoff` | `3.1.3` | Apache-2.0 | No |
