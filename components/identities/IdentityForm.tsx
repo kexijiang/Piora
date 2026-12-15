@@ -8,7 +8,12 @@ import { IdentityAvatar } from "./IdentityAvatar";
 import { AliIcon } from "../AliIcon";
 import styles from "./IdentityPanel.module.css";
 
-function ModelField({ cwd, model, local, change }: { cwd: string; model?: IdentityModel; local: boolean; change: (value?: IdentityModel) => void }) {
+type ProfileDraft = IdentityDraft & { sessionModel?: true };
+
+function ModelField({ cwd, model, local, sessionModel, change }: {
+  cwd: string; model?: IdentityModel; local: boolean; sessionModel?: true;
+  change: (value?: IdentityModel, sessionModel?: true) => void;
+}) {
   const t = useIdentityText();
   const [list, setList] = useState<ModelCatalogEntry[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -19,13 +24,14 @@ function ModelField({ cwd, model, local, change }: { cwd: string; model?: Identi
     }).catch(() => {}).finally(() => { if (!controller.signal.aborted) setLoaded(true); });
     return () => controller.abort();
   }, [cwd]);
-  const key = model ? JSON.stringify([model.provider, model.modelId]) : "";
+  const key = sessionModel ? "session" : model ? JSON.stringify([model.provider, model.modelId]) : "";
   return <label className={styles.field}>{t("model")}
     <select value={key} onChange={e => {
       const item = list.find(m => JSON.stringify([m.provider, m.id]) === e.target.value);
-      change(item && { provider: item.provider, modelId: item.id });
+      change(item && { provider: item.provider, modelId: item.id }, e.target.value === "session" ? true : undefined);
     }}>
       <option value="">{t(local ? "follow" : "auto")}</option>
+      {local && <option value="session">{t("auto")}</option>}
       {model && !list.some(m => m.provider === model.provider && m.id === model.modelId) && <option value={key}>
         {model.provider} / {model.modelId} {loaded ? "(" + t("unavailable") + ")" : ""}
       </option>}
@@ -37,7 +43,7 @@ function ModelField({ cwd, model, local, change }: { cwd: string; model?: Identi
 }
 
 export function IdentityForm({ draft, set, person, member, cwd, disabledGlobally }: {
-  draft: IdentityDraft; set: (draft: IdentityDraft) => void; person?: Identity; member?: RoomMember; cwd: string; disabledGlobally: boolean;
+  draft: ProfileDraft; set: (draft: ProfileDraft) => void; person?: Identity; member?: RoomMember; cwd: string; disabledGlobally: boolean;
 }) {
   const t = useIdentityText();
   const [advanced, setAdvanced] = useState(!!member || !!draft.model);
@@ -58,7 +64,8 @@ export function IdentityForm({ draft, set, person, member, cwd, disabledGlobally
     </label>
     {!member && <button type="button" className={styles.more} aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}>
       {t("more")}<AliIcon name={advanced ? "chevron-down" : "chevron-right"} size={14}/></button>}
-    {advanced && <ModelField model={draft.model} local={!!member} cwd={cwd} change={model => set({ ...draft, model })}/>}
+    {advanced && <ModelField model={draft.model} local={!!member} sessionModel={draft.sessionModel} cwd={cwd}
+      change={(model, sessionModel) => set({ ...draft, model, sessionModel })}/>}
     {advanced && !member && <label className={styles.switchRow}>
       <span>{t("learning")}<small>{t("learningHint")}</small></span>
       <input type="checkbox" checked={draft.learning !== false} onChange={e => set({ ...draft, learning: e.target.checked })}/>

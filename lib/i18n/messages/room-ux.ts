@@ -1,4 +1,8 @@
 const copy = {
+  contextLimit: ["在成员详情中压缩上下文后重试。模型无法处理时可用本地精简。", "Compact the affected member’s context before retrying. Use local trimming if the model cannot process it."],
+  manageContext: ["查看成员", "View members"],
+  deleteRoom: ["删除群聊", "Delete group"],
+  deleting: ["删除中…", "Deleting…"],
   selectingHandler: ["{count} 位成员正在判断接手人…", "{count} teammates assessing ownership…"],
   routingHandler: ["正在智能分配回复成员…", "Routing message…"],
   stopReplies: ["停止回复", "Stop replies"],
@@ -74,7 +78,7 @@ const copy = {
   goal: ["目标", "Goal"], taskDetails: ["任务详情", "Task details"], noTasks: ["交代一件事情，任务进展会显示在这里。", "Give your team a job to see its progress here."],
   noArtifacts: ["完成的文件、报告和代码变更会汇集在这里。", "Completed files, reports and code changes appear here."],
   noGroups: ["组建团队，一起完成工作", "Build a team and get work done"], start: ["开始团队协作", "Start working together"],
-  startHint: ["直接交代事情，负责人会组织分工；输入 @ 可以指定成员。", "Describe the outcome. Your lead organizes the work, or @mention a teammate."],
+  startHint: ["说说想完成的事，或点击下方成员指定谁来回答。", "Describe the outcome. Your lead organizes the work, or @mention a teammate."],
   you: ["你", "You"], reply: ["回复", "Reply"], replying: ["回复 {name}", "Replying to {name}"], viewThread: ["{count} 条回复", "{count} replies"], thread: ["话题", "Thread"],
   syncGroup: ["同步到群聊", "Share with group"], viewSource: ["查看来源", "View source"], copy: ["复制", "Copy"],
   question: ["需要你的回答", "Your answer is needed"], answer: ["回复这个问题", "Reply to this question"], relatedTask: ["关联任务", "Related task"],

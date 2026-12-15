@@ -24,6 +24,8 @@ export function identityBadge({ id, name, tone, specialty, archived }: Identity)
   return { id, name, tone, specialty: specialty.slice(0, 150), archived };
 }
 export interface IdentityOverrides {
+  /** An explicit session choice differs from following the shared agent profile. */
+  sessionModel?: true;
   name?: string;
   specialty?: string;
   model?: IdentityModel;

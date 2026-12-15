@@ -9,7 +9,7 @@ export function identityLink(person: Identity, overrides: IdentityOverrides = {}
   return { id: person.id, tone: person.tone, revision: person.revision, overrides };
 }
 export function effectiveProfile(person: Identity, overrides: IdentityOverrides = {}, base?: TeamAgentProfile) {
-  const model = overrides.model ?? person.model;
+  const model = overrides.sessionModel ? undefined : overrides.model ?? person.model;
   const name = overrides.name || person.name;
   const roleDescription = [person.specialty, overrides.specialty].filter(Boolean).join("\n");
   return validateTeamAgentProfile({

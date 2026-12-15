@@ -36,10 +36,11 @@ interface Props {
 type Pickable = Identity | (IdentityDraft & { starter: string });
 const blank = (): IdentityDraft => ({ name: "", specialty: "", tone: "ocean", learning: true });
 
-function draftOf(person?: Identity, member?: RoomMember): IdentityDraft {
+type ProfileDraft = IdentityDraft & { sessionModel?: true };
+function draftOf(person?: Identity, member?: RoomMember): ProfileDraft {
   if (member?.identity) {
     const o = member.identity.overrides;
-    return { name: o.name ?? "", specialty: o.specialty ?? "", model: o.model, tone: member.identity.tone };
+    return { name: o.name ?? "", specialty: o.specialty ?? "", model: o.model, sessionModel: o.sessionModel, tone: member.identity.tone };
   }
   if (person) return { name: person.name, specialty: person.specialty, tone: person.tone, model: person.model, learning: person.learning, autonomous: person.autonomous };
   return blank();
@@ -75,7 +76,7 @@ export function IdentityPanel({ mode, cwd: initial, room, member, directSession,
   const [query, setQuery] = useState("");
   const [archived, setArchived] = useState(false);
   const [group, setGroup] = useState(mode !== "directory");
-  const [draft, setDraft] = useState<IdentityDraft | null>(() => member ? draftOf(undefined, member) : null);
+  const [draft, setDraft] = useState<ProfileDraft | null>(() => member ? draftOf(undefined, member) : null);
   const [editorId, setEditorId] = useState<string | undefined>(member?.identity?.id ?? directId);
   const [tab, setTab] = useState<"profile" | "memory" | "scheduled">(showMemory ? "memory" : "profile");
   const [archiveConfirm, setArchiveConfirm] = useState(false);
@@ -207,7 +208,7 @@ export function IdentityPanel({ mode, cwd: initial, room, member, directSession,
       if (member && room) {
         const { room: updated } = await identityAction("override", {
           roomId: room.id, actor, memberId: member.memberId, revision: member.profile.revision,
-          overrides: { name: draft.name, specialty: draft.specialty, model: draft.model },
+          overrides: { name: draft.name, specialty: draft.specialty, model: draft.model, sessionModel: draft.sessionModel },
         });
         onRoom(updated); close(); return;
       }
@@ -260,9 +261,13 @@ export function IdentityPanel({ mode, cwd: initial, room, member, directSession,
   }
   const hasBack = !directId && !member && (draft || archived || (group && mode === "directory"));
   const list = !directId && !draft && !loadFailed;
+  const roster = group && list ? selected.flatMap(key => {
+    const item = [...active, ...suggested].find(person => identityKey(person) === key);
+    return item ? [{ item, key }] : [];
+  }) : [];
   return createPortal(<>
     <div className={styles.shade} onMouseDown={e => { if (e.target === e.currentTarget && !busy) back(); }}>
-      <section ref={dialog} className={styles.panel} role="dialog" aria-modal="true" aria-label={title}>
+      <section ref={dialog} className={styles.panel} data-group={group && list} role="dialog" aria-modal="true" aria-label={title}>
         <header className={styles.head}>
           {hasBack && <button type="button" className={styles.icon} onClick={back} aria-label={t("back")} disabled={busy}><AliIcon name="arrowleft" size={18}/></button>}
           {member && <IdentityAvatar tone={member.identity?.tone ?? "ocean"} size={32}/>}
@@ -279,6 +284,12 @@ export function IdentityPanel({ mode, cwd: initial, room, member, directSession,
           </label>
           {!archived && <button type="button" className={styles.link} disabled={busy || loading || (group && selected.length >= limit)}
             onClick={() => openProfile()}><AliIcon name="plus" size={17}/>{t("add")}</button>}
+        </div>}
+        {roster.length > 0 && <div className={styles.roster} role="group" aria-label={t("selected")}>
+          {roster.map(({ item, key }) => <button key={key} type="button" disabled={busy} onClick={() => select(key)}
+            aria-label={zh ? `取消选择 ${item.name}` : `Deselect ${item.name}`}>
+            <IdentityAvatar tone={item.tone} size={22} /><span>{item.name}</span><AliIcon name="close" size={12} />
+          </button>)}
         </div>}
         {person && draft && <div className={styles.tabs}>
           <button type="button" aria-pressed={tab === "profile"} onClick={() => setTab("profile")}>{t("personal")}</button>

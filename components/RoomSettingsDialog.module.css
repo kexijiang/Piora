@@ -16,7 +16,7 @@
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--border-soft);
-  border-radius: var(--radius-panel);
+  border-radius: 24px;
   background: var(--dialog-background);
   border-color: var(--floating-border);
   -webkit-backdrop-filter: var(--floating-filter);
@@ -26,11 +26,12 @@
 
 .header {
   display: flex;
-  min-height: 64px;
+  min-height: 76px;
   align-items: center;
   justify-content: space-between;
-  padding: 0 18px 0 22px;
-  border-bottom: 1px solid var(--border);
+  padding: 6px 23px 6px 28px;
+  gap: 12px;
+  color: var(--text);
 }
 
 .header h2,
@@ -42,25 +43,27 @@
   margin: 0;
 }
 
-.header h2 { font-size: var(--text-base); font-weight: 620; }
-.header p { margin-top: 2px; color: var(--text-muted); font-size: var(--text-xs); }
-.header > button { display: grid; width: 32px; height: 32px; place-items: center; border: 0; border-radius: var(--radius-control); color: var(--text-muted); background: transparent; }
+.header h2 { font-size: var(--text-xl); font-weight: 620; letter-spacing: -.02em; }
+.header > div { min-width: 0; }
+.header p { margin-top: 3px; color: var(--text-muted); font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.header > button { display: grid; width: 30px; height: 30px; place-items: center; flex: none; border: 0; border-radius: 50%; color: var(--text-muted); background: var(--surface-muted); }
 .header > button:hover { background: var(--bg-hover); color: var(--text); }
 
 .body { display: flex; min-height: 0; flex: 1; }
-.nav { display: flex; width: 176px; flex: 0 0 176px; flex-direction: column; gap: 3px; padding: 14px 10px; border-right: 1px solid var(--border); background: var(--bg-panel); }
-.nav button { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border: 0; border-radius: var(--radius-control); color: var(--text-muted); background: transparent; font-size: var(--text-sm); text-align: left; }
+.nav { display: flex; width: 176px; flex: 0 0 176px; flex-direction: column; gap: 4px; padding: 12px; margin: 0 0 20px 18px; border-radius: 17px; background: var(--surface-muted); }
+.nav button { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 0; border-radius: 11px; color: var(--text-muted); background: transparent; font-size: var(--text-sm); text-align: left; cursor: pointer; }
 .nav button:hover { color: var(--text); background: var(--bg-hover); }
-.nav button.active { color: var(--text); background: var(--bg-selected); font-weight: 560; }
-.content { position: relative; min-width: 0; flex: 1; overflow: auto; }
-.page { display: flex; max-width: 680px; flex-direction: column; gap: 18px; padding: 28px 32px 80px; }
-.pageHeading { padding-bottom: 4px; }
-.pageHeading h3 { font-size: calc(var(--text-base) * 1.08); font-weight: 620; }
+.nav button.active { color: var(--text); background: var(--bg); box-shadow: 0 1px 4px #0001; font-weight: 560; }
+.nav button.active svg { color: var(--accent); }
+.content { position: relative; min-width: 0; flex: 1; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.page { display: flex; max-width: 720px; margin: 0 auto; flex-direction: column; gap: 20px; padding: 8px 32px 36px; }
+.pageHeading { padding-bottom: 2px; }
+.pageHeading h3 { font-size: var(--text-lg); font-weight: 610; }
 .pageHeading p, .addAgent p { margin-top: 5px; color: var(--text-muted); font-size: var(--text-sm); line-height: 1.5; }
 
 .field { display: flex; min-width: 0; flex-direction: column; gap: 7px; color: var(--text-muted); font-size: var(--text-xs); }
 .field > span { color: var(--text); font-weight: 560; }
-.field input, .field textarea, .field select { width: 100%; min-width: 0; padding: 9px 10px; border: 1px solid var(--border); border-radius: var(--radius-control); outline: 0; color: var(--text); background: var(--bg-panel); font: inherit; font-size: var(--text-sm); }
+.field input, .field textarea, .field select { width: 100%; min-width: 0; padding: 11px 12px; border: 1px solid var(--border); border-radius: 11px; outline: 0; color: var(--text); background: var(--bg-panel); font: inherit; font-size: var(--text-sm); }
 .field textarea { resize: vertical; line-height: 1.5; }
 .field input:disabled { color: var(--text-dim); background: var(--bg-hover); }
 .field small { color: var(--text-dim); line-height: 1.45; }
@@ -87,10 +90,11 @@
 .auditList > p { margin: 0; color: var(--text-dim); font-size: var(--text-xs); }
 .auditList > div { display: flex; gap: 16px; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 72%, transparent); color: var(--text-muted); font-size: var(--text-xs); }
 .auditList time { flex: 0 0 auto; color: var(--text-dim); }
-.actions, .cardActions { display: flex; justify-content: flex-end; gap: 8px; }
-.actions button, .cardActions button { min-height: var(--control-height); padding: 0 13px; border: 1px solid var(--border); border-radius: var(--radius-control); color: var(--text); background: var(--bg-panel); }
-.actions button:hover, .cardActions button:hover { background: var(--bg-hover); }
-.actions button.primary, .cardActions button.primary { border-color: var(--text); color: var(--btn-primary-fg); background: var(--btn-primary-bg); }
+.actions, .cardActions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; flex-wrap: wrap; }
+.actions button, .cardActions button { min-height: 34px; padding: 6px 13px; border: 0; border-radius: 10px; color: var(--text); background: var(--surface-muted); font-size: var(--text-sm); display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.actions button:hover:not(:disabled), .cardActions button:hover:not(:disabled) { background: var(--bg-hover); }
+.actions button.primary, .cardActions button.primary { color: var(--btn-primary-fg); background: var(--accent); font-weight: 550; }
+.actions button.primary:hover:not(:disabled), .cardActions button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 91%, black); }
 .actions button:disabled, .cardActions button:disabled { opacity: .45; }
 
 .dangerZone {
@@ -98,31 +102,46 @@
   align-items: center;
   justify-content: space-between;
   gap: 18px;
-  margin-top: 8px;
-  padding: 16px;
-  border: 1px solid color-mix(in srgb, #d33 34%, var(--border));
-  border-radius: var(--radius-control);
-  background: color-mix(in srgb, #d33 4%, var(--bg-panel));
+  margin-top: 4px;
+  padding: 16px 0;
+  border-top: 1px solid var(--border);
 }
 
 .dangerZone h4,
 .dangerZone p { margin: 0; }
 .dangerZone h4 { color: var(--text); font-size: var(--text-sm); }
 .dangerZone p { margin-top: 4px; color: var(--text-muted); font-size: var(--text-xs); line-height: 1.45; }
-.dangerZone button { flex: 0 0 auto; min-height: var(--control-height); padding: 0 13px; border: 1px solid color-mix(in srgb, #d33 70%, var(--border)); border-radius: var(--radius-control); color: #c33; background: var(--bg); font-weight: 560; }
-.dangerZone button:hover:not(:disabled) { color: #fff; background: #c33; }
+.dangerZone button, .cardActions button.remove { flex: 0 0 auto; min-height: 34px; padding: 6px 13px; border: 0; border-radius: 10px; color: color-mix(in srgb, var(--status-failed) 84%, var(--text)); background: color-mix(in srgb, currentColor 8%, transparent); font-weight: 530; }
+.dangerZone button:hover:not(:disabled), .cardActions button.remove:hover:not(:disabled) { background: color-mix(in srgb, currentColor 15%, transparent); }
+.cardActions button.remove { margin-right: auto; order: -1; }
 .dangerZone button:disabled { opacity: .45; }
 
 .agentList { display: flex; flex-direction: column; gap: 12px; }
-.agentCard, .addAgent { padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--bg-panel); }
-.agentIdentity { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
-.agentIdentity > span { display: grid; width: 34px; height: 34px; flex: 0 0 34px; place-items: center; border-radius: var(--radius-control); color: var(--text); background: var(--bg-selected); font-weight: 650; }
+.agentCard, .addAgent { padding: 20px; border-radius: 17px; background: var(--surface-muted); }
+.agentCard > summary { display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; color: var(--text-muted); }
+.agentCard > summary::-webkit-details-marker { display: none; }
+.agentCard[open] > summary { margin-bottom: 16px; }
+.agentCard[open] > summary > svg { transform: rotate(90deg); }
+.agentIdentity { display: flex; align-items: center; flex: 1; min-width: 0; gap: 11px; color: var(--text); }
+.agentIdentity strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agentIdentity > div { display: flex; min-width: 0; flex-direction: column; }
-.agentIdentity strong { font-size: var(--text-sm); }
-.agentIdentity small { overflow: hidden; color: var(--text-dim); font-size: var(--text-xs); text-overflow: ellipsis; white-space: nowrap; }
+.agentIdentity strong { font-size: var(--text-md); font-weight: 580; }
+.agentIdentity small { overflow: hidden; color: var(--text-muted); font-size: var(--text-xs); text-overflow: ellipsis; white-space: nowrap; margin-top: 3px; }
 .agentGrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 13px; }
 .agentGrid .full { grid-column: 1 / -1; }
 .cardActions { margin-top: 14px; }
+.agentHeading, .memberTools { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.memberTools { padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.memberTools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  padding-block: 5px;
+}
+.memberTools button:hover:not(:disabled) { color: var(--accent); }
+.agentHeading .actions button { color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .addAgent { display: flex; flex-direction: column; gap: 14px; border-style: dashed; }
 .addAgent h4 { font-size: var(--text-sm); }
 .advancedAdd { border-top: 1px solid color-mix(in srgb, var(--border) 72%, transparent); color: var(--text-muted); font-size: var(--text-xs); }
@@ -146,8 +165,10 @@
   .backdrop { padding: 0; }
   .dialog { width: 100vw; height: 100dvh; border: 1px solid var(--border-soft); border-radius: 0; }
   .body { flex-direction: column; }
-  .nav { width: auto; flex: 0 0 auto; flex-direction: row; overflow-x: auto; padding: 8px 10px; border-right: 0; border-bottom: 1px solid var(--border); }
-  .nav button { flex: 0 0 auto; }
+  .nav { width: auto; flex: 0 0 auto; flex-direction: row; overflow-x: auto; margin: 0 14px; padding: 4px; border-radius: 13px; }
+  .nav button { flex: 1 0 auto; justify-content: center; padding: 9px 8px; gap: 5px; border-radius: 10px; }
+  .agentCard, .addAgent { padding: 14px; }
+  .header { min-height: 68px; padding: 6px 16px; }
   .page { padding: 22px 18px 72px; }
   .agentGrid, .roleGuide { grid-template-columns: 1fr; }
   .agentGrid .full { grid-column: auto; }
@@ -155,38 +176,15 @@
   .dangerZone button { align-self: flex-start; }
 }
 
-/* Settings are grouped by elevation and whitespace instead of nested boxes. */
-.dialog,
-.header,
-.nav,
-.field input,
-.field textarea,
-.field select,
-.aiFieldHeading > button,
-.aiPreview,
-.aiPreviewActions button,
-.pathField button,
-.metadata,
-.auditList > div,
-.actions button,
-.cardActions button,
-.dangerZone,
-.dangerZone button,
-.agentCard,
-.addAgent,
-.roleGuide { border: 0; }
-
-.dialog { border: 1px solid var(--floating-border); box-shadow: var(--floating-shadow); }
-
-.metadata,
-.aiPreview,
-.agentCard,
-.addAgent,
-.roleGuide { background: var(--surface-muted); box-shadow: var(--shadow-surface); }
-
-.field input,
-.field textarea,
-.field select,
-.pathField button,
-.actions button,
-.cardActions button { background: var(--surface-muted); }
+.dialog :is(input, select, textarea, button, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dialog button:enabled { cursor: pointer; }
+.metadata, .aiPreview, .roleGuide { border: 0; border-radius: 14px; background: var(--surface-muted); }
+.field input, .field textarea, .field select { background: var(--surface-muted); border: 0; }
+:is(.agentCard, .addAgent, .roleGuide) :is(.field input, .field textarea, .field select, .cardActions button:not(.primary, .remove), .actions button:not(.primary)) { background: var(--bg); }
+@media (max-width: 430px) {
+  .nav button svg { display: none; }
+  .page { padding-inline: 14px; }
+  .cardActions { gap: 6px; }
+  .cardActions button { padding-inline: 9px; }
+  .cardActions button.remove { padding-inline: 9px; }
+}

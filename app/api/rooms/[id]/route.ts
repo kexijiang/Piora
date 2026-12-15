@@ -42,6 +42,8 @@ import type { SessionInfo } from "@/lib/types";
 import { resolveProject } from "@/lib/worktree";
 import { requireRoomMemberBySession } from "@/lib/team-agent-api";
 import { teamApiError } from "@/lib/team-api";
+import { isTeamError, TeamError } from "@/lib/team-errors";
+import { changeMemberModel } from "@/lib/rooms/member-model";
 
 function isolatedRoom(room: ReturnType<typeof getRoom>) {
   return ensureRoomSessionIsolation(room.id);
@@ -64,6 +66,7 @@ function requireCoordinator(roomId: string, sessionId: string): void {
 }
 
 function errorResponse(error: unknown) {
+  if (isTeamError(error)) return teamApiError(error);
   const message = error instanceof Error ? error.message : String(error);
   const status = /only the room coordinator|not a member|coordinator-managed/i.test(message)
     ? 403
@@ -124,6 +127,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       sessionId?: string;
       targetSessionId?: string;
       memberId?: string;
+      expectedRevision?: number;
+      modelPolicy?: unknown;
       sessionName?: string;
       instructions?: string;
       cwd?: string;
@@ -201,6 +206,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       requireCoordinator(id, body.sessionId);
       const current = getRoom(id).members.find((member) => member.memberId === body.memberId);
       if (!current) return NextResponse.json({ error: "Collaboration Agent was not found." }, { status: 404 });
+      if (body.modelPolicy !== undefined) {
+        if ([body.sessionName, body.role, body.instructions, body.targetSessionId].some(value => value !== undefined)) {
+          throw new TeamError("TEAM_INVALID_INPUT", "请单独保存模型更改。");
+        }
+        const room = await changeMemberModel({
+          roomId: id, actor: body.sessionId, memberId: body.memberId, expectedRevision: body.expectedRevision ?? current.profile.revision,
+        }, body.modelPolicy);
+        return NextResponse.json({ room });
+      }
       const targetSessionId = body.targetSessionId ?? current.sessionId;
       const session = await resolveBinding(targetSessionId);
       const project = await resolveProject(session.cwd);

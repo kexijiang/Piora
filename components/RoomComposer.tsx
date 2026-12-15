@@ -11,10 +11,12 @@ import { matchesSendShortcut, isPlainEnter } from "@/lib/send-shortcut";
 import type { CollaborationRoom, RoomMember, RoomMessage, RoomSubmission } from "@/lib/room-types";
 import type { RoomSubmissionInput } from "@/lib/room-submissions";
 import { useSendShortcut } from "@/hooks/useSendShortcut";
+import { isRoomContextLimit } from "@/lib/rooms/context-errors";
 import { useI18n } from "@/hooks/useI18n";
 import { AliIcon } from "./AliIcon";
 import { RoomAvatar } from "./RoomUi";
 import { RoomSendHint } from "./room-team/RoomSendHint";
+import { insertComposerNewline } from "./chat-input/insert-composer-newline";
 import styles from "./RoomWorkspace.module.css";
 
 export interface RoomComposerHandle {
@@ -221,9 +223,9 @@ function RoomComposerPopovers({
   return null;
 }
 
-export function RoomComposer({ room, actorSessionId, submissions, checkingSubmissions = false, canStop = false, stopping = false, onStop, onSubmit, handleRef }: {
+export function RoomComposer({ room, actorSessionId, submissions, checkingSubmissions = false, canStop = false, stopping = false, onStop, onManageContext, onSubmit, handleRef }: {
   room: CollaborationRoom; actorSessionId: string; submissions: RoomSubmission[]; checkingSubmissions?: boolean;
-  canStop?: boolean; stopping?: boolean; onStop?: () => void;
+  canStop?: boolean; stopping?: boolean; onStop?: () => void; onManageContext?: () => void;
   onSubmit: (input: RoomSubmissionInput) => Promise<RoomSubmission>; handleRef?: Ref<RoomComposerHandle>;
 }) {
   const { t } = useI18n();
@@ -497,12 +499,9 @@ export function RoomComposer({ room, actorSessionId, submissions, checkingSubmis
     if (handleMenuKeyDown(event)) return;
     if (matchesSendShortcut(event, newlineShortcut)) {
       event.preventDefault();
-      const element = event.currentTarget;
-      const start = element.selectionStart;
-      const value = element.value.slice(0, start) + "\n" + element.value.slice(element.selectionEnd);
+      const { value, caret } = insertComposerNewline(event.currentTarget);
       commit({ ...current.current, value, roomInput: { ...roomInput, mentions: adjustRoomMentions(current.current.value, value, roomInput.mentions) } });
-      syncQuery(value, start + 1);
-      window.requestAnimationFrame(() => element.setSelectionRange(start + 1, start + 1));
+      syncQuery(value, caret);
       return;
     }
     if (matchesSendShortcut(event, shortcut)) { event.preventDefault(); if (!event.repeat) void send(); return; }
@@ -518,6 +517,11 @@ export function RoomComposer({ room, actorSessionId, submissions, checkingSubmis
   const busy = sendingId !== null;
   const actionDisabled = busy || dismissing;
   return <div className={`${styles.composerWrap} room-workspace-composer`}>
+    {onManageContext && (isRoomContextLimit(error ?? "") || recoverable.some(item => isRoomContextLimit(receipts.get(item.id)?.error ?? ""))) &&
+      <div className={styles.contextAlert} role="status">
+        <span>{t("roomUx.contextLimit")}</span>
+        <button type="button" className={styles.textButton} onClick={onManageContext}>{t("roomUx.manageContext")}</button>
+      </div>}
     <RoomRecoveryBanner
       recoverable={recoverable}
       actorSessionId={actorSessionId}

@@ -60,6 +60,23 @@ async function verifyModelProviderChoices(page, trigger, locale) {
   await beta.press("ArrowLeft");
   assert.equal(await beta.getAttribute("aria-expanded"), "false");
 
+  await search.fill("maas-");
+  assert.equal(await choices.count(), 20);
+  assert.equal(await choices.first().innerText(), "Gateway alias", "user-facing names are preserved");
+  const last = choices.last();
+  await last.scrollIntoViewIfNeeded();
+  assert.equal(await last.innerText(), "glm-5.4-deployment-20");
+  assert.equal(await last.getAttribute("title"), "maas-glm-5.4-deployment-20-codeagent");
+  const view = panel.locator(".model-settings-subview");
+  const bounds = await view.boundingBox();
+  const lastBounds = await last.boundingBox();
+  assert.ok(lastBounds.y >= bounds.y && lastBounds.y + lastBounds.height <= bounds.y + bounds.height + 1);
+  assert.equal(await view.evaluate(el => getComputedStyle(el).scrollbarGutter), "stable");
+  if (process.env.PIORA_MODEL_SCREENSHOT_DIR) {
+    await mkdir(process.env.PIORA_MODEL_SCREENSHOT_DIR, { recursive: true });
+    await panel.screenshot({ path: path.join(process.env.PIORA_MODEL_SCREENSHOT_DIR, "picker-" + locale + ".png") });
+  }
+
   await search.fill("BETA-CHANNEL");
   assert.equal(await choices.count(), 16, "searching a collapsed provider displays all its matching models");
   await search.fill("Beacon 7");
@@ -90,6 +107,55 @@ async function verifyModelProviderChoices(page, trigger, locale) {
   await trigger.getByText("Beacon 7", { exact: true }).waitFor();
 }
 
+async function verifyNewlineScroll(page, editor) {
+  const text = Array.from({ length: 32 }, (_, index) => "line " + index).join("\n");
+  const afterPaint = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await editor.fill("");
+  // Exercise the paste handler and insert its default plain-text payload
+  // without accessing the host clipboard in developer or CI sessions.
+  assert.equal(await editor.evaluate((element, text) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", text);
+    return element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  }, text), true);
+  await page.keyboard.insertText(text);
+  await afterPaint();
+  const state = () => editor.evaluate(element => ({
+    height: element.clientHeight, scroll: element.scrollTop, total: element.scrollHeight,
+    start: element.selectionStart, end: element.selectionEnd,
+  }));
+  const pasted = await state();
+  assert.ok(pasted.total > pasted.height && pasted.start === text.length);
+  for (let i = 1; i <= 2; i++) {
+    await editor.press("Control+Enter");
+    await afterPaint();
+    assert.equal(await editor.inputValue(), text + "\n".repeat(i));
+    const current = await state();
+    assert.equal(current.start, text.length + i);
+    assert.ok(current.total - current.height - current.scroll <= 1, "new last line is visible " + JSON.stringify(current));
+  }
+  await page.keyboard.insertText("end");
+  await afterPaint();
+  assert.ok((await editor.inputValue()).endsWith("\n\nend"));
+  const middle = text.indexOf("line 20");
+  await editor.evaluate((el, at) => { el.setSelectionRange(at, at + 7); el.scrollTop = 0; }, middle);
+  await editor.press("Control+Enter");
+  await afterPaint();
+  const current = await state();
+  assert.equal(current.start, middle + 1);
+  assert.equal(current.end, current.start);
+  assert.equal(await editor.inputValue(), text.replace("line 20", "\n") + "\n\nend");
+  const visible = await editor.evaluate(el => {
+    const style = getComputedStyle(el);
+    const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+    const line = (el.scrollHeight - padding) / el.value.split("\n").length;
+    const bottom = 22 * line + parseFloat(style.paddingTop);
+    return bottom <= el.scrollTop + el.clientHeight + 1 && bottom - line >= el.scrollTop - 1;
+  });
+  assert.ok(visible, "the replaced line is visible without jumping to the end " + JSON.stringify(current));
+  await editor.fill("");
+}
+
 test("composer shrinks within a wide window and keeps menus and actions usable", { timeout: 180000 }, async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "piora-composer-layout-"));
   let browser;
@@ -117,7 +183,11 @@ import {createChatCommandCatalog} from "@/lib/chat-command-input";
 const catalog=createChatCommandCatalog([{name:"workflow",source:"extension",description:"Start a workflow and continue until complete"}]);
 const record={commandId:"sample-command",idempotencyKey:"sample",targetSessionId:"sample",acceptedAt:1792483200000,status:"completed",operation:{version:1,rawText:"/name 项目检查",catalogRevision:catalog.revision,command:catalog.commands.find(c=>c.name==="name"),arguments:"项目检查",phase:"settling",steps:[{id:"command",kind:"command",status:"completed",startedAt:1792483200000,completedAt:1792483200200}],result:{title:"chatCommands.renameCompleted",rename:{before:"新会话",after:"项目检查"}}}};
 const fixtureModels=[{provider:"deepseek",id:"deepseek-v4.1-flash",name:"DeepSeek V4.1 Flash Very Long Model Name",isDefault:true},
-  ...[["alpha-channel","Atlas"],["beta-channel","Beacon"]].flatMap(([provider,name])=>Array.from({length:16},(_,i)=>({provider,id:"fixture-"+(i+1),name:name+" "+(i+1)})))];
+  ...[["alpha-channel","Atlas"],["beta-channel","Beacon"]].flatMap(([provider,name])=>Array.from({length:16},(_,i)=>({provider,id:"fixture-"+(i+1),name:name+" "+(i+1)}))),
+  ...Array.from({length:20},(_,i)=>{
+    const id="maas-glm-5.4-deployment-"+(i+1)+"-codeagent";
+    return {provider:"gateway",id,name:i===0?"Gateway alias":id};
+  })];
 function ResizableLauncher(){
   const panelRef=useRef(null),widthRef=useRef(820);
   const resize=useResizablePanel({ariaLabel:"Resize new chat",cssVariable:"--chat-column-width",defaultWidth:820,getCurrentWidth:()=>panelRef.current?.querySelector(".chat-column")?.getBoundingClientRect().width??820,getMaxWidth:()=>panelRef.current?.clientWidth-48,growthDirection:"left",dragScale:2,followDefaultWidth:true,proportional:true,minWidth:240,maxWidth:2000,panelRef,widthRef,storageKey:"fixture-chat-width"});
@@ -536,6 +606,14 @@ createRoot(document.getElementById("root")).render(<App/>);`);
       await editor.press('Shift+Enter');
       assert.equal(await page.evaluate(() => window.queuedInputs.length), queuedCount);
       assert.ok((await editor.inputValue()).includes('\n'));
+      if (locale === "zh-CN") {
+        await recorder("newline").click();
+        await recorder("newline").press("Control+Enter");
+        for (const input of [editor, page.locator("#room textarea")]) await verifyNewlineScroll(page, input);
+        assert.equal(await page.evaluate(() => window.queuedInputs.length), queuedCount);
+        await recorder("newline").click();
+        await recorder("newline").press("Shift+Enter");
+      }
       // Sending and newline remain independently configurable and reject conflicts.
       await recorder('send').click();
       await recorder('send').press('Shift+Enter');

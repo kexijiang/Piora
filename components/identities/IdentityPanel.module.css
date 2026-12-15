@@ -75,6 +75,27 @@
 .panel .tools .link:hover { background: color-mix(in srgb, var(--blue) 14%, var(--paper)); }
 .body { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--pad) 15px; scrollbar-width: thin; }
 .body:has(.notes) { min-height: min(300px, 45dvh); }
+.panel[data-group=true] { --blue: var(--accent); width: min(558px, 100%); }
+.panel[data-group=true] .primary:enabled { color: var(--btn-primary-fg); background: var(--accent); }
+.panel[data-group=true] .primary:hover:enabled { background: color-mix(in srgb, var(--accent) 90%, black); }
+.roster {
+  display: flex;
+  gap: 7px;
+  flex: none;
+  padding: 10px var(--pad) 3px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.panel .roster button {
+  padding: 4px 8px 4px 5px;
+  background: var(--tint);
+  font-size: var(--text-sm);
+  color: var(--ink);
+  border-radius: 11px;
+}
+.roster button > span { max-width: 9em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.roster button > svg:last-child { color: var(--muted); }
+@media (max-height: 490px) { .roster { display: none; } }
 .block { margin-top: 21px; }
 .caption { justify-content: space-between; flex-wrap: wrap; gap: 3px; color: var(--muted); margin-bottom: 5px; }
 .caption h3 { font-size: 0.929rem; font-weight: 600; }

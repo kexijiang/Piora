@@ -8,6 +8,7 @@ import { disposeManagedTeamAgentSession } from "@/lib/team-agent-provisioner";
 import { teamApiError } from "@/lib/team-api";
 import { removeRoomMember, updateRoomAgentProfile } from "@/lib/room-store";
 import { TeamError } from "@/lib/team-errors";
+import { changeMemberModel, validateMemberModel } from "@/lib/rooms/member-model";
 import type { TeamAgentProfile } from "@/lib/team-types";
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string; memberId: string }> }) {
@@ -27,7 +28,20 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       const project = await resolveProject(session.cwd);
       binding = { sessionId: session.id, cwd: session.cwd, projectRoot: project.projectRoot, worktreeBranch: project.isWorktree ? project.branch ?? undefined : undefined };
     }
-    updateRoomAgentProfile(id, member.binding.sessionId, memberId, body.expectedRevision as number, body.patch as Partial<TeamAgentProfile>, binding);
+    const patch = body.patch as Partial<TeamAgentProfile>;
+    if (patch.modelPolicy !== undefined) {
+      if (!binding && Object.keys(patch).length === 1) {
+        const room = await changeMemberModel({
+          roomId: id, actor: member.binding.sessionId, memberId, expectedRevision: body.expectedRevision,
+        }, patch.modelPolicy);
+        return Response.json({ room, agent: room.members.find(candidate => candidate.memberId === memberId) });
+      }
+      if (JSON.stringify(patch.modelPolicy) !== JSON.stringify(current?.profile.modelPolicy)) {
+        if (current?.identity) throw new TeamError("TEAM_INVALID_INPUT", "请在成员详情中单独更改智能体模型。");
+        patch.modelPolicy = await validateMemberModel(patch.modelPolicy, binding?.cwd ?? current?.binding.cwd ?? currentRoom.projectRoot);
+      }
+    }
+    updateRoomAgentProfile(id, member.binding.sessionId, memberId, body.expectedRevision as number, patch, binding);
     const room = ensureRoomSessionIsolation(id);
     return Response.json({ room, agent: room.members.find((candidate) => candidate.memberId === memberId) });
   } catch (error) { return teamApiError(error); }

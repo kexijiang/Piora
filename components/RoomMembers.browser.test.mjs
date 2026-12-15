@@ -15,7 +15,7 @@ test("group creation and member settings use custom identities without required 
   let browser;
   try {
     await writeFile(path.join(directory, "loader.cjs"), `const ts=require(${JSON.stringify(require.resolve("typescript"))});module.exports=s=>ts.transpileModule(s,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText`);
-    await writeFile(path.join(directory, "css.cjs"), `module.exports=s=>"export default "+JSON.stringify(Object.fromEntries([...s.matchAll(/\\.([a-zA-Z][\\w-]*)/g)].map(m=>[m[1],m[1]])))`);
+    await writeFile(path.join(directory, "css.cjs"), `module.exports=function(s){const prefix=require("node:path").basename(this.resourcePath).split(".")[0]+"_";return "export default "+JSON.stringify(Object.fromEntries([...s.matchAll(/\\.([a-zA-Z][\\w-]*)/g)].map(m=>[m[1],prefix+m[1]])))}`);
     await writeFile(path.join(directory, "entry.tsx"), `
 import {useState} from "react";
 import {createRoot} from "react-dom/client";
@@ -46,9 +46,15 @@ createRoot(document.getElementById("root")).render(<App/>);`);
       module: { rules: [{ test: /\.tsx?$/, exclude: /node_modules/, use: path.join(directory, "loader.cjs") }, { test: /\.css$/, use: path.join(directory, "css.cjs") }] },
     });
     await new Promise((resolve, reject) => compiler.run((error, stats) => compiler.close(() => error || stats.hasErrors() ? reject(error || new Error(stats.toString({ all: false, errors: true }))) : resolve())));
-    const css = (await readFile(path.join(repo, "app/globals.css"), "utf8")).replace(/^@import.*$/gm, "")
-      + await readFile(path.join(repo, "components/RoomSidebarSection.module.css"), "utf8")
-      + await readFile(path.join(repo, "components/RoomSettingsDialog.module.css"), "utf8");
+    const sheet = async file => {
+      const prefix = path.basename(file) + "_";
+      return (await readFile(path.join(repo, "components/" + file + ".module.css"), "utf8"))
+        .replace(/\.([a-zA-Z][\w-]*)/g, "." + prefix + "$1").replace(/:global\(([^)]+)\)/gu, "$1");
+    };
+    const css = await readFile(path.join(repo, "node_modules/tailwindcss/preflight.css"), "utf8")
+      + (await readFile(path.join(repo, "app/globals.css"), "utf8")).replace(/^@import.*$/gm, "")
+      + await sheet("RoomSidebarSection") + await sheet("RoomSettingsDialog")
+      + await sheet("identities/IdentityPanel") + await sheet("RoomWorkspace");
     browser = await chromium.launch({ channel: process.platform === "win32" ? "msedge" : "chromium", headless: true });
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     const errors = [];
@@ -61,17 +67,60 @@ createRoot(document.getElementById("root")).render(<App/>);`);
     await page.goto("https://room-members.test/");
     await page.getByRole("button", { name: "群聊", exact: true }).hover();
     await page.getByRole("button", { name: "新建群聊", exact: true }).click();
+    const snapshot = async name => {
+      if (process.env.PIORA_ROOM_SNAPSHOTS) await page.getByRole("dialog").screenshot({ path: path.join(process.env.PIORA_ROOM_SNAPSHOTS, name + ".png") });
+    };
+    const pick = page.getByRole("button", { name: /^阿码/ });
+    await pick.click();
+    assert.equal(await pick.getAttribute("aria-pressed"), "true");
+    await snapshot("choose");
+    await page.getByRole("searchbox").fill("x-not-present");
+    await page.getByRole("button", { name: "取消选择 阿码" }).click();
+    await page.getByRole("searchbox").fill("");
+    assert.equal(await pick.getAttribute("aria-pressed"), "false");
     await page.getByRole("button", { name: "高级建群", exact: true }).click();
     assert.equal(await page.getByRole("button", { name: /自由群聊/ }).getAttribute("aria-pressed"), "true");
     assert.equal(await page.getByRole("combobox").count(), 0);
     await page.getByRole("textbox", { name: "成员名称 1", exact: true }).fill("小林");
     await page.getByRole("textbox", { name: "成员设定（可选） 1", exact: true }).fill("善于追问的写作搭档");
+    await snapshot("advanced");
+    await page.setViewportSize({ width: 390, height: 844 });
+    const noHorizontalOverflow = async () => assert.ok(await page.getByRole("dialog").evaluate(dialog =>
+      [dialog, ...dialog.querySelectorAll('[class$="_content"],[class$="_dialogBody"]')].every(el => el.scrollWidth <= el.clientWidth + 1)));
+    await noHorizontalOverflow();
+    await snapshot("advanced-mobile");
+    await page.setViewportSize({ width: 1280, height: 900 });
     await page.getByRole("button", { name: "创建群聊", exact: true }).click();
     await page.getByRole("heading", { name: "协作空间设置" }).waitFor();
     const created = await page.evaluate(() => window.requests[0].body);
     assert.equal(created.template, "custom");
     assert.equal(created.agents[0].roleDescription, "善于追问的写作搭档");
     assert.equal(created.agents[0].role, undefined);
+    const assertRoleIcon = async () => {
+      const avatar = page.locator('[data-role="coordinator"]').first();
+      await avatar.locator("svg").waitFor();
+      const contrast = await avatar.evaluate(el => {
+        const style = getComputedStyle(el);
+        const ctx = document.createElement("canvas").getContext("2d");
+        const luminance = color => {
+          ctx.fillStyle = color;
+          ctx.fillRect(0, 0, 1, 1);
+          const rgb = [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3).map(c => c / 255);
+          const [r, g, b] = rgb.map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const values = [luminance(style.backgroundColor), luminance(style.color)];
+        return (Math.max(...values) + 0.05) / (Math.min(...values) + 0.05);
+      });
+      assert.ok(contrast >= 3, "Member role icon contrast " + contrast);
+    };
+    await assertRoleIcon();
+    await snapshot("settings");
+    await page.evaluate(() => document.documentElement.classList.add("dark"));
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), "dark");
+    await assertRoleIcon();
+    await snapshot("settings-dark");
+    await page.evaluate(() => document.documentElement.classList.remove("dark"));
     // Hidden managed sessions must still have a valid selection in advanced settings.
     await page.getByRole("button", { name: "显示高级设置" }).click();
     assert.equal(await page.getByLabel("绑定会话", { exact: true }).inputValue(), "hidden");
@@ -100,13 +149,15 @@ createRoot(document.getElementById("root")).render(<App/>);`);
     await page.evaluate(() => window.refreshRoom());
     assert.equal(await memberName.inputValue(), "成功保存的名字");
     await page.getByLabel("显示名称", { exact: true }).last().fill("小周");
-    await page.locator(".addAgent textarea").fill("提供不同观点");
+    await page.locator(".RoomSettingsDialog_addAgent textarea").fill("提供不同观点");
     await page.getByRole("button", { name: "添加成员", exact: true }).click();
     await page.getByRole("status").filter({ hasText: "成员已加入" }).waitFor();
     const added = await page.evaluate(() => window.requests.at(-1).body);
     assert.equal(added.role, "participant");
     assert.equal(added.roleDescription, "提供不同观点");
     await page.setViewportSize({ width: 390, height: 844 });
+    await noHorizontalOverflow();
+    await snapshot("settings-mobile");
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     assert.deepEqual(errors, []);
   } finally {

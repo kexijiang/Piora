@@ -75,6 +75,7 @@ import {
   type ModelOption,
   type ThinkingLevel,
 } from "./chat-input/shared";
+import { insertComposerNewline } from "./chat-input/insert-composer-newline";
 import {
   ComposerAttachmentsBar,
   ComposerStatusBanners,
@@ -1405,14 +1406,10 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
 
       if (matchesSendShortcut(e, newlineShortcut)) {
         e.preventDefault();
-        const textarea = e.currentTarget;
-        const start = textarea.selectionStart;
-        const end = textarea.selectionEnd;
-        const nextValue = textarea.value.slice(0, start) + "\n" + textarea.value.slice(end);
+        const { value: nextValue, caret } = insertComposerNewline(e.currentTarget);
         setValue(nextValue);
         setHistoryMenuOpen(false);
-        updateAtQuery(nextValue, start + 1);
-        requestAnimationFrame(() => textarea.setSelectionRange(start + 1, start + 1));
+        updateAtQuery(nextValue, caret);
         return;
       }
 

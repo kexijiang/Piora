@@ -20,12 +20,25 @@ test("room details share space with chat during dragging and restore preferred w
 import {useState} from "react";
 import {createRoot} from "react-dom/client";
 import {I18nProvider} from "@/hooks/useI18n";
+import {ConfirmationHost} from "@/components/ConfirmDialog";
 import {RoomWorkspace} from "@/components/RoomWorkspace";
 import {createRoomChatProfile} from "@/lib/team-agent-templates";
 const room={id:"11111111-1111-4111-8111-111111111111",name:"调整布局",projectRoot:"F:/fixture",
   workspace:{mode:"managed",path:"F:/fixture",label:"共享"},coordination:{mode:"manual",coordinatorMemberId:"m",maxConcurrency:1,leaseDurationMs:60000},
   members:[{memberId:"m",profile:createRoomChatProfile({name:"执行者",role:"worker"}),binding:{sessionId:"live",status:"ready",cwd:"F:/fixture"}}]};
 const messages=Array.from({length:6},(_,i)=>({id:"msg"+i,seq:i+1,createdAt:Date.now(),author:{id:"user",kind:"user",name:"我"},content:"群聊消息 "+i,payload:{truncated:false,lineCount:1,byteLength:30}}));
+if(location.search === "?conversation" || location.search === "?welcome"){
+  room.name="设计小组";
+  const people=["知夏","林川","小满"];
+  room.members=people.map((name,i)=>({memberId:i?"member"+i:"m",profile:createRoomChatProfile({name,role:["planner","worker","reviewer"][i]}),binding:{sessionId:"session"+i,status:"ready",cwd:"F:/fixture"}}));
+  messages.length=0;
+  if(location.search==="?conversation") {
+    const text=["周末的城市漫步活动，大家觉得从哪里出发好？","我建议从旧邮局出发，沿着梧桐路走到河边。全程约两公里，适合边走边拍。","那就定在老邮局。路上能安排一次休息吗？","可以。走到一半正好有家临河的咖啡店，留二十分钟休息，最后去看落日。"];
+    text.forEach((content,i)=>messages.push({id:"chat"+i,seq:i+1,kind:"chat",createdAt:new Date(2026,11,12,15,24+i).valueOf(),
+      author:i%2?{id:"session"+(i===1?0:1),kind:"session",memberId:i===1?"m":"member1",name:i===1?"知夏":"林川"}:{id:"user",kind:"user",name:"我"},
+      content,payload:{truncated:false,lineCount:1,byteLength:content.length*3}}));
+  }
+}
 const audit=n=>({id:"change-"+n,roomId:room.id,createdAt:1000+n,summary:"修改说明 "+n});
 const snapshot={type:"snapshot",room,messages,tasks:[],artifacts:[],runs:[],submissions:[],audit:[1,2,3,4,5,6].map(audit)};
 window.EventSource=class{constructor(){
@@ -38,12 +51,32 @@ window.EventSource=class{constructor(){
 window.missingSession=[];
 window.fetch=async(url,init)=>{
   const target=new URL(url,location.href);
+  if(target.pathname==="/api/rooms/"+room.id&&init?.method==="POST"){
+    const body=JSON.parse(init.body);
+    if(body.action==="update_member" && body.sessionId==="live" && body.memberId==="m" && body.expectedRevision===room.members[0].profile.revision){
+      window.memberPolicy=body.modelPolicy;
+      const profile=room.members[0].profile;
+      room.members=[{...room.members[0],profile:{...profile,modelPolicy:body.modelPolicy,revision:profile.revision+1}}];
+      return Response.json({room});
+    }
+  }
+  if(target.pathname.endsWith("/agents/m/context")&&init?.method==="POST"){
+    const body=JSON.parse(init.body);
+    if(body.sessionId!=="live"||body.expectedRevision!==room.members[0].profile.revision)return Response.json({},{status:409});
+    if(body.mode==="model")return Response.json({error:{message:"502: HTTP 413 Payload Too Large: input too long"}},{status:502});
+    window.contextMode=body.mode;
+    return Response.json({ok:true});
+  }
   if(target.pathname==="/api/rooms/"+room.id&&!target.searchParams.has("sessionId")){
     window.missingSession.push(url);
     return Response.json({error:{message:"sessionId is required."}},{status:400});
   }
+  if(init?.method==="DELETE"){
+    window.deletedUrl=url;
+    return window.rejectDelete?Response.json({error:{message:"暂时无法删除"}},{status:409}):Response.json({success:true});
+  }
   if(target.pathname==="/api/sessions")return Response.json({sessions:[{id:"other",name:"备选会话",cwd:"F:/fixture"}]});
-  if(target.pathname==="/api/models")return Response.json({modelList:[{provider:"sample",id:"available-model"}]});
+  if(target.pathname==="/api/models")return Response.json({modelList:[{provider:"sample",id:"available-model"}],thinkingLevels:{"sample:available-model":["low","medium","high"]}});
   const fixture=window.roomSendFixture;
   if (!fixture || !new URL(url,location.href).pathname.endsWith('/messages')) return Response.json(snapshot);
   if (init?.method !== 'POST') return Response.json({...snapshot,messages:[...messages,...fixture.messages],submissions:fixture.submissions});
@@ -59,7 +92,7 @@ window.fetch=async(url,init)=>{
   fixture.submissions=[...fixture.submissions.filter(item=>item.clientPromptId!==input.clientPromptId),submission];
   return Response.json({message,submission},{status:201});
 };
-function App(){const [width,setWidth]=useState(1200);window.setFixtureWidth=setWidth;return <I18nProvider><div id="fixture" style={{width,maxWidth:"100%",height:"100vh"}}><RoomWorkspace initialRoom={room} onRoomDeleted={()=>{}} onOpenBrowser={()=>{}}/></div></I18nProvider>}
+function App(){const [width,setWidth]=useState(1200);window.setFixtureWidth=setWidth;return <I18nProvider><ConfirmationHost/><div id="fixture" style={{width,maxWidth:"100%",height:"100vh"}}><RoomWorkspace initialRoom={room} onRoomDeleted={id=>{window.deletedRoom=id}} onOpenBrowser={()=>{}}/></div></I18nProvider>}
 createRoot(document.getElementById("root")).render(<App/>);`);
     const compiler = webpack({ mode: "development", target: "web", devtool: false,
       entry: path.join(directory, "entry.tsx"), output: { path: directory, filename: "bundle.js", publicPath: "/" },
@@ -69,7 +102,9 @@ createRoot(document.getElementById("root")).render(<App/>);`);
     await new Promise((resolve, reject) => compiler.run((error, stats) => compiler.close(() => error || stats.hasErrors() ? reject(error || new Error(stats.toString({ all: false, errors: true }))) : resolve())));
     const css = (await readFile(path.join(repo, "node_modules/tailwindcss/preflight.css"), "utf8"))
       + (await readFile(path.join(repo, "app/globals.css"), "utf8")).replace(/^@import.*$/gm, "")
+      + await readFile(path.join(repo, "components/ConfirmDialog.module.css"), "utf8")
       + await readFile(path.join(repo, "components/RoomSettingsDialog.module.css"), "utf8")
+      + await readFile(path.join(repo, "components/room-chat/RoomMemberCard.module.css"), "utf8")
       + (await readFile(path.join(repo, "components/RoomWorkspace.module.css"), "utf8")).replace(/:global\(([^)]+)\)/gu, "$1");
     browser = await chromium.launch({ channel: process.platform === "win32" ? "msedge" : "chromium", headless: true });
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale: "zh-CN" });
@@ -95,6 +130,62 @@ createRoot(document.getElementById("root")).render(<App/>);`);
       await page.mouse.up();
     };
     await page.goto("https://room-resize.test/");
+    const remove = page.locator(".room-workspace-header").getByRole("button", { name: "删除群聊" });
+    const confirm = page.getByRole("dialog", { name: "删除群聊" });
+    const snapshot = async name => {
+      if (process.env.PIORA_ROOM_SNAPSHOTS) await page.locator("#fixture").screenshot({ path: path.join(process.env.PIORA_ROOM_SNAPSHOTS, name + ".png") });
+    };
+    await page.setViewportSize({width:1120,height:760});
+    await page.goto("https://room-resize.test/?welcome");
+    await page.locator(".emptyState").getByRole("button",{name:/知夏/}).click();
+    assert.match(await page.locator(".composer textarea").inputValue(), /知夏/);
+    await snapshot("welcome");
+    await page.goto("https://room-resize.test/?conversation");
+    await page.getByText(/临河的咖啡店/).first().waitFor();
+    const own = page.locator('[data-room-message="chat2"] .bubble');
+    const reply = page.locator('[data-room-message="chat3"] .assistantBody');
+    assert.ok((await own.boundingBox()).x > (await reply.boundingBox()).x + 120);
+    await snapshot("conversation");
+    await page.evaluate(() => document.documentElement.classList.add("dark"));
+    await snapshot("conversation-dark");
+    await page.setViewportSize({width:390,height:820});
+    await snapshot("conversation-narrow");
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto("https://room-resize.test/");
+    await remove.waitFor();
+    await page.locator('[data-room-message="msg5"]').waitFor();
+    await snapshot("chat");
+    if (process.env.PIORA_ROOM_SNAPSHOTS) {
+      await page.evaluate(() => document.documentElement.classList.add("dark"));
+      await snapshot("night");
+      await page.evaluate(() => document.documentElement.classList.remove("dark"));
+    }
+    for (const size of [800, 670, 390, 320]) {
+      await page.evaluate(size => window.setFixtureWidth(size), size);
+      await page.waitForFunction(size => document.querySelector("#fixture").offsetWidth === size, size);
+      assert.ok(await remove.evaluate(button => button.getBoundingClientRect().right <= document.querySelector("#fixture").getBoundingClientRect().right));
+      assert.ok(await page.locator(".room-workspace-header").evaluate(header => header.scrollWidth <= header.clientWidth));
+      if (size === 390) await snapshot("compact");
+    }
+    await remove.click();
+    await confirm.waitFor();
+    assert.match(await confirm.innerText(), /调整布局.*永久删除/u);
+    await page.waitForFunction(() => document.activeElement?.textContent === "取消");
+    await page.keyboard.press("Escape");
+    await confirm.waitFor({ state: "hidden" });
+    assert.equal(await page.evaluate(() => window.deletedUrl), undefined);
+    await page.evaluate(() => { window.rejectDelete = true; });
+    await remove.click();
+    await confirm.getByRole("button", { name: "删除群聊" }).click();
+    await page.getByText("暂时无法删除").waitFor();
+    assert.equal(await page.evaluate(() => window.deletedRoom), undefined);
+    await page.evaluate(() => { window.rejectDelete = false; });
+    await remove.click();
+    await confirm.getByRole("button", { name: "删除群聊" }).click();
+    await page.waitForFunction(() => window.deletedRoom);
+    assert.equal(await page.evaluate(() => window.deletedUrl), "/api/rooms/11111111-1111-4111-8111-111111111111?sessionId=live");
+    assert.equal(await page.evaluate(() => window.deletedRoom), "11111111-1111-4111-8111-111111111111");
+    await page.reload();
     await openResults();
     await waitWidth(324);
     const chatWidth = await width(page.locator(".conversation"));
@@ -105,6 +196,33 @@ createRoot(document.getElementById("root")).render(<App/>);`);
     });
     assert.equal(await page.evaluate(() => localStorage.getItem("pi-room-details-width")), "504");
     await page.getByRole("button", { name: "成员", exact: true }).click();
+    const member = details.locator("details").filter({ hasText: "执行者" }).first();
+    await member.locator("summary").first().click();
+    const avatar = member.locator('[data-role="worker"]');
+    await avatar.locator("svg").waitFor();
+    const geometry = await avatar.evaluate(el => ({ w: el.offsetWidth, h: el.offsetHeight,
+      radius: getComputedStyle(el).borderRadius, dot: getComputedStyle(el, "::after").width }));
+    assert.equal(geometry.w, geometry.h);
+    assert.notEqual(geometry.radius, "50%");
+    assert.equal(geometry.dot, "8px");
+    const model = member.getByRole("combobox", { name: "模型", exact: true });
+    await model.selectOption({ label: "sample / available-model" });
+    await member.getByRole("combobox", { name: "推理强度" }).selectOption("high");
+    await snapshot("member-model");
+    const saveModel = member.getByRole("button", { name: "保存模型" });
+    await saveModel.click();
+    await member.getByText("已保存，下一轮生效。").waitFor();
+    assert.deepEqual(await page.evaluate(() => window.memberPolicy), { mode: "pinned", provider: "sample", modelId: "available-model", thinkingLevel: "high" });
+    await model.selectOption({ label: "沿用成员会话模型" });
+    await saveModel.click();
+    await page.waitForFunction(() => window.memberPolicy?.mode === "session");
+    await member.getByRole("button", { name: "压缩上下文" }).click();
+    await member.getByRole("button", { name: "智能压缩" }).click();
+    await member.getByText("模型无法处理这么长的上下文，请使用本地精简。").waitFor();
+    await snapshot("member-recovery");
+    await member.getByRole("button", { name: "本地精简" }).click();
+    await member.getByText("上下文已精简，原消息已保留。可以继续对话。").waitFor();
+    assert.equal(await page.evaluate(() => window.contextMode), "local");
     await waitWidth(504);
     await page.getByRole("button", { name: "任务", exact: true }).click();
     await waitWidth(504);

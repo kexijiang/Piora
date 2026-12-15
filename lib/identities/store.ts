@@ -84,6 +84,8 @@ export function parseOverrides(raw: unknown): IdentityOverrides {
   return {
     name: "name" in raw ? identityText(raw.name, 60, true) || undefined : undefined,
     specialty: "specialty" in raw ? identityText(raw.specialty, 1600, true) || undefined : undefined,
+    ...("sessionModel" in raw && raw.sessionModel === true && !("model" in raw && raw.model)
+      ? { sessionModel: true as const } : {}),
     model: "model" in raw ? modelRef(raw.model) : undefined,
   };
 }
@@ -92,7 +94,7 @@ function parseProfile(raw: unknown): IdentityDraft {
   if (!fields.name || /[\r\n]/u.test(fields.name)) throw new IdentityError("请为智能体起一个名字。");
   const tone = (raw as IdentityDraft).tone;
   if (!identityTones.includes(tone)) throw new IdentityError("请选择头像颜色。");
-  return { ...fields, name: fields.name, specialty: fields.specialty ?? "", tone, autonomous: (raw as IdentityDraft).autonomous !== false, learning: (raw as IdentityDraft).learning !== false };
+  return { model: fields.model, name: fields.name, specialty: fields.specialty ?? "", tone, autonomous: (raw as IdentityDraft).autonomous !== false, learning: (raw as IdentityDraft).learning !== false };
 }
 export function requireIdentity(data: IdentityDirectory, id: unknown, allowArchived = false) {
   const item = data.identities.find(person => person.id === id);

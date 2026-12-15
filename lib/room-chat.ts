@@ -1,6 +1,7 @@
 import { getRpcSession } from "./rpc-manager";
 import { appendRoomMessage, assertRoomSessionIsolated, emitRoomPresence, findRoomMessage, getRoom, listRoomMessages } from "./room-store";
 import { ensureRoomSessionIsolation } from "./room-session-isolation";
+import { isRoomContextLimit } from "./rooms/context-errors";
 import { resolveExplicitRoomChatTargets } from "./room-chat-routing";
 import {
   getSessionMessageRouter,
@@ -103,7 +104,9 @@ function relayRoomReply(
       if (!listRoomMessages(room.id).some((message) => message.correlationId === correlationId)) {
         appendRoomMessage(room.id, {
           authorKind: "system", authorId: "piora", authorName: "Piora",
-          content: `${member.name} 处理消息失败：${(detail || "Agent 处理失败").slice(0, 4000)}\n\n处理上述问题后，可重新发送原请求。`,
+          content: isRoomContextLimit(detail ?? "")
+            ? `${member.name} 的输入超出模型限制。请在「成员」中展开「${member.name}」，选择「压缩上下文」。如果模型无法完成压缩，可用「本地精简」。若单条消息过长，请拆分后重新发送。`
+            : `${member.name} 处理消息失败：${(detail || "Agent 处理失败").slice(0, 4000)}\n\n处理上述问题后，可重新发送原请求。`,
           replyTo: messageId, correlationId,
         });
       }

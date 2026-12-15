@@ -3,29 +3,32 @@
 import type { CollaborationRoom, RoomArtifact, RoomMember } from "@/lib/room-types";
 import type { TeamRunState } from "@/lib/team-types";
 import { memberAvatarTone } from "@/lib/rooms/blueprints";
-import { IdentityAvatar } from "./identities/IdentityAvatar";
-import type { IdentityTone } from "@/lib/identities/types";
+import { identityTones, type IdentityTone } from "@/lib/identities/types";
 import { useI18n } from "@/hooks/useI18n";
 import { AliIcon } from "./AliIcon";
 import { roomRunPhaseKey, roomWaitingActionKey } from "./room-team/waiting-copy";
 import styles from "./RoomWorkspace.module.css";
 
+const roleIcons = { coordinator: "group-chat", planner: "file", worker: "code", reviewer: "check-circle", participant: "user" } as const;
+
 export function RoomAvatar({ member, name, role, user, small, savedTone }: { member?: RoomMember; name?: string; role?: RoomMember["profile"]["role"]; user?: boolean; small?: boolean; savedTone?: IdentityTone }) {
   const profileTone = savedTone ?? member?.identity?.tone;
-  if (!user && profileTone) return <IdentityAvatar tone={profileTone} size={small ? 25 : 34}/>;
+  // In a group, keep the saved identity color in the dot and the role in the icon.
   const label = name ?? member?.profile.name ?? "π";
   const resolvedRole = user ? "user" : role ?? member?.profile.role ?? "participant";
+  const icon = resolvedRole === "user" ? undefined : roleIcons[resolvedRole];
   const tone = !user && resolvedRole === "participant"
-    ? memberAvatarTone(member?.memberId ?? label.trim())
+    ? profileTone ? identityTones.indexOf(profileTone) : memberAvatarTone(member?.memberId ?? label.trim())
     : undefined;
   return (
     <span
       className={`${styles.avatar}${small ? ` ${styles.smallAvatar}` : ""}`}
       data-role={resolvedRole}
       data-tone={tone}
+      data-identity-tone={!user && resolvedRole === "participant" ? profileTone : undefined}
       aria-hidden="true"
     >
-      {label.trim().slice(0, 1)}
+      {icon ? <AliIcon name={icon} size={small ? 14 : 19} /> : Array.from(label.trim())[0]}
     </span>
   );
 }

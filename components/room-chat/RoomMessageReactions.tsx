@@ -1,5 +1,6 @@
 "use client";
 
+import { AliIcon } from "../AliIcon";
 import { useState } from "react";
 import { ROOM_REACTION_EMOJIS, type RoomMessageReactions } from "@/lib/room-types";
 import { useI18n } from "@/hooks/useI18n";
@@ -44,7 +45,7 @@ export function RoomMessageReactionsBar({
           title={t("roomUx.addReaction")}
           onClick={() => setPickerOpen((open) => !open)}
         >
-          +☺
+          <AliIcon name="smile-face" size={16} />
         </button>
         {pickerOpen ? (
           <div className={styles.reactionPicker} role="menu" aria-label={t("roomUx.addReaction")}>

@@ -106,7 +106,8 @@ test("pick a starter, create inline, filter and retry one group; return to a pri
     await page.addStyleTag({ content: await readFile(path.join(repo, "components/identities/IdentityPanel.module.css"), "utf8") });
     const directory = page.getByRole("button", { name: "智能体", exact: true });
     const dialog = page.getByRole("dialog");
-    const choose = name => dialog.getByRole("button", { name, exact: typeof name === "string" });
+    const choose = name => typeof name === "string" ? dialog.getByRole("button", { name, exact: true })
+      : dialog.locator("[data-identity-row]").and(dialog.getByRole("button", { name }));
     await page.getByLabel("Chat draft").fill("unsent");
     await directory.click();
     await choose(/阿码/).waitFor();
@@ -124,7 +125,9 @@ test("pick a starter, create inline, filter and retry one group; return to a pri
     await search.press("Enter");
     await dialog.getByText("已选 1").waitFor();
     assert.equal(await search.inputValue(), "");
+    assert.equal(await choose("取消选择 小研").count(), 1);
     await choose(/小研/).click();
+    assert.equal(await choose("取消选择 小研").count(), 0);
     await choose(/阿码/).click();
     await search.fill("小满");
     await choose("用这个名字新建").waitFor();

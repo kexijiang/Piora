@@ -13,6 +13,7 @@ export interface ConfirmationOptions {
   message: string;
   confirmLabel?: string;
   cancelLabel?: string;
+  focusCancel?: boolean;
   tone?: "default" | "danger";
 }
 
@@ -73,8 +74,8 @@ export function ConfirmationHost() {
           <p id="confirmation-message">{options.message}</p>
         </div>
         <div className={styles.actions}>
-          <button type="button" onClick={() => finish(false)}>{options.cancelLabel ?? t("i18n.cancel")}</button>
-          <button ref={confirmRef} type="button" className={options.tone === "danger" ? styles.danger : styles.primary} onClick={() => finish(true)}>{options.confirmLabel ?? t("dialog.confirm")}</button>
+          <button ref={options.focusCancel ? confirmRef : undefined} type="button" onClick={() => finish(false)}>{options.cancelLabel ?? t("i18n.cancel")}</button>
+          <button ref={options.focusCancel ? undefined : confirmRef} type="button" className={options.tone === "danger" ? styles.danger : styles.primary} onClick={() => finish(true)}>{options.confirmLabel ?? t("dialog.confirm")}</button>
         </div>
       </div>
     </div>,

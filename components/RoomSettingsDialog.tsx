@@ -3,8 +3,10 @@ import { APP_DISPLAY_NAME } from "@/lib/branding";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { IdentityPanel } from "./identities/IdentityPanel";
+import { confirmAndDeleteRoom } from "./room-chat/delete-room";
 import { isProjectlessChatCwd } from "@/lib/projectless-chat-path";
-import { IdentityAvatar, IdentityDirectoryIcon } from "./identities/IdentityAvatar";
+import { IdentityDirectoryIcon } from "./identities/IdentityAvatar";
+import { RoomAvatar } from "./RoomUi";
 import { useIdentityText } from "./identities/labels";
 import { identityAction } from "./identities/client";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
@@ -236,10 +238,10 @@ function MemberHeading({ member, draft, selected }: { member: RoomMember; draft:
   const workspace = selected?.worktreeBranch ?? selected?.cwd ?? member.binding.cwd;
   const status = member.binding.managedByPiora ? bindingStatusLabel(member.binding.status) : "复用会话";
   return <div className={styles.agentIdentity}>
-    {member.identity ? <IdentityAvatar tone={member.identity.tone} size={38}/> : <span>{(draft.name || "智").slice(0, 1).toLocaleUpperCase()}</span>}
+    <RoomAvatar member={member} name={draft.name} role={draft.role} />
     <div>
       <strong>{draft.name || "未命名智能体"}</strong>
-      <small>{workspace && !isProjectlessChatCwd(workspace) ? `${workspace} · ` : ""}{status}</small>
+      <small>{status}{draft.modelPolicy.mode === "pinned" ? ` · ${draft.modelPolicy.modelId}` : ""}{workspace && !isProjectlessChatCwd(workspace) ? ` · ${workspace}` : ""}</small>
     </div>
   </div>;
 }
@@ -259,7 +261,7 @@ export function RoomSettingsDialog({
   onRoomDeleted: (roomId: string) => void;
   initialSection?: Section;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [section, setSection] = useState<Section>(initialSettingsSection(initialSection));
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
   const [availableModels, setAvailableModels] = useState<AvailableModelItem[]>([]);
@@ -382,28 +384,11 @@ export function RoomSettingsDialog({
   const saveOverview = () => void postAction({ action: "update_room", title: name, description }, "群聊资料已保存").catch(() => {});
 
   const deleteCurrentRoom = async () => {
-    const confirmed = await requestConfirmation({
-      title: "删除群聊",
-      message: `确定删除“${room.name}”吗？群聊消息、任务、共享产物和配置记录都会被永久删除。`,
-      confirmLabel: "删除群聊",
-      tone: "danger",
-    });
-    if (!confirmed) return;
-    const actor = actorSessionId(room);
-    if (!actor) {
-      setError("群聊没有可用的协调者 Session，无法删除。");
-      return;
-    }
     setBusy("delete_room");
     setError(null);
     setSaved(null);
     try {
-      const response = await fetch(`/api/rooms/${encodeURIComponent(room.id)}?sessionId=${encodeURIComponent(actor)}`, {
-        method: "DELETE",
-      });
-      const data = await response.json() as { success?: boolean; error?: unknown };
-      if (!response.ok || !data.success) throw settingsError(data.error, response.status);
-      onRoomDeleted(room.id);
+      if (await confirmAndDeleteRoom(room, locale)) onRoomDeleted(room.id);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
@@ -586,7 +571,7 @@ export function RoomSettingsDialog({
           <div className={styles.content}>
             {section === "overview" ? (
               <div className={styles.page}>
-                <div className={styles.pageHeading}><h3>概览</h3><p>定义这个多智能体团队共同解决什么问题。</p></div>
+                <div className={styles.pageHeading}><h3>概览</h3><p>设置群名和团队目标，查看最近的配置变更。</p></div>
                 <label className={styles.field}><span>群聊名称</span><input value={name} onChange={(event) => setName(event.target.value)} maxLength={120} /></label>
                 <AITextAreaField label="团队说明" help="说明团队要解决什么、不能做什么，以及怎样算完成；写几个关键词也可以，再用 AI 补全。" purpose="团队说明" value={description} onChange={setDescription} cwd={room.projectRoot} rows={5} maxLength={2_000} placeholder="例如：审计项目、修复问题、测试通过并出报告" />
                 <div className={styles.metadata}><span>项目</span><code>{room.projectRoot ?? "未绑定项目"}</code><span>协作空间编号</span><code>{room.id}</code></div>
@@ -606,17 +591,24 @@ export function RoomSettingsDialog({
 
             {section === "agents" ? (
               <div className={styles.page}>
-                <div className={styles.pageHeading}><h3>智能体团队</h3><p>邀请已有智能体，或在下方单独添加群成员。</p></div>
-                <div className={styles.actions}><button type="button" disabled={Boolean(busy)} onClick={() => setIdentities("invite")}><AliIcon name="plus" size={15}/>{label("invite")}</button></div>
+                <div className={styles.agentHeading}>
+                  <div className={styles.pageHeading}><h3>智能体团队</h3><p>邀请已有智能体，或在下方单独添加群成员。</p></div>
+                  <div className={styles.actions}><button type="button" disabled={Boolean(busy)} onClick={() => setIdentities("invite")}>
+                    <AliIcon name="plus" size={15}/>{label("invite")}
+                  </button></div>
+                </div>
                 {renderDirectory()}
                 <div className={styles.agentList}>
-                  {room.members.map((member) => {
+                  {room.members.map((member, index) => {
                     const draft = memberDrafts[member.memberId];
                     if (!draft) return null;
                     const selected = sessions.find((session) => session.id === draft.sessionId);
                     return (
-                      <article key={member.memberId} className={styles.agentCard}>
-                        <MemberHeading member={member} draft={draft} selected={selected} />
+                      <details key={member.memberId} className={styles.agentCard} open={index === 0}>
+                        <summary>
+                          <MemberHeading member={member} draft={draft} selected={selected} />
+                          <AliIcon name="chevron-right" size={15} />
+                        </summary>
                         {member.binding.managedByPiora && member.binding.status === "needs_restart" ? (
                           <div className={styles.cardActions}>
                             <span role="status">此成员需要重启后才能接收任务。</span>
@@ -628,12 +620,23 @@ export function RoomSettingsDialog({
                             <p>{member.profile.roleDescription || label("general")}</p>
                             <div className={styles.cardActions}><button type="button" onClick={() => setIdentities(member.memberId)}>{label("groupOnly")} · {label("editProfile")}</button></div>
                           </div> : <>
-                          <label className={styles.field}><span>显示名称</span><input value={draft.name ?? ""} onChange={(event) => updateDraft(member.memberId, { name: event.target.value })} /></label>
+                          <label className={`${styles.field} ${styles.full}`}><span>显示名称</span><input value={draft.name ?? ""} onChange={(event) => updateDraft(member.memberId, { name: event.target.value })} /></label>
                           <AITextAreaField className={styles.full} label="成员设定（可选）" help="自由定义擅长领域、性格、说话风格或工作方式；留空也能正常交流。" purpose={`${draft.name || "成员"}的自定义设定`} value={draft.roleDescription} onChange={(value) => updateDraft(member.memberId, { roleDescription: value })} cwd={room.projectRoot} rows={3} placeholder="例如：一位善于追问的写作搭档，回答简洁，有不同意见就直说" />
-                          <div className={styles.cardActions}><button type="button" title={label("copyHint")} disabled={copiedIds.includes(member.memberId)}
-                            onClick={() => void copyMember(member)}>{label(copiedIds.includes(member.memberId) ? "copied" : "copy")}</button></div>
                           </>}
-                          <div className={`${styles.cardActions} ${styles.full}`}><button type="button" onClick={() => setAdvancedMemberIds((current) => { const next = new Set(current); if (next.has(member.memberId)) next.delete(member.memberId); else next.add(member.memberId); return next; })}>{advancedMemberIds.has(member.memberId) ? "收起高级设置" : "显示高级设置"}</button></div>
+                          <div className={`${styles.memberTools} ${styles.full}`}>
+                            <button type="button" aria-expanded={advancedMemberIds.has(member.memberId)}
+                              onClick={() => setAdvancedMemberIds(current => {
+                                const next = new Set(current);
+                                if (next.has(member.memberId)) next.delete(member.memberId);
+                                else next.add(member.memberId);
+                                return next;
+                              })}>
+                              <AliIcon name={advancedMemberIds.has(member.memberId) ? "chevron-down" : "chevron-right"} size={13} />
+                              {advancedMemberIds.has(member.memberId) ? "收起高级设置" : "显示高级设置"}
+                            </button>
+                            {!member.identity && <button type="button" title={label("copyHint")} disabled={copiedIds.includes(member.memberId)}
+                              onClick={() => void copyMember(member)}>{label(copiedIds.includes(member.memberId) ? "copied" : "copy")}</button>}
+                          </div>
                           {advancedMemberIds.has(member.memberId) ? <>
                           <label className={styles.field}><span>任务编排职责</span><select value={draft.role} onChange={(event) => updateDraft(member.memberId, { role: event.target.value as RoomMemberRole })}>{roleOptions.map((role) => <option key={role.value} value={role.value}>{role.label}</option>)}</select><small>用于高级任务编排，不限制自由群聊的身份。</small></label>
                           <MemberSessionSelect room={room} member={member} sessions={sessions} value={draft.sessionId} onChange={(sessionId) => updateDraft(member.memberId, { sessionId })} />
@@ -683,8 +686,20 @@ export function RoomSettingsDialog({
                           </label>
                           </> : null}
                         </fieldset>
-                        <div className={styles.cardActions}><button type="button" disabled={Boolean(busy)} onClick={() => { dirtyMembers.current.delete(member.memberId); setMemberDrafts(current => ({ ...current, [member.memberId]: memberDraft(member) })); setError(null); }}>取消编辑</button><button type="button" disabled={Boolean(busy)} onClick={() => removeAgent(member)}>{removeConfirmId === member.memberId ? "再次点击确认移出" : "移出"}</button><button type="button" className={styles.primary} disabled={Boolean(busy) || !draft.name?.trim()} onClick={() => { void saveMember(member); }}>保存智能体</button></div>
-                      </article>
+                        <div className={styles.cardActions}>
+                          <button type="button" className={styles.remove} disabled={Boolean(busy)} onClick={() => removeAgent(member)}>
+                            {removeConfirmId === member.memberId ? "再次点击确认移出" : "移出"}
+                          </button>
+                          <button type="button" disabled={Boolean(busy)} onClick={() => {
+                            dirtyMembers.current.delete(member.memberId);
+                            setMemberDrafts(current => ({ ...current, [member.memberId]: memberDraft(member) }));
+                            setError(null);
+                            setRemoveConfirmId(null);
+                          }}>取消编辑</button>
+                          <button type="button" className={styles.primary} disabled={Boolean(busy) || !draft.name?.trim()}
+                            onClick={() => { void saveMember(member); }}>保存智能体</button>
+                        </div>
+                      </details>
                     );
                   })}
                 </div>
