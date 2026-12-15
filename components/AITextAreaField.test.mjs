@@ -107,7 +107,9 @@ test("team settings fields explain their purpose and only replace text when the 
       await browser.close();
     }
   });
-  page = await browser.newPage({ viewport: { width: 1200, height: 860 } });
+  page = await browser.newPage({ locale: "en-US", viewport: { width: 1200, height: 860 } });
+  // Exercise the Chinese UI even on English Windows runners.
+  await page.addInitScript(() => localStorage.setItem("pi-locale", "zh-CN"));
   page.setDefaultTimeout(10_000);
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
@@ -144,6 +146,7 @@ test("team settings fields explain their purpose and only replace text when the 
   const optimize = descriptionField.getByRole("button", { name: "AI 优化团队说明", exact: true });
   const preview = descriptionField.getByText("优化结果预览", { exact: true });
   await descriptionField.getByText("写下团队目标与要求，也可以用几个关键词让 AI 补全。", { exact: true }).waitFor();
+  assert.equal(await page.locator("html").getAttribute("lang"), "zh-CN");
   await description.fill(original);
 
   const [request] = await Promise.all([page.waitForRequest(optimizeUrl), optimize.click()]);
