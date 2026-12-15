@@ -48,7 +48,8 @@ import {
   type Session,
 } from "electron";
 import { autoUpdater } from "electron-updater";
-import { DEFAULT_UPDATE_SCHEDULE, ScheduledDesktopUpdater, parseUpdateSchedule, type UpdateSchedule } from "./update-schedule.js";
+import { prepareScheduledInstaller, readScheduledFailure } from "./scheduled-installer.js";
+import { DEFAULT_UPDATE_SCHEDULE, localUpdateDay, ScheduledDesktopUpdater, parseUpdateSchedule, type UpdateSchedule } from "./update-schedule.js";
 import { readUpdateSchedule, writeUpdateSchedule } from "./desktop-state.js";
 import { writeLastLaunchedVersion } from "./desktop-state.js";
 import { createParallelStartupWindow } from "./startup-overlay.js";
@@ -290,6 +291,9 @@ async function handleStandaloneMessage(message: unknown): Promise<unknown> {
     action?: unknown;
     value?: unknown;
   };
+  if (candidate.type === "pi-desktop:host-pids-request" && typeof candidate.requestId === "string" && /^[a-f0-9-]{36}$/.test(candidate.requestId)) {
+    return { type: "pi-desktop:host-pids-response", requestId: candidate.requestId, pids: [process.pid, ...app.getAppMetrics().map(metric => metric.pid)] };
+  }
   if (candidate.type === "pi-desktop:meme-request" && typeof candidate.requestId === "string") {
     try {
       if (!dshMeme) throw new Error("DSH Meme desktop host unavailable");
@@ -851,17 +855,38 @@ async function performDownloadedDesktopUpdate(confirmInstallation: boolean, sile
     if (currentTaskCount > 0 && !await confirmForceDesktopUpdate(chinese)) return false;
   }
   if (!await canCloseForDesktopUpdate(chinese, silent)) return false;
+  let observer: Awaited<ReturnType<typeof prepareScheduledInstaller>> | undefined;
+  if (silent) {
+    try {
+      observer = await prepareScheduledInstaller(desktopUpdateController.scheduledPackage(), {
+        userData: app.getPath("userData"), executable: process.execPath, chinese, parentPid: process.pid,
+        helper: join(__dirname, "scheduled-installer.exe"),
+      });
+    } catch (error) {
+      logger?.error("Scheduled installer unavailable", error);
+      rememberUpdateAttempt();
+      dialog.showErrorBox(chinese ? "自动更新未启动，应用仍保持打开" : "Update deferred. The app is still running.",
+        error instanceof Error ? error.message : String(error));
+      return false;
+    }
+    if (!await canCloseForDesktopUpdate(chinese, true)) { observer.cancel(); return false; }
+  }
   quitRequested = true;
   try {
     harmonyWindows?.destroy();
     shutdownPromise ??= stopApplication();
     await shutdownPromise;
     shutdownComplete = true;
-    if (!desktopUpdateController.quitAndInstall(silent)) {
+    if (observer) {
+      await observer.install();
+      rememberUpdateAttempt();
+      app.quit();
+    } else if (!desktopUpdateController.quitAndInstall(silent)) {
       throw new Error("The downloaded desktop update is no longer available.");
     }
     return true;
   } catch (error) {
+    observer?.cancel();
     logger?.error("Unable to launch the downloaded desktop update", error);
     if (error instanceof ClipboardDraftFlushError) {
       quitRequested = false; shutdownPromise = undefined;
@@ -869,7 +894,8 @@ async function performDownloadedDesktopUpdate(confirmInstallation: boolean, sile
       return false;
     }
     shutdownComplete = true;
-    if (!silent) dialog.showErrorBox(
+    if (silent) rememberUpdateAttempt();
+    dialog.showErrorBox(
       chinese ? brandText("无法安装 Piora 更新") : brandText("Unable to install Piora update"),
       error instanceof Error ? error.message : String(error),
     );
@@ -910,6 +936,11 @@ async function handleDesktopUpdateMenuAction(): Promise<void> {
   }
 }
 
+function rememberUpdateAttempt(): void {
+  updateSchedule = { ...updateSchedule, lastCompletedDay: localUpdateDay(new Date()) };
+  if (logger) writeUpdateSchedule(app.getPath("userData"), updateSchedule, logger);
+}
+
 function initializeDesktopUpdater(log: Logger): void {
   updateSchedule = readUpdateSchedule(app.getPath("userData"), log);
   // A test profile isolates app data, but NSIS still targets the user's installation.
@@ -946,6 +977,17 @@ function initializeDesktopUpdater(log: Logger): void {
   registerDesktopUpdateStateHandler();
   if (desktopUpdateController.getState().status === "unsupported") return;
 
+  if (supported) {
+    const chinese = app.getLocale().toLowerCase().startsWith("zh");
+    try {
+      const failure = readScheduledFailure(app.getPath("userData"), currentVersion, chinese);
+      if (failure) {
+        log.warn("Previous scheduled installation failed", failure);
+        rememberUpdateAttempt();
+        dialog.showErrorBox(chinese ? "夜间更新未完成" : "Scheduled update incomplete", failure);
+      }
+    } catch (error) { log.warn("Cannot read the last installer result", error); }
+  }
   const scheduler = new ScheduledDesktopUpdater({
     controller: desktopUpdateController,
     read: () => updateSchedule,
@@ -3061,11 +3103,15 @@ function handleUnexpectedServerExit(exit: ServerExit): void {
   if (shutdownPromise || shutdownComplete) return;
 
   logger?.error("Web server stopped unexpectedly", exit);
+  const chinese = app.getLocale().toLowerCase().startsWith("zh");
+  const recovery = chinese
+    ? "重新打开后，请先检查上次的终端命令。若任务涉及清理端口或停止进程，请先确认目标不是 Piora 本地服务，再恢复任务。"
+    : "Check the last shell commands before resuming. If the task frees ports or stops processes, verify that the target is not the local Piora service.";
   const options: MessageBoxOptions = {
     type: "error" as const,
     title: brandText("Piora"),
-    message: brandText("The local Piora service stopped unexpectedly."),
-    ...(logger ? { detail: `See ${logger.filePath} for details.` } : {}),
+    message: brandText(chinese ? "Piora 本地服务意外停止。" : "The local Piora service stopped unexpectedly."),
+    detail: brandText(recovery) + (logger ? "\n\n" + logger.filePath : ""),
   };
 
   const notification = mainWindow

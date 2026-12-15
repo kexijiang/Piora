@@ -63,6 +63,7 @@ const assets = [
   },
   ...[
     ["Piora browser extension", "extensions/piora-browser.ts"],
+    ["Piora shell guard extension", "extensions/piora-shell-guard.ts"],
     ["Piora file-change extension", "extensions/piora-file-changes.ts"],
     ["Piora Harmony device extension", "extensions/piora-harmony.ts"],
     ["Optional Piora computer-control extension", "extensions/piora-computer.ts"],

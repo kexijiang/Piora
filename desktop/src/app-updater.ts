@@ -1,5 +1,6 @@
 import { parseUpdateSource, type DesktopUpdateSource } from "./update-source.js";
 import type { AppUpdater } from "electron-updater";
+import type { ScheduledPackage } from "./scheduled-installer.js";
 import type { Logger } from "./logger.js";
 import { isStableDesktopVersion, isUpdatableDesktopVersion, type DesktopReleaseAudience } from "./release-audience.js";
 
@@ -79,6 +80,7 @@ function normalizedProgressValue(value: unknown): number | undefined {
 
 export class DesktopUpdateController {
   private state: DesktopUpdateState;
+  private installer: ScheduledPackage | undefined;
   private readonly listeners = new Set<DesktopUpdateListener>();
   private checkPromise: Promise<void> | undefined;
   private downloadPromise: Promise<void> | undefined;
@@ -145,12 +147,17 @@ export class DesktopUpdateController {
       });
     });
     updater.on("update-downloaded", (info) => {
+      this.installer = undefined;
       try {
         if (!isUpdatableDesktopVersion(info.version) || (audience === "stable" && !isStableDesktopVersion(info.version))) throw new Error("The update is not an eligible stable or beta release");
         this.options.validateUpdateInfo?.(info);
       } catch (error) { this.fail(error); return; }
       const availableVersion = normalizedVersion(info.version);
       const releaseNotes = normalizedReleaseNotes(info.releaseNotes);
+      const file = info.files?.[0];
+      if (file?.sha512 && info.downloadedFile && availableVersion && !file.isAdminRightsRequired) {
+        this.installer = { file: info.downloadedFile, sha512: file.sha512, version: availableVersion };
+      }
       this.publish({
         status: "downloaded",
         ...(availableVersion ? { availableVersion } : {}),
@@ -246,6 +253,10 @@ export class DesktopUpdateController {
     if (this.state.status !== "downloaded") return false;
     await this.downloadUpdate();
     return this.getState().status === "downloaded";
+  }
+
+  scheduledPackage(): ScheduledPackage | undefined {
+    return this.state.status === "downloaded" && this.installer?.version === this.state.availableVersion ? this.installer : undefined;
   }
 
   quitAndInstall(silent = false): boolean {

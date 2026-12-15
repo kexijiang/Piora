@@ -7,6 +7,8 @@ module.exports = async function prepareDesktopBuild(context) {
   const { prepareBuildReleaseNotes } = await import("./create-release-notes.mjs");
   await prepareBuildReleaseNotes(projectRoot);
   if (targetPlatform !== "win32") return true;
+  const { compileUpdateObserver } = await import("./compile-update-observer.mjs");
+  compileUpdateObserver(projectRoot, resolve(context.appDir, "dist", "scheduled-installer.exe"));
   const { stagePowerShell } = await import("./stage-powershell.mjs");
   await stagePowerShell(projectRoot);
   const { stagePortableExtractor } = await import("./stage-portable-extractor.mjs");

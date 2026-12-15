@@ -118,6 +118,10 @@ export const packagedPiAiRuntimeCopies = Object.freeze([
 const requiredPaths = [
   "server.js",
   "extensions/piora-browser.ts",
+  "extensions/piora-shell-guard.ts",
+  "lib/shell/host-process-protection.ts",
+  "lib/shell-timeout-settings.ts",
+  "lib/atomic-file.ts",
   "extensions/piora-file-changes.ts",
   "extensions/piora-harmony.ts",
   ".harmony-worker/harmony/runtime/worker-entry.js",
@@ -1319,6 +1323,11 @@ async function main() {
       if (extensionDiagnostics.length > 0) {
         throw new Error(`Packaged first-party extensions failed to load: ${JSON.stringify(extensionDiagnostics)}`);
       }
+      requireArrayEntry(
+        Array.isArray(extensionInventory.extensions) ? extensionInventory.extensions : [],
+        (entry) => entry.id === "piora:shell-guard" && entry.builtIn && entry.required && entry.enabled,
+        "required built-in Piora shell guard",
+      );
 
       const agentPath = `/api/agent/${encodeURIComponent(newSession.sessionId)}`;
       const [{ body: commandResult }, { body: initialToolResult }] = await Promise.all([

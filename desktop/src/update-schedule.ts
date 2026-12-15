@@ -53,7 +53,8 @@ export class ScheduledDesktopUpdater {
     if (this.busy || now.getTime() < this.retryAt) return;
     const day = localUpdateDay(now);
     const [hour = 3, minute = 0] = schedule.time.split(":").map(Number);
-    if (!this.pendingDay && (schedule.lastCompletedDay === day || now.getHours() * 60 + now.getMinutes() < hour * 60 + minute)) return;
+    if (schedule.lastCompletedDay === day) { this.pendingDay = undefined; return; }
+    if (!this.pendingDay && now.getHours() * 60 + now.getMinutes() < hour * 60 + minute) return;
     this.busy = true;
     this.pendingDay ??= day;
     const stillEnabled = () => this.options.read().enabled && this.options.read().time === schedule.time;

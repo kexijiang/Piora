@@ -309,6 +309,8 @@ export class StandaloneServer {
           ELECTRON_RUN_AS_NODE: "1",
           HOSTNAME: LOOPBACK_HOST,
           PORT: String(port),
+          PI_WEB_PORT: String(port),
+          PIORA_DESKTOP_PID: String(process.pid),
           NODE_ENV: "production",
           ...(this.options.nodePath ? { NODE_PATH: this.options.nodePath } : {}),
           NEXT_TELEMETRY_DISABLED: "1",

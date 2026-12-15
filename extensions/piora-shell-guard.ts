@@ -12,10 +12,11 @@
  *   (run them in the background instead),
  * - reject obvious interactive commands that would wait for terminal input.
  *
- * An explicit `timeout` argument always passes through untouched: a bounded run
+ * An explicit `timeout` skips duration checks but not host protection: a bounded run
  * is a legitimate way to smoke-test a server startup.
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { preventHostStop } from "../lib/shell/host-process-protection.ts";
 import { readShellTimeoutSettings } from "../lib/shell-timeout-settings.ts";
 
 export { DEFAULT_SHELL_TIMEOUT_SECONDS, readShellTimeoutSeconds } from "../lib/shell-timeout-settings.ts";
@@ -145,5 +146,6 @@ export default function pioraShellGuard(
     const guard = resolveShellGuard(event.input, readDefaultTimeoutSeconds());
     if (guard.kind === "reject") return { block: true, reason: guard.message };
     event.input.timeout = guard.timeout;
+    return preventHostStop(event.input.command);
   });
 }

@@ -194,7 +194,7 @@ async function main() {
   nextProcess = spawn(process.execPath, [join(root, "scripts", "desktop-next-dev.cjs"), "dev", "--turbopack", "-H", host, "-p", String(port)], {
     cwd: root,
     detached: process.platform !== "win32",
-    env: { ...sharedEnvironment, PIORA_DESKTOP_NETWORK_IPC: "1" },
+    env: { ...sharedEnvironment, PI_WEB_PORT: String(port), PIORA_DESKTOP_NETWORK_IPC: "1" },
     stdio: ["ignore", "pipe", "pipe", "ipc"],
   });
   nextProcess.on("message", (message) => desktopRelay.receive(message));

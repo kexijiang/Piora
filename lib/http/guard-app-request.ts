@@ -19,9 +19,10 @@ export function guardAppRequest(request: Request, pathname = new URL(request.url
 
   const desktopToken = process.env.PI_DESKTOP_TOKEN;
   if (isDesktopTokenEnabled(desktopToken) && !isValidDesktopToken(request.headers.get(PI_DESKTOP_TOKEN_HEADER), desktopToken)) {
+    const options = { status: 403, headers: { "X-Piora-Local-Service": "true", "Cache-Control": "no-store" } };
     return isApiRequest
-      ? Response.json({ error: "Desktop authentication required" }, { status: 403 })
-      : new Response("Desktop authentication required", { status: 403 });
+      ? Response.json({ error: "Desktop authentication required", service: "Piora local service" }, options)
+      : new Response("Piora local service — Desktop authentication required", options);
   }
 
   const password = process.env.PI_WEB_PASSWORD;
