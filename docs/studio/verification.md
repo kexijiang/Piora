@@ -1,6 +1,6 @@
 # Piora 工作室验证指南
 
-[使用指南](./guide.md) · [桌面自动化框架](../desktop-automated-testing.md) · [实施计划](./plan.md)
+[设计与实现规格](./README.md) · [验收记录](./acceptance.md) · [使用指南](./guide.md) · [桌面自动化框架](../desktop-automated-testing.md) · [实施计划](./plan.md)
 
 需要逐页核对颜色对比、表单标签和键盘操作时，参阅[工作室无障碍回归](./accessibility.md)。
 
@@ -18,6 +18,8 @@ npm run licenses:check
 npm run changelog:check
 git diff --check
 ```
+
+第一条命令包含[文档契约测试](../../lib/studio/documentation.test.mjs)。只核对文档时，运行 `node --test lib/studio/documentation.test.mjs`。它读取[三个示例请求](./api.md#一个可以复核的最小例子)调用实际路由，并按新建数据库检查[物理字段](./storage.md#物理字段)。
 
 工作室测试中的 [手机表单与回执](../../lib/studio/phone-receipt.browser.test.mjs) 在本机回环地址运行独立手机页面。用 320 像素暗色视口验证非法输入被拦截、答复后只登记一条、标题与加粗、原文对照、键盘滚动和断开。电脑确认由隔离测试进程完成。这一项不计入 Android 实机验收。
 

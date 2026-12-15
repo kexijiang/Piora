@@ -1,6 +1,6 @@
 # 用 Piora 工作室完成第一件事
 
-[实施计划](./plan.md) · [验证方法与边界](./verification.md) · [数据流与边界](./architecture.md)
+[设计与实现规格](./README.md) · [页面与操作](./interactions.md) · [验证方法与边界](./verification.md) · [数据流与边界](./architecture.md)
 
 想马上试一试，可以先登记一章稿子。全程无需配置模型。有自己的 Excel 表格，也可以直接从「从表格创建」开始。
 

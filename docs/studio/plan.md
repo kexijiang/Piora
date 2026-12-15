@@ -2,7 +2,7 @@
 
 起点为 2026 年 12 月 13 日的主线 8ebbb4d12，开发分支为 `codex/piora-studio`。下面列出实施目标。具体可用范围、实测结果与限制以同目录的使用和验收文档为准。
 
-[使用指南](./guide.md) · [数据流与边界](./architecture.md) · [验证指南](./verification.md) · [无障碍回归](./accessibility.md)
+[设计与实现规格](./README.md) · [使用指南](./guide.md) · [验收记录](./acceptance.md) · [验证指南](./verification.md) · [后续路线](./roadmap.md)
 
 ## 用户路径
 

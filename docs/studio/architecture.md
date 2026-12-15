@@ -1,6 +1,6 @@
 # Piora 工作室的数据流与边界
 
-[用户指南](./guide.md) · [验收方法](./verification.md) · [全仓架构](../ARCHITECTURE_GUIDE.md)
+[设计与实现规格](./README.md) · [接口契约](./api.md) · [字段字典](./storage.md) · [执行规则](./execution.md) · [桌面与手机](./connections.md) · [全仓架构](../ARCHITECTURE_GUIDE.md)
 
 工作室把可复用的做法保存为应用。一次运行使用启动时的应用版本，产生任务、证据和可选的记录。聊天仍由原会话管理。用户可以改写记录、继续对话或更新应用，已经完成的任务保留当时的结果。
 

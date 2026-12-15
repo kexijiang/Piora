@@ -209,7 +209,7 @@ sequenceDiagram
 
 | 模块 | API 路由数 | 核心目录 / 入口文件 | 配套设计文档 |
 | --- | :---: | --- | --- |
-| **工作室** | 1 | `app/api/studio`, `lib/studio/`, `components/studio/`, `desktop/src/studio-ipc.ts`, `public/studio-phone/` | [数据流与边界](studio/architecture.md) · [用户指南](studio/guide.md) |
+| **工作室** | 1 | `app/api/studio`, `lib/studio/`, `components/studio/`, `desktop/src/studio-ipc.ts`, `public/studio-phone/` | [设计与实现规格](studio/README.md) · [数据流与边界](studio/architecture.md) · [用户指南](studio/guide.md) |
 | **HarmonyOS 真机自动化** | 47 | `app/api/harmony/*`, `lib/harmony/`（含 `lib/harmony/manager/*` 6 个控制器）, `extensions/piora-harmony.ts`, `.harmony-worker` | `docs/harmony/architecture.md`, `docs/HARMONYOS_DEVICE_AUTOMATION.md` |
 | **Design-to-Harmony** | 18 | `app/api/design-to-harmony/*`, `lib/design-to-harmony/`, `components/workspace/design-to-harmony/` | `docs/DESIGN_TO_HARMONY_SPEC.md` |
 | **独立智能体** | — | `app/api/identities/`, `lib/identities/`, `components/identities/` | 资料、分层记忆和私聊映射由智能体目录管理。正式成员通过 Rooms 绑定，临时委托复用子代理，定时任务复用自动化调度 |

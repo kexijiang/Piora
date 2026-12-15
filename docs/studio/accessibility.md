@@ -1,5 +1,7 @@
 # 工作室无障碍回归
 
+[设计与实现规格](./README.md) · [页面与键盘交互](./interactions.md) · [分次验收记录](./acceptance.md)
+
 在没有其他开发桌面占用此检出的前提下，按[工作室验证指南](./verification.md)运行独立的桌面环境。Windows PowerShell 示例先查出所有问题，再严格复测。只需要已有的本机测试依赖和 Chromium，检查不会上传页面。
 
 ```powershell

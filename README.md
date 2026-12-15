@@ -125,7 +125,9 @@ Piora 中的“项目”就是你选中的**本地文件夹**。它不会自动�
 - **需要模型时再接入**，把指定的资料摘录交给模型，在任务里检查出处、命令结果和待答复步骤。可以暂停、接管或转交给另一个应用。
 - **离开电脑也能处理待办**，在电脑上选定清单、配对手机，按需允许勾选或撤销完成。工具审批留在桌面。
 
-已准备好开发环境的 Windows 用户可以双击 [start.cmd](scripts/studio/start.cmd)，或在仓库运行 `npm run dev:studio`。预览使用独立的数据目录。第一次先试「写作台账」，无需配置模型。详见[工作室使用指南](docs/studio/guide.md)和[验收范围](docs/studio/verification.md)。此处展示的是开发分支，已安装版本请以对应的更新说明为准。
+已准备好开发环境的 Windows 用户可以双击 [start.cmd](scripts/studio/start.cmd)，或在仓库运行 `npm run dev:studio`。预览使用独立的数据目录。第一次可以按[中文使用指南](docs/studio/guide.md)试试「写作台账」，无需配置模型。此处展示的是开发分支，已安装版本请以对应的更新说明为准。
+
+[完整产品设计与实现规格](docs/studio/README.md) · [实施计划](docs/studio/plan.md) · [实测结果与限制](docs/studio/acceptance.md) · [复测步骤](docs/studio/verification.md) · [后续路线](docs/studio/roadmap.md)
 
 写短篇时，可以在「全部模板 → 本地即可」选择「短篇交稿簿」，也可以导入[同名应用文件](docs/studio/examples/manuscript.piora.json)。试着登记一篇离目标还差 400 字的稿子，写下补稿安排，改完后对照原回执和新的稿费估算。[查看完整示例](docs/studio/guide.md#按字数安排补稿和交稿)
 
