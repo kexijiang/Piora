@@ -4,6 +4,17 @@ All notable changes to Piora are documented here. The project follows [Semantic 
 
 ## [Unreleased]
 
+## [0.7.1-beta.9] - 2026-12-15
+
+### 修复
+
+- 侧栏「智能体」与「新对话」的图标中心、文字起点、行高和悬停区域对齐，保留智能体的彩色图标和右侧箭头。
+
+### 工程
+
+- 升级 Pi 运行时至 1.10.0，更新官方源码与许可证校验，保留 Windows Bash 取消保护。
+- 更新 ESLint 与 PostCSS，并同步第三方许可清单。
+
 ## [0.7.1-beta.8] - 2026-12-15
 
 ### 修复
