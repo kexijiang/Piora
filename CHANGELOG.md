@@ -4,7 +4,7 @@ All notable changes to Piora are documented here. The project follows [Semantic 
 
 ## [Unreleased]
 
-## [0.7.1-beta.10] - 2026-12-16
+## [0.7.1-beta.11] - 2026-12-16
 
 ### 新增
 
@@ -42,6 +42,7 @@ All notable changes to Piora are documented here. The project follows [Semantic 
 ### 工程
 
 - 补充群聊标题栏和设置页共用删除确认、成员设定编辑与预览的回归验证，修正切群时重复组件键造成的渲染警告，恢复消息发送人名称并对齐成员用量标题。
+- 群聊设置的浏览器测试在英文系统环境下明确选择简体中文，校验界面语言和 AI 优化预览的保留、采纳行为。
 
 ## [0.7.1-beta.9] - 2026-12-15
 
