@@ -194,7 +194,11 @@ export const identityAgents = {
       await open('阿码');
     });
     await step('private-preference-and-tray', async () => {
-      await send('以后审查先列风险'); await hit(initial);
+      const firstRequest = fixture.requests.length;
+      const instruction = '以后审查先列风险';
+      await send(instruction); await hit(initial);
+      assert.equal(fixture.requests.slice(firstRequest).find(request => request.tools.length)?.task, instruction,
+        'an immediate edit after returning to a private chat must replace its saved draft in the model request');
       await button('记忆已更新').click({ timeout: 20_000 });
       await hit('审查时先列风险，再给出建议。');
       await page.keyboard.press('Escape'); await dialog.waitFor({ state: 'hidden' });

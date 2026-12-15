@@ -3,7 +3,7 @@ import { ToolPermissionControl } from "./ToolPermissionControl";
 import type { PermissionMode, ToolPermissionState } from "@/lib/tool-permission-policy";
 import type { ComposerActivity } from "@/lib/character-director-state";
 
-import React, { useRef, useState, useCallback, useEffect, useImperativeHandle, useMemo, forwardRef, KeyboardEvent } from "react";
+import React, { useRef, useState, useCallback, useEffect, useLayoutEffect, useImperativeHandle, useMemo, forwardRef, KeyboardEvent } from "react";
 import { useReplyDraft } from "@/hooks/useReplyDraft";
 import { useReplySuggestions } from "@/hooks/useReplySuggestions";
 import { useInputPrediction } from "@/hooks/useInputPrediction";
@@ -736,7 +736,8 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
     });
   }, [attachedFiles, attachedImages, draftKey, value, replyDraft.spans, hydratedDraftKey, replyDraftRef, commandInputOptions]);
 
-  useEffect(() => {
+  // Bind the new draft before the composer can receive its first edit.
+  useLayoutEffect(() => {
     const previousDraftKey = draftKeyRef.current;
     if (previousDraftKey === draftKey) return;
 
@@ -775,7 +776,9 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
     setAttachedFiles(nextFiles);
   }, [draftKey, stopVoiceInput, resetReplyDraft, replyDraftRef, promptOptimizerAbortRef, setAtQuery, setPromptOptimization]);
 
-  useEffect(() => {
+  // Snapshot the unedited composer at commit. A passive effect can run after
+  // the first input and mistake the new text for the original saved draft.
+  useLayoutEffect(() => {
     if (!draftKey) return;
     let alive = true;
     const before = replyDraftRef.current;
