@@ -2,7 +2,7 @@
 
 > Deterministically generated from the committed npm lockfile. Do not edit by hand; run `npm run licenses:generate`.
 
-Lockfile SHA-256: `467467f980dd4e047e22b4eb3960d03595945b7de780f9cf47589552271b6a96`
+Lockfile SHA-256: `184a727c5308e36cb270c9af907368e789f9ca678b7357887cf0687b751b813b`
 
 Unique locked packages: **1270**. Runtime packages: **768**. Build/development-only packages: **502**.
 
