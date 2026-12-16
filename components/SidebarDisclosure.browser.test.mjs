@@ -21,6 +21,7 @@ import {useState} from 'react';import{createRoot}from'react-dom/client';
 import{I18nProvider}from'@/hooks/useI18n';
 import{SidebarProjectArea}from'@/components/sidebar/SidebarProjectArea';
 import{SidebarActivityArea}from'@/components/sidebar/activity-view/SidebarActivityArea';
+import{AppTooltip}from'@/components/AppTooltip';
 import{SidebarChatArea}from'@/components/sidebar/SidebarChatArea';
 import{SidebarShell}from'@/components/sidebar/SidebarShell';
 import{SidebarNavigation}from'@/components/sidebar/SidebarNavigation';
@@ -36,8 +37,9 @@ const activities=Array.from({length:50},(_,i)=>({...make('item-'+String(i).padSt
 function ActivityFixture(){
   const[selected,setSelected]=useState(null);
   const[catalog,setCatalog]=useState(activities);
-  window.refreshActivity=()=>setCatalog([{...activities[0],modified:'2026-01-09T00:00:00Z'},...activities.slice(1)]);
+  window.refreshActivity=()=>setCatalog([{...activities[0],modified:new Date().toISOString()},...activities.slice(1)]);
   return <I18nProvider><main style={{width:260,height:320,display:'flex',flexDirection:'column'}}>
+    <AppTooltip/>
     <SidebarActivityArea active catalog={catalog} flags={{}} flagsReady catalogComplete snapshots={[]}
       running={new Set(['item-00'])} unread={empty} selectedId={selected} projectAliases={{'C:/fixture':'Fixture project'}}
       select={async session=>{setSelected(session.id);return true}} retryCatalog={noop} markRead={noop} openArchived={noop}/>
@@ -388,6 +390,7 @@ createRoot(document.getElementById('root')).render(location.search==='?activity'
       assert.deepEqual(errors, []);
       await mkdir(path.join(repo, ".verification/sidebar-disclosure"), { recursive: true });
       await page.screenshot({ path: path.join(repo, `.verification/sidebar-disclosure/${locale}.png`) });
+      await page.clock.setFixedTime(new Date("2026-01-09T12:00:00Z"));
       await page.goto("https://sidebar.test/?activity");
       await checkCompactActivity(page, locale);
       assert.deepEqual(errors, []);
@@ -429,23 +432,33 @@ async function checkNavigationAlignment(page, locale) {
 async function checkCompactActivity(page, locale) {
   const row = i => page.locator(`[data-activity-session="item-${String(i).padStart(2, "0")}"]`);
   await page.mouse.move(600, 400);
-  await row(0).getByText("Preview of item-00").waitFor({ state: "attached" });
-  assert.equal(await row(0).getByText("Preview of item-00").isVisible(), false);
+  const tooltip = page.getByRole("tooltip");
+  const preview = text => tooltip.filter({ hasText: text });
+  await page.locator('[data-activity-session="item-00"][title*="Preview of item-00"]').waitFor();
+  assert.equal(await preview("Preview of item-00").count(), 0);
   assert.ok(await row(0).locator("time").isVisible());
   assert.equal(await row(0).getByText("Fixture project").isVisible(), true);
   assert.equal(await row(0).evaluate(el => el.scrollWidth <= el.clientWidth), true);
   const height = async i => (await row(i).boundingBox()).height;
+  const nextY = (await row(1).boundingBox()).y;
+  const assertStable = async () => {
+    assert.equal(await height(0), 48);
+    assert.equal((await row(1).boundingBox()).y, nextY, "preview never moves adjacent rows");
+  };
   assert.equal(await height(0), 48);
   await row(0).hover();
-  assert.equal(await height(0), 68);
+  await preview("Preview of item-00").waitFor();
+  await assertStable();
   await row(0).click();
   await page.mouse.move(600, 400);
   assert.equal(await row(0).getAttribute("aria-current"), "true");
-  assert.ok(await row(0).getByText("Preview of item-00").isVisible());
-  assert.equal(await height(0), 68);
+  assert.ok(await preview("Preview of item-00").isVisible());
+  await assertStable();
   const marker = await row(0).locator('[aria-hidden="true"]').first().boundingBox();
   assert.equal(marker.height, 16);
-  assert.equal(marker.y + 8, (await row(0).boundingBox()).y + 34);
+  assert.equal(marker.y + 8, (await row(0).boundingBox()).y + 24);
+  // A session arrives between the sidebar clock's 30-second ticks.
+  await page.clock.setFixedTime(new Date("2026-01-09T12:00:14Z"));
   await page.evaluate(() => {
     const serve = window.fetch;
     window.fetch = async (url, ...args) => {
@@ -459,11 +472,19 @@ async function checkCompactActivity(page, locale) {
     window.refreshActivity();
   });
   await page.waitForFunction(() => typeof window.finishRefresh === "function");
-  assert.equal(await row(0).getByText("Preview of item-00").count(), 0, "a pending preview refresh cannot display the previous revision");
+  assert.equal(await preview("Preview of item-00").count(), 0, "a pending preview refresh cannot display the previous revision");
+  const time = row(0).locator("time");
+  assert.equal(await time.getAttribute("datetime"), "2026-01-09T12:00:14.000Z");
+  assert.equal(await time.textContent(), locale === "en" ? "· Just now" : "· 刚刚");
+  await assertStable();
+  await page.clock.setFixedTime(new Date("2026-01-09T12:00:15Z"));
   await page.evaluate(() => window.finishRefresh());
-  await row(0).getByText("Updated preview").waitFor();
-  assert.equal(await height(0), 68);
+  await preview("Updated preview").waitFor();
+  assert.equal(await time.textContent(), "· " + new Intl.RelativeTimeFormat(locale).format(-1, "second"));
+  await assertStable();
   await row(2).hover();
+  await preview("Activity title 2 ").waitFor();
+  assert.equal(await tooltip.textContent(), await row(2).getByText(/^Activity title 2 /).textContent());
   assert.equal(await height(2), 48, "no blank preview space");
   await page.mouse.move(600, 400);
   await row(0).focus();
@@ -472,8 +493,10 @@ async function checkCompactActivity(page, locale) {
     await page.keyboard.press(i < current ? "ArrowUp" : "ArrowDown");
     current = i;
     await page.waitForFunction(id => document.activeElement?.dataset.activitySession === id, "item-" + String(i).padStart(2, "0"));
+    assert.equal(await height(i), 48, "keyboard focus keeps the compact height");
+    if (i === 1) await assertStable();
   }
-  await row(14).getByText("Preview of item-14").waitFor();
+  await preview("Preview of item-14").waitFor();
   await page.waitForFunction(() => {
     const row = document.activeElement;
     const rect = row.getBoundingClientRect();

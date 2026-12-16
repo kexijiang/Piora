@@ -1866,6 +1866,7 @@ export const zhCNLocale: LocalePlugin = {
     "activity.needsInput": "待回答",
     "activity.needsInteraction": "待处理",
     "activity.running": "运行中",
+    "activity.justNow": "刚刚",
     "activity.retry": "重试中",
     "activity.compacting": "压缩上下文",
     "activity.stopping": "正在停止",
