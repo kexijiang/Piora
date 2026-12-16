@@ -113,20 +113,16 @@
 }
 
 .copy { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 2px; }
-.title, .project, .preview {
+.title, .project {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .title { font-size: var(--text-sm); font-weight: 600; }
-.meta, .preview { color: var(--text-muted); font-size: var(--text-xs); }
-.meta { display: flex; gap: 4px; min-width: 0; overflow: hidden; }
+.meta { display: flex; gap: 4px; min-width: 0; overflow: hidden; color: var(--text-muted); font-size: var(--text-xs); }
 .status, .meta time { flex: none; white-space: nowrap; }
 .meta time { flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; }
-.preview { display: none; }
-.row:is(:hover, :focus-visible, [aria-current="true"]):has(.preview) { min-height: 68px; }
-.row:is(:hover, :focus-visible, [aria-current="true"]) .preview { display: block; }
 .status[data-tier="0"], .marker[data-tier="0"] { color: var(--status-attention); }
 
 .marker {

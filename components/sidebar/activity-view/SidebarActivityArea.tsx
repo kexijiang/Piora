@@ -126,10 +126,16 @@ export function SidebarActivityArea({
       const row = rows[index];
       if (row.kind === "session") {
         setFocusedKey(row.key);
+        const selector = `[data-activity-session="${CSS.escape(row.key)}"]`;
+        const target = scrollRef.current?.querySelector<HTMLButtonElement>(selector);
+        if (target) {
+          virtualList.current?.cancelNavigation();
+          target.focus({ preventScroll: true });
+          target.scrollIntoView({ block: "nearest", inline: "nearest" });
+          return;
+        }
         virtualList.current?.scrollToKey(row.key);
-        requestAnimationFrame(() => scrollRef.current?.querySelector<HTMLButtonElement>(
-          `[data-activity-session="${CSS.escape(row.key)}"]`,
-        )?.focus({ preventScroll: true }));
+        requestAnimationFrame(() => scrollRef.current?.querySelector<HTMLButtonElement>(selector)?.focus({ preventScroll: true }));
         return;
       }
       index += direction;
@@ -154,7 +160,7 @@ export function SidebarActivityArea({
         <button type="button" onClick={() => { setOpenFailed(false); retryCatalog(); refreshRunningTaskSnapshots(); }}>{t("activity.retryLoad")}</button>
       </div>}
       {rows.length === 0 && <p className={styles.notice} role="status">{t(loading ? "activity.loading" : "activity.empty")}</p>}
-      <div className={styles.scroll} ref={scrollRef}>
+      <div className={styles.scroll} ref={scrollRef} data-tooltip-scope>
         <VirtualList
           keys={keys}
           scrollContainer={scrollRef}
@@ -178,11 +184,14 @@ export function SidebarActivityArea({
             const cachedPreview = previews.get(session.id);
             const preview = cachedPreview && cachedPreview.modified === session.modified ? cachedPreview.text : undefined;
             const modified = activityTime(session);
+            // The grouping clock can lag a newly arrived session by up to 30 seconds.
+            const now = new Date();
             return (
               <button type="button" className={styles.row} data-activity-session={session.id}
                 aria-current={session.id === selectedId ? "true" : undefined}
                 aria-label={[chatTitle, project, statusLabel].filter(Boolean).join(" · ")}
-                title={chatTitle}
+                data-live-tooltip={session.id}
+                title={preview && preview !== chatTitle ? `${chatTitle}\n${preview}` : chatTitle}
                 onFocus={() => setFocusedKey(key)} onBlur={() => setFocusedKey(current => current === key ? undefined : current)}
                 onClick={() => void open(session, status?.sideId)}
                 onKeyDown={event => {
@@ -196,9 +205,12 @@ export function SidebarActivityArea({
                   <span className={styles.meta}>
                     <span className={styles.project}>{project}</span>
                     {statusLabel && <span className={styles.status} data-tier={status?.tier}>· {statusLabel}</span>}
-                    {modified !== 0 && <time dateTime={new Date(modified).toISOString()}>· {formatRelativeTime(new Date(modified), locale, today)}</time>}
+                    {modified !== 0 && (
+                      <time dateTime={new Date(modified).toISOString()}>
+                        · {now.getTime() - modified < 1_000 ? t("activity.justNow") : formatRelativeTime(new Date(modified), locale, now)}
+                      </time>
+                    )}
                   </span>
-                  {preview && <span className={styles.preview}>{preview}</span>}
                 </span>
                 <span className={styles.marker} data-tier={status?.tier} aria-hidden="true">
                   {status?.tier === 0 && <AliIcon name="alert" size={14} />}

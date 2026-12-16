@@ -1866,6 +1866,7 @@ export const enLocale: LocalePlugin = {
     "activity.needsInput": "Needs an answer",
     "activity.needsInteraction": "Needs attention",
     "activity.running": "Running",
+    "activity.justNow": "Just now",
     "activity.retry": "Retrying",
     "activity.compacting": "Compacting context",
     "activity.stopping": "Stopping",
