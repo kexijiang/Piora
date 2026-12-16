@@ -251,6 +251,8 @@ createRoot(document.getElementById("root")).render(location.search.includes("flo
     const firstTool = graph.locator('[data-flow-kind="tool"]').first();
     const originalHeight = await firstTool.evaluate(node => node.offsetHeight);
     const originalFont = await firstTool.evaluate(node => parseFloat(getComputedStyle(node).fontSize));
+    const transform = () => world.evaluate(el => el.style.transform);
+    const initial = await transform();
     for (const size of [24, 48]) {
       await scaleFlow(size);
       await flow.waitForFunction(size => document.documentElement.dataset.uiFontSize === String(size), size);
@@ -261,9 +263,11 @@ createRoot(document.getElementById("root")).render(location.search.includes("flo
       )), "node labels and outputs must fit vertically at UI size " + size);
     }
     await scaleFlow(14);
-    await flow.waitForFunction(height => document.querySelector('[data-flow-kind="tool"]').offsetHeight === height, originalHeight);
-    const transform = () => world.evaluate(el => el.style.transform);
-    const initial = await transform();
+    // The node can resize before ResizeObserver updates the viewport's follow position.
+    await flow.waitForFunction(({ height, initial }) => {
+      return document.querySelector('[data-flow-kind="tool"]').offsetHeight === height &&
+        document.querySelector('[data-flow-world]').style.transform === initial;
+    }, { height: originalHeight, initial });
     await graph.locator('[data-flow-action="in"]').click();
     assert.notEqual(await transform(), initial);
     const zoomed = await transform();

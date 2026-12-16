@@ -81,7 +81,8 @@ test("keeps a short left press as ordinary session selection", () => {
 });
 
 test("keeps branch and project ownership intact by accepting drops only among siblings in the same group", () => {
-  assert.match(list, /const dragScope = group\.key \? scope \+ ":" \+ group\.key : scope/);
+  assert.match(list, /const dragScope = item\.day \? scope \+ ":" \+ item\.day : scope/);
+  assert.match(list, /data-session-day=\{item\.day\}/);
   assert.match(list, /scope=\{dragScope \+ ":" \+ \(row\.parentId \?\? "root"\)/);
   assert.match(list, /pinned \? "pinned" : "regular"/);
   assert.match(list, /targetScope !== activeDrag\.sourceScope/);
