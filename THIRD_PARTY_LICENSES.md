@@ -2,7 +2,7 @@
 
 > Deterministically generated from the committed npm lockfile. Do not edit by hand; run `npm run licenses:generate`.
 
-Lockfile SHA-256: `dba8e5b1c81d86a351e21e58a91d85bb0fc3794e8c71ffc89a1bbcace8efcf8b`
+Lockfile SHA-256: `c145c8e2b710cd63f62082c46fab5cd5cc53ab7b8f17c83854f13a96f41fad4e`
 
 Unique locked packages: **1270**. Runtime packages: **768**. Build/development-only packages: **502**.
 
@@ -721,7 +721,7 @@ Every locked package declares a license.
 | `style-to-object` | `1.0.14` | MIT | No |
 | `styled-jsx` | `5.1.6` | MIT | No |
 | `stylis` | `4.4.0` | MIT | No |
-| `tar` | `8.1.7` | BlueOak-1.0.0 | No |
+| `tar` | `8.1.8` | BlueOak-1.0.0 | No |
 | `tar-stream` | `3.2.1` | MIT | No |
 | `teen_process` | `2.3.3` | Apache-2.0 | No |
 | `teex` | `1.0.1` | MIT | No |
