@@ -11,7 +11,7 @@ import styles from "../SessionSidebar.module.css";
 import { AliIcon } from "../AliIcon";
 import { TaskRow } from "./TaskRow";
 import { SubagentTreeRows } from "./SubagentTreeRows";
-import { useProjectSessionDays, type ProjectDayContext } from "./useProjectSessionDays";
+import { useProjectSessionDays } from "./useProjectSessionDays";
 import { activityDateLabel } from "./activity-view/activity-rows";
 import activityStyles from "./activity-view/SidebarActivity.module.css";
 import type { SessionMoveTarget } from "./TaskContextMenu";
@@ -47,7 +47,7 @@ export function TaskList({ nodes, scope, pageSize, groupByDay, reorderable = tru
   nodes: SessionTreeNode[];
   scope: string;
   pageSize?: number;
-  groupByDay?: ProjectDayContext;
+  groupByDay?: Date;
   reorderable?: boolean;
   onReorderSessions: (sourceId: string, targetId: string, position: "before" | "after") => void;
 }) {
@@ -84,9 +84,7 @@ export function TaskList({ nodes, scope, pageSize, groupByDay, reorderable = tru
     });
   }, [storageKey]);
   const flat = useMemo(() => flattenTaskWindow(index, expanded), [index, expanded]);
-  const { allRows, items, collapsed: collapsedDays, toggleDay } = useProjectSessionDays(
-    flat, index, props.flags, scope, groupByDay, props.selectedSessionId, visibleCount,
-  );
+  const { allRows, items } = useProjectSessionDays(flat, index, props.flags, Boolean(groupByDay), visibleCount);
   useEffect(() => {
     // Search and restored selections can point beyond the currently shown batch.
     // An explicit "show fewer" must survive catalog refreshes even when the
@@ -258,24 +256,15 @@ export function TaskList({ nodes, scope, pageSize, groupByDay, reorderable = tru
   return <div>
     <div id={treeId} role="tree" aria-label={t("sidebar.chats")}>
       <VirtualList keys={virtualKeys} estimate={estimateTask} handleRef={listRef} pinnedKeys={dragState ? [dragState.sourceId] : []} renderItem={(_key, index) => {
-        const { row, group } = items[index];
+        const item = items[index];
+        const { row } = item;
         if (!row) {
-          const pinned = group.date === undefined;
-          const folded = collapsedDays.has(group.key);
-          return <h3 className={`${activityStyles.heading} ${activityStyles.projectHeading}`} data-activity-group={pinned ? "pinned" : "date"}>
-            <button type="button" aria-expanded={!folded} onClick={() => {
-              if (folded && pageSize && keys.length === visibleCount && !items.slice(index + 1).some(item => item.row)) {
-                setVisibleCount(current => current + pageSize);
-              }
-              toggleDay(group.key);
-            }}>
-              <AliIcon name={folded ? "chevron-right" : "chevron-down"} size={12} />
-              {pinned ? t("activity.pinned") : activityDateLabel(group.date!, groupByDay!.today, locale, t("activity.today"), t("activity.yesterday"))}
-            </button>
+          return <h3 className={`${activityStyles.heading} ${activityStyles.projectHeading}`} data-activity-group="date">
+            {activityDateLabel(item.date, groupByDay!, locale, t("activity.today"), t("activity.yesterday"))}
           </h3>;
         }
-        const dragScope = group.key ? scope + ":" + group.key : scope;
-        return <div role="none" data-session-tree-block data-session-day={group.key || undefined} className={styles.sessionTreeBlock}>
+        const dragScope = item.day ? scope + ":" + item.day : scope;
+        return <div role="none" data-session-tree-block data-session-day={item.day} className={styles.sessionTreeBlock}>
           <SessionTreeItem row={row} scope={dragScope + ":" + (row.parentId ?? "root") + ":" + (props.flags[row.session.id]?.pinned ? "pinned" : "regular")}
             dragState={dragState} onToggleCollapse={toggleExpanded} onKeyDown={(event) => navigateRow(row, event)}
             onPointerDown={beginSessionDrag} onPointerMove={handlePointerMove} onPointerEnd={finishPointer}

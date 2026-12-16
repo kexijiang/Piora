@@ -1,13 +1,18 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
+import { visiblePanelTools } from "../lib/workspace/panel-tools.ts";
 
 const panel = fs.readFileSync(new URL("./workspace/design-to-harmony/DesignToHarmonyPanel.tsx", import.meta.url), "utf8");
 const rightPanel = fs.readFileSync(new URL("./workspace/RightPanel.tsx", import.meta.url), "utf8");
 const shell = fs.readFileSync(new URL("./AppShell.tsx", import.meta.url), "utf8");
 
-test("hides Design to Harmony entry while retaining its panel and command action", () => {
-  assert.doesNotMatch(rightPanel, /^\s*\{ id: "design", icon: "workflow"/m);
+test("Design to Harmony requires both Laboratory access and a visible tool while retaining its panel and command action", () => {
+  const design = (hidden, enabled) => visiblePanelTools(hidden, enabled).find(tool => tool.id === "design");
+  assert.equal(design([], false), undefined);
+  assert.equal(design(["design"], false), undefined);
+  assert.equal(design(["design"], true), undefined);
+  assert.equal(design([], true)?.icon, "workflow");
   assert.match(rightPanel, /workspace-design/);
   assert.match(rightPanel, /<DesignToHarmonyPanel/);
   assert.doesNotMatch(shell, /stored === "design"/);

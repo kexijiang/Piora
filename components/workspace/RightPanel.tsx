@@ -41,6 +41,9 @@ import type { SessionCapabilitiesState } from "@/lib/session-capabilities";
 import type { BrowserNavigationRequest } from "@/lib/answer-links";
 import type { PromptFileChanges } from "@/lib/prompt-file-changes";
 import type { RightPanelTab, RightPanelToolTab } from "@/hooks/useRightPanelLayout";
+import { useRightPanelTools } from "@/hooks/useRightPanelTools";
+import { PANEL_TOOLS } from "@/lib/workspace/panel-tools";
+import { navigateToolMenu, PanelToolChecklist, PanelToolLabel } from "./PanelToolChecklist";
 
 export type { RightPanelTab } from "@/hooks/useRightPanelLayout";
 export interface RightPanelHandle { focusActiveTab: () => void; focusFileSearch: () => void; }
@@ -53,6 +56,7 @@ interface Props {
   contextHeader?: ReactNode;
   activeTab: RightPanelTab;
   onActiveTabChange: (tab: RightPanelTab) => void;
+  shortcutLabels: Readonly<Record<string, string>>;
   openTools: RightPanelToolTab[];
   onOpenToolsChange: Dispatch<SetStateAction<RightPanelToolTab[]>>;
   onCloseWorkflowTab: () => void;
@@ -92,24 +96,12 @@ interface Props {
   capabilities: SessionCapabilitiesState | null;
 }
 
-const TOOLS: Array<{ id: RightPanelToolTab; icon: AliIconName; shortcut?: string; labelKey?: string }> = [
-  { id: "automation", icon: "calendar" },
-  { id: "review", icon: "diff", shortcut: "Ctrl+Shift+G" },
-  { id: "commands", icon: "code" },
-  { id: "ssh", icon: "server" },
-  { id: "browser", icon: "earth", shortcut: "Ctrl+T" },
-  // Temporarily hide the Design to Harmony entry; retain its panel and implementation below.
-  // { id: "design", icon: "workflow" },
-  { id: "harmony", icon: "mobile" },
-  { id: "files", icon: "folder-open", shortcut: "Ctrl+P" },
-];
-
 const DYNAMIC_TOOLS: Array<{ id: WorkflowSidePanelTab; icon: AliIconName; labelKey: string }> = [
   { id: "plan", icon: "list-check", labelKey: "workflow.plan.panelTitle" },
   { id: "goal", icon: "target", labelKey: "workflow.goal.panelTitle" },
 ];
 
-const ALL_TOOLS = [...TOOLS, ...DYNAMIC_TOOLS];
+const ALL_TOOLS = [...PANEL_TOOLS, ...DYNAMIC_TOOLS];
 
 const DesignToHarmonyPanel = dynamic(
   () => import("./design-to-harmony/DesignToHarmonyPanel").then((module) => module.DesignToHarmonyPanel),
@@ -203,6 +195,8 @@ export const RightPanel = memo(forwardRef<RightPanelHandle, Props>(function Righ
   const { fileNavMode, onFileNavModeChange: setFileNavMode, runFileChanges } = props;
   const browsingRunFiles = fileNavMode === "run";
   const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const [customizing, setCustomizing] = useState(false);
+  const tools = useRightPanelTools();
   const [addMenuPosition, setAddMenuPosition] = useState({ left: 8, top: 48, width: 278 });
   const { openTools, onOpenToolsChange: setOpenTools } = props;
   const [filesHasOpened, setFilesHasOpened] = useState(activeTab === "files");
@@ -296,7 +290,11 @@ export const RightPanel = memo(forwardRef<RightPanelHandle, Props>(function Righ
     focusFileSearch: () => { setFileNavMode("tree"); setTreeDrawerOpen(true); requestAnimationFrame(() => explorerRef.current?.focusSearch()); },
   }), [activeTab, setFileNavMode]);
 
-  useEffect(() => { setAddMenuOpen(false); }, [active, activeTab]);
+  useEffect(() => { setAddMenuOpen(false); }, [active, props.sessionId]);
+  useEffect(() => {
+    // Hiding the active tool returns to Home without interrupting the checklist.
+    if (activeTab !== "home") setAddMenuOpen(false);
+  }, [activeTab]);
 
   useEffect(() => {
     if (!addMenuOpen) return;
@@ -335,13 +333,17 @@ export const RightPanel = memo(forwardRef<RightPanelHandle, Props>(function Righ
       setAddMenuPosition({ left, top, width });
     };
     placeMenu();
+    const observer = new ResizeObserver(placeMenu);
+    if (toolMenuRef.current) observer.observe(toolMenuRef.current);
+    toolMenuRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true });
     window.addEventListener("resize", placeMenu);
     window.addEventListener("scroll", placeMenu, true);
     return () => {
+      observer.disconnect();
       window.removeEventListener("resize", placeMenu);
       window.removeEventListener("scroll", placeMenu, true);
     };
-  }, [addMenuOpen]);
+  }, [addMenuOpen, customizing]);
 
   useEffect(() => {
     if (activeTab === "files") setFilesHasOpened(true);
@@ -466,7 +468,7 @@ export const RightPanel = memo(forwardRef<RightPanelHandle, Props>(function Righ
           >
             <button ref={selected ? activeTabRef : undefined} type="button" role="tab" aria-selected={selected} aria-controls={`workspace-${tool.id}`} id={`workspace-${tool.id}-tab`} tabIndex={selected ? 0 : -1} onClick={() => onActiveTabChange(tool.id)} onKeyDown={(event) => moveToolTabFocus(event, tool.id)}>
               <AliIcon name={tool.icon} size={14} />
-              <span>{t(tool.labelKey ?? `workspace.${tool.id}`)}</span>
+              <span>{t("labelKey" in tool ? tool.labelKey : `workspace.${tool.id}`)}</span>
             </button>
             <button className={styles.closeToolTab} type="button" aria-label={t("workspace.closeTool")} onClick={() => closeTool(tool.id)}><AliIcon name="close" size={12} /></button>
           </div>;
@@ -483,14 +485,21 @@ export const RightPanel = memo(forwardRef<RightPanelHandle, Props>(function Righ
       </div>
       <div className={styles.panelChromeActions}>
         <div ref={addMenuRef} className={styles.addToolWrap}>
-          <button ref={addButtonRef} className={styles.addToolButton} type="button" aria-label={t("workspace.addTool")} aria-haspopup="menu" aria-expanded={addMenuOpen} onClick={() => setAddMenuOpen((open) => !open)}><AliIcon name="plus" size={15} /></button>
-          {active && addMenuOpen ? createPortal(<div ref={toolMenuRef} className={styles.toolMenu} role="menu" style={addMenuPosition}>
-            {TOOLS.map((tool) => <button key={tool.id} type="button" role="menuitem" data-active={activeTab === tool.id ? "true" : "false"} onClick={() => selectTool(tool.id)}>
-              <AliIcon name={tool.icon} size={15} />
-              <span>{t(`workspace.${tool.id}`)}</span>
-              {tool.shortcut ? <kbd>{tool.shortcut}</kbd> : null}
-            </button>)}
-            <SideChatMenuEntries sideChat={props.sideChat} variant="menu" onAfterSelect={() => setAddMenuOpen(false)} />
+          <button ref={addButtonRef} className={styles.addToolButton} type="button" aria-label={t("workspace.addTool")} aria-haspopup="menu" aria-expanded={addMenuOpen} onClick={() => { setCustomizing(false); setAddMenuOpen(open => !open); }}><AliIcon name="plus" size={15} /></button>
+          {active && addMenuOpen ? createPortal(<div ref={toolMenuRef} className={styles.toolMenu} role="menu" style={addMenuPosition} onKeyDown={navigateToolMenu} aria-label={t(customizing ? "workspace.customizeTools" : "workspace.addTool")}>
+            {customizing ? <PanelToolChecklist tools={tools} shortcutLabels={props.shortcutLabels} onDone={() => setCustomizing(false)} /> : <>
+              {tools.visible.map(tool => <button key={tool.id} type="button" role="menuitem" data-active={activeTab === tool.id ? "true" : "false"} onClick={() => selectTool(tool.id)}>
+                <PanelToolLabel tool={tool} shortcutLabels={props.shortcutLabels} />
+              </button>)}
+              <SideChatMenuEntries sideChat={props.sideChat} variant="menu" onAfterSelect={() => setAddMenuOpen(false)} />
+              <div role="separator" className={styles.toolDivider} />
+              <button type="button" role="menuitem" onClick={() => setCustomizing(true)}>
+                <AliIcon name="sliders" size={15} />
+                <span>{t("workspace.customizeTools")}</span>
+                <AliIcon name="chevron-right" size={13} />
+              </button>
+            </>}
+            {tools.saveFailed && <div role="alert" className={styles.toolHint}>{t("workspace.toolsSaveFailed")}</div>}
           </div>, document.body) : null}
         </div>
         <button type="button" title={t(props.maximized ? "workspace.restorePanel" : "workspace.maximizePanel")} aria-label={t(props.maximized ? "workspace.restorePanel" : "workspace.maximizePanel")} onClick={() => props.onMaximizedChange(!props.maximized)}><AliIcon name={props.maximized ? "fullscreen-exit" : "fullscreen"} size={14} /></button>
@@ -498,10 +507,8 @@ export const RightPanel = memo(forwardRef<RightPanelHandle, Props>(function Righ
       </div>
     </div>
     {activeTab === "home" ? <div className={styles.toolLauncher} aria-label={t("workspace.panelTabs")}>
-      {TOOLS.map((tool, index) => <button ref={index === 0 ? firstLauncherRef : undefined} key={tool.id} type="button" onClick={() => selectTool(tool.id)}>
-        <AliIcon name={tool.icon} size={15} />
-        <span>{t(`workspace.${tool.id}`)}</span>
-        {tool.shortcut ? <kbd>{tool.shortcut}</kbd> : null}
+      {tools.visible.map((tool, index) => <button ref={index === 0 ? firstLauncherRef : undefined} key={tool.id} type="button" onClick={() => selectTool(tool.id)}>
+        <PanelToolLabel tool={tool} shortcutLabels={props.shortcutLabels} />
       </button>)}
       <SideChatMenuEntries sideChat={props.sideChat} variant="launcher" />
     </div> : null}

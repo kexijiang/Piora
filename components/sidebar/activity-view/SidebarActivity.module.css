@@ -63,25 +63,12 @@
 .heading.projectHeading {
   height: auto;
   min-height: 28px;
-  padding: 0 8px;
-  align-items: stretch;
-}
-
-.projectHeading button {
-  display: flex;
-  flex: 1;
+  padding: 3px 8px;
   align-items: center;
   gap: 6px;
-  border: 0;
-  padding: 3px 0;
-  font: inherit;
-  color: inherit;
-  background: transparent;
-  cursor: pointer;
+  color: var(--text-dim);
 }
-.projectHeading button::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
-.projectHeading button:hover { color: var(--text); }
-.projectHeading button:focus-visible { outline: 2px solid var(--focus-ring); }
+.projectHeading::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
 
 .row {
   position: relative;

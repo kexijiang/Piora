@@ -47,7 +47,7 @@ window.events={newChat:0,newProject:0,newSession:0,reorder:0,restored:0};window.
 window.fetch=async url=>{if(url.startsWith('/api/sessions?view=activity-preview')){const ids=new URL(url,location.href).searchParams.getAll('sessionId');return Response.json({items:ids.map(id=>({id,text:id==='item-02'?'':'Preview of '+id}))})}if(url==='/api/rooms'){window.roomRequests++;return new Response(JSON.stringify({rooms:[{id:'room',name:window.roomName,updatedAt:1,members:[],summary:{lastMessage:{seq:1,author:'Member',content:'Hello'}}}]}))}return new Response(JSON.stringify({sessions:[],runningSessionIds:[],tasks:[],models:[],modelList:[]}))};
 function App(){const state=useSidebarState();const[selected,setSelected]=useState(null);const[chatCount,setChatCount]=useState(1);window.setChatCount=setChatCount;window.setOrder=state.setSessionOrder;window.selectFixtureSession=setSelected;const common={selectedSessionId:selected,runningSessionIds:new Set(['older']),unreadSessionIds:new Set(['fifth']),moveTargets:[],sessionFlags:{pinned:{pinned:true},archived:{archived:true}},sessionOrder:state.sessionOrder,onReorderSessions:(...args)=>{window.events.reorder++;(window.events.sessionReorders??=[]).push(args)}};
 return <I18nProvider><main style={{width:320,height:'100vh'}}><SidebarShell>
-<div className='conversation-toolbar-actions' id='git-toolbar'><GitToolsPopover cwd='C:/fixture' status={{isGitRepository:true,branch:'main',files:[]}} onOpenChanges={noop} onOpenCommit={noop} onSelectWorktree={noop}/></div>
+<div className='conversation-toolbar-actions' id='git-toolbar'><GitToolsPopover cwd='C:/fixture' status={{isGitRepository:true,branch:'main',files:[],additions:0,deletions:0}} onOpenChanges={noop} onOpenCommit={noop} onSelectWorktree={noop}/></div>
 <div id='rooms' style={{display:'contents'}}><RoomSidebarSection sessions={[]} selectedSessionId={null} selectedRoomId={null} initialRoomId='room' onSelectRoom={(_r,restore)=>{if(restore)window.events.restored++}}/></div>
 <div id='projects' style={{display:'contents'}}><SidebarProjectArea {...common} loading={false} error={null} projectGroups={groups} selectedProject='C:/fixture' collapsedProjectKeys={state.collapsedProjectKeys} setCollapsedProjectKeys={state.setCollapsedProjectKeys} handleDefaultCwd={()=>{window.events.newProject++;return Promise.resolve()}} handleCustomPathClick={()=>window.events.newProject++} setSelectedCwd={noop} homeDir='' handleSelectSessionFromList={session=>setSelected(session.id)} handleNewSessionInProject={()=>window.events.newSession++} loadSessions={asyncNoop} handleSessionDeletedWithUndo={noop} patchSessionFlag={asyncNoop} duplicateSession={asyncNoop} markSessionUnread={noop} moveSession={asyncNoop} pinnedProjectRoots={empty} projectAliases={{}} mutedProjectRoots={empty} toggleProjectMuted={noop} togglePinnedProject={noop} renameProject={noop} removeProject={noop} onReorderProjects={(...args)=>{(window.events.projectReorders??=[]).push(args)}}/></div>
 <div id='chats' style={{display:'contents'}}><SidebarChatArea {...common} sessions={Array.from({length:chatCount},(_,i)=>({...make(i?'Personal chat '+i:'Personal chat',1),projectless:true}))} onNewChat={()=>window.events.newChat++} onSelectSession={session=>setSelected(session.id)} onRenamed={noop} onSessionDeleted={noop} onFlagChange={noop} onDuplicate={noop} onMarkUnread={noop} onMoveSession={asyncNoop}/></div>
@@ -167,29 +167,28 @@ createRoot(document.getElementById('root')).render(location.search==='?activity'
       const moreName = count => locale === "en" ? `Show ${count} more` : `显示更多（${count} 个会话）`;
       const more = count => project.getByRole("button", { name: moreName(count), exact: true });
       await more(5).waitFor();
-      const groupButtons = project.locator("h3[data-activity-group] button");
-      assert.equal(await project.locator('h3[data-activity-group="pinned"]').count(), 1);
-      assert.equal(await groupButtons.count(), 4, "five sessions include two sharing a date");
+      const dates = project.locator('h3[data-activity-group="date"]');
+      assert.equal(await project.locator('h3[data-activity-group="pinned"]').count(), 0);
+      assert.equal(await dates.count(), 3, "one pin and four sessions on three dates");
+      assert.equal(await project.locator("h3 button, h3[aria-expanded], h3 svg").count(), 0);
+      assert.equal(await dates.first().evaluate(el => getComputedStyle(el, "::after").borderTopWidth), "1px");
       assert.deepEqual(await previewIds(), ["pinned", "older", "newest", "third", "fourth"]);
-      await groupButtons.nth(2).click();
-      assert.deepEqual(await previewIds(), ["pinned", "older", "third", "fourth", "fifth"], "folded rows do not consume the batch");
+      await dates.nth(1).click();
+      assert.deepEqual(await previewIds(), ["pinned", "older", "newest", "third", "fourth"], "a date is a static separator");
+      await page.evaluate(() => {
+        const days = [...document.querySelectorAll('[data-project-drag-root="C:/fixture"] [data-session-day]')].map(row => row.dataset.sessionDay);
+        localStorage.setItem("piora:collapsed-session-days:v1:project:C:/fixture", JSON.stringify(["heading:pinned", ...days]));
+      });
       await toggleProject.click();
       await toggleProject.click();
-      assert.equal(await groupButtons.nth(2).getAttribute("aria-expanded"), "false", "folded day survives project remount");
+      assert.deepEqual(await previewIds(), ["pinned", "older", "newest", "third", "fourth"], "stale fold preferences cannot hide rows");
       await page.evaluate(() => window.selectFixtureSession("newest"));
       await project.locator('[data-session-drag-id="newest"][aria-selected="true"]').waitFor();
-      assert.equal(await groupButtons.nth(2).getAttribute("aria-expanded"), "true", "external navigation reveals a folded day");
-      await groupButtons.nth(3).click();
       await toggleProject.click();
       await page.evaluate(() => window.selectFixtureSession("third"));
       await toggleProject.click();
       await project.locator('[data-session-drag-id="third"][aria-selected="true"]').waitFor();
-      assert.equal(await groupButtons.nth(3).getAttribute("aria-expanded"), "true", "selecting while a project is closed reveals its day on reopen");
-      await groupButtons.nth(3).click();
-      await toggleProject.click();
-      await toggleProject.click();
-      assert.equal(await groupButtons.nth(3).getAttribute("aria-expanded"), "false", "an unchanged selection does not undo an explicit fold");
-      await groupButtons.nth(3).click();
+      assert.equal(await dates.count(), 3, "external navigation while closed preserves visible days");
       await project.locator('[data-session-drag-id="newest"]').press("ArrowDown");
       await page.waitForFunction(() => document.activeElement?.dataset.sessionDragId === "third");
       await project.locator('[data-session-drag-id="fourth"]').scrollIntoViewIfNeeded();
@@ -221,6 +220,19 @@ createRoot(document.getElementById('root')).render(location.search==='?activity'
       assert.equal(await project.getByRole("status").textContent(), locale === "en" ? "Drag within the same group" : "只能在同一分组内排序");
       await page.mouse.up();
       assert.deepEqual(await page.evaluate(() => window.events.sessionReorders), [["fourth", "third", "before"]], "cross-date drops are ignored");
+      const pinBox = await project.locator('[data-session-drag-id="pinned"]').boundingBox();
+      const separator = await dates.first().boundingBox();
+      await page.mouse.move(fourthBox.x + 80, fourthBox.y + fourthBox.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(pinBox.x + 80, pinBox.y + pinBox.height / 2);
+      assert.equal(await project.getByRole("status").textContent(), locale === "en" ? "Drag within the same group" : "只能在同一分组内排序");
+      await page.mouse.up();
+      await page.mouse.move(fourthBox.x + 80, fourthBox.y + fourthBox.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(thirdBox.x + 80, thirdBox.y + 3);
+      await page.mouse.move(separator.x + 80, separator.y + separator.height / 2);
+      await page.mouse.up();
+      assert.deepEqual(await page.evaluate(() => window.events.sessionReorders), [["fourth", "third", "before"]], "pins and separators reject date-row drops");
       await page.clock.runFor(501); await page.clock.resume();
 
       const small = page.locator('[data-project-drag-root="C:/small"]');
@@ -233,14 +245,19 @@ createRoot(document.getElementById('root')).render(location.search==='?activity'
       await small.getByRole("button", { name: moreName(2), exact: true }).click();
       assert.equal(await small.getByRole("treeitem").count(), 7);
       assert.equal(await small.getByRole("button", { name: /Show \d+ more|显示更多/ }).count(), 0);
-      const trailingDay = small.locator("h3[data-activity-group] button").nth(1);
-      await trailingDay.click();
+      const smallDates = small.locator('h3[data-activity-group="date"]');
+      assert.equal(await smallDates.count(), 2);
+      await smallDates.last().click();
+      assert.equal(await small.getByRole("treeitem").count(), 7);
+      await small.getByRole("button", { name: locale === "en" ? "Show fewer" : "收起会话" }).click();
       assert.equal(await small.getByRole("treeitem").count(), 5);
+      assert.equal(await smallDates.count(), 1);
       await smallToggle.click();
       await smallToggle.click();
-      assert.equal(await trailingDay.getAttribute("aria-expanded"), "false");
-      await trailingDay.click();
-      assert.equal(await small.getByRole("treeitem").count(), 7, "opening the last group at a page boundary also reveals its sessions");
+      assert.equal(await smallDates.count(), 1, "a full page does not show an empty date heading");
+      await small.getByRole("button", { name: moreName(2), exact: true }).click();
+      assert.equal(await smallDates.count(), 2);
+      assert.equal(await small.getByRole("treeitem").count(), 7, "show more reveals the next date and its sessions");
       assert.equal(await project.getByRole("treeitem").count(), 10);
       await smallToggle.click();
       const parent = project.getByRole("treeitem", { name: "older", exact: true });

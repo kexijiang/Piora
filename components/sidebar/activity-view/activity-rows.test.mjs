@@ -63,15 +63,17 @@ test("project days keep pinned roots, local midnight, manual sibling order and e
   assert.deepEqual(grouped(["root"]), expected);
 });
 
-test("trailing folded groups remain reachable after a full five-session batch", () => {
-  const group = (key, ids) => ({ key, rows: ids.map(id => ({ session: session(id) })) });
-  const groups = [group("today", ["a", "b", "c", "d", "e"]), group("yesterday", ["f"]), group("older", ["g"])];
-  const keys = (folded, size = 5) => taskWindowItems(groups, new Set(folded), size).map(item => item.key);
-  const first = ["today", "a", "b", "c", "d", "e"];
-  assert.deepEqual(keys(["yesterday", "older"]), [...first, "yesterday", "older"]);
-  assert.deepEqual(keys([]), first);
-  assert.deepEqual(keys([], 10), [...first, "yesterday", "f", "older", "g"]);
-  assert.deepEqual(keys(["today"]), ["today", "yesterday", "f", "older", "g"]);
+test("pins precede date separators and full pages never end with an orphan separator", () => {
+  const group = (key, date, ids) => ({ key, date, rows: ids.map(id => ({ session: session(id) })) });
+  const groups = [group("pinned", undefined, ["p1", "p2"]), group("today", 2, ["a", "b", "c"]),
+    group("yesterday", 1, ["d"]), group("older", 0, ["e"])];
+  const keys = size => taskWindowItems(groups, size).map(item => item.key);
+  assert.deepEqual(keys(2), ["p1", "p2"]);
+  assert.deepEqual(taskWindowItems(groups, 2).map(item => item.day), ["pinned", "pinned"]);
+  const first = ["p1", "p2", "today", "a", "b", "c"];
+  assert.deepEqual(keys(5), first);
+  assert.deepEqual(keys(6), [...first, "yesterday", "d"]);
+  assert.deepEqual(keys(10), [...first, "yesterday", "d", "older", "e"]);
 });
 
 test("activity merges older local days across years and regroups at midnight", () => {

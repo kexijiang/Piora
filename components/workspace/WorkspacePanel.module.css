@@ -17,6 +17,14 @@
 .toolMenu > button,.toolLauncher > button { min-width: 0; display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 7px; border: 0; background: transparent; color: var(--text); cursor: pointer; font: inherit; text-align: left; }
 .toolMenu > button { min-height: var(--control-height); padding: 5px 8px; border-radius: var(--radius-control); font-size: var(--text-xs); }
 .toolMenu > button:hover,.toolMenu > button[data-active="true"] { background: var(--bg-selected); }
+.toolDivider { margin: 3px 8px; border-top: 1px solid var(--border); }
+.toolHint { padding: 6px 8px; font-size: var(--text-xs); line-height: 1.5; color: var(--text-muted); }
+.toolHint[role="alert"] { color: var(--status-failed); }
+.toolMenu > button[role="menuitemcheckbox"] { grid-template-columns: 15px 16px minmax(0, 1fr) auto; row-gap: 3px; }
+.toolMenu > button:disabled { cursor: default; background: none; color: var(--text-dim); }
+.toolMenu small { grid-column: 3 / -1; color: var(--text-muted); font-size: var(--text-xs); }
+.toolCheck { display: grid; place-items: center; width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--text-dim); }
+.toolMenu [aria-checked="true"] .toolCheck { background: var(--accent); border-color: var(--accent); color: var(--bg); }
 .toolMenu kbd,.toolLauncher kbd { padding: 1px 6px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--bg-hover) 86%, transparent); color: var(--text-dim); font: 400 var(--text-xs)/1.25 var(--font-mono); white-space: nowrap; }
 .panelChromeActions { display: flex; flex: 0 0 auto; align-items: center; gap: 1px; }
 .toolLauncher { width: min(100%, 330px); display: grid; align-self: center; gap: 8px; margin: auto; padding: 28px 34px; }

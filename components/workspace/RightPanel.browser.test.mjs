@@ -33,6 +33,8 @@ import {useBrowserPanelNavigation} from '@/hooks/useBrowserPanelNavigation';
 import {GoalComposerRail} from '@/components/workflow/GoalComposerRail';
 import {ProposedPlanCard} from '@/components/workflow/ProposedPlanCard';
 import {OPEN_WORKFLOW_PANEL_EVENT} from '@/components/workflow/workflow-events';
+import {useLaboratorySettings} from '@/hooks/useLaboratorySettings';
+import {APPLICATION_SHORTCUTS,formatShortcutBinding,shortcutMatchesEvent} from '@/lib/keyboard-shortcuts';
 const noop=()=>{};
 const homeFixture = new URLSearchParams(location.search).has('browser-home');
 const sideChat = homeFixture ? {
@@ -46,6 +48,17 @@ const layoutScope=rightPanelLayoutScope(sessionId,roomId);
 const selectSession=id=>{setRoomId(null);setSessionId(id);};
 const {rightPanelOpen:active,rightPanelTab:tab,rightPanelMaximized:maximized,openRightPanelTools:tools,setRightPanelOpen:setActive,setRightPanelTab:setTab,setRightPanelMaximized:setMaximized,setOpenRightPanelTools:setTools,closeWorkflowTab}=useRightPanelLayout(layoutScope,rightPanelLayoutScope('fixture'),sessionId);
 useBrowserPanelNavigation(sessionId,tab,setActive,layoutScope);
+const lab=useLaboratorySettings();
+const shortcutLabels=Object.fromEntries(APPLICATION_SHORTCUTS.map(item=>[item.id,formatShortcutBinding(item.defaultBinding,false)]));
+useEffect(()=>{
+  const keyboard=event=>{
+    const key=APPLICATION_SHORTCUTS.find(item=>shortcutMatchesEvent(event,item.defaultBinding,false))?.id;
+    const id={'navigate.searchFiles':'files','panel.review':'review','panel.browser':'browser'}[key];
+    if (id) {event.preventDefault();setTab(id);setActive(true);}
+  };
+  window.addEventListener('keydown',keyboard);
+  return()=>window.removeEventListener('keydown',keyboard);
+},[setTab,setActive]);
 useEffect(()=>{
   const open=event=>{if(event.detail.sessionId!==sessionId)return;setTab(event.detail.tab);setActive(true);};
   window.addEventListener(OPEN_WORKFLOW_PANEL_EVENT,open);
@@ -53,12 +66,13 @@ useEffect(()=>{
 },[sessionId,setActive,setTab]);
 return <I18nProvider><div style={{display:'flex',flexWrap:'wrap',width:'calc(100% - 305px)',gap:4}}><button id='outside'>Outside</button><button onClick={()=>setActive(v=>!v)}>Toggle panel</button>
 <button onClick={()=>selectSession('fixture')}>Session A</button><button onClick={()=>selectSession('second')}>Session B</button>
-<button onClick={()=>setRoomId('blue')}>Room Blue</button><button onClick={()=>setSessionId('second')}>Switch member</button></div>
+<button onClick={()=>setRoomId('blue')}>Room Blue</button><button onClick={()=>setSessionId('second')}>Switch member</button>
+<button id="design-setting" aria-pressed={lab.designToHarmonyEnabled} onClick={()=>lab.setDesignToHarmonyEnabled(!lab.designToHarmonyEnabled)}>Lab</button></div>
 <div style={{height:0,overflow:'visible',position:'absolute',top:0,right:0,width:300,zIndex:1}}>
 <ProposedPlanCard block={plan} pending={false} sessionId={sessionId}/>
 <GoalComposerRail snapshot={goal} sessionId={sessionId} enabled busy={false} running={false} error={null} onAction={async()=>true} onRefresh={async()=>{}} onOpenEditModal={noop}/>
 </div>
-<div id='file-panel' data-layout-scope={layoutScope} data-maximized={String(maximized)} style={{height:'calc(100vh - 130px)',marginTop:90,display:active?'flex':'none',flexDirection:'column'}}><RightPanel activeTab={tab} onActiveTabChange={setTab} openTools={tools} onOpenToolsChange={setTools} onCloseWorkflowTab={closeWorkflowTab} active={active} maximized={maximized} onMaximizedChange={setMaximized} onClosePanel={()=>setActive(false)} cwd={homeFixture ? '/preview/project' : null} sideChat={sideChat} refreshKey={0} fileNavMode='tree' onFileNavModeChange={noop} runFileChanges={null} fileTabs={[]} activeFileTabId={null} canReopenClosedFileTab={false} onSelectFileTab={noop} onCloseFileTab={noop} onCloseOtherFileTabs={noop} onCloseFileTabsToRight={noop} onMoveFileTab={noop} onReopenClosedFileTab={noop} onOpenFile={(path, name) => { window.openedFile = { path, name }; }} onDirtyChange={noop} onRefresh={noop} onMention={noop} onMentions={noop} onMentionLines={noop} selectedAutomationId={null} sessionId={sessionId} capabilities={null}/></div></I18nProvider>}
+<div id='file-panel' data-layout-scope={layoutScope} data-maximized={String(maximized)} style={{height:'calc(100vh - 130px)',marginTop:90,display:active?'flex':'none',flexDirection:'column'}}><RightPanel shortcutLabels={shortcutLabels} activeTab={tab} onActiveTabChange={setTab} openTools={tools} onOpenToolsChange={setTools} onCloseWorkflowTab={closeWorkflowTab} active={active} maximized={maximized} onMaximizedChange={setMaximized} onClosePanel={()=>setActive(false)} cwd={homeFixture ? '/preview/project' : null} sideChat={sideChat} refreshKey={0} fileNavMode='tree' onFileNavModeChange={noop} runFileChanges={null} fileTabs={[]} activeFileTabId={null} canReopenClosedFileTab={false} onSelectFileTab={noop} onCloseFileTab={noop} onCloseOtherFileTabs={noop} onCloseFileTabsToRight={noop} onMoveFileTab={noop} onReopenClosedFileTab={noop} onOpenFile={(path, name) => { window.openedFile = { path, name }; }} onDirtyChange={noop} onRefresh={noop} onMention={noop} onMentions={noop} onMentionLines={noop} selectedAutomationId={null} sessionId={sessionId} capabilities={null}/></div></I18nProvider>}
 createRoot(document.getElementById('root')).render(<App/>);`);
     const alias = Object.fromEntries(['../FileExplorer', '../FileViewer', '../TabBar', './ReviewPanel', './CommandPanel', './HarmonyPanel', '../AutomationPanel', './SSHPanel', './design-to-harmony/DesignToHarmonyPanel', './RunChangesPane', '../side-chat/SideChatRightPanelSlots', '../MarkdownBody', 'next/dynamic'].map(name => [name + '$', stubs]));
     const compiler = webpack({ mode: 'development', target: 'web', devtool: false, entry: path.join(directory, 'entry.tsx'), output: { path: directory, filename: 'bundle.js' }, resolve: { extensions: ['.tsx', '.ts', '.js'], modules: ['node_modules', path.join(repo, 'node_modules')], alias: { ...alias, '@': repo } }, module: { rules: [{ test: /\.tsx?$/, exclude: /node_modules/, use: path.join(directory, 'ts.cjs') }, { test: /\.css$/, use: path.join(directory, 'css.cjs') }] } });
@@ -124,6 +138,7 @@ createRoot(document.getElementById('root')).render(<App/>);`);
           importChromeBookmarks: async () => ({ bookmarkCount: 0, profiles: [] }),
         } };
       }, locale);
+      let hidden = [], designToHarmonyEnabled = false;
       await page.route('https://tool-menu.test/**', async route => {
         const pathname = new URL(route.request().url()).pathname;
         if (pathname.endsWith('.js')) return route.fulfill({ contentType: 'text/javascript', body: await readFile(path.join(directory, path.basename(pathname))) });
@@ -131,7 +146,14 @@ createRoot(document.getElementById('root')).render(<App/>);`);
         const snapshot = { sessionId: 'fixture', revision: 1, mode: 'default', turnBudget: 12, current: null, history: [] };
         if (pathname === '/api/agent/fixture/workflow/plan') return route.fulfill({ json: { plan: null, snapshot } });
         if (pathname === '/api/agent/fixture/workflow') return route.fulfill({ json: snapshot });
-        if (pathname === '/api/settings/laboratory') return route.fulfill({ json: { planGoalEnabled: true } });
+        if (pathname === '/api/settings/laboratory') {
+          if (route.request().method() === 'PUT') designToHarmonyEnabled = route.request().postDataJSON().designToHarmonyEnabled;
+          return route.fulfill({ json: { planGoalEnabled: true, designToHarmonyEnabled } });
+        }
+        if (pathname === '/api/settings/right-panel-tools') {
+          if (route.request().method() === 'PUT') hidden = route.request().postDataJSON().hidden;
+          return route.fulfill({ json: { hidden } });
+        }
         if (pathname === '/api/file-index') return route.fulfill({ json: { files: ['notes/preview.md'] } });
         return route.fulfill({ contentType: 'text/html', body: `<!doctype html><meta charset='utf-8'><style>${css}</style><div id='root'></div><script src='/bundle.js'></script>` });
       });
@@ -145,7 +167,8 @@ createRoot(document.getElementById('root')).render(<App/>);`);
       const initialActions = await page.evaluate(() => window.nativeActions);
       await trigger.click(); await menu.waitFor();
       assert.equal(await page.evaluate(() => window.nativeVisible), false, 'opening the menu hides the native view immediately, even with a pending resize');
-      assert.equal(await menu.getByRole('menuitem').count(), 7);
+      assert.equal(await menu.getByRole('menuitem').count(), 8, 'seven default tools plus customization');
+      assert.equal(await menu.getByRole('menuitem').last().innerText(), locale === 'zh-CN' ? '自定义…' : 'Customize…');
       for (const item of await menu.getByRole('menuitem').all()) assert.equal(await item.isVisible(), true);
       const mark = await page.evaluate(() => { window.finishShow(); return window.nativeViewports.length; });
       await page.setViewportSize({ width: 520, height: 660 });
@@ -330,6 +353,9 @@ createRoot(document.getElementById('root')).render(<App/>);`);
       await nativeVisible(true);
       assert.deepEqual(await toolTabs.allTextContents(), [browserLabel, terminalLabel]);
 
+      await checkToolPreferences({ page, locale, output, menu, trigger, panel, select, toolTabs, browserLabel, nativeVisible });
+      hidden = [];
+      designToHarmonyEnabled = false;
       await page.evaluate(() => {
         localStorage.removeItem('piora-right-panel-layouts-v1');
         localStorage.setItem('piora-right-panel-tab', 'plan');
@@ -406,3 +432,116 @@ createRoot(document.getElementById('root')).render(<App/>);`);
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+async function checkToolPreferences({ page, locale, output, menu, trigger, panel, select, toolTabs, browserLabel, nativeVisible }) {
+  const label = (zh, en) => locale === 'zh-CN' ? zh : en;
+  const customize = async () => {
+    await trigger.click();
+    await menu.getByRole('menuitem', { name: label('自定义…', 'Customize…') }).click();
+  };
+  const check = name => menu.getByRole('menuitemcheckbox', { name, exact: true });
+  const entry = name => menu.getByRole('menuitem', { name, exact: true });
+  const done = () => entry(label('完成', 'Done')).click();
+  const design = label('设计转鸿蒙', 'Design to Harmony');
+  const review = label('审阅', 'Review');
+  const files = label('文件', 'Files');
+  const lab = page.locator('#design-setting');
+  const saved = () => page.waitForResponse(r => r.url().endsWith('/api/settings/right-panel-tools') && r.request().method() === 'PUT');
+  await trigger.click();
+  await page.keyboard.press('End');
+  assert.equal(await entry(label('自定义…', 'Customize…')).evaluate(el => el === document.activeElement), true);
+  await page.keyboard.press('Enter');
+  await nativeVisible(false);
+  assert.equal(await menu.getByRole('menuitemcheckbox').count(), 8, 'permanent tools only');
+  assert.equal(await check(design).isDisabled(), true);
+  assert.match(await check(design).innerText(), /实验室|Laboratory/);
+  assert.equal(await check(browserLabel).locator('kbd').innerText(), 'Ctrl+T');
+  assert.equal(await check(review).locator('kbd').innerText(), 'Ctrl+Shift+G');
+  assert.equal(await check(files).locator('kbd').innerText(), 'Ctrl+P');
+  await menu.getByRole('menuitemcheckbox').first().waitFor();
+  await page.screenshot({ path: path.join(output, locale + '-customize.png') });
+  await check(browserLabel).click();
+  assert.equal(await check(browserLabel).getAttribute('aria-checked'), 'false');
+  assert.equal(await panel.locator('#workspace-browser-tab').count(), 0);
+  assert.equal(await panel.getByRole('button', { name: browserLabel, exact: true }).count(), 0);
+  assert.equal(await panel.getByRole('button', { name: files, exact: true }).count(), 1, 'hiding the active tool returns to Home');
+  await check(review).click();
+  await Promise.all([saved(), check(files).click()]);
+  await done();
+  for (const name of [browserLabel, review, files, design]) assert.equal(await entry(name).count(), 0);
+  await page.keyboard.press('Escape');
+  await select('Session B');
+  await trigger.click();
+  assert.equal(await entry(browserLabel).count(), 0, 'the next session uses the same preference');
+  await page.keyboard.press('Escape');
+  await select('Session A');
+  // A stale local layout must not start the hidden native browser on reload.
+  await page.evaluate(() => {
+    const key = 'piora-right-panel-layouts-v1';
+    const saved = JSON.parse(localStorage.getItem(key));
+    saved['session:fixture'] = { open: true, activeTab: 'browser', openTools: ['browser', 'files'] };
+    localStorage.setItem(key, JSON.stringify(saved));
+  });
+  await page.route('**/api/settings/right-panel-tools', async route => {
+    await new Promise(resolve => setTimeout(resolve, 150));
+    await route.fallback();
+  }, { times: 1 });
+  await page.reload();
+  await panel.waitFor();
+  await customize();
+  await menu.locator('[role="menuitemcheckbox"]:enabled').first().waitFor();
+  assert.deepEqual(await page.evaluate(() => window.nativeActions), [], 'restoring hidden tabs does not activate the browser');
+  assert.equal(await toolTabs.count(), 0);
+  for (const name of [browserLabel, review, files]) assert.equal(await check(name).getAttribute('aria-checked'), 'false');
+  await page.keyboard.press('Escape');
+
+  for (const [key, id, name] of [['Control+Shift+g', 'review', review], ['Control+p', 'files', files], ['Control+t', 'browser', browserLabel]]) {
+    await Promise.all([saved(), page.keyboard.press(key)]);
+    await panel.locator('#workspace-' + id + '-tab[aria-selected="true"]').waitFor();
+    await trigger.click();
+    await entry(name).waitFor();
+    await page.keyboard.press('Escape');
+  }
+  await page.reload();
+  await nativeVisible(true);
+  await trigger.click();
+  for (const name of [browserLabel, review, files]) await entry(name).waitFor();
+  await page.keyboard.press('Escape');
+  await lab.click();
+  await page.locator('#design-setting[aria-pressed="true"]').waitFor();
+  await customize();
+  assert.equal(await check(design).isEnabled(), true);
+  assert.equal(await check(design).getAttribute('aria-checked'), 'true');
+  await Promise.all([saved(), check(design).click()]);
+  await done();
+  assert.equal(await entry(design).count(), 0, 'Laboratory cannot override the user preference');
+  await page.keyboard.press('Escape');
+  await customize();
+  await check(design).click();
+  await done();
+  await entry(design).click();
+  await panel.locator('#workspace-design-tab[aria-selected="true"]').waitFor();
+  await customize();
+  for (const row of await menu.getByRole('menuitemcheckbox').all()) {
+    if (await row.getAttribute('aria-label') !== design) await row.click();
+  }
+  assert.equal(await check(design).isDisabled(), true, 'the last available tool cannot be hidden');
+  await done();
+  assert.equal(await menu.getByRole('menuitem').count(), 2);
+  await page.keyboard.press('Escape');
+  await lab.click();
+  await page.locator('#design-setting[aria-pressed="false"]').waitFor();
+  assert.equal(await toolTabs.count(), 0);
+  await panel.getByRole('button', { name: files, exact: true }).waitFor();
+  await customize();
+  assert.equal(await check(files).isDisabled(), true, 'switching off the last experimental tool still leaves a launcher');
+  assert.equal(await check(design).isDisabled(), true);
+  await page.route('**/api/settings/right-panel-tools', route => route.fulfill({ status: 500, json: {} }), { times: 1 });
+  await check(review).click();
+  await menu.getByRole('alert').waitFor();
+  assert.equal(await check(files).getAttribute('aria-checked'), 'true');
+  assert.equal(await check(review).getAttribute('aria-checked'), 'true');
+  await Promise.all([saved(), check(review).click()]);
+  assert.equal(await menu.getByRole('alert').count(), 0);
+  await page.keyboard.press('Escape');
+}

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
+import { PANEL_TOOLS, visiblePanelTools } from "../../lib/workspace/panel-tools.ts";
 
 const rightPanel = fs.readFileSync(new URL("./RightPanel.tsx", import.meta.url), "utf8");
 const review = fs.readFileSync(new URL("./ReviewPanel.tsx", import.meta.url), "utf8");
@@ -59,13 +60,11 @@ test("moves files and review into a Codex-style launcher and tool-tab workspace"
   assert.match(rightPanel, /onGuideAgent=\{props\.onGuideAgent\}/);
   assert.match(rightPanel, /sessionTools\.panelDeviceUnavailable/);
   assert.doesNotMatch(rightPanel, /<SearchPanel/);
-  assert.match(rightPanel, /id: "review"/);
-  assert.match(rightPanel, /id: "commands"/);
-  assert.match(rightPanel, /id: "browser"/);
-  assert.doesNotMatch(rightPanel, /^\s*\{ id: "design"/m);
+  assert.deepEqual(visiblePanelTools([], false).map(tool => tool.id), ["automation", "review", "commands", "ssh", "browser", "harmony", "files"]);
+  assert.deepEqual(visiblePanelTools([], true), PANEL_TOOLS);
+  assert.equal(rightPanel.match(/tools\.visible\.map\(/g)?.length, 2, "launcher and menu both honor visibility");
+  assert.match(shell, /shortcutLabels=\{shortcutLabels\}/);
   assert.doesNotMatch(shell, /stored === "design"/);
-  assert.match(rightPanel, /id: "harmony"/);
-  assert.match(rightPanel, /id: "files"/);
   assert.doesNotMatch(rightPanel, /workspace-search/);
   assert.match(shell, /rightPanelMaximized/);
   assert.match(shell, /rightPanelLayoutScope\(selectedSession\?\.id, selectedRoom\?\.id\)/);

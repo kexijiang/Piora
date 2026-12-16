@@ -12,7 +12,7 @@ interface LaboratoryState extends LaboratorySettings {
 const PASSIVE_FRESHNESS_MS = 15_000;
 const BACKGROUND_FRESHNESS_MS = 60_000;
 const BACKGROUND_POLL_MS = 5_000;
-const initial: LaboratoryState = { planGoalEnabled: false, intelligentUiEnabled: false, turnFlowEnabled: false, loading: true, ready: false, saving: false, error: null };
+const initial: LaboratoryState = { planGoalEnabled: false, intelligentUiEnabled: false, turnFlowEnabled: false, designToHarmonyEnabled: false, loading: true, ready: false, saving: false, error: null };
 let state = initial;
 let revision = 0;
 let lastFetchedAt = 0;
@@ -31,6 +31,7 @@ async function readPreferences(response: Response, expected?: { key: keyof Labor
     planGoalEnabled: data.planGoalEnabled,
     intelligentUiEnabled: data.intelligentUiEnabled === true,
     turnFlowEnabled: data.turnFlowEnabled === true,
+    designToHarmonyEnabled: data.designToHarmonyEnabled === true,
   };
 }
 
@@ -79,6 +80,7 @@ async function setPreference(key: keyof LaboratorySettings, enabled: boolean): P
 const setPlanGoalEnabled = (enabled: boolean) => setPreference("planGoalEnabled", enabled);
 const setIntelligentUiEnabled = (enabled: boolean) => setPreference("intelligentUiEnabled", enabled);
 const setTurnFlowEnabled = (enabled: boolean) => setPreference("turnFlowEnabled", enabled);
+const setDesignToHarmonyEnabled = (enabled: boolean) => setPreference("designToHarmonyEnabled", enabled);
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
@@ -111,5 +113,5 @@ function subscribe(listener: () => void) {
 
 export function useLaboratorySettings() {
   const current = useSyncExternalStore(subscribe, () => state, () => initial);
-  return { ...current, refresh: forceRefresh, setPlanGoalEnabled, setIntelligentUiEnabled, setTurnFlowEnabled };
+  return { ...current, refresh: forceRefresh, setPlanGoalEnabled, setIntelligentUiEnabled, setTurnFlowEnabled, setDesignToHarmonyEnabled };
 }

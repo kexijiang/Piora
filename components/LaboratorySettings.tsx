@@ -15,6 +15,7 @@ export function LaboratorySettings({ cwd }: { cwd?: string }) {
   const descriptionId = useId();
   const sideChatDescriptionId = useId();
   const turnFlowDescriptionId = useId();
+  const designDescriptionId = useId();
   const intelligentUiDescriptionId = useId();
 
   return (
@@ -51,6 +52,22 @@ export function LaboratorySettings({ cwd }: { cwd?: string }) {
             testId="laboratory-turn-flow-toggle"
             disabled={settings.loading || settings.saving}
             onToggle={() => { void settings.setTurnFlowEnabled(!settings.turnFlowEnabled); }}
+          />
+        </SettingsRow>
+        <SettingsRow
+          title={t("workspace.design")}
+          description={t("laboratory.designToHarmonyDescription")}
+          settingsId="laboratory.designToHarmony"
+          descriptionId={designDescriptionId}
+        >
+          <SettingsSwitch
+            checked={settings.designToHarmonyEnabled}
+            label={t("workspace.design")}
+            describedBy={designDescriptionId}
+            busy={settings.saving}
+            testId="laboratory-design-to-harmony-toggle"
+            disabled={settings.loading || settings.saving}
+            onToggle={() => { void settings.setDesignToHarmonyEnabled(!settings.designToHarmonyEnabled); }}
           />
         </SettingsRow>
         <SettingsRow

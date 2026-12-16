@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type SetStateAction } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { parseSideChatTabId, type SideChatTabId } from "@/components/side-chat/side-chat-events";
 import { isWorkflowSidePanelTab, type WorkflowSidePanelTab } from "@/components/workflow/workflow-events";
+import { isPanelTool as isToolTab, type RightPanelToolTab } from "@/lib/workspace/panel-tools";
+import { revealPanelTool, useRightPanelTools } from "./useRightPanelTools";
 
 const STORAGE_KEY = "piora-right-panel-layouts-v1";
-const TOOL_TABS = ["automation", "review", "files", "commands", "ssh", "browser", "design", "harmony"] as const;
-export type RightPanelToolTab = typeof TOOL_TABS[number];
+export type { RightPanelToolTab } from "@/lib/workspace/panel-tools";
 export type RightPanelTab = "home" | RightPanelToolTab | WorkflowSidePanelTab | SideChatTabId;
 type TemporaryRightPanelTab = WorkflowSidePanelTab | SideChatTabId;
 
@@ -26,8 +27,10 @@ export function rightPanelLayoutScope(sessionId?: string | null, roomId?: string
   return sessionId ? `session:${sessionId}` : "draft";
 }
 
-function isToolTab(value: unknown): value is RightPanelToolTab {
-  return typeof value === "string" && (TOOL_TABS as readonly string[]).includes(value);
+function filterLayout(layout: RightPanelLayout, allowed: ReadonlySet<RightPanelToolTab>): RightPanelLayout {
+  const activeTab = isToolTab(layout.activeTab) && !allowed.has(layout.activeTab) ? "home" : layout.activeTab;
+  if (layout.activeTab === activeTab && layout.openTools.every(id => allowed.has(id))) return layout;
+  return { ...layout, activeTab, openTools: layout.openTools.filter(id => allowed.has(id)) };
 }
 
 function dismissWorkflowTab(layout: RightPanelLayout): RightPanelLayout {
@@ -60,6 +63,9 @@ export function useRightPanelLayout(
   conversationScope?: string,
 ) {
   const [layouts, setLayouts] = useState<LayoutsByScope | null>(null);
+  const { visible, loaded, designEnabled, designLoading } = useRightPanelTools();
+  // A saved browser or terminal must not start before the profile is read.
+  const allowed = useMemo(() => new Set(loaded ? visible.map(tool => tool.id) : []), [visible, loaded]);
   const [legacySideChatTab, setLegacySideChatTab] = useState<SideChatTabId | null>(null);
   const scopeRef = useRef(scope);
   const conversationScopeRef = useRef(conversationScope);
@@ -112,6 +118,24 @@ export function useRightPanelLayout(
     setLayouts((current) => ({ ...restored, ...current }));
   }, [initialScope]);
 
+  // Remove hidden tabs from every saved layout, including the return target
+  // under a temporary workflow tab. Re-enabling a tool must not reopen old tabs.
+  const restored = layouts !== null;
+  useLayoutEffect(() => {
+    if (!restored || !loaded || designLoading) return;
+    setLayouts(current => {
+      if (!current) return current;
+      let next = current;
+      for (const [key, before] of Object.entries(current)) {
+        const after = filterLayout(before, allowed);
+        if (after === before) continue;
+        if (next === current) next = { ...current };
+        next[key] = after;
+      }
+      return next;
+    });
+  }, [allowed, restored, loaded, designLoading]);
+
   useEffect(() => {
     if (!layouts) return;
     try {
@@ -137,13 +161,17 @@ export function useRightPanelLayout(
   const setRightPanelMaximized = useCallback((maximized: boolean) => updateLayout((current) => (
     !current.open || current.maximized === maximized ? current : { ...current, maximized }
   )), [updateLayout]);
-  const setRightPanelTab = useCallback((tab: RightPanelTab) => updateLayout((current) => {
-    if (isWorkflowSidePanelTab(tab)) return current.pendingTab === tab ? current : { ...current, pendingTab: tab };
-    if (parseSideChatTabId(tab)?.kind === "loading") return { ...current, pendingTab: tab as SideChatTabId };
-    const openTools = isToolTab(tab) && !current.openTools.includes(tab) ? [...current.openTools, tab] : current.openTools;
-    return tab === current.activeTab && !current.pendingTab && openTools === current.openTools
-      ? current : { ...current, activeTab: tab, openTools, pendingTab: undefined };
-  }), [updateLayout]);
+  const setRightPanelTab = useCallback((tab: RightPanelTab) => {
+    if (tab === "design" && !designEnabled) return;
+    if (isToolTab(tab)) revealPanelTool(tab);
+    updateLayout(current => {
+      if (isWorkflowSidePanelTab(tab)) return current.pendingTab === tab ? current : { ...current, pendingTab: tab };
+      if (parseSideChatTabId(tab)?.kind === "loading") return { ...current, pendingTab: tab as SideChatTabId };
+      const openTools = isToolTab(tab) && !current.openTools.includes(tab) ? [...current.openTools, tab] : current.openTools;
+      return tab === current.activeTab && !current.pendingTab && openTools === current.openTools
+        ? current : { ...current, activeTab: tab, openTools, pendingTab: undefined };
+    });
+  }, [updateLayout, designEnabled]);
   const setOpenRightPanelTools = useCallback((action: SetStateAction<RightPanelToolTab[]>) => updateLayout((current) => {
     const openTools = typeof action === "function" ? action(current.openTools) : action;
     return openTools === current.openTools ? current : { ...current, openTools };
@@ -165,7 +193,8 @@ export function useRightPanelLayout(
   const clearLegacySideChatTab = useCallback(() => setLegacySideChatTab(null), []);
   const closeWorkflowTab = useCallback(() => updateLayout(dismissWorkflowTab), [updateLayout]);
 
-  const layout = layouts?.[scope] ?? emptyLayout;
+  const saved = layouts?.[scope] ?? emptyLayout;
+  const layout = useMemo(() => filterLayout(saved, allowed), [saved, allowed]);
   return {
     rightPanelOpen: layout.open,
     rightPanelTab: layout.pendingTab ?? layout.activeTab,

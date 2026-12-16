@@ -587,6 +587,9 @@ async function setupHarnessPage(options = {}) {
     if (pathname === "/api/settings/laboratory") {
       return route.fulfill({ json: { planGoalEnabled: false } });
     }
+    if (pathname === "/api/settings/right-panel-tools") {
+      return route.fulfill({ json: { hidden: ["ssh", "harmony"] } });
+    }
     if (pathname === "/api/settings/side-chat") {
       return route.fulfill({ json: { enabled: true } });
     }
@@ -796,6 +799,15 @@ test("R3 & R8 & A01: switching parent isolates side chats immediately, late crea
     const focusedTab = page.locator(":focus");
     await reviewTab.waitFor();
     await alphaTab.waitFor();
+    await page.getByRole("button", { name: "Open tool", exact: true }).click();
+    const menu = page.getByRole("menu");
+    for (const name of ["New side chat", "New temporary side chat"]) {
+      await menu.getByRole("menuitem", { name, exact: true }).waitFor();
+    }
+    assert.equal(await menu.getByRole("menuitem", { name: "SSH" }).count(), 0);
+    await menu.getByRole("menuitem", { name: "Customize…" }).click();
+    assert.equal(await menu.getByRole("menuitemcheckbox", { name: /side chat/i }).count(), 0);
+    await page.keyboard.press("Escape");
 
     // A01: Unified keyboard navigation across static ("review") and dynamic ("Alpha Side Chat") tabs
     // The selected tab receives focus on the next animation frame.

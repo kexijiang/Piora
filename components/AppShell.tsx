@@ -3342,6 +3342,7 @@ export function AppShell() {
           onAnswerNavigationConsumed={answerNavigation.consume}
           activeTab={visibleRightPanelTab}
           onActiveTabChange={setRightPanelTab}
+          shortcutLabels={shortcutLabels}
           fileNavMode={fileNavMode}
           onFileNavModeChange={setFileNavMode}
           runFileChanges={runFileChanges}

@@ -37,15 +37,19 @@ const nextConfig: NextConfig = {
   },
   turbopack: {
     root: __dirname,
-    rules: Object.fromEntries(["clipboard-archive.ts", "clipboard-database.ts", "clipboard-types.ts", "clipboard-content.ts", "clipboard-messages.ts", "device-display.ts"].map((file) => [file, {
+    rules: Object.fromEntries([
+      "clipboard-archive.ts", "clipboard-database.ts", "clipboard-types.ts", "clipboard-content.ts", "clipboard-messages.ts", "device-display.ts",
+      "browser-agent-logic.ts", "browser-login.ts", "browser-login-recovery.ts", "frame-logic.ts",
+    ].map((file) => [file, {
       loaders: ["./scripts/desktop-dev-loader.cjs"],
       as: "*.mjs",
     }])),
-    // Node16 desktop sources use emitted .js specifiers; resolve the two
-    // clipboard modules shared with the server to their source during dev.
+    // Resolve the Node16 desktop sources' emitted .js specifiers during dev.
     resolveAlias: {
       "./clipboard-database.js": "./desktop/src/clipboard-database.ts",
       "./clipboard-types.js": "./desktop/src/clipboard-types.ts",
+      "./browser-login.js": "./desktop/src/browser-login.ts",
+      "../browser-agent-logic.js": "./desktop/src/browser-agent-logic.ts",
       ...Object.fromEntries(Object.entries(markdownWorkerAliases).map(([name, path]) => [name, { browser: path }])),
     },
   },
