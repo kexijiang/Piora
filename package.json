@@ -199,7 +199,7 @@
   },
   "devDependencies": {
     "@electron/asar": "4.3.4",
-    "node-forge": "1.4.4",
+    "node-forge": "1.4.5",
     "@tailwindcss/postcss": "^4.3.3",
     "@types/node": "^26.6.5",
     "@types/proper-lockfile": "4.1.4",
