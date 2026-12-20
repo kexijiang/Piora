@@ -17,7 +17,7 @@ function createStopShell(shell) { return {
   id: shell === 'powershell' ? 'stop-shell' : 'stop-bash',
   mode: 'local-model-fixture',
   scope: 'real Electron chat send and Stop; local deterministic model; real SDK shell process',
-  coverage: ['UI send and Stop', 'opt-in workflow canvas and reload', 'shell intent in provider schema, live workflow and reloaded history', 'live workflow and stopped turn', 'cancellation HTTP receipt', 'OS process liveness before harness cleanup', 'server idle and composer state'],
+  coverage: ['UI send and Stop', 'default-on workflow canvas and saved opt-out across reload', 'shell intent in provider schema, live workflow and reloaded history', 'live workflow and stopped turn', 'cancellation HTTP receipt', 'OS process liveness before harness cleanup', 'server idle and composer state'],
   limits: ['real model providers', 'packaged builds', 'non-Windows platforms', 'manual bang-command cancellation'],
   async prepare({ paths, directory, registerCleanup, report }) {
     assert.equal(process.platform, 'win32', 'This scenario currently exercises Windows shell cancellation');
@@ -108,7 +108,10 @@ function createStopShell(shell) { return {
       return Array.isArray(rows) ? rows : [rows];
     };
     try {
-      await step('enable-workflow-and-reload', async () => {
+      await step('verify-workflow-default-and-reload', async () => {
+        // Each toggle checks its previous value, first on a fresh profile and then after reload.
+        await setFlowEnabled(false);
+        await reload();
         await setFlowEnabled(true);
         await reload();
       });
@@ -137,6 +140,7 @@ function createStopShell(shell) { return {
         }
         evidence.trackedPids = trackedPids;
         const flow = page.locator('[data-flow-toggle]');
+        assert.equal(await flow.getAttribute('aria-pressed'), 'false', 'chat remains the initial view');
         await flow.click();
         const graph = page.getByRole('region', { name: /^(Workflow|工作流)$/ });
         const node = graph.locator('[data-flow-kind="tool"][data-state="running"]');

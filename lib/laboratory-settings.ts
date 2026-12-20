@@ -9,7 +9,7 @@ export interface LaboratorySettings {
   turnFlowEnabled: boolean;
   designToHarmonyEnabled: boolean;
 }
-const defaults: LaboratorySettings = { planGoalEnabled: true, intelligentUiEnabled: false, turnFlowEnabled: false, designToHarmonyEnabled: false };
+const defaults: LaboratorySettings = { planGoalEnabled: true, intelligentUiEnabled: false, turnFlowEnabled: true, designToHarmonyEnabled: false };
 export function getLaboratorySettingsPath(): string { return join(getAgentDir(), "piora", "laboratory.json"); }
 
 export function parseLaboratorySettings(value: unknown, previous = defaults): LaboratorySettings {
