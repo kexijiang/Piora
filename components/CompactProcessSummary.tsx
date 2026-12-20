@@ -33,9 +33,7 @@ export function CompactProcessSummary({ group, groupKey, onToggle, onInspectComm
         const command = block.type === "toolCall" && isCommandToolName(block.toolName);
         const summary = block.type === "toolCall" ? summarizeToolDisclosure(block.toolName, block.input, undefined, t) : undefined;
         const detail = block.type === "toolCall" ? command ? String(block.input.command ?? "") : summary?.subject ?? summary?.detail : undefined;
-        const label = block.type === "thinking" ? t("i18n.thinking")
-          : block.type === "toolCall" ? command ? t("command.action.run") : summarizeToolDisclosure(block.toolName, block.input, undefined, t).title
-            : t("chat.processUpdate");
+        const label = block.type === "thinking" ? t("i18n.thinking") : summary?.title ?? t("chat.processUpdate");
         return <div key={step.key} className={`compact-process-step is-${step.status}`}>
           <div className="compact-process-step-line">
             <AliIcon name={block.type === "thinking" ? "brain" : block.type === "toolCall" ? toolActivityIcons[toolActivityKind(block.toolName)] : "info"} size={14} />

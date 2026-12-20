@@ -218,6 +218,21 @@ test("assistant messages omit repeated model and usage metadata", () => {
   }
 });
 
+test("the same shell command keeps its own intent on each saved invocation", () => {
+  for (const toolName of ["bash", "powershell"]) {
+    const command = toolName === "bash" ? "ls -la" : "Get-ChildItem";
+    const descriptions = ["查看上传的附件", "检查解压后的文件"];
+    const message = { role: "assistant", content: descriptions.map((description, i) => ({
+      type: "toolCall", toolCallId: String(i), toolName, input: { command, description },
+    })) };
+    const html = renderMessage(message, { toolResults: new Map(descriptions.map((_, i) => [
+      String(i), { role: "toolResult", toolCallId: String(i), toolName, content: [], details: { exitCode: 0 } },
+    ])) });
+    assert.deepEqual([...html.matchAll(/class="chat-disclosure-label"[^>]*>([^<]*)<\/span>/g)].map(match => match[1]), descriptions);
+    assert.deepEqual([...html.matchAll(/class="command-summary-preview"[^>]*>([^<]*)<\/span>/g)].map(match => match[1]), [command, command]);
+  }
+});
+
 test("failed shell rows stay collapsed until their details are explicitly opened", () => {
   const command = "npm run check -- --project ./packages/a/tsconfig.json\nnode ./scripts/verify.mjs --all";
   const message = { role: "assistant", content: [{ type: "toolCall", toolCallId: "shell", toolName: "powershell", input: { command } }] };

@@ -90,7 +90,7 @@ function FlowFixture(){
     {role:"user",content:"检查聊天窗口在手机上的显示效果",clientPromptId:"current"},
     {role:"assistant",content:[{type:"text",text:"先核对窗口结构和移动端布局。"},call("read","read",{path:"components/ChatWindow.tsx"}),call("agent","Agent",{description:agent.description})]},
     result("read","已读取窗口组件"),result("agent","launched",{details:{subagent:agent}}),
-    {role:"assistant",timestamp:2000,content:[{type:"text",text:"接下来运行界面测试。"},call("test","bash",{command:"npm run test"})]},
+    {role:"assistant",timestamp:2000,content:[{type:"text",text:"接下来运行界面测试。"},call("test","bash",{command:"npm run test",description:"验证聊天窗口的移动端布局"})]},
     result("test",done?"exit 1":"运行界面测试…",{isStreaming:!done,isError:done,timestamp:7000,durationMs:123})];
   if(done) messages.push({role:"custom",customType:"piora-subagent-completion",details:{subagent:{...agent,revision:2,status:"completed",endedAt:12001,result:"布局正常"}}});
   if(next) messages.push({role:"user",content:"继续",clientPromptId:"next",sendUnconfirmed:true,sendError:"等待发送回执"});
@@ -106,12 +106,13 @@ function App(){
   const [done,finish]=useState(false), [output,setOutput]=useState("old line\\none\\ntwo\\nthree"), [attention,setAttention]=useState(false), [draft,setDraft]=useState(null);
   const [failed,setFailed]=useState(false), [next,setNext]=useState(false), [mixed,setMixed]=useState(false), [activities,setActivities]=useState(false);
   const [activityCommand,setActivityCommand]=useState("Get-Content Z:/workspace/CreateMyCard/docs/project-overview.md -TotalCount 80");
+  const [activityDescription,setActivityDescription]=useState();
   const scroll=useRef(null), lastUser=useRef(null), pending=useRef(false), history=useRef(null);
   const review=location.search.includes("review-payload");
   const user={role:"user",content:"修复 Shell 实时输出的问题",timestamp:Date.now()-15000};
   const assistant={role:"assistant",content:[{type:"thinking",thinking:"检查事件传递与输出更新。"},{type:"toolCall",toolCallId:"shell",toolName:"bash",input:{command:"npm run test"}}],timestamp:user.timestamp+1000};
   const result={role:"toolResult",toolCallId:"shell",isError:failed,isStreaming:!done,content:[{type:"text",text:output}],timestamp:user.timestamp+12000};
-  const messages=[user,assistant,result,{role:"assistant",content:[{type:"toolCall",toolCallId:"shell2",toolName:"powershell",input:{command:"echo second"}},
+  const messages=[user,assistant,result,{role:"assistant",content:[{type:"toolCall",toolCallId:"shell2",toolName:"powershell",input:{command:"echo second",description:"检查第二条命令的输出"}},
     {type:"toolCall",toolCallId:"shell3",toolName:"bash",input:{command:"echo third"}}],timestamp:user.timestamp+13000},
     {role:"toolResult",toolCallId:"shell2",isStreaming:!done,content:[{type:"text",text:"second command output"}],timestamp:user.timestamp+15000},
     {role:"toolResult",toolCallId:"shell3",isStreaming:!done,content:[{type:"text",text:"third command output"}],timestamp:user.timestamp+18000}];
@@ -121,7 +122,7 @@ function App(){
   if(mixed) messages.splice(0,messages.length,user,{...assistant,content:[{type:"text",text:"先说明计划"},{type:"toolCall",toolCallId:"shell",toolName:"bash",input:{command:"echo checked"}},{type:"text",text:"中途说明"},{type:"thinking",thinking:"",deferred:true},{type:"text",text:"最后的说明"}]},result,{role:"assistant",content:[{type:"text",text:Array.from({length:80},(_,i)=>"段落 "+i+"：用于验证阅读位置和历史加载。").join("\\n\\n")}],timestamp:user.timestamp+19000});
   window.mix=()=>{setMixed(true);finish(true)};
   if(activities) {
-    const tools=[{toolName:"read",input:{path:"README.md",offset:10,limit:20}},{toolName:"ls",input:{path:"src"}},{toolName:"grep",input:{pattern:"test"}},{toolName:"find",input:{pattern:"*.md",path:"docs"}},{toolName:"write",input:{path:"notes.md",content:"updated"}},{toolName:"powershell",input:{command:activityCommand}}];
+    const tools=[{toolName:"read",input:{path:"README.md",offset:10,limit:20}},{toolName:"ls",input:{path:"src"}},{toolName:"grep",input:{pattern:"test"}},{toolName:"find",input:{pattern:"*.md",path:"docs"}},{toolName:"write",input:{path:"notes.md",content:"updated"}},{toolName:"powershell",input:{command:activityCommand,description:activityDescription}}];
     const outputs=[Array.from({length:20},(_,i)=>"saved source line "+(i+10)+(i===2?" long code".repeat(80):"")).join("\\n")+"\\n\\n[7 more lines in file. Use offset=30 to continue.]", "components/\\nmain.ts", "src/main.ts-4- before\\nsrc/main.ts:5: test example\\nsrc/other.ts:8: second test", "guide.md\\nintro.md", "ok", "ok"];
     messages.splice(0,messages.length,user,{...assistant,content:[{type:"thinking",thinking:"先查看文件，再验证。"},...tools.map((tool,i)=>({type:"toolCall",toolCallId:"activity"+i,...tool}))]},
       ...tools.map((tool,i)=>({role:"toolResult",toolCallId:"activity"+i,toolName:tool.toolName,content:[{type:"text",text:outputs[i]}]})));
@@ -131,7 +132,7 @@ function App(){
     {role:"toolResult",toolCallId:"deferred-write",toolName:"write",content:[{type:"text",text:"output preview"}],
       deferredPayload:true,deferredEntryId:"result",details:{path:"huge.md",deferredPatch:{added:1,removed:1}}});
   if(review) messages.splice(0,messages.length,user,...${JSON.stringify(projectedReview)});
-  window.activities=(command)=>{if(command)setActivityCommand(command);setActivities(true);finish(true)};
+  window.activities=(command,description)=>{if(command)setActivityCommand(command);setActivityDescription(description);setActivities(true);finish(true)};
   window.next=()=>setNext(true);
   window.setLog=setOutput;
   window.advance=()=>setOutput("old line\\r\\none\\r\\ntwo\\r\\nthree\\r\\nfour\\r\\nfive");
@@ -279,12 +280,19 @@ createRoot(document.getElementById("root")).render(location.search.includes("flo
     assert.notEqual(await transform(), zoomed);
     await graph.locator('[data-flow-action="follow"]').click();
     assert.equal(await transform(), initial);
-    await graph.getByText("npm run test").click();
+    const commandNode = graph.locator('[data-flow-kind="tool"]').filter({ hasText: "npm run test" });
+    assert.equal(await commandNode.locator("strong").innerText(), "验证聊天窗口的移动端布局");
+    assert.equal(await commandNode.getAttribute("data-state"), "running");
+    await commandNode.getByText("npm run test").click();
     const inspector = graph.locator("[data-flow-details]");
     await inspector.getByText("运行界面测试…").waitFor();
+    assert.equal(await inspector.locator("h3").innerText(), "验证聊天窗口的移动端布局");
+    assert.equal(await inspector.locator("pre").first().innerText(), "npm run test");
     assert.equal(await inspector.getByText("123 ms").count(), 0);
     await flow.evaluate(() => window.finish());
     await inspector.getByText("exit 1").waitFor();
+    assert.equal(await commandNode.locator("strong").innerText(), "验证聊天窗口的移动端布局");
+    assert.equal(await commandNode.getAttribute("data-state"), "failed");
     assert.equal(await inspector.getByText("123 ms").count(), 1, "show only the SDK duration, excluding queue and generation time");
     assert.equal(await graph.locator('[data-state="failed"]').count(), 1);
     await flow.keyboard.press("Escape");
@@ -553,7 +561,11 @@ createRoot(document.getElementById("root")).render(location.search.includes("flo
     })));
     assert.equal(await page.locator(".compact-process-group").count(), 1);
     assert.equal(await page.locator(".chat-process-stack-heading").count(), 0);
-    assert.equal(await page.locator(".command-execution-card .chat-disclosure-label").first().innerText(), "运行命令");
+    const commandLabels = ["运行测试", "检查第二条命令的输出", "运行命令"];
+    assert.deepEqual(await page.locator(".command-execution-card .chat-disclosure-label").allInnerTexts(), commandLabels);
+    assert.ok(await page.locator(".command-execution-toggle").evaluateAll(rows => rows.every(row =>
+      Math.abs(row.querySelector(".chat-disclosure-label").getBoundingClientRect().top - row.querySelector(".command-summary-preview").getBoundingClientRect().top) < 1
+    )), "short titles and commands share a line");
     assert.equal(await page.locator("[data-tool-activity], .tool-activity-toggle, .tool-activity-heading").count(), 0);
     assert.match(await page.locator(".compact-process-toggle").innerText(), /执行 3 条命令/);
     assert.equal(await page.locator(".command-execution-card").count(), 3);
@@ -565,6 +577,8 @@ createRoot(document.getElementById("root")).render(location.search.includes("flo
     await processHeading.click();
     assert.equal(await processHeading.getAttribute("aria-expanded"), "false");
     assert.equal(await page.locator(".command-execution-card, .thinking-block").count(), 0);
+    assert.deepEqual(await page.locator(".compact-process-step-label").allInnerTexts(), commandLabels);
+    assert.deepEqual(await page.locator(".compact-process-step-detail").allInnerTexts(), ["npm run test", "echo second", "echo third"]);
     assert.equal(await page.locator('[data-process-join-after="true"]').count(), 0);
     await page.evaluate(() => window.advance());
     assert.equal(await processHeading.getAttribute("aria-expanded"), "false");
@@ -827,7 +841,7 @@ createRoot(document.getElementById("root")).render(location.search.includes("flo
     assert.match(activitySummary, /搜索 3 次/);
     assert.match(activitySummary, /修改 1 次/);
     assert.match(activitySummary, /执行 1 条命令/);
-    assert.equal(await activitiesPage.locator(".command-execution-toggle .chat-disclosure-label").innerText(),"运行命令","shell file reads remain discoverable as command execution");
+    assert.equal(await activitiesPage.locator(".command-execution-toggle .chat-disclosure-label").innerText(),"读取 project-overview.md","PowerShell reads use a file-specific title inside a command card");
     const fileCards=activitiesPage.locator('.tool-call-card');
     await fileCards.nth(0).locator('.tool-call-toggle').click();
     const readCard=activitiesPage.locator('[data-file-result="read"]');
@@ -883,6 +897,30 @@ createRoot(document.getElementById("root")).render(location.search.includes("flo
       assert.ok(await activitiesPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     }
     assert.ok(widths[0]>widths[1],"preview width follows the available window width");
+    await activitiesPage.setViewportSize({width:1200,height:900});
+    await activitiesPage.locator("#root").evaluate(root => root.style.containerType = "inline-size");
+    const intent = "检查项目的附件目录是否包含本次任务需要使用的全部文档和待解压的资源包";
+    for (const command of ["ls", longCommand]) {
+      await activitiesPage.evaluate(([cmd, title]) => window.activities(cmd, title), [command, intent]);
+      await activitiesPage.waitForFunction(cmd => document.querySelector('.command-summary-preview')?.textContent === cmd, command);
+      for (const width of [420, 320]) {
+        await activitiesPage.locator("#root").evaluate((root, width) => root.style.width = width + "px", width);
+        assert.equal(await activitiesPage.locator(".command-execution-toggle .chat-disclosure-label").getAttribute("title"), intent);
+        assert.ok(await preview.evaluate(element => {
+          const row = element.closest("button");
+          const title = row.querySelector(".chat-disclosure-label");
+          const status = row.querySelector(".chat-disclosure-meta");
+          return title.clientWidth > 0 && status.clientWidth > 0 && element.clientWidth > 0 &&
+            status.getBoundingClientRect().right <= row.getBoundingClientRect().right + 1 &&
+            title.getBoundingClientRect().right <= status.getBoundingClientRect().left &&
+            element.getBoundingClientRect().top >= title.getBoundingClientRect().bottom - 1;
+        }), "a narrow pane retains the status and places the preview under a long intent");
+      }
+    }
+    await activitiesPage.locator("#root").evaluate(root => {
+      root.style.removeProperty("width");
+      root.style.removeProperty("container-type");
+    });
     await activitiesPage.setViewportSize({width:390,height:844});
     assert.ok(await activitiesPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     await activitiesPage.close();

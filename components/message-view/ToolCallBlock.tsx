@@ -267,7 +267,6 @@ function StandardToolCallBlock({
   const diagnostics = useMemo(() => diagnosticsOpen ? getDiagnostics() : "", [diagnosticsOpen, getDiagnostics]);
   const fileChange = getFileChangeInfo(block, result);
   const resultDiff = result && !result.isError ? getResultDiff(result) : null;
-  const summary = summarizeToolDisclosure(block.toolName, block.input, result?.isStreaming ? undefined : result, t);
   const automationDetails = getAutomationToolCardDetails(block, result);
   const nestedCalls = useNestedToolCalls(block.toolCallId, result?.nestedCalls);
   const fileResult = useMemo(() => fileToolResult(block, result, cwd), [block, result, cwd]);
@@ -279,6 +278,7 @@ function StandardToolCallBlock({
       return {
         id: block.toolCallId, toolName: block.toolName,
         command: typeof block.input.command === "string" ? block.input.command : "",
+        description: typeof block.input.description === "string" ? block.input.description : undefined,
         output, status: commandStatus(result, output), isStreaming: pending,
         historical: historyMode || payload.deferred || !runActive && (!result || result.isStreaming === true),
         duration, cwd, exitCode: commandExitCode(result, output),
@@ -344,6 +344,7 @@ function StandardToolCallBlock({
     );
   }
 
+  const summary = summarizeToolDisclosure(block.toolName, block.input, result?.isStreaming ? undefined : result, t);
   return (
     <ChatDisclosure
       className="tool-call-card"
