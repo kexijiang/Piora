@@ -5704,11 +5704,17 @@ span.linenumber {
 .chat-process-stack .chat-disclosure-actions { min-height: 28px; padding: 0 4px 0 0; }
 .chat-process-stack > .chat-disclosure--surface > .chat-disclosure-content,
 .chat-process-stack > div > .chat-disclosure--surface > .chat-disclosure-content { border-top: 0; padding: 8px 4px 12px 24px; }
-.chat-process-stack .command-execution-toggle {
-  grid-template-columns: 12px 14px auto minmax(0, 1fr) auto;
+/* Let the command use a full second line when the intent and preview do not fit together. */
+.chat-disclosure-caption {
+  grid-column: 3 / -2;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
 }
-.chat-process-stack .command-execution-toggle > .chat-disclosure-meta { grid-column: 5; }
-.chat-process-stack .command-execution-toggle > .chat-disclosure-label {
+.chat-disclosure-caption > .chat-disclosure-description { flex: 1 1 auto; }
+.chat-process-stack .command-execution-toggle .chat-disclosure-label {
   font-family: inherit;
   font-size: var(--text-sm);
   font-weight: 400;
@@ -5732,9 +5738,7 @@ span.linenumber {
 .compact-process-detail .chat-process-stack { border: 0; background: transparent; }
 .compact-process-detail .chat-process-stack-heading { display: none; }
 @media (max-width: 640px) {
-  .chat-process-stack .command-execution-toggle { grid-template-columns: 12px 14px minmax(0, 1fr) auto; }
-  .chat-process-stack .command-execution-toggle > .chat-disclosure-description { display: none; }
-  .chat-process-stack .command-execution-toggle > .chat-disclosure-meta { grid-column: 4; }
+  .chat-process-stack .command-execution-toggle .chat-disclosure-description { display: none; }
 }
 @media (hover: hover) and (pointer: fine) {
   .chat-process-stack .chat-disclosure-header > .chat-disclosure-actions {

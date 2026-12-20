@@ -43,11 +43,15 @@ test("live nested summaries batch updates, settle cancellation and restore saved
   await page.locator('html[lang="en"]').waitFor();
   await page.getByText("Codemode", { exact: true }).waitFor();
   await page.evaluate(() => {
-    for (let i = 0; i < 100; i++) window.store.record({ type: "tool_execution_start", toolCallId: `root/${i}`, parentToolCallId: "root", toolName: `read-${i}` });
+    for (let i = 0; i < 99; i++) window.store.record({ type: "tool_execution_start", toolCallId: `root/${i}`, parentToolCallId: "root", toolName: `read-${i}` });
+    window.store.record({ type: "tool_execution_start", toolCallId: "root/99", parentToolCallId: "root", toolName: "bash",
+      args: { command: "ls -lh", description: "Inspect the uploaded files" } });
     window.store.flush();
   });
   await page.locator("li").last().waitFor();
   assert.equal(await page.locator("li").count(), 100);
+  assert.equal(await page.locator(".command-execution-toggle .chat-disclosure-label").innerText(), "Inspect the uploaded files");
+  assert.equal(await page.locator(".command-summary-preview").innerText(), "ls -lh");
   assert.ok(await page.evaluate(() => window.renders < 10), "child updates must be batched");
   await page.evaluate(() => {
     window.store.record({ type: "tool_execution_end", toolCallId: "root/0", parentToolCallId: "root", isError: true, result: { content: [{ type: "text", text: "fixture failure" }] } });

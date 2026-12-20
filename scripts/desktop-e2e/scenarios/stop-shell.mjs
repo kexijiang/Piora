@@ -9,6 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 const exec = promisify(execFile);
 const provider = 'desktop-stop-fixture';
 const model = 'stop-shell';
+const description = 'Wait 30 seconds';
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { if (error.code === 'ESRCH') return false; throw error; } };
 const read = path => readFile(path, 'utf8').catch(error => { if (error.code === 'ENOENT') return null; throw error; });
 
@@ -16,7 +17,7 @@ function createStopShell(shell) { return {
   id: shell === 'powershell' ? 'stop-shell' : 'stop-bash',
   mode: 'local-model-fixture',
   scope: 'real Electron chat send and Stop; local deterministic model; real SDK shell process',
-  coverage: ['UI send and Stop', 'opt-in workflow canvas and reload', 'live workflow and stopped turn', 'cancellation HTTP receipt', 'OS process liveness before harness cleanup', 'server idle and composer state'],
+  coverage: ['UI send and Stop', 'opt-in workflow canvas and reload', 'shell intent in provider schema, live workflow and reloaded history', 'live workflow and stopped turn', 'cancellation HTTP receipt', 'OS process liveness before harness cleanup', 'server idle and composer state'],
   limits: ['real model providers', 'packaged builds', 'non-Windows platforms', 'manual bang-command cancellation'],
   async prepare({ paths, directory, registerCleanup, report }) {
     assert.equal(process.platform, 'win32', 'This scenario currently exercises Windows shell cancellation');
@@ -33,13 +34,23 @@ function createStopShell(shell) { return {
         for await (const chunk of req) chunks.push(chunk);
         const body = JSON.parse(Buffer.concat(chunks).toString());
         const tools = (body.tools ?? []).map(tool => tool.function?.name);
-        requests.push({ at: Date.now(), path: req.url, tools, roles: (body.messages ?? []).map(message => message.role) });
+        // Automatic titles share the fixture provider and can inherit the session's tools.
+        const lastMessage = JSON.stringify(body.messages?.at(-1) ?? '');
+        const titleRequest = lastMessage.includes('You are a precise session title editor.')
+          || lastMessage.includes('Generate a concise session title based on');
+        requests.push({ at: Date.now(), path: req.url, tools, titleRequest, roles: (body.messages ?? []).map(message => message.role) });
         assert.ok(requests.length <= 4, 'Unexpected model request loop');
-        const finished = body.messages?.some(message => message.role === 'tool');
-        if (!finished) assert.ok(tools.includes(shell), `The real session must expose the ${shell} tool`);
+        const finished = titleRequest || body.messages?.some(message => message.role === 'tool');
+        if (!finished) {
+          assert.ok(tools.includes(shell), `The real session must expose the ${shell} tool`);
+          const schema = body.tools.find(tool => tool.function?.name === shell).function.parameters;
+          // Strict providers encode optional fields as a union with null.
+          const field = schema.properties.description;
+          assert.ok((field?.anyOf ?? [field]).some(option => option?.type === 'string'), 'Shell schema must accept a description');
+        }
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
         const emit = (delta, finish_reason = null) => res.write(`data: ${JSON.stringify({ id: 'stop-fixture', object: 'chat.completion.chunk', created: Math.floor(Date.now() / 1000), model, choices: [{ index: 0, delta, finish_reason }] })}\n\n`);
-        emit({ role: 'assistant', ...(finished ? { content: 'Fixture finished.' } : { tool_calls: [{ index: 0, id: 'stop-shell-call', type: 'function', function: { name: shell, arguments: JSON.stringify({ command, timeout: 45 }) } }] }) });
+        emit({ role: 'assistant', ...(finished ? { content: titleRequest ? 'Check shell cancellation' : 'Fixture finished.' } : { tool_calls: [{ index: 0, id: 'stop-shell-call', type: 'function', function: { name: shell, arguments: JSON.stringify({ description, command, timeout: 45 }) } }] }) });
         emit({}, finished ? 'stop' : 'tool_calls');
         res.end('data: [DONE]\n\n');
       } catch (error) {
@@ -128,7 +139,9 @@ function createStopShell(shell) { return {
         const flow = page.locator('[data-flow-toggle]');
         await flow.click();
         const graph = page.getByRole('region', { name: /^(Workflow|工作流)$/ });
-        await graph.locator('[data-flow-kind="tool"][data-state="running"]').click();
+        const node = graph.locator('[data-flow-kind="tool"][data-state="running"]');
+        await node.click();
+        assert.equal(await node.locator('strong').innerText(), description);
         assert.match(await graph.locator('[data-flow-details]').innerText(), /sleep/i);
         await graph.locator('[data-flow-output]').getByText(/SLEEP_STARTED/).waitFor();
         await screenshot('sleep-running.png');
@@ -183,6 +196,18 @@ function createStopShell(shell) { return {
         await screenshot('workflow-stopped.png');
         await page.locator('[data-turn-flow]').getByRole('button', { name: /^(对话|Conversation)$/ }).click();
         await page.locator('#chat-scroll-container').waitFor({ state: 'visible' });
+      });
+      await step('reload-command-intent', async () => {
+        await reload();
+        const saved = page.locator('[data-command-id="stop-shell-call"] .chat-disclosure-label');
+        await saved.waitFor({ state: 'visible' });
+        assert.equal(await saved.innerText(), description);
+        await page.locator('[data-flow-toggle]').click();
+        const node = page.locator('[data-flow-kind="tool"]');
+        await node.getByText(description, { exact: true }).waitFor();
+        assert.equal(await node.locator('strong').innerText(), description);
+        assert.notEqual(await node.getAttribute('data-state'), 'running');
+        await screenshot('command-intent-restored.png');
       });
     } finally {
       await writeFile(join(directory, 'stop-evidence.json'), JSON.stringify(evidence, null, 2));

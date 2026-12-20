@@ -1,4 +1,5 @@
 import { isCommandToolName } from "./command-execution";
+import { commandDescription } from "./shell/command-title";
 export interface NestedCall {
   id: string;
   name: string;
@@ -8,6 +9,7 @@ export interface NestedCall {
   argumentsBytes?: number;
   /** Bounded live preview, not part of SDK saved call summaries. */
   command?: string;
+  description?: string;
   output?: string;
   outputTruncated?: boolean;
 }
@@ -56,10 +58,12 @@ export class NestedToolCallsStore {
     const shell = isCommandToolName(old?.name ?? event.toolName);
     const text = shell && Array.isArray(result?.content)
       ? result.content.filter(block => block?.type === "text" && typeof block.text === "string").map(block => block.text).join("\n") : undefined;
-    const args = event.args as { command?: unknown } | undefined;
+    const args = event.args as { command?: unknown; description?: unknown } | undefined;
     const command = old?.command ?? (shell && typeof args?.command === "string" ? args.command.slice(0, 8192) : undefined);
+    const description = old?.description ?? (shell ? commandDescription(args?.description) : undefined);
     const call: NestedCall = {
       ...(command !== undefined ? { command } : {}),
+      ...(description ? { description } : {}),
       ...(text !== undefined ? { output: text.slice(-64_000), outputTruncated: text.length > 64_000 } : old?.output !== undefined ? { output: old.output, outputTruncated: old.outputTruncated } : {}),
 
       id, name: typeof event.toolName === "string" ? event.toolName : old?.name ?? id,

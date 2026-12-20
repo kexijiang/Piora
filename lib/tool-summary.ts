@@ -10,6 +10,7 @@ import {
   type ToolCallEvent,
   type ToolResultEvent,
 } from "../node_modules/@earendil-works/pi-coding-agent/dist/core/extensions/types.js";
+import { commandTitle, isCommandToolName } from "./command-execution.ts";
 
 export interface ToolSummary {
   title: string;
@@ -60,9 +61,9 @@ export function summarizeToolCall(
     touchResultGuard(resultEvent, isReadToolResult);
     return { title: t("toolSummary.read", { path: call.input.path || t("toolSummary.preparing") }), detail: rangeDetail(call.input.offset, call.input.limit, t), icon: "file", status };
   }
-  if (isToolCallEventType("bash", call)) {
-    touchResultGuard(resultEvent, isBashToolResult);
-    return { title: t("toolSummary.bash"), detail: truncate(call.input.command), icon: "terminal", status };
+  if (isCommandToolName(safeName)) {
+    if (isToolCallEventType("bash", call)) touchResultGuard(resultEvent, isBashToolResult);
+    return { title: commandTitle(recordInput, t), detail: truncate(recordInput.command), icon: "terminal", status };
   }
   if (isToolCallEventType("edit", call)) {
     const editResult = resultEvent && isEditToolResult(resultEvent) ? resultEvent : null;

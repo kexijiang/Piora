@@ -56,7 +56,7 @@ function useFlowNode({ box, active, sessionId, live, phase, queued }: NodeProps)
     const command = isCommandToolName(toolName);
     const summary = summarizeToolDisclosure(toolName, input, undefined, t);
     const icon: AliIconName = subagent ? "robot" : toolActivityIcons[toolActivityKind(toolName)];
-    const title = subagent ? subagent.actionLabel ?? t("chat.flow.agent") : command ? t("command.action.run") : summary.title;
+    const title = subagent ? subagent.actionLabel ?? t("chat.flow.agent") : summary.title;
     const subject = subagent?.title ?? (command && typeof input?.command === "string" ? input.command : summary.subject ?? summary.detail);
     const state = queued && !agent && !result ? "pending" : toolStatus;
     const status = state === "unknown" ? t("chat.processUnknown")
@@ -97,7 +97,7 @@ export const FlowCard = memo(function FlowCard({ selected, onSelect, ...props }:
     aria-pressed={selected} onClick={() => onSelect(box.id)}>
     <span className={styles.cardHead}>
       <span className={styles.symbol}><AliIcon name={node.icon} size={15} /></span>
-      <strong>{node.title}</strong>
+      <strong title={node.title}>{node.title}</strong>
       {(node.output !== undefined || node.state !== "completed") && <span className={styles.state}>{node.status}</span>}
     </span>
     <span className={styles.caption}>{node.summary.slice(0, 240)}</span>

@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import { copyText } from "@/lib/clipboard";
-import { commandDisplayName, commandErrorExcerpt, type CommandExecutionData } from "@/lib/command-execution";
+import { commandDisplayName, commandErrorExcerpt, commandTitle, type CommandExecutionData } from "@/lib/command-execution";
 import { useVirtualRowToggle } from "./VirtualRowState";
 import { AliIcon } from "./AliIcon";
 import { ChatDisclosure, togglePreservingScroll } from "./ChatDisclosure";
@@ -170,9 +170,9 @@ export function CommandExecutionCard({ data, onOpen, actions, onDetailVisibility
     <ChatDisclosure className={`command-execution-card is-${data.historical && data.status === "running" ? "unknown" : data.status}`}
       data-command-id={data.id}
       revealOnExpand={!keepLiveCommandAnchor}
-      expanded={expanded} onExpandedChange={setExpanded} label={t("command.action.run")} icon="terminal"
+      expanded={expanded} onExpandedChange={setExpanded} label={commandTitle(data, t)} icon="terminal"
       description={<span className="command-summary-preview" title={data.command}>{data.command.replace(/\s+/g, " ").trim()}</span>}
-      triggerClassName="command-execution-toggle"
+      triggerClassName="command-execution-toggle" wrapDescription
       metadata={<span title={statusParts.join(" · ")} aria-label={statusParts.join(" · ")} className={`chat-disclosure-status is-${data.historical && data.status === "running" ? "unknown" : data.status}`}>
         <span className="command-status-badge">
           <AliIcon name={data.status === "cancelled" ? "stop" : data.status === "timed_out" ? "timer" : data.status === "warning" ? "alert" : data.status === "failed" ? "error" : data.status === "running" ? "timer" : "check"} size={14} aria-hidden="true" />

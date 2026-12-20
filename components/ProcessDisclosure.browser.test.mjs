@@ -224,7 +224,7 @@ for(let i=0;i<16;i++) {
 saved.push({role:"user",content:"运行构建脚本",timestamp:10000});ids.push("current-user");
 saved.push({role:"assistant",content:[
   {type:"toolCall",toolCallId:"cmd-done",toolName:"bash",input:{command:"echo prepared"}},
-  {type:"toolCall",toolCallId:"cmd-live",toolName:"bash",input:{command:"npm run test --verbose"}},
+  {type:"toolCall",toolCallId:"cmd-live",toolName:"bash",input:{command:"npm run test --verbose",description:"检查构建脚本的测试结果"}},
 ],timestamp:10100});ids.push("current-assistant");
 saved.push({role:"toolResult",toolCallId:"cmd-done",isStreaming:false,content:[{type:"text",text:Array.from({length:30},(_,i)=>"done line "+i).join("\\n")}],details:{exitCode:0},timestamp:10200});ids.push("result-done");
 saved.push({role:"toolResult",toolCallId:"cmd-live",isStreaming:true,content:[{type:"text",text:Array.from({length:35},(_,i)=>"live line "+i).join("\\n")}],timestamp:10300});ids.push("result-live");
@@ -285,6 +285,8 @@ createRoot(document.getElementById("root")).render(<I18nProvider><App/></I18nPro
     await page.goto("http://127.0.0.1:38202/");
     const commandToggle = page.locator(".command-execution-toggle").filter({ hasText: "npm run test --verbose" });
     await commandToggle.waitFor();
+    const commandTitle = commandToggle.locator(".chat-disclosure-label");
+    assert.equal(await commandTitle.innerText(), "检查构建脚本的测试结果");
     // The lazy Markdown fallback is taller than the rendered history paragraphs.
     // Let the historical rows finish rendering before measuring the disclosure.
     await page.waitForFunction(() => {
@@ -381,6 +383,8 @@ createRoot(document.getElementById("root")).render(<I18nProvider><App/></I18nPro
     await processToggle.click();
     const inspect = page.locator(".compact-process-preview .compact-command-expand").first();
     await inspect.waitFor();
+    const liveStep = page.locator(".compact-process-step").filter({ hasText: "npm run test --verbose" });
+    assert.equal(await liveStep.locator(".compact-process-step-label").innerText(), "检查构建脚本的测试结果");
     // Scroll as a reader before clicking the bottom control. Playwright's implicit
     // scrollIntoView can be undone by the previous collapse's virtual anchor.
     await page.locator("#chat-scroll-container").hover({ position: { x: 20, y: 400 } });
@@ -432,6 +436,8 @@ createRoot(document.getElementById("root")).render(<I18nProvider><App/></I18nPro
     assert.ok(Math.abs(preview.before.top - preview.top - expectedLift) <= 2, JSON.stringify(preview));
     assert.ok(Math.abs(preview.scrollTop - preview.before.scrollTop - expectedLift) <= 2, JSON.stringify(preview));
     assert.ok(preview.top >= -1 && Math.abs(preview.bottomOverflow) <= 2, JSON.stringify(preview));
+    await page.reload();
+    assert.equal(await commandTitle.innerText(), "检查构建脚本的测试结果", "restored session content keeps the command intent");
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();

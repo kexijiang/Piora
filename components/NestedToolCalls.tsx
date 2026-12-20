@@ -33,7 +33,7 @@ export function NestedToolCalls({ snapshot }: { snapshot: NestedCallsSnapshot })
             {t(call.status === "running" ? "command.status.running" : call.status === "ok" ? "command.status.success" : call.status === "error" ? "command.status.failed" : "nestedCalls.unfinished")}
           </span>{call.durationMs !== undefined ? <span> · {(call.durationMs / 1000).toFixed(1)}s</span> : null}</div>
           {call.command !== undefined ? <CommandExecutionCard data={{
-            id: call.id, toolName: call.name, command: call.command,
+            id: call.id, toolName: call.name, command: call.command, description: call.description,
             output: call.output ?? "", truncated: call.outputTruncated === true,
             status: call.status === "running" ? "running" : call.status === "ok" ? "success" : call.status === "unfinished" ? "cancelled" : "failed",
             isStreaming: call.status === "running",

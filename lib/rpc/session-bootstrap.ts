@@ -67,6 +67,7 @@ import { ensureWindowsBashShellPath } from "../windows-bash";
 import { resolveProject } from "../worktree";
 import { evictIdleRpcSessions, getLocks, getRegistry, getServicesCache, sessionServicesCacheKey, trackStartingSession } from "./registry";
 import { AgentSessionWrapper, registerRpcSessionStarter } from "./session-wrapper";
+import { installShellCallDescriptions } from "./shell-call-description";
 import type { RpcSessionStartOptions } from "./types";
 
 const NATIVE_MCP_SUBAGENT_TOOLS = new Set([
@@ -358,6 +359,7 @@ export async function startRpcSession(
     // The SDK stream function reads this from SettingsManager on every request.
     // Leave the Agent override unset so its startup snapshot cannot mask updates.
     inner.agent.maxRetryDelayMs = undefined;
+    installShellCallDescriptions(inner);
     installImageContextPolicy(inner.agent);
     if (pendingModel && inner.model?.provider === pendingModel.provider && inner.model.id === pendingModel.modelId) {
       await inner.setModel(applyConfiguredImageInput(inner.model));
