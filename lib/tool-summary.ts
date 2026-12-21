@@ -11,6 +11,7 @@ import {
   type ToolResultEvent,
 } from "../node_modules/@earendil-works/pi-coding-agent/dist/core/extensions/types.js";
 import { commandTitle, isCommandToolName } from "./command-execution.ts";
+import type { Locale } from "./i18n/types";
 
 export interface ToolSummary {
   title: string;
@@ -27,8 +28,8 @@ export interface ToolDisclosureSummary extends ToolSummary {
 }
 
 /** Structured subjects for the chat header, without parsing localized summaries. */
-export function summarizeToolDisclosure(name: string, input: unknown, result: unknown, t: Translate): ToolDisclosureSummary {
-  const summary = summarizeToolCall(name, input, result, t);
+export function summarizeToolDisclosure(name: string, input: unknown, result: unknown, t: Translate, locale?: Locale): ToolDisclosureSummary {
+  const summary = summarizeToolCall(name, input, result, t, locale);
   const values = isRecord(input) ? input : {};
   if (name === "write" || name === "edit") {
     const path = typeof values.path === "string" ? values.path : typeof values.file_path === "string" ? values.file_path : undefined;
@@ -50,6 +51,7 @@ export function summarizeToolCall(
   input: unknown,
   result: unknown,
   t: Translate,
+  locale?: Locale,
 ): ToolSummary {
   const safeName = typeof name === "string" ? name : "";
   const recordInput = isRecord(input) ? input : {};
@@ -63,7 +65,7 @@ export function summarizeToolCall(
   }
   if (isCommandToolName(safeName)) {
     if (isToolCallEventType("bash", call)) touchResultGuard(resultEvent, isBashToolResult);
-    return { title: commandTitle(recordInput, t), detail: truncate(recordInput.command), icon: "terminal", status };
+    return { title: commandTitle(recordInput, t, locale), detail: truncate(recordInput.command), icon: "terminal", status };
   }
   if (isToolCallEventType("edit", call)) {
     const editResult = resultEvent && isEditToolResult(resultEvent) ? resultEvent : null;

@@ -1,4 +1,5 @@
 import { redactReviewText } from "../tool-review-redaction.ts";
+import type { Locale } from "../i18n/types";
 import type { Translate } from "../tool-summary";
 
 type Action = "run" | "list" | "read" | "inspect" | "search" | "test" | "check" | "mkdir" | "extract"
@@ -91,9 +92,21 @@ export function commandActionKey(command: string): string {
   return "command.action." + inferIntent(command).action;
 }
 
-export function commandTitle(input: { command?: unknown; description?: unknown }, t: Translate): string {
+// A stored description may predate the language setting or come from another UI.
+// A Chinese file name or search term in "Review 报告.md" or "Find 错误" is not the action.
+function matchesLocale(description: string, command: unknown, locale?: Locale): boolean {
+  if (!locale) return true;
+  const action = typeof command === "string" && command.length <= 1024 && /[a-z]/i.test(description)
+    ? description.replace(/\p{Script=Han}+/gu, word => command.includes(word) ? "" : word)
+    : description;
+  const chinese = /\p{Script=Han}/u.test(action);
+  return locale === "zh-CN" ? chinese : !chinese && /[a-z]/i.test(action);
+}
+
+export function commandTitle(input: { command?: unknown; description?: unknown }, t: Translate, locale?: Locale): string {
   const description = commandDescription(input.description);
-  if (description && description !== input.command && !/^(运行命令|执行命令|run command)$/i.test(description)) return description;
+  if (description && description !== input.command && !/^(运行命令|执行命令|run command)$/i.test(description)
+    && matchesLocale(description, input.command, locale)) return description;
   const { action, name } = typeof input.command === "string" ? inferIntent(input.command) : neutral;
   if ((action === "check" || action === "listAndCheck") && name && /^(unzip|7z|tar|expand-archive)(\.exe)?$/i.test(name)) {
     return t(action === "check" ? "command.action.checkExtractor" : "command.action.listAndCheckExtractor");

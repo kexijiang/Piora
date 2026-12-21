@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { omitFailedPromptHistory, omitTrailingAssistantErrorOnly } from "../../failed-prompt-context";
 import { validateAgentImages } from "../../image-attachments";
+import { parseUiLocale } from "../../i18n/locale";
 import { getFirstPartyExtensionByPath } from "../../first-party-extensions";
 import { applyConfiguredImageInput, modelSupportsImages } from "../../model-capabilities";
 import { extractErrorDetails, ModelImageUnsupportedError } from "../../model-image-error";
@@ -210,6 +211,7 @@ export async function handlePromptCommand(
   const promptSource = command.source as SessionMessageSourceKind | undefined;
   const promptRun = ownsPromptRun
     ? beginPromptRun(host.inner.sessionId, {
+        uiLocale: parseUiLocale(command.uiLocale),
         ...(promptSource ? { source: promptSource } : {}),
         ...(roomContext ? { roomContext } : {}),
       })

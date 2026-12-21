@@ -41,7 +41,7 @@ interface Options {
 }
 
 export function useChatCommandOperations(options: Options) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const latest = useRef(options);
   latest.current = options;
   const [localSessionId, setLocalSessionId] = useState<string | null>(null);
@@ -345,6 +345,7 @@ export function useChatCommandOperations(options: Options) {
       const localFiles = files.filter(file => file.path);
       const effectiveMessage = message;
       const receipt = await sendAgentCommand<DispatchReceipt>(sid, { type: "submit_input", message: effectiveMessage, rawText: message, idempotencyKey: id, ...inputOptions,
+        uiLocale: locale,
         ...(localFiles.length ? { localFiles: localFiles.map(({ name, size, path }) => ({ name, size, path })) } : {}),
         ...(parsed.kind === "command" && parsed.command.source !== "builtin" ? { commandKey: parsed.command.key, catalogRevision: catalog.revision } : {}),
         ...(materials.length ? { materials } : {}), ...(images.length ? { images: images.map(({ data, mimeType }) => ({ type: "image", data, mimeType })) } : {}),
@@ -365,7 +366,7 @@ export function useChatCommandOperations(options: Options) {
     } finally {
       submitting.current.delete(id);
     }
-  }, [refresh, t]);
+  }, [refresh, t, locale]);
 
   const cancel = useCallback(async (record: ChatCommandView) => {
     await sendAgentCommand(record.targetSessionId, { type: "cancel_prompt_submission", idempotencyKey: record.idempotencyKey, ...(record.local ? {} : { promptCommandId: record.commandId }) });
