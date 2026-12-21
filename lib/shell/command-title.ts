@@ -59,23 +59,35 @@ function describeSegment([raw, ...args]: string[]): Intent | undefined {
   return neutral;
 }
 
+const PIPELINE_FILTERS = new Set(["head", "tail", "wc", "grep", "rg", "select-string", "select-object", "sort", "uniq", "measure-object", "format-table", "out-string"]);
+const IGNORED_PREFIXES = new Set(["cd", "set-location", "sleep", "start-sleep", "echo", "printf", "write-output"]);
+
 /** Only recognize simple, complete commands. Never execute or expand shell syntax to derive a label. */
 function inferIntent(command: string): Intent {
-  if (command.length > 1024 || /[<>|\x60]|\$\(|&&\s*$/.test(command)) return neutral;
+  if (command.length > 1024 || /[<>\x60]|\$\(|&&\s*$|\|\|/.test(command)) return neutral;
   const steps: Intent[] = [];
-  const args: string[] = [];
-  const tokens = command.match(/"[^"\r\n]*"|'[^'\r\n]*'|&&|[;\n]|[^\s;"'&]+|\S/g) ?? [];
+  let args: string[] = [];
+  let afterPipe = false;
+  const tokens = command.match(/"[^"\r\n]*"|'[^'\r\n]*'|&&|[;\n|]|[^\s;"'&|]+|\S/g) ?? [];
   for (const token of [...tokens, ";"]) {
     if (token === "&" || token === "'" || token === '"') return neutral;
-    if (token !== "&&" && token !== ";" && token !== "\n") {
+    if (token !== "&&" && token !== ";" && token !== "\n" && token !== "|") {
       args.push(/^['"]/.test(token) ? token.slice(1, -1) : token);
       continue;
     }
-    if (!args.length) continue;
-    const step = describeSegment(args);
-    args.length = 0;
-    if (step?.action === "run") return neutral;
-    if (step) steps.push(step);
+    if (args.length) {
+      const executable = args[0].toLowerCase();
+      if (afterPipe) {
+        // Trailing pipeline filters (| head, | grep, | Select-Object ...) keep the first command's purpose.
+        if (!PIPELINE_FILTERS.has(executable)) return neutral;
+      } else if (!IGNORED_PREFIXES.has(executable)) {
+        const step = describeSegment(args);
+        if (step?.action === "run") return neutral;
+        if (step) steps.push(step);
+      }
+    }
+    args = [];
+    afterPipe = token === "|";
   }
   if (!steps.length) return neutral;
   if (steps.length === 1) return steps[0];
