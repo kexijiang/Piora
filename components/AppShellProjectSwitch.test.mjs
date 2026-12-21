@@ -124,6 +124,7 @@ test("the file panel and new file tabs use the selected worktree before sidebar 
   const mirroredRoom = "F:\\room-workspace";
   const getCwd = ts.transpileModule(`
     ${["chatWorkspaceCwd", "isProjectlessConversation", "workspaceCwd"].filter(name => declarations.has(name)).map(name => `const ${name} = ${declarations.get(name)};`).join("\n")}
+    const activateFileTab = ${declarations.get("activateFileTab")};
     (${declarations.get("handleOpenFile")})(file, "readme.md");
     ${panelCwd};
   `, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
@@ -136,6 +137,7 @@ test("the file panel and new file tabs use the selected worktree before sidebar 
   ]) {
     let tabs = [];
     let fileNavMode = "run";
+    let filePaneLayout = "tree";
     let activeFileTabId = null;
     const noop = () => {};
     const file = `${expected ?? "F:\\scratch"}\\readme.md`;
@@ -146,12 +148,13 @@ test("the file panel and new file tabs use the selected worktree before sidebar 
       openFileTab,
       setFileTabs: update => { tabs = update(tabs); }, setClosedFileTabs: noop,
       setFileNavMode: mode => { fileNavMode = mode; },
-      setActiveFileTabId: noop, setRightPanelTab: noop, setRightPanelOpen: noop,
-      activateFileTab: id => { activeFileTabId = id; fileNavMode = "tree"; },
+      setFilePaneLayout: update => { filePaneLayout = update(filePaneLayout); },
+      setActiveFileTabId: id => { activeFileTabId = id; }, setRightPanelTab: noop, setRightPanelOpen: noop,
     }), expected);
     assert.equal(tabs[0].cwd, expected ?? undefined);
     assert.equal(activeFileTabId, `file:${file}`);
     assert.equal(fileNavMode, "tree", "opening a regular file leaves the per-run diff view");
+    assert.equal(filePaneLayout, "split", "opening a file from outside the tree restores a hidden preview");
   }
 });
 

@@ -58,6 +58,7 @@ test("run file changes settle after Stop, keep their scope distinct from Git, an
       function Fixture() {
         const [running, setRunning] = useState(true);
         const [mode, setMode] = useState("run");
+        const [filePaneLayout, setFilePaneLayout] = useState("split");
         const [active, setActive] = useState(true);
         const [tab, setTab] = useState("files");
         const [sessionId, setSessionId] = useState("fixture");
@@ -83,6 +84,7 @@ test("run file changes settle after Stop, keep their scope distinct from Git, an
           <div id="file-panel" style={{ height: 540, display: active && !reviewOpen ? "flex" : "none", flexDirection: "column" }}>
             <RightPanel activeTab={tab} onActiveTabChange={setTab} openTools={['files']} onOpenToolsChange={noop} onCloseWorkflowTab={noop} active={active} maximized={false} onMaximizedChange={noop}
               onClosePanel={() => setActive(false)} cwd={null} refreshKey={0} fileNavMode={mode}
+              filePaneLayout={filePaneLayout} onFilePaneLayoutChange={setFilePaneLayout}
               onFileNavModeChange={setMode} runFileChanges={snapshot} fileTabs={[]} activeFileTabId={null}
               canReopenClosedFileTab={false} onSelectFileTab={noop} onCloseFileTab={noop} onCloseOtherFileTabs={noop}
               onCloseFileTabsToRight={noop} onMoveFileTab={noop} onReopenClosedFileTab={noop}
@@ -199,6 +201,16 @@ test("run file changes settle after Stop, keep their scope distinct from Git, an
         .map(number => number.textContent)));
     assert.deepEqual(lineNumbers, [["1"], ["1"], ["2"]], "current-run diffs use one line number for each old or new row");
     assert.equal(await changed.getAttribute("aria-current"), "true");
+
+    await page.getByRole("button", { name: "收起文件预览", exact: true }).click();
+    assert.equal(await detail.isVisible(), false);
+    await changed.click();
+    await detail.getByText("new line", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "收起文件目录树", exact: true }).click();
+    assert.equal(await changed.isVisible(), false);
+    assert.equal(await detail.isVisible(), true);
+    await page.getByRole("button", { name: "展开文件目录树", exact: true }).click();
+    assert.equal(await changed.isVisible(), true);
 
     const gitPopover = page.getByRole("dialog", { name: "Git 工具", exact: true });
     const gitChanges = gitPopover.getByRole("button", { name: /^工作区更改/ });
