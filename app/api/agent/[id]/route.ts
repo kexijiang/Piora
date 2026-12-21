@@ -10,6 +10,7 @@ import { getSessionMessageRouter, SessionMessageRouterError } from "@/lib/sessio
 import type { SessionCommandStatus } from "@/lib/session-message-types";
 import { randomUUID } from "node:crypto";
 import { dispatchChatInput, ChatInputDispatchError } from "@/lib/chat-input-dispatch";
+import { parseUiLocale } from "@/lib/i18n/locale";
 import { parseWorkflowPromptOptions, WorkflowInputError } from "@/lib/workflow-input";
 import { isWorkflowError } from "@/lib/workflow-runtime";
 
@@ -112,6 +113,7 @@ export async function POST(
         content: typeof body.message === "string" ? body.message : "",
         ...(replyContext ? { promptSuffix: replyContext } : {}),
         source: "ui" as const,
+        uiLocale: parseUiLocale(body.uiLocale),
         idempotencyKey: messageIdempotency(id, body),
         ...(body.workflow !== undefined ? { workflow: parseWorkflowPromptOptions(body.workflow) } : {}),
         ...(Array.isArray(body.images) ? { images: body.images } : {}),

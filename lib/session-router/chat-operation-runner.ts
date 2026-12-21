@@ -167,6 +167,7 @@ export class ChatOperationRunner {
           commandId: runtimeCommand.commandId,
           source: command.source,
           message,
+          ...(command.uiLocale ? { uiLocale: command.uiLocale } : {}),
           ...(command.workflow ? { workflow: command.workflow } : {}),
           ...(!operation.afterPrompt || commandStep.status === "completed"
             ? { images: command.images, materials: command.materials, promptSuffix: command.promptSuffix }

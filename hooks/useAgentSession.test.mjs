@@ -134,7 +134,7 @@ function sendHarness(overrides = {}) {
     uploadPromptMaterialFiles: async () => [], AgentCommandError: class extends Error {}, EventStreamConnectionError: RealEventStreamConnectionError,
     savePendingPrompt: async (record) => { env.saved = structuredClone(record); }, sendAgentCommand: async () => {},
     submitChatCommand: async () => { throw new Error("Unexpected command submission in ordinary prompt test"); },
-    persistentChatInputOptions, replaceFailedPromptMessage, workflowEnabled: true, workflowReady: true,
+    persistentChatInputOptions, replaceFailedPromptMessage, workflowEnabled: true, workflowReady: true, locale: "zh-CN",
     classifyWorkflowLoadException, parseWorkflowLoadResponseError,
   };
   for (const name of new Set(send.match(/\b\w+Ref\b/g))) env[name] = { current: null };
@@ -152,6 +152,19 @@ function sendHarness(overrides = {}) {
   const run = new Function("env", `with(env) { ${js}; return handleSend; }`)(env);
   return { env, run };
 }
+
+test("prompt submissions snapshot UI language without altering text or durable drafts", async () => {
+  for (const [locale, inputMode, type] of [["zh-CN", undefined, "prompt"], ["en", "text", "submit_input"]]) {
+    const sent = [];
+    const { env, run } = sendHarness({ locale, sendAgentCommand: async (_sid, command) => sent.push(command) });
+    const text = locale === "zh-CN" ? "Run the checks" : "执行检查";
+    assert.equal(await run(text, undefined, undefined, undefined, undefined, { inputMode }), true);
+    assert.equal(sent[0].type, type);
+    assert.equal(sent[0].uiLocale, locale);
+    assert.equal(sent[0].message, text);
+    assert.equal(env.saved.draft.value, text);
+  }
+});
 
 test("sending while reading an old message keeps the full transcript and uses the latest recovery anchor", async () => {
   const oldUser = { role: "user", content: "older" };
@@ -1608,6 +1621,7 @@ test("workflow, queued resume, model switch, and slash commands degrade non-bloc
     },
     fetch: async (_url, options) => {
       if (options?.method === "POST") {
+        assert.equal(JSON.parse(options.body).uiLocale, "zh-CN");
         workflowPosted += 1;
         return { ok: true, status: 200, json: async () => ({ snapshot: { sessionId: "session-a", mode: "goal" }, promptStarted: true, commandId: "cmd-wf" }) };
       }

@@ -4,6 +4,7 @@ import { resolveOrStartRpcSession } from "./session-runtime-resolver";
 import { getSessionMessageRouter, SessionMessageRouterError } from "./session-message-router";
 import { resolveSessionAgentRuntimeProfile } from "./agent-profile-store";
 import { getAgentRuntimeProfile } from "./agent-runtime-profile";
+import { parseUiLocale } from "./i18n/locale";
 import type { ChatCommandCatalog, ChatInputOptions } from "./chat-command-types";
 import type { SessionMessageImage } from "./session-message-types";
 import type { PromptMaterialReference } from "./prompt-material-format";
@@ -40,6 +41,7 @@ export async function dispatchChatInput(sessionId: string, body: Record<string, 
   if (workflow && workflow.mode !== "agent" && !readLaboratorySettings().planGoalEnabled) throw new WorkflowError("Enable Plan and Goal in Settings > Laboratory before continuing.", "WORKFLOW_LABORATORY_DISABLED", 409);
   const input = { targetSessionId: sessionId, source: "ui" as const, idempotencyKey: body.idempotencyKey,
     content: body.message,
+    uiLocale: parseUiLocale(body.uiLocale),
     ...(workflow ? { workflow } : {}),
     ...(promptSuffix ? { promptSuffix } : {}),
     ...(localFiles?.length ? { localFiles } : {}),

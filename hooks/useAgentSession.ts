@@ -465,7 +465,7 @@ type SlashCommandsResponse = {
 
 export function useAgentSession(opts: UseAgentSessionOptions) {
   const [commandConversationKey] = useState(() => crypto.randomUUID());
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const translateRef = useRef(t);
   translateRef.current = t;
   const {
@@ -2401,6 +2401,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         const receipt = await sendAgentCommand<DispatchReceipt>(sid, {
           type: "prompt",
           ...(inputOptions?.inputMode === "text" ? { type: "submit_input", inputMode: "text" } : {}),
+          uiLocale: locale,
           idempotencyKey: clientPromptId,
           message: effectiveMessage,
           ...(inputOptions?.replyInputs ? { replyInputs: inputOptions.replyInputs } : {}),
@@ -2533,7 +2534,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         cancelPreparedPromptRef.current = null;
       }
     }
-  }, [messages, entryIds, isNew, newSessionCwd, session, ensureNewSession, ensureEventsConnected, promoteNewSession, waitForPromptSettlement, addNotice, closeEvents, t, submitChatCommand, workflowEnabled, workflowReady]);
+  }, [messages, entryIds, isNew, newSessionCwd, session, ensureNewSession, ensureEventsConnected, promoteNewSession, waitForPromptSettlement, addNotice, closeEvents, t, locale, submitChatCommand, workflowEnabled, workflowReady]);
 
   const handleResumeInterrupted = useCallback(async (interruption?: RunInterruptionInfo | null) => {
     if (agentRunningRef.current || bashRunningRef.current) return;
@@ -2599,7 +2600,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       if (startsRun) preparingPromptRunIdRef.current = null;
       requestStarted = true;
       const response = await fetch(`/api/agent/${encodeURIComponent(sid)}/workflow`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(submittedAction),
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...submittedAction, uiLocale: locale }),
       });
       definitivelyNotStarted = response.status >= 400 && response.status < 500;
       const result = await response.json() as { snapshot?: WorkflowSnapshot; promptStarted?: boolean; commandId?: string; idempotencyKey?: string; error?: string };
@@ -2623,7 +2624,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         }
       }
     }
-  }, [closeEvents, ensureEventsConnected, entryIds, finishPromptWithoutStream, t, waitForPromptSettlement]);
+  }, [closeEvents, ensureEventsConnected, entryIds, finishPromptWithoutStream, t, locale, waitForPromptSettlement]);
 
   const executeBash = useCallback(async (command: string, excludeFromContext: boolean, workflow?: WorkflowPromptOptions) => {
     if (agentRunningRef.current || bashRunningRef.current) return;
@@ -3127,6 +3128,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     try {
       await sendAgentCommand(sid, {
         type: "steer",
+        uiLocale: locale,
         message,
         ...(piImages?.length ? { images: piImages } : {}),
       });
@@ -3137,7 +3139,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       addNotice({ type: "error", message: e instanceof Error ? e.message : String(e) });
       return false;
     }
-  }, [addNotice]);
+  }, [addNotice, locale]);
 
   const handlePromptWithStreamingBehavior = useCallback(async (
     message: string,
@@ -3152,6 +3154,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     try {
       await sendAgentCommand(sid, {
         type: "prompt",
+        uiLocale: locale,
         message,
         streamingBehavior: behavior,
         ...(piImages?.length ? { images: piImages } : {}),
@@ -3163,7 +3166,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       addNotice({ type: "error", message: e instanceof Error ? e.message : String(e) });
       return false;
     }
-  }, [addNotice]);
+  }, [addNotice, locale]);
 
   const handleFollowUp = useCallback(async (message: string, images?: AttachedImage[]) => {
     const sid = sessionIdRef.current;
@@ -3173,6 +3176,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     try {
       await sendAgentCommand(sid, {
         type: "follow_up",
+        uiLocale: locale,
         message,
         ...(piImages?.length ? { images: piImages } : {}),
       });
@@ -3183,7 +3187,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       addNotice({ type: "error", message: e instanceof Error ? e.message : String(e) });
       return false;
     }
-  }, [addNotice]);
+  }, [addNotice, locale]);
 
   const handleAbortCompaction = useCallback(async () => {
     const sid = sessionIdRef.current;

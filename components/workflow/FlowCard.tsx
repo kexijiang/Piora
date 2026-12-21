@@ -43,7 +43,7 @@ function preview(result?: ToolResultMessage) {
 }
 
 function useFlowNode({ box, active, sessionId, live, phase, queued }: NodeProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const node = box.kind === "tool" ? box.node : undefined;
   const agent = useFlowAgent(node, sessionId, active);
   const result = useMemo(() => node && live?.role === "toolResult" && live.toolCallId === node.call.toolCallId
@@ -54,7 +54,7 @@ function useFlowNode({ box, active, sessionId, live, phase, queued }: NodeProps)
     const { toolName, input } = call;
     const subagent = isSubagentTool(toolName) ? describeSubagentToolCall(toolName, input, agent, t) : null;
     const command = isCommandToolName(toolName);
-    const summary = summarizeToolDisclosure(toolName, input, undefined, t);
+    const summary = summarizeToolDisclosure(toolName, input, undefined, t, locale);
     const icon: AliIconName = subagent ? "robot" : toolActivityIcons[toolActivityKind(toolName)];
     const title = subagent ? subagent.actionLabel ?? t("chat.flow.agent") : summary.title;
     const subject = subagent?.title ?? (command && typeof input?.command === "string" ? input.command : summary.subject ?? summary.detail);

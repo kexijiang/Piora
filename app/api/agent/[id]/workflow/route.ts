@@ -4,6 +4,7 @@ import { resolveSessionPath } from "@/lib/session-reader";
 import { resolveOrStartRpcSession, SessionRuntimeResolverError } from "@/lib/session-runtime-resolver";
 import { resolveSessionAgentRuntimeProfile } from "@/lib/agent-profile-store";
 import { getAgentRuntimeProfile } from "@/lib/agent-runtime-profile";
+import { parseUiLocale } from "@/lib/i18n/locale";
 import { getSessionMessageRouter } from "@/lib/session-message-router";
 import { readLiveWorkflowSnapshot, resetCorruptWorkflowState, WorkflowError, isWorkflowError } from "@/lib/workflow-runtime";
 import { readLaboratorySettings } from "@/lib/laboratory-settings";
@@ -71,6 +72,7 @@ export async function POST(request: Request, context: Context) {
       if (!previous && !readLaboratorySettings().planGoalEnabled) throw new WorkflowError("Enable Plan and Goal in Settings > Laboratory before continuing.", "WORKFLOW_LABORATORY_DISABLED", 409);
       const receipt = previous ?? await router.dispatchSessionMessage({
         targetSessionId: id, source: "ui", delivery: "next_turn", inputMode: "text", idempotencyKey,
+        uiLocale: parseUiLocale(body.uiLocale),
         content: action.action === "approve" ? "Execute the approved plan." : action.action === "revise" ? action.feedback! : "继续当前工作流。",
         workflowAction: action,
       });

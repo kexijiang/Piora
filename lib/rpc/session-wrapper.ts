@@ -6,6 +6,7 @@ import { installAnalyticsFileObserver, withAnalyticsSession } from "../analytics
 import { ChatCommandActivityTracker } from "../chat-command-activity";
 import type { ChatCommandPhase } from "../chat-command-types";
 import { mergeCommandOutputDetails } from "../command-execution";
+import type { Locale } from "../i18n/types";
 import type { NativeMcpController } from "../native-mcp";
 import type { AgentSessionLike, ExtensionUiContextLike } from "../pi-types";
 import type { ProjectToolSettingsRecord } from "../project-tool-settings";
@@ -336,7 +337,9 @@ export class AgentSessionWrapper {
     return this._alive && this.getRuntime() !== "idle";
   }
 
-  async executeChatCommand(commandId: string, message: string, onPhase: (phase: ChatCommandPhase) => void = () => {}, activity?: { execute(): Promise<void>; source?: SessionMessageSourceKind }): Promise<void> {
+  async executeChatCommand(commandId: string, message: string, onPhase: (phase: ChatCommandPhase) => void = () => {}, activity?: {
+    execute?(): Promise<void>; source?: SessionMessageSourceKind; uiLocale?: Locale;
+  }): Promise<void> {
     assertNotesSessionCommand(this.notesOnly, { type: "prompt", message });
     await this.waitForExtensionsBound();
     if (!this._alive || this.stopping) throw new Error("Command cancelled");
@@ -359,7 +362,7 @@ export class AgentSessionWrapper {
           this.lastAbortReason = undefined;
           this.lastAbortDetail = undefined;
           this.lastRunInterruption = null;
-          ownedRun = beginPromptRun(this.sessionId, { source: activity?.source ?? "ui" });
+          ownedRun = beginPromptRun(this.sessionId, { source: activity?.source ?? "ui", uiLocale: activity?.uiLocale });
           this.activePromptRun = ownedRun;
           this.activeCommandId = commandId;
           fileChangeCapture = beginPromptFileChanges(ownedRun, this.cwd);
@@ -452,12 +455,14 @@ export class AgentSessionWrapper {
 
   async executeModelCommand(commandId: string, message: string, options: {
     delivery: "steer" | "followUp";
+    uiLocale?: Locale;
     images?: Array<{ type: "image"; data: string; mimeType: string }>;
     materials?: PromptMaterialReference[];
     promptSuffix?: string;
   }, onPhase: (phase: ChatCommandPhase) => void): Promise<void> {
     const materials = options.materials?.length ? resolvePromptMaterialReferences(options.materials) : [];
     await this.executeChatCommand(commandId, message, onPhase, {
+      uiLocale: options.uiLocale,
       execute: () => this.promptInputEnrichment.run(text => {
         const enriched = options.promptSuffix ? `${text}\n\n${options.promptSuffix}` : text;
         return materials.length ? buildPromptWithMaterials(enriched, materials) : enriched;
@@ -499,6 +504,7 @@ export class AgentSessionWrapper {
 
   /** Start one ordinary prompt with a stable command correlation id. */
   async startTrackedPrompt(input: {
+    uiLocale?: Locale;
     workflow?: WorkflowPromptOptions;
     workflowAction?: WorkflowAction;
     promptSuffix?: string;

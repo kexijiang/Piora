@@ -49,7 +49,7 @@ export function GoalSidePanelTab({
   sessionRunning = false,
   refreshKey = 0,
 }: GoalSidePanelTabProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const laboratory = useLaboratorySettings();
   const enabled = laboratory.planGoalEnabled;
   const [snapshot, setSnapshot] = useState<WorkflowSnapshot | null>(() => peekWorkflowSnapshot(sessionId));
@@ -130,6 +130,7 @@ export function GoalSidePanelTab({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action,
+          uiLocale: locale,
           runId: run.id,
           expectedRevision: snapshot.revision,
           ...extra,

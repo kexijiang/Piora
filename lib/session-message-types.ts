@@ -1,6 +1,7 @@
 import type { PersistedTeamExecutionRef, TeamExecutionContext } from "./team-types";
 import type { PromptMaterialReference } from "./prompt-material-format";
 import type { ChatCommandOperation } from "./chat-command-types";
+import type { Locale } from "./i18n/types";
 
 /** Historical journals can still contain the retired remote source. */
 export type SessionMessageSourceKind = "ui" | "room" | "remote" | "extension" | "system";
@@ -30,6 +31,8 @@ export interface SessionMessageImage {
   mimeType: string;
 }
 export interface SessionMessageInput {
+  /** Snapshot the sender's UI language before a command can be queued. */
+  uiLocale?: Locale;
   /** A user workflow decision is applied only when its durable command is admitted. */
   workflowAction?: import("./workflow-types").WorkflowAction;
   workflow?: import("./workflow-types").WorkflowPromptOptions;
@@ -51,6 +54,7 @@ export interface SessionMessageInput {
 }
 
 export interface SessionCommandRecord {
+  uiLocale?: Locale;
   workflowAction?: import("./workflow-types").WorkflowAction;
   workflow?: import("./workflow-types").WorkflowPromptOptions;
   taskTiming?: import("./task-timing").TaskTiming | null;

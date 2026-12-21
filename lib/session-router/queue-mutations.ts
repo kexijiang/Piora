@@ -95,6 +95,7 @@ export async function recallSessionQueuedInputs(
       images,
       ...(original?.materials ? { materials: original.materials } : {}),
       ...(original?.workflow ? { workflow: original.workflow } : {}),
+      ...(original?.uiLocale ? { uiLocale: original.uiLocale } : {}),
       ...(original?.localFiles ? { localFiles: original.localFiles } : {}),
       ...(original?.promptSuffix ? { promptSuffix: original.promptSuffix } : {}),
     };

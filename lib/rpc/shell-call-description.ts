@@ -1,9 +1,14 @@
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
 import type { Tool } from "@earendil-works/pi-ai";
+import type { Locale } from "../i18n/types";
+import { getActivePromptLocale } from "../prompt-run-registry.ts";
 
-function describeShellCall(tool: Tool): Tool {
+function describeShellCall(tool: Tool, locale?: Locale): Tool {
   const schema = tool.parameters as { properties?: Record<string, unknown> };
   if (!schema.properties?.command || schema.properties.description) return tool;
+  const language = locale === "zh-CN" ? "Simplified Chinese (zh-CN), e.g. '解压附件 reports.zip'"
+    : locale === "en" ? "English, e.g. 'Extract reports.zip'"
+      : "the conversation's language, e.g. '解压附件 reports.zip'";
   return {
     ...tool,
     parameters: {
@@ -11,7 +16,7 @@ function describeShellCall(tool: Tool): Tool {
       properties: {
         description: {
           type: "string",
-          description: "Give a short, user-facing action and target in the conversation's language, e.g. '解压附件 reports.zip'. Describe what this command does, without reasoning, execution status, secrets, or raw command text.",
+          description: `Give a short, user-facing action and target in ${language}. Describe what this command does, without reasoning, execution status, secrets, or raw command text.`,
         },
         ...schema.properties,
       },
@@ -30,7 +35,7 @@ function executionArguments(args: unknown): unknown {
  * Project only this request so shared schemas and persisted declarations stay intact.
  * The raw assistant call keeps its label. Validation, approval and shell execution
  * receive the original argument contract, even if the label is malformed. */
-export function installShellCallDescriptions(session: Pick<AgentSession, "agent" | "getAllTools">): void {
+export function installShellCallDescriptions(session: Pick<AgentSession, "agent" | "getAllTools" | "sessionId">): void {
   const { agent } = session;
   const previous = agent.prepareRequest?.bind(agent);
   agent.prepareRequest = async (request, signal) => {
@@ -43,11 +48,13 @@ export function installShellCallDescriptions(session: Pick<AgentSession, "agent"
       .map(tool => tool.name));
     if (!shells.size) return prepared;
 
+    // The same session may serve a later submission in a different UI language.
+    const locale = getActivePromptLocale(session.sessionId);
     const messages = context.messages.map(message => {
       if (message.role !== "system" || !message.toolsAdded?.some(tool => shells.has(tool.name))) return message;
       return {
         ...message,
-        toolsAdded: message.toolsAdded.map(tool => shells.has(tool.name) ? describeShellCall(tool) : tool),
+        toolsAdded: message.toolsAdded.map(tool => shells.has(tool.name) ? describeShellCall(tool, locale) : tool),
       };
     });
     const tools = context.tools.map(tool => !shells.has(tool.name) ? tool : {
