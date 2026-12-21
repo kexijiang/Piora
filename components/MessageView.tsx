@@ -34,6 +34,7 @@ import type {
 } from "@/lib/types";
 import { AliIcon } from "./AliIcon";
 import { ChatContentContextMenu } from "./ChatContentContextMenu";
+import { ReplyFiles } from "./message-view/ReplyFiles";
 import type { OpenFileReference } from "@/lib/file-references";
 import { LazyMarkdownBody as MarkdownBody } from "./LazyMarkdownBody";
 import { ProcessStack } from "./ProcessStack";
@@ -339,7 +340,7 @@ function AssistantMessageView({
   toolResults?: Pick<ReadonlyMap<string, ToolResultMessage>, "get">;
   modelNames?: Record<string, string>;
   cwd?: string;
-  onOpenFile?: (filePath: string) => void;
+  onOpenFile?: OpenFileReference;
   showTimestamp?: boolean;
   prevTimestamp?: number;
   taskTiming?: TaskTiming;
@@ -497,7 +498,7 @@ function AssistantMessageView({
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
-      <div className="message-assistant-blocks">
+      <ReplyFiles sessionId={sessionId} onOpenFile={hideFooter || providerError || stopped || assistantInterruption ? undefined : onOpenFile}>
         {blockGroups.map((group) => {
           const key = `${entryId ?? "stream"}-${group.items[0].originalIndex}`;
           const content = group.items.map(({ block, originalIndex, htmlArtifactSourceId }) => (
@@ -534,7 +535,7 @@ function AssistantMessageView({
             <div key={key} className="message-answer-block">{content}</div>
           );
         })}
-      </div>
+      </ReplyFiles>
 
       {(providerError || stopped) && (
         <div
@@ -698,7 +699,7 @@ function BlockView({
 }) {
   if (block.type === "text") {
     return <MarkdownBody className="markdown-assistant-message" isStreaming={isStreaming} htmlArtifactSourceId={htmlArtifactSourceId}
-      cwd={cwd} onOpenFile={onOpenFile}>{(block as TextContent).text}</MarkdownBody>;
+      cwd={cwd} sourceSessionId={sessionId} onOpenFile={onOpenFile}>{(block as TextContent).text}</MarkdownBody>;
   }
   if (block.type === "thinking") {
     const thinkingBlock = block as ThinkingContent;
