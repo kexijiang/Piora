@@ -222,13 +222,20 @@ createRoot(document.getElementById("root")).render(location.search.includes("flo
         #scroll{overflow:auto;flex:1;min-height:0;padding:24px}.chat-column{max-width:760px;margin:auto}footer{margin:16px;padding:16px;border:1px solid var(--border);border-radius:12px;color:var(--text-muted)}
         </style><div id="root"></div><script src="/bundle.js"></script></html>` });
     });
-    async function switchLocale(page, locale, heading, expected) {
-      await page.evaluate(value => window.dispatchEvent(new StorageEvent("storage", {
-        key: "pi-locale", newValue: value,
-      })), locale);
+    async function switchLocale(page, locale, heading, expected, sender) {
+      const stored = sender ? locale : await page.evaluate(() => localStorage.getItem("pi-locale"));
+      if (sender) {
+        await sender.evaluate(value => localStorage.setItem("pi-locale", value), locale);
+      } else {
+        await page.evaluate(value => window.dispatchEvent(new StorageEvent("storage", {
+          key: "pi-locale", newValue: value,
+        })), locale);
+      }
       await page.locator(`html[lang="${locale}"]`).waitFor();
       // The document language changes before React commits the translated UI.
       await heading.filter({ hasText: expected }).first().waitFor();
+      assert.equal(await page.evaluate(() => localStorage.getItem("pi-locale")), stored,
+        "a tab receiving a language change must not write the event back to shared storage");
     }
     const flow = await context.newPage();
     flow.setDefaultTimeout(6000);
@@ -903,9 +910,9 @@ createRoot(document.getElementById("root")).render(location.search.includes("flo
     const commandLabel = activitiesPage.locator(".command-execution-toggle .chat-disclosure-label");
     const powershell = await preview.textContent();
     await activitiesPage.evaluate(cmd => window.activities(cmd, "Review the project overview"), powershell);
-    await switchLocale(activitiesPage, "en", commandLabel, "Review the project overview");
+    await switchLocale(activitiesPage, "en", commandLabel, "Review the project overview", page);
     assert.equal(await commandLabel.innerText(), "Review the project overview");
-    await switchLocale(activitiesPage, "zh-CN", commandLabel, "读取 project-overview.md");
+    await switchLocale(activitiesPage, "zh-CN", commandLabel, "读取 project-overview.md", page);
     assert.equal(await commandLabel.innerText(), "读取 project-overview.md");
     assert.equal(await preview.textContent(), powershell);
     // The file-specific title and full PowerShell path now share the same line.

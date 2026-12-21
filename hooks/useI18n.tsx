@@ -92,7 +92,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     return () => { cancelled = true; };
   }, []);
 
-  const setLocale = useCallback((next: Locale) => {
+  const updateLocale = useCallback((next: Locale, source: "local" | "storage") => {
     if (next !== "en" && next !== "zh-CN") return;
     const requestId = ++localeRequestRef.current;
     const applyLocale = async () => {
@@ -109,6 +109,9 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
       setLocaleState(next);
       setHydrated(true);
       document.documentElement.lang = next;
+      // Only the initiating window persists the choice. A delayed storage event
+      // in another window must not overwrite a newer preference.
+      if (source === "storage") return;
       try {
         window.localStorage.setItem(LOCALE_STORAGE_KEY, next);
       } catch {
@@ -117,6 +120,8 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     };
     void applyLocale();
   }, []);
+
+  const setLocale = useCallback((next: Locale) => updateLocale(next, "local"), [updateLocale]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -127,10 +132,12 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const sync = (event: StorageEvent) => {
-      if (event.key === LOCALE_STORAGE_KEY && (event.newValue === "en" || event.newValue === "zh-CN")) setLocale(event.newValue);
+      if (event.key === LOCALE_STORAGE_KEY && (event.newValue === "en" || event.newValue === "zh-CN")) {
+        updateLocale(event.newValue, "storage");
+      }
     };
     window.addEventListener("storage", sync); return () => window.removeEventListener("storage", sync);
-  }, [setLocale]);
+  }, [updateLocale]);
 
   const t = useCallback((key: string, params?: TranslationParams) => translateMessage(locale, key, messages, params), [locale, messages]);
   const value = useMemo(() => ({ locale: hydrated ? locale : defaultLocale, setLocale, t, supportedLocales }), [hydrated, locale, setLocale, t]);
