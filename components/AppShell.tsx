@@ -20,6 +20,7 @@ import { NewSessionProjectPicker } from "./NewSessionProjectPicker";
 import type { NewSessionInitialPrompt, NewSessionLaunch, ProjectChoice } from "./new-session-types";
 import type { Tab } from "./TabBar";
 import type { RightPanelHandle } from "./workspace/RightPanel";
+import type { FilePaneLayout } from "./workspace/FilePaneControls";
 import { rightPanelLayoutScope, useRightPanelLayout } from "@/hooks/useRightPanelLayout";
 import { RunChangesSummary } from "./workspace/RunChangesSummary";
 import { useRunFileChanges } from "./workspace/useRunFileChanges";
@@ -336,6 +337,7 @@ export function AppShell() {
   const [rightPanelHasOpened, setRightPanelHasOpened] = useState(false);
   useBrowserPanelNavigation(rightPanelScope, rightPanelTab, setRightPanelOpen, rightPanelLayout);
   const [fileNavMode, setFileNavMode] = useState<"tree" | "run">("tree");
+  const [filePaneLayout, setFilePaneLayout] = useState<FilePaneLayout>("split");
   const showAnswerBrowser = useCallback(() => { setRightPanelTab("browser"); setRightPanelOpen(true); }, [setRightPanelTab, setRightPanelOpen]);
   const answerNavigation = useAnswerLinkNavigation(
     selectedRoom ? `room:${selectedRoom.id}:${roomPanelMember?.binding.sessionId ?? ""}` : `chat:${selectedSession?.id ?? "new"}`,
@@ -1628,6 +1630,7 @@ export function AppShell() {
   const workspaceCwd = selectedRoom?.workspace.path ?? (isProjectlessConversation ? null : chatWorkspaceCwd ?? activeCwd);
   const activateFileTab = useCallback((tabId: string) => {
     setActiveFileTabId(tabId);
+    setFilePaneLayout(layout => layout === "preview" ? layout : "split");
     setFileNavMode("tree");
     setRightPanelTab("files");
     setRightPanelOpen(true);
@@ -1723,10 +1726,8 @@ export function AppShell() {
     setFileTabs((current) => current.some((tab) => tab.id === reopenableClosedFileTab.id)
       ? current
       : [...current, reopenableClosedFileTab]);
-    setActiveFileTabId(reopenableClosedFileTab.id);
-    setRightPanelTab("files");
-    setRightPanelOpen(true);
-  }, [reopenableClosedFileTab, setRightPanelOpen, setRightPanelTab]);
+    activateFileTab(reopenableClosedFileTab.id);
+  }, [activateFileTab, reopenableClosedFileTab]);
 
   useEffect(() => {
     const handleReopenShortcut = (event: KeyboardEvent) => {
@@ -1813,6 +1814,7 @@ export function AppShell() {
     if (rightPanelOverlayMode) setSidebarOpen(false);
     setSubagentSelection(undefined);
     setFileNavMode("run");
+    setFilePaneLayout("split");
     setRightPanelTab("files");
     setRightPanelOpen(true);
   }, [rightPanelOverlayMode, runFilesOpen, setRightPanelOpen, setRightPanelTab]);
@@ -2381,7 +2383,7 @@ export function AppShell() {
     fileTabs.filter((tab) => tab.kind === "inline-html").map((tab) => tab.id),
   ), [fileTabs]);
   const activeInlineHtmlPreviewId = rightPanelOpen && !shownSubagent && !settingsDialogOpen
-    && visibleRightPanelTab === "files" && fileNavMode === "tree"
+    && visibleRightPanelTab === "files" && fileNavMode === "tree" && filePaneLayout !== "tree"
     && activeFileTabId && openInlineHtmlPreviewIds.has(activeFileTabId) ? activeFileTabId : null;
 
   return (
@@ -3345,6 +3347,8 @@ export function AppShell() {
           shortcutLabels={shortcutLabels}
           fileNavMode={fileNavMode}
           onFileNavModeChange={setFileNavMode}
+          filePaneLayout={filePaneLayout}
+          onFilePaneLayoutChange={setFilePaneLayout}
           runFileChanges={runFileChanges}
           onRefreshRunChanges={refreshRunFileChanges}
           openTools={openRightPanelTools}

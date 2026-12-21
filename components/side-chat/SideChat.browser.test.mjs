@@ -141,6 +141,8 @@ function App() {
               onClosePanel={() => setRightPanelOpen(false)}
               fileNavMode="tree"
               onFileNavModeChange={noop}
+              filePaneLayout="split"
+              onFilePaneLayoutChange={noop}
               runFileChanges={null}
               fileTabs={[]}
               activeFileTabId={null}

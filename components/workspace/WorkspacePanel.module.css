@@ -35,10 +35,38 @@
 .capabilityPanelBody { flex: 1; min-height: 0; overflow: hidden; }
 .capabilityAccess { display: flex; flex: 0 0 auto; align-items: center; gap: 5px; min-height: 30px; padding: 5px 10px; border-bottom: 1px solid color-mix(in srgb, var(--border) 72%, transparent); background: color-mix(in srgb, var(--bg-panel) 78%, var(--bg)); color: var(--text-muted); font-size: var(--text-xs); }
 .capabilityAccess[data-enabled="true"] { color: var(--accent); }
-.filesRoot { position: relative; height: 100%; min-height: 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 28fr) 6px minmax(0, 72fr); contain: layout style; }
+.filesRoot { position: relative; height: 100%; min-height: 0; min-width: 0; display: grid; contain: layout style; }
+.filesRoot > [hidden] { display: none; }
+/* Anchor both toggles to the outer edges even when their own pane is hidden. */
+.filePaneToggle {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.filePaneToggle[aria-controls="piora-file-viewer"] { left: auto; right: 5px; }
+.filePaneToggle:hover { background: var(--bg-hover); color: var(--text); }
+.filePaneToggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.filesRoot[data-layout="split"]:not([data-compact]) .fileNavigatorTabs,
+.filesRoot[data-layout="preview"] .fileTabs,
+.filesRoot[data-layout="preview"] .runDiffHeader { padding-left: 38px; }
+.filesRoot[data-layout="tree"] .fileNavigatorTabs,
+.filesRoot[data-layout="split"] .fileTabs,
+.filesRoot[data-layout="split"] .runDiffHeader { padding-right: 38px; }
+.filesRoot[data-layout="preview"] .fileViewer { grid-column: 1; }
 .explorer { grid-column: 1; min-height: 0; min-width: 0; overflow: hidden; display: flex; flex-direction: column; border-right: 1px solid var(--border); contain: layout style; }
 .fileNavigatorTabs { flex: 0 0 auto; display: flex; padding: 5px; gap: 3px; border-bottom: 1px solid var(--border); background: var(--bg-panel); }
-.fileNavigatorTabs button { min-width: 0; flex: 1; padding: 6px 3px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text-muted); cursor: pointer; font: inherit; font-size: var(--text-xs); }
+.fileNavigatorTabs button { min-width: 0; flex: 1 1 auto; padding: 6px 2px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text-muted); cursor: pointer; font: inherit; font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fileNavigatorTabs button[aria-selected="true"] { background: var(--bg-selected); color: var(--text); }
 .fileNavigatorBody { flex: 1; min-height: 0; overflow: auto; }
 .fileNavigatorBody[hidden] { display: none; }
@@ -70,7 +98,7 @@
 .filesRoot[data-compact="true"] .fileTreeBackdrop { display: block; position: absolute; z-index: 11; inset: 0 0 0 40px; border: 0; background: color-mix(in srgb, var(--bg) 55%, transparent); }
 .fileViewer { grid-column: 3; min-width: 0; min-height: 0; display: flex; flex-direction: column; contain: layout style; }
 .filesRoot[data-compact="true"] .fileViewer { grid-column: 2; }
-.fileTabs { flex: 0 0 auto; border-bottom: 1px solid var(--border); min-height: 36px; }
+.fileTabs { flex: 0 0 auto; border-bottom: 1px solid var(--border); min-height: 36px; background: var(--file-panel-surface-panel, var(--bg-panel)); }
 .fileBody { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .runDiff { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; }
 .runDiffHeader { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; min-height: 40px; padding: 5px 10px; border-bottom: 1px solid var(--border); background: var(--bg-panel); color: var(--text); font-size: var(--text-xs); }
