@@ -4368,6 +4368,40 @@ pre, code {
   text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent);
 }
 .markdown-body a:hover { text-decoration-color: var(--accent); }
+.markdown-assistant-message .reply-file-chip {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  max-width: 100%;
+  border-radius: 6px;
+  background: var(--accent-subtle);
+  font-size: .94em;
+  line-height: 1.5;
+}
+.reply-file-chip a {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+  padding-inline: 5px;
+}
+.reply-file-chip a > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reply-file-chip svg { flex-shrink: 0; }
+.markdown-body .reply-file-chip .markdown-inline-code { padding: 0; background: none; }
+.reply-file-chip button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.5em;
+  height: 1.5em;
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  color: var(--accent);
+  cursor: pointer;
+}
+.reply-file-chip button:hover { background: var(--accent-subtle); }
+.reply-file-chip :is(a:focus, button:focus-visible) { outline: 2px solid var(--accent); border-radius: 5px; }
 .markdown-body img {
   display: block;
   max-width: 100%;

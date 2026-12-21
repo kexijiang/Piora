@@ -1,0 +1,79 @@
+.replyFiles {
+  display: grid;
+  gap: 8px;
+  max-width: 36rem;
+  margin-block: 4px 8px;
+  container-type: inline-size;
+}
+
+.replyCard {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 10px;
+  padding: 12px 14px;
+  background: color-mix(in srgb, var(--bg-panel) 68%, transparent);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  color: var(--text);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.replyCard:hover, .replyCard:focus-within {
+  border-color: color-mix(in srgb, var(--text-muted) 25%, var(--border));
+  background: var(--bg-panel);
+}
+
+.replyCard button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  line-height: 1.4;
+  padding: 0;
+}
+
+.replyCard:focus, .replyCard button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.replyIcon { display: flex; flex: none; }
+.replyCard .replyDetails { flex: 1; flex-direction: column; align-items: stretch; gap: 3px; text-align: left; min-width: 0; }
+.replyName, .replySubtitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.replyName { font-size: var(--text-base); font-weight: 600; }
+.replySubtitle { font-size: var(--text-sm); color: var(--text-muted); }
+.replySubtitle[data-error] { color: var(--status-failed); }
+.replyCard .replyBack { flex: none; width: 26px; height: 28px; color: var(--text-dim); }
+.replyActions {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 4%);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+.replyActions .replyOpen { padding: 6px 10px; gap: 6px; border-radius: var(--radius-control) 0 0 var(--radius-control); }
+.replyActions .replyToggle { width: 29px; border-left: 1px solid var(--border); border-radius: 0 var(--radius-control) var(--radius-control) 0; }
+.replyActions button:hover, .replyActions button[aria-expanded=true], .replyBack:hover { background: var(--bg-hover); color: var(--accent); }
+
+@container (max-width: 25rem) {
+  .replyCard { gap: 6px; padding: 10px 8px; }
+  .replyIcon svg { width: 26px; }
+  .replyActions .replyOpen { padding-inline: 8px; }
+  .replyOpen svg { display: none; }
+}
+
+@container (max-width: 17rem) {
+  .replyCard { flex-wrap: wrap; }
+  .replyCard .replyDetails { flex-basis: calc(100% - 76px); }
+  .replyActions { margin-left: auto; }
+}

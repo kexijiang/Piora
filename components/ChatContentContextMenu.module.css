@@ -37,4 +37,4 @@
 .menu button:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 .menu button:disabled { opacity: 0.45; cursor: default; }
 .menu button svg { flex-shrink: 0; }
-.error { margin: 4px 8px; color: var(--text-muted); overflow-wrap: anywhere; }
+.error { margin: 4px 8px; color: var(--danger, #dc2626); overflow-wrap: anywhere; }
