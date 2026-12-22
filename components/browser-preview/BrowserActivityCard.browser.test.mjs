@@ -23,7 +23,7 @@ import {createRoot} from "react-dom/client";
 import {I18nProvider} from "@/hooks/useI18n";
 import {useGlobalKeyboardShortcuts,registerAbortHandler} from "@/hooks/useKeyboardShortcuts";
 import {BrowserPreviewScope} from "@/components/browser-preview/BrowserActivityCard";
-import {PREVIEW_CHANGED} from "@/lib/browser/preview-contract";
+import {refreshBrowserPreview} from "@/lib/browser/preview-signals";
 import {useLaboratorySettings} from "@/hooks/useLaboratorySettings";
 import {ChatHistory} from "@/components/ChatHistory";
 import {TurnFlow} from "@/components/workflow/TurnFlow";
@@ -78,7 +78,7 @@ function Fixture(){
   const [options,setOptions]=useState({phase:"active",allowed:true,visible:true,running:true,backend:"desktop",flow:false});
   window.options=options;
   window.laboratory=useLaboratorySettings();
-  useLayoutEffect(()=>{window.dispatchEvent(new CustomEvent(PREVIEW_CHANGED,{detail:{sessionId:"fixture"}}))},
+  useLayoutEffect(()=>{refreshBrowserPreview("fixture")},
     [options.phase,options.showing,options.backend,options.allowed]);
   window.show=patch=>setOptions(before=>({...before,...patch}));
   const scroll=useRef(null), user=useRef(null), pending=useRef(false), history=useRef(null);
