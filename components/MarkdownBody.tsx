@@ -5,7 +5,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import { resolveLocalFileHref } from "@/lib/file-links";
 import { createLocalFileLinkClickHandler } from "@/lib/file-link-click";
 import { FILE_REFERENCE_HREF, formatFileReference, parseFileReference, remarkFileReferences, resolveFileReferenceTarget } from "@/lib/file-references";
-import { encodeFilePathForApi, getFileName } from "@/lib/file-paths";
+import { getFileApiUrl, getFileName } from "@/lib/file-paths";
 import { isImagePath } from "@/lib/file-types";
 import { parseAnsiLine } from "@/lib/ansi";
 import { markdownRemarkPlugins, normalizeDisplayMath, normalizeTextHighlights } from "@/lib/markdown";
@@ -210,12 +210,10 @@ const MarkdownRenderer = memo(function MarkdownRenderer({ children, className, i
         if (parseFileReference(path) && isImagePath(path)) {
           const resolved = resolveFileReferenceTarget(path, cwd)?.filePath;
           const target = resolved ?? path;
-          const query = new URLSearchParams({ type: "read" });
-          if (sourceSessionId) query.set("sessionId", sourceSessionId);
           return <>
             {resolved && !resolved.startsWith("//") && (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={`/api/files/${encodeFilePathForApi(resolved)}?${query}`} alt={alt ?? ""} loading="lazy" {...props} />
+              <img src={getFileApiUrl(resolved, "read", sourceSessionId)} alt={alt ?? ""} loading="lazy" {...props} />
             )}
             <ReplyFileLink path={target} hasLocation={false} href={src} title={target} onClick={createLocalFileLinkClickHandler(target, onOpenFile)}>
               {alt || getFileName(target)}
@@ -225,7 +223,7 @@ const MarkdownRenderer = memo(function MarkdownRenderer({ children, className, i
       }
       const filePath = typeof src === "string" ? resolveLocalFileHref(src, cwd) : null;
       const imageSrc = filePath
-        ? `/api/files/${encodeFilePathForApi(filePath)}?type=read`
+        ? getFileApiUrl(filePath, "read")
         : src;
       // Dynamic local paths are served directly by the file API.
       // eslint-disable-next-line @next/next/no-img-element

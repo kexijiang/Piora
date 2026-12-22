@@ -9,6 +9,13 @@ import { chromium } from "playwright-core";
 const require = createRequire(import.meta.url);
 const { webpack } = require("next/dist/compiled/webpack/webpack.js");
 const repo = path.resolve(import.meta.dirname, "../..");
+const landscape = `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="600" viewBox="0 0 960 600">
+  <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#6154a6"/><stop offset=".65" stop-color="#ffab83"/><stop offset="1" stop-color="#ffe4ab"/></linearGradient>
+  <path fill="url(#sky)" d="M0 0h960v600H0z"/><circle cx="600" cy="286" r="104" fill="#ffebbd"/>
+  <path fill="#ae6080" d="M0 340 240 175 489 363 785 222 960 298V600H0Z"/>
+  <path fill="#554476" d="M0 260 330 409 590 342 740 392 960 307V600H0Z"/>
+  <path fill="#27274e" d="M0 410Q355 600 960 378V600H0Z"/>
+</svg>`;
 
 test("settled assistant messages collect local deliverables across Markdown blocks and keep inline navigation", { timeout: 120000 }, async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "piora-reply-files-"));
@@ -19,11 +26,16 @@ test("settled assistant messages collect local deliverables across Markdown bloc
     await writeFile(path.join(directory, "entry.tsx"), `
 import {createRoot} from "react-dom/client";
 import {I18nProvider} from "@/hooks/useI18n";
+import {registerAbortHandler,useGlobalKeyboardShortcuts} from "@/hooks/useKeyboardShortcuts";
 import {MessageView} from "@/components/MessageView";
 const root=createRoot(document.getElementById("root"));
 window.opened=[];
+window.aborts=0;
+registerAbortHandler(()=>window.aborts++);
+function Shortcuts(){ useGlobalKeyboardShortcuts(); return null; }
 const open=(path,options)=>window.opened.push({path,options});
 window.show=(texts,props={})=>root.render(<I18nProvider>
+  <Shortcuts/>
   <MessageView sessionId="test-session" entryId="reply" cwd="C:/My Project" onOpenFile={open}
     message={{role:"assistant",provider:"fixture",model:"fixture",timestamp:1,content:texts.map(text=>({type:"text",text}))}} {...props}/>
 </I18nProvider>);`);
@@ -44,6 +56,7 @@ window.show=(texts,props={})=>root.render(<I18nProvider>
     browser = await chromium.launch({ channel: process.platform === "win32" ? "msedge" : "chromium", headless: true });
     const page = await browser.newPage({ viewport: { width: 680, height: 650 }, locale: "zh-CN" });
     const requests = [], errors = [];
+    const sunsetMetadata = Promise.withResolvers();
     page.setDefaultTimeout(12000);
     page.on("pageerror", error => errors.push(error.message));
     await page.addInitScript(() => localStorage.setItem("pi-locale", "zh-CN"));
@@ -51,8 +64,14 @@ window.show=(texts,props={})=>root.render(<I18nProvider>
       const url = new URL(route.request().url());
       if (url.pathname.startsWith("/api/files/")) {
         requests.push(url);
-        const status = url.pathname.endsWith("lost.pdf") ? 404 : url.pathname.endsWith("blocked.pdf") ? 403 : 200;
-        return route.fulfill({ status, json: { size: 2048 } });
+        if (url.searchParams.get("type") === "read") {
+          if (url.pathname.endsWith("broken.png")) return route.fulfill({ contentType: "image/png", body: "invalid" });
+          return route.fulfill({ contentType: "image/svg+xml", body: landscape });
+        }
+        if (url.pathname.endsWith("sunset.svg")) await sunsetMetadata.promise;
+        const status = url.pathname.endsWith("lost.pdf") ? 404 : /blocked\.(pdf|png)$/.test(url.pathname) ? 403 : 200;
+        const size = url.pathname.endsWith("large.jpg") ? 10 * 1024 * 1024 + 1 : 2048;
+        return route.fulfill({ status, json: { size } });
       }
       if (url.pathname.endsWith(".js")) return route.fulfill({ contentType: "text/javascript", body: await readFile(path.join(directory, path.basename(url.pathname))) });
       if (url.pathname === "/file-icons/material.svg") return route.fulfill({ contentType: "image/svg+xml", body: await readFile(path.join(repo, "public/file-icons/material.svg")) });
@@ -134,6 +153,64 @@ window.show=(texts,props={})=>root.render(<I18nProvider>
     assert.equal(await cards.locator(".replySubtitle").textContent(), "海报");
     assert.equal(await page.getByRole("img", { name: "海报" }).getAttribute("src"), "/api/files/C%3A/My%20Project/poster.png?type=read&sessionId=test-session");
     assert.equal(await cards.count(), 1);
+    const thumb = cards.locator(".replyIcon img");
+    const preview = page.locator(".replyImagePreview img");
+    assert.equal(await thumb.count(), 0, "offscreen cards wait for visibility");
+    await cards.scrollIntoViewIfNeeded();
+    await thumb.evaluate(img => img.decode());
+    await thumb.hover();
+    await preview.waitFor();
+    const bounds = await preview.boundingBox();
+    assert.ok(bounds.width > 180 && bounds.x >= 0 && bounds.x + bounds.width <= 320 && bounds.y >= 0 && bounds.y + bounds.height <= 720);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await preview.waitFor({ state: "hidden" });
+
+    await page.setViewportSize({ width: 860, height: 550 });
+    await page.evaluate(() => document.documentElement.classList.remove("dark"));
+    await show(["已导出 [山间落日](sunset.svg) 和 [配色说明](palette.md)。"]);
+    const imageCard = cards.filter({ hasText: "sunset.svg" });
+    await imageCard.locator(".replyName").hover();
+    assert.equal(await preview.count(), 0, "wait for metadata even if the pointer is already over the card");
+    sunsetMetadata.resolve();
+    await imageCard.locator(".replyIcon img").evaluate(img => img.decode());
+    const src = "/api/files/C%3A/My%20Project/sunset.svg?type=read&sessionId=test-session";
+    assert.equal(await thumb.getAttribute("src"), src);
+    assert.equal(await thumb.getAttribute("alt"), "");
+    await preview.evaluate(img => img.decode());
+    assert.equal(await preview.getAttribute("src"), src);
+    assert.equal(await preview.evaluate(img => getComputedStyle(img).pointerEvents), "none");
+    const cardBox = await imageCard.boundingBox();
+    const hoverBox = await page.locator(".replyImagePreview").boundingBox();
+    assert.ok(hoverBox.y >= cardBox.y + cardBox.height || hoverBox.y + hoverBox.height <= cardBox.y ||
+      hoverBox.x >= cardBox.x + cardBox.width || hoverBox.x + hoverBox.width <= cardBox.x, "preview leaves the card controls visible");
+    if (process.env.PIORA_CARD_SCREENSHOTS) {
+      await page.screenshot({ animations: "disabled", path: path.join(process.env.PIORA_CARD_SCREENSHOTS, "image-hover.png") });
+    }
+    await page.keyboard.press("Escape");
+    await preview.waitFor({ state: "hidden" });
+    assert.equal(await page.evaluate(() => window.aborts), 0, "Escape only closes the preview");
+    await page.mouse.move(0, 0);
+    await thumb.hover();
+    await preview.waitFor();
+    await imageCard.getByRole("button", { name: "文件操作" }).hover();
+    await preview.waitFor({ state: "hidden" });
+    await thumb.hover();
+    await preview.waitFor();
+    await thumb.click();
+    await preview.waitFor({ state: "hidden" });
+    assert.deepEqual(await page.evaluate(() => window.opened.at(-1)), { path: "C:/My Project/sunset.svg", options: { modeHint: "preview" } });
+
+    const invalid = page.waitForResponse(response => response.url().includes("broken.png?type=read"));
+    await show(["blocked.png、large.jpg、broken.png、[共享图片](file://server/share/remote.png)。"]);
+    await invalid;
+    await cards.getByText("无权访问此文件。").waitFor();
+    await cards.getByText("JPG · 10.0 MB").waitFor();
+    await cards.filter({ hasText: "broken.png" }).locator(".replyIcon img").waitFor({ state: "detached" });
+    await cards.filter({ hasText: "broken.png" }).locator(".replyIcon svg").waitFor();
+    assert.equal(await cards.locator('.replyIcon [data-file-icon="image"]').count(), 4);
+    assert.equal(await thumb.count(), 0);
+    assert.ok(!requests.some(url => url.pathname.endsWith("remote.png") ||
+      (/\/(blocked\.png|large\.jpg)$/.test(url.pathname) && url.searchParams.get("type") === "read")));
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();
