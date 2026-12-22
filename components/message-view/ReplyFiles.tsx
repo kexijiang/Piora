@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useI18n } from "@/hooks/useI18n";
-import { getFileName } from "@/lib/file-paths";
+import { useImageHover } from "@/hooks/useImageHover";
+import { getFileApiUrl, getFileName } from "@/lib/file-paths";
 import { buildFileMetaUrl } from "@/lib/file-preview/open-linked-file";
 import type { OpenFileReference } from "@/lib/file-references";
-import { getFileExt, getFileViewerKind } from "@/lib/file-types";
+import { getFileExt, getFileViewerKind, IMAGE_PREVIEW_MAX_BYTES } from "@/lib/file-types";
 import { AliIcon } from "../AliIcon";
 import { FileCardMenu } from "../ChatContentContextMenu";
 import { formatFileSize } from "../chat-input/shared";
@@ -52,7 +54,7 @@ export function ReplyFiles({ children, sessionId, onOpenFile }: Partial<Actions>
       {onOpenFile && files.length > 0 && (
         <div className={styles.replyFiles}>
           {files.map(([key, file]) => (
-            <div key={key} tabIndex={-1} className={styles.replyCard} title={file.path} data-chat-file-path={file.path}
+            <div key={`${sessionId}:${file.path}`} tabIndex={-1} className={styles.replyCard} title={file.path} data-chat-file-path={file.path}
               ref={node => { if (node) cards.current.set(key, node); else cards.current.delete(key); }}>
               <FileCard file={file} sessionId={sessionId} onOpenFile={onOpenFile} onBack={() => {
                 const source = origin.current;
@@ -74,7 +76,7 @@ function FileCard({ file, sessionId, onOpenFile, onBack }: Actions & { file: Rep
   const name = getFileName(path);
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const close = useCallback(() => setAnchor(null), []);
-  const [metadata, setMetadata] = useState<Metadata>({});
+  const [metadata, setMetadata] = useState<Metadata | null>(null);
   const icon = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const element = icon.current;
@@ -99,20 +101,50 @@ function FileCard({ file, sessionId, onOpenFile, onBack }: Actions & { file: Rep
     return () => { observer.disconnect(); controller.abort(); };
   }, [path, sessionId]);
 
-  const external = getFileViewerKind(path) === "unsupported";
-  const subtitle = description || [getFileExt(path).toUpperCase(), metadata.size != null && formatFileSize(metadata.size)].filter(Boolean).join(" · ");
+  const kind = getFileViewerKind(path);
+  const external = kind === "unsupported";
+  const [image, setImage] = useState<{ width: number; height: number } | "failed" | null>(null);
+  const size = metadata?.size;
+  const localImage = kind === "image" && !path.startsWith("//");
+  const src = localImage && image !== "failed" && size != null && size > 0 && size <= IMAGE_PREVIEW_MAX_BYTES
+    ? getFileApiUrl(path, "read", sessionId) : null;
+  const dimensions = image === "failed" ? null : image;
+  const { trigger, position } = useImageHover({
+    disabled: !localImage || !!anchor || (!!metadata && !src),
+    pending: !dimensions,
+    imageWidth: dimensions?.width,
+    imageHeight: dimensions?.height,
+    // Keep the whole card, including its action buttons, outside the preview.
+    getAnchor: button => button.parentElement ?? button,
+  });
+  const subtitle = description || [getFileExt(path).toUpperCase(), size != null && formatFileSize(size)].filter(Boolean).join(" · ");
   const open = () => onOpenFile(path, external ? undefined : { modeHint: "preview" });
   const openTitle = t(external ? "files.openWithDefaultApp" : "files.previewInPiora");
   const back = t("fileCard.toLink", { name });
   return (
     <>
-      <span ref={icon} className={styles.replyIcon}><ReplyFileIcon path={path} size={32} /></span>
-      <button type="button" onClick={open} className={styles.replyDetails}>
-        <span className={styles.replyName}>{name}</span>
-        <span className={styles.replySubtitle} data-error={!!metadata.error || undefined}>
-          {metadata.error ? t(metadata.error) : subtitle}
+      <button type="button" onClick={open} className={styles.replyDetails} {...trigger}>
+        <span ref={icon} className={styles.replyIcon} data-image={kind === "image" || undefined}>
+          {src ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={src} alt="" title="" decoding="async" loading="lazy"
+              onLoad={({ currentTarget }) => setImage({ width: currentTarget.naturalWidth, height: currentTarget.naturalHeight })}
+              onError={() => setImage("failed")} />
+          ) : <ReplyFileIcon path={path} size={32} />}
+        </span>
+        <span className={styles.replyLabels}>
+          <span className={styles.replyName}>{name}</span>
+          <span className={styles.replySubtitle} data-error={!!metadata?.error || undefined}>
+            {metadata?.error ? t(metadata.error) : subtitle}
+          </span>
         </span>
       </button>
+      {src && dimensions && position && createPortal(
+        <div className={styles.replyImagePreview} style={position} aria-hidden="true" inert>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={src} alt="" onError={() => setImage("failed")} />
+        </div>, document.body,
+      )}
       <button type="button" className={styles.replyBack} title={back} aria-label={back} onClick={onBack}>
         <AliIcon name="arrowup" size={15} />
       </button>
