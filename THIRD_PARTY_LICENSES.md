@@ -2,7 +2,7 @@
 
 > Deterministically generated from the committed npm lockfile. Do not edit by hand; run `npm run licenses:generate`.
 
-Lockfile SHA-256: `c145c8e2b710cd63f62082c46fab5cd5cc53ab7b8f17c83854f13a96f41fad4e`
+Lockfile SHA-256: `483379dcd5a81d12e9f0389870c57aef80263c9ede6c226b4f6476790418e918`
 
 Unique locked packages: **1270**. Runtime packages: **768**. Build/development-only packages: **502**.
 
@@ -405,7 +405,7 @@ Every locked package declares a license.
 | `elkjs` | `0.12.1` | EPL-2.0 OR GPL-3.0-or-later | No |
 | `emoji-regex` | `8.0.0` | MIT | No |
 | `encodeurl` | `2.0.0` | MIT | No |
-| `entities` | `6.0.1` | BSD-2-Clause | No |
+| `entities` | `9.0.0` | BSD-2-Clause | No |
 | `es-define-property` | `1.0.1` | MIT | No |
 | `es-errors` | `1.3.0` | MIT | No |
 | `es-object-atoms` | `1.1.1` | MIT | No |
@@ -457,12 +457,12 @@ Every locked package declares a license.
 | `hasown` | `2.0.2` | MIT | No |
 | `hasown` | `2.0.4` | MIT | No |
 | `hast-util-from-dom` | `5.0.1` | ISC | No |
-| `hast-util-from-html` | `2.0.3` | MIT | No |
+| `hast-util-from-html` | `2.1.0` | MIT | No |
 | `hast-util-from-html-isomorphic` | `2.0.0` | MIT | No |
 | `hast-util-from-parse5` | `8.0.3` | MIT | No |
 | `hast-util-is-element` | `3.0.0` | MIT | No |
 | `hast-util-parse-selector` | `4.0.0` | MIT | No |
-| `hast-util-raw` | `9.1.0` | MIT | No |
+| `hast-util-raw` | `9.2.2` | MIT | No |
 | `hast-util-sanitize` | `5.0.2` | MIT | No |
 | `hast-util-to-html` | `9.0.5` | MIT | No |
 | `hast-util-to-jsx-runtime` | `2.3.6` | MIT | No |
@@ -622,7 +622,7 @@ Every locked package declares a license.
 | `package-manager-detector` | `1.6.0` | MIT | No |
 | `pako` | `1.0.11` | (MIT AND Zlib) | No |
 | `parse-entities` | `4.0.2` | MIT | No |
-| `parse5` | `7.3.0` | MIT | No |
+| `parse5` | `8.1.1` | MIT | No |
 | `parseurl` | `1.3.3` | MIT | No |
 | `partial-json` | `0.1.7` | MIT | No |
 | `path-data-parser` | `0.1.0` | MIT | No |
