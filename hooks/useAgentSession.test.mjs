@@ -1858,13 +1858,27 @@ test("old compaction snapshots cannot overwrite newer events or a switched-away 
 });
 
 test("browser tool execution does not force open the workspace panel", () => {
-  const toolStartSource = source.slice(
-    source.indexOf('case "tool_execution_start"'),
-    source.indexOf('case "tool_execution_end"'),
-  );
+  const start = source.indexOf('case "tool_execution_start"');
+  const toolSource = source.slice(start, source.indexOf('case "queue_update"', start));
+  assert.match(toolSource, /case "tool_execution_start":\s*case "tool_execution_end":/);
+  assert.doesNotMatch(toolSource, /dispatchEvent|piora:show-browser|piora:open-agent-browser/);
+  assert.match(toolSource, /setAgentPhase/);
+  assert.match(toolSource, /if \(event\.toolName === "browser"\) refreshBrowserPreview\(sessionIdRef\.current\)/);
+});
 
-  assert.doesNotMatch(toolStartSource, /dispatchEvent|piora:show-browser/);
-  assert.match(toolStartSource, /setAgentPhase/);
+test("browser refresh only reaches subscribed readers in the executing session", async () => {
+  const { refreshBrowserPreview, subscribeBrowserPreview } = await createJiti(import.meta.url).import("../lib/browser/preview-signals.ts");
+  const seen = [];
+  const stopCard = subscribeBrowserPreview("A", () => seen.push("card"));
+  const stopPanel = subscribeBrowserPreview("A", () => seen.push("panel"));
+  const stopOther = subscribeBrowserPreview("B", () => seen.push("other"));
+  refreshBrowserPreview("A");
+  stopCard();
+  refreshBrowserPreview("A");
+  stopPanel();
+  refreshBrowserPreview("A");
+  stopOther();
+  assert.deepEqual(seen, ["card", "panel", "panel"]);
 });
 
 test("shows steering and follow-up messages in the composer tray immediately", () => {

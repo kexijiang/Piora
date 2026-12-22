@@ -23,4 +23,3 @@ export interface BrowserPreviewTarget {
   toolCallId: string;
   pageToken: string;
 }
-export const PREVIEW_CHANGED = "piora:browser-preview-changed";

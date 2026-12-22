@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { PREVIEW_CHANGED, type BrowserPreviewState, type PreviewSize } from "@/lib/browser/preview-contract";
+import type { BrowserPreviewState, PreviewSize } from "@/lib/browser/preview-contract";
+import { refreshBrowserPreview, subscribeBrowserPreview } from "@/lib/browser/preview-signals";
 import { useLaboratorySettings } from "./useLaboratorySettings";
 
 type Options = {
@@ -53,7 +54,7 @@ export function useBrowserPreview({ sessionId, visible, busy, size, toolCallId, 
   const frameUrl = enabled && !pending && size && activity?.canPreview && frame?.id === identity(activity) ? frame.url : null;
 
   useEffect(() => {
-    if (!url || !observe) return;
+    if (!sessionId || !url || !observe) return;
     let controller: AbortController;
     let timer: ReturnType<typeof setTimeout>;
     let expiry: ReturnType<typeof setTimeout>;
@@ -114,8 +115,7 @@ export function useBrowserPreview({ sessionId, visible, busy, size, toolCallId, 
         if (!signal.aborted && delay) timer = setTimeout(() => void read(signal), delay);
       }
     }
-    function wake(event?: Event) {
-      if (event instanceof CustomEvent && event.detail?.sessionId !== sessionId) return;
+    function wake() {
       controller?.abort();
       clearTimeout(timer);
       clear();
@@ -123,19 +123,18 @@ export function useBrowserPreview({ sessionId, visible, busy, size, toolCallId, 
       controller = new AbortController();
       void read(controller.signal);
     }
-    window.addEventListener(PREVIEW_CHANGED, wake);
+    const unsubscribe = subscribeBrowserPreview(sessionId, wake);
     document.addEventListener("visibilitychange", wake);
     wake();
     return () => {
       controller?.abort();
       clearTimeout(timer);
       clear();
-      window.removeEventListener(PREVIEW_CHANGED, wake);
+      unsubscribe();
       document.removeEventListener("visibilitychange", wake);
     };
   }, [key, url, sessionId, toolCallId, currentOnly, enabled, size, observe]);
 
-  function signalChange() { window.dispatchEvent(new CustomEvent(PREVIEW_CHANGED, { detail: { sessionId } })); }
   function reopen() { window.dispatchEvent(new CustomEvent("piora:open-agent-browser", { detail: { sessionId } })); }
   async function control(action: "take" | "return") {
     if (!activity?.pageToken || changing.current) return;
@@ -153,9 +152,9 @@ export function useBrowserPreview({ sessionId, visible, busy, size, toolCallId, 
     finally {
       changing.current = false;
       setPending(false);
-      signalChange();
+      refreshBrowserPreview(sessionId);
     }
   }
-  return { activity, frameUrl, enabled, error, pending, reopen, retry: () => { setError(null); signalChange(); },
+  return { activity, frameUrl, enabled, error, pending, reopen, retry: () => { setError(null); refreshBrowserPreview(sessionId); },
     takeOver: () => void control("take"), returnControl: () => void control("return") };
 }
