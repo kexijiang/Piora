@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { InvalidJsonBodyError, JsonBodyTooLargeError, parseJsonWithinLimit } from "@/lib/bounded-json";
 import { hasJsonContentType, isApiRequestAllowed } from "@/lib/request-security";
+import { canViewBrowserPreview } from "@/lib/browser/preview-api";
 import { getAgentBrowserViewState, getBrowserViewState, performBrowserViewAction } from "@/extensions/piora-browser";
 
 export const dynamic = "force-dynamic";
@@ -10,6 +11,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Untrusted API request" }, { status: 403 });
   }
   const sessionId = new URL(request.url).searchParams.get("sessionId");
+  if (sessionId !== null && !canViewBrowserPreview(request)) return new Response(null, { status: 403 });
   if (sessionId !== null && (sessionId.length === 0 || sessionId.length > 128)) {
     return NextResponse.json({ error: "Invalid session ID" }, { status: 400 });
   }

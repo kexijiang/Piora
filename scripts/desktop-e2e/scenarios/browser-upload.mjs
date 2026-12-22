@@ -147,7 +147,9 @@ export const browserUpload = {
         try {
           const decoder = new TextDecoder();
           let received = '';
-          while (!received.includes('\n\n')) {
+          // SSE may begin with a retry directive in its own chunk. Wait for a
+          // complete data event before checking its type and session identity.
+          while (!/^data: [^\n]+\n\n/m.test(received)) {
             const chunk = await reader.read();
             if (chunk.done) throw new Error('Fixture event stream closed before the handshake');
             received += decoder.decode(chunk.value, { stream: true });

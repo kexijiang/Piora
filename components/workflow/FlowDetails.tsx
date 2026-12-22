@@ -8,6 +8,7 @@ import { formatStatusDuration } from "@/lib/status-duration";
 import type { SubagentDetail } from "@/lib/subagent-types";
 import type { ToolCallContent, ToolResultMessage } from "@/lib/types";
 import { AliIcon } from "../AliIcon";
+import { BrowserFlowPreview } from "../browser-preview/BrowserActivityCard";
 import { safeJson } from "../message-view/shared";
 import { SubagentActivity, SubagentSummary } from "../SubagentInspector";
 import css from "./FlowDetails.module.css";
@@ -22,6 +23,7 @@ interface Props {
   agent?: SubagentDetail;
   sessionId?: string;
   durationMs?: number;
+  active?: boolean;
   onClose: () => void;
 }
 
@@ -110,7 +112,11 @@ export function FlowDetails(props: Props) {
           </span>}
         </div>
       </div>
-      {call ? <ToolDetails {...props} call={call} agent={agent} /> :
+      {call?.toolName === "browser" ? <>
+        <p className={css.prose}>{subject}</p>
+        {props.active && call.input?.action !== "wait_for_user"
+          ? <BrowserFlowPreview sessionId={sessionId} toolCallId={call.toolCallId} /> : null}
+      </> : call ? <ToolDetails {...props} call={call} agent={agent} /> :
         agent ? <AgentActivity agent={agent} durationMs={durationMs} /> :
         body && <div data-flow-output><DetailText value={body} code={Boolean(result)} /></div>}
     </div>

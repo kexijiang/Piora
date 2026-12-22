@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { browserWaitPurpose } from "@/lib/browser-wait-policy";
+import { useBrowserPreview } from "@/hooks/useBrowserPreview";
 import type {
   DesktopBrowserAction,
   DesktopBrowserAgentActivity,
@@ -516,6 +517,8 @@ function DesktopBrowserPanel({ active, bridge, maximized, sessionId, workspace, 
   const agentTabId = agentActivity?.sessionId === sessionId ? agentActivity.tabId : (state?.agentTabId ?? null);
   const agentOperating = agentActivity?.sessionId === sessionId ? agentActivity.operating : Boolean(state?.agentOperating);
   const agentWaiting = agentActivity?.sessionId === sessionId ? agentActivity.waiting === true : Boolean(state?.agentWaiting);
+  const preview = useBrowserPreview({ sessionId: sessionId ?? undefined, size: null,
+    visible: active && linkAgent && sessionId === readySession, busy: agentOperating && !agentWaiting });
   const agentWaitReason = agentActivity?.sessionId === sessionId ? (agentActivity.reason || "") : (state?.agentWaitReason || "");
   const loginWaiting = browserWaitPurpose(agentWaitReason, agentActivity?.sessionId === sessionId ? agentActivity.purpose : state?.agentWaitPurpose) === "login";
   const cancelWait = async () => {
@@ -552,7 +555,10 @@ function DesktopBrowserPanel({ active, bridge, maximized, sessionId, workspace, 
       <span>{t("browser.vaultMatches")}</span>
       <button type="button" onClick={() => void act({ action: "configure_login" })}>{t("browser.vaultChoose")}</button>
     </div> : null}
-    {linkAgent && !state?.vaultProtected && (agentOperating || agentWaiting) ? <div className={styles.browserAgentOperating} role="status">
+    {preview.activity?.phase === "human" ? <div className={styles.browserAgentOperating} role="status" data-browser-preview-owner>
+      <span>{t(preview.error === "return" ? "browserPreview.returnFailed" : "browserPreview.controlled")}</span>
+      <button type="button" data-preview-return disabled={preview.pending} onClick={preview.returnControl}>{t("browserPreview.return")}</button>
+    </div> : linkAgent && !state?.vaultProtected && (agentOperating || agentWaiting) ? <div className={styles.browserAgentOperating} role="status">
       {agentWaiting ? <>
         <span>{loginWaiting ? t("browser.loginWaiting") : (agentWaitReason || t("browser.waitTitle"))}</span>
         <span className={styles.browserAgentActions}>

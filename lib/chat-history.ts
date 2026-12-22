@@ -28,6 +28,7 @@ export interface ChatHistoryRow {
   intermediate?: boolean;
   isStreaming?: boolean;
   compactProcess?: import("./compact-chat-history").CompactProcessGroup;
+  browserPreview?: import("./compact-chat-history").BrowserPreviewRow;
 }
 
 function withBlocks(message: AssistantMessage, content: AssistantContentBlock[], omitUsage = false): AssistantMessage {

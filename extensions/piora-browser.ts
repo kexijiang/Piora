@@ -38,6 +38,9 @@ import {
 } from "../lib/desktop-browser-agent.ts";
 import { browserNetworkProxyOptions } from "../lib/network-proxy.ts";
 import { browserWaitPurpose, type BrowserWaitPurpose } from "../lib/browser-wait-policy.ts";
+import { withBrowserPreview } from "../lib/browser/preview-run.ts";
+import { safePreviewPage } from "../lib/browser/preview-playwright.ts";
+import { promptBrowserPreview } from "../lib/prompt-run-registry.ts";
 
 type BrowserSession = {
   context: BrowserContext;
@@ -443,6 +446,46 @@ export async function waitForBrowserUser(sessionId: string, toolCallId: string, 
   }
 }
 
+const browserParameters = Type.Object({
+  action: Type.Union([
+    Type.Literal("open"),
+    Type.Literal("frames"),
+    Type.Literal("snapshot"),
+    Type.Literal("click"),
+    Type.Literal("upload"),
+    Type.Literal("type"),
+    Type.Literal("press"),
+    Type.Literal("scroll"),
+    Type.Literal("screenshot"),
+    Type.Literal("evaluate_check"),
+    Type.Literal("evaluate"),
+    Type.Literal("back"),
+    Type.Literal("forward"),
+    Type.Literal("reload"),
+    Type.Literal("tabs"),
+    Type.Literal("new_tab"),
+    Type.Literal("switch_tab"),
+    Type.Literal("close_tab"),
+    Type.Literal("close"),
+    Type.Literal("wait_for_user"),
+  ]),
+  url: Type.Optional(Type.String({ description: "HTTP(S) destination for open and new_tab. For upload, use the current page URL from the snapshot." })),
+  frame: Type.Optional(Type.String({ description: "Optional target iframe id (e.g. f1), name, or URL substring for snapshot, click, type, scroll, upload, or evaluate. Omit for main document or when using a frame-prefixed ref such as f1:e2." })),
+  selector: Type.Optional(Type.String({ description: "CSS selector. Prefer a snapshot ref for actions on existing elements. For wait_for_user, select a marker that becomes visible only after completion." })),
+  ref: Type.Optional(Type.String({ description: "Element ref returned by snapshot, such as e12 or f1:e3" })),
+  files: Type.Optional(Type.Array(Type.String({ minLength: 1 }), { minItems: 1, description: "Local files specified by the user for upload, as absolute paths or paths relative to the session working directory" })),
+  text: Type.Optional(Type.String({ description: "Text for type or JavaScript expression for evaluate" })),
+  key: Type.Optional(Type.String({ description: "Keyboard key for press, e.g. Enter or Control+A" })),
+  submit: Type.Optional(Type.Boolean({ description: "Press Enter after typing" })),
+  deltaY: Type.Optional(Type.Number({ description: "Vertical pixels for scroll; positive scrolls down" })),
+  tabIndex: Type.Optional(Type.Number({ description: "Zero-based tab index" })),
+  fullPage: Type.Optional(Type.Boolean({ description: "Capture the complete page in a screenshot" })),
+  tabId: Type.Optional(Type.String({ description: "Desktop browser tab id. Omit to use this session's current agent tab." })),
+  navigationToken: Type.Optional(Type.String({ description: "Optional navigation token returned by evaluate_check to ensure the target page or frame has not navigated, reloaded, detached, or changed before evaluate." })),
+  reason: Type.Optional(Type.String({ description: "Why the user must take over. Required for wait_for_user." })),
+  purpose: Type.Optional(Type.Union([Type.Literal("login"), Type.Literal("confirmation")], { description: "For wait_for_user: login restores sign-in and waits when needed. Confirmation asks the user to perform a step on the page and observes its progress." })),
+});
+
 const browserTool = defineTool({
   name: "browser",
   label: "Browser",
@@ -456,45 +499,7 @@ const browserTool = defineTool({
     `The Agent browser uses its own persistent ${APP_DISPLAY_NAME} profile and runs Chrome/Edge without a desktop window. Its pages and sign-ins are separate from the user's everyday Chrome profile and the right sidebar's independent browser; the sidebar can show a read-only view of this Agent session when requested. In the desktop app's built-in browser mode, actions instead control that session's real right-side browser and work while the panel is closed.`,
   ],
   executionMode: "sequential",
-  parameters: Type.Object({
-    action: Type.Union([
-      Type.Literal("open"),
-      Type.Literal("frames"),
-      Type.Literal("snapshot"),
-      Type.Literal("click"),
-      Type.Literal("upload"),
-      Type.Literal("type"),
-      Type.Literal("press"),
-      Type.Literal("scroll"),
-      Type.Literal("screenshot"),
-      Type.Literal("evaluate_check"),
-      Type.Literal("evaluate"),
-      Type.Literal("back"),
-      Type.Literal("forward"),
-      Type.Literal("reload"),
-      Type.Literal("tabs"),
-      Type.Literal("new_tab"),
-      Type.Literal("switch_tab"),
-      Type.Literal("close_tab"),
-      Type.Literal("close"),
-      Type.Literal("wait_for_user"),
-    ]),
-    url: Type.Optional(Type.String({ description: "HTTP(S) destination for open and new_tab. For upload, use the current page URL from the snapshot." })),
-    frame: Type.Optional(Type.String({ description: "Optional target iframe id (e.g. f1), name, or URL substring for snapshot, click, type, scroll, upload, or evaluate. Omit for main document or when using a frame-prefixed ref such as f1:e2." })),
-    selector: Type.Optional(Type.String({ description: "CSS selector. Prefer a snapshot ref for actions on existing elements. For wait_for_user, select a marker that becomes visible only after completion." })),
-    ref: Type.Optional(Type.String({ description: "Element ref returned by snapshot, such as e12 or f1:e3" })),
-    files: Type.Optional(Type.Array(Type.String({ minLength: 1 }), { minItems: 1, description: "Local files specified by the user for upload, as absolute paths or paths relative to the session working directory" })),
-    text: Type.Optional(Type.String({ description: "Text for type or JavaScript expression for evaluate" })),
-    key: Type.Optional(Type.String({ description: "Keyboard key for press, e.g. Enter or Control+A" })),
-    submit: Type.Optional(Type.Boolean({ description: "Press Enter after typing" })),
-    deltaY: Type.Optional(Type.Number({ description: "Vertical pixels for scroll; positive scrolls down" })),
-    tabIndex: Type.Optional(Type.Number({ description: "Zero-based tab index" })),
-    fullPage: Type.Optional(Type.Boolean({ description: "Capture the complete page in a screenshot" })),
-    tabId: Type.Optional(Type.String({ description: "Desktop browser tab id. Omit to use this session's current agent tab." })),
-    navigationToken: Type.Optional(Type.String({ description: "Optional navigation token returned by evaluate_check to ensure the target page or frame has not navigated, reloaded, detached, or changed before evaluate." })),
-    reason: Type.Optional(Type.String({ description: "Why the user must take over. Required for wait_for_user." })),
-    purpose: Type.Optional(Type.Union([Type.Literal("login"), Type.Literal("confirmation")], { description: "For wait_for_user: login restores sign-in and waits when needed. Confirmation asks the user to perform a step on the page and observes its progress." })),
-  }),
+  parameters: browserParameters,
 
   async execute(toolCallId, params, signal, _onUpdate, ctx) {
     const sessionId = ctx.sessionManager.getSessionId();
@@ -787,7 +792,18 @@ function agentBrowserSession(sessionId: string): BrowserSession | null {
 
 export async function getAgentBrowserViewState(sessionId: string): Promise<BrowserViewState | null> {
   const session = agentBrowserSession(sessionId);
-  return session ? describeBrowserView(session) : null;
+  if (!session) return null;
+  const page = session.page;
+  if (!await canReadAgentView(sessionId, page)) return null;
+  const state = await describeBrowserView(session);
+  if (session.page !== page || !await canReadAgentView(sessionId, page)) return null;
+  return { ...state, tabs: state.tabs.filter(tab => tab.index === state.activeTabIndex) };
+}
+
+async function canReadAgentView(sessionId: string, page: Page) {
+  if (promptBrowserPreview(sessionId)?.withheld || runtime.recovering?.has(sessionId)
+    || runtime.privatePages?.has(page) || agentBrowserSession(sessionId)?.page !== page) return false;
+  return safePreviewPage(page);
 }
 
 async function describeBrowserView(session: BrowserSession): Promise<BrowserViewState> {
@@ -837,7 +853,11 @@ export async function getBrowserViewScreenshot(): Promise<Buffer> {
 
 export async function getAgentBrowserViewScreenshot(sessionId: string): Promise<Buffer | null> {
   const session = agentBrowserSession(sessionId);
-  return session ? capturePreviewFrame(session.page) : null;
+  if (!session) return null;
+  const page = session.page;
+  if (!await canReadAgentView(sessionId, page)) return null;
+  const frame = await capturePreviewFrame(page);
+  return await canReadAgentView(sessionId, page) ? frame : null;
 }
 
 type BrowserViewAction = {
@@ -955,7 +975,23 @@ export async function performBrowserViewAction(input: BrowserViewAction): Promis
 }
 
 export default function pioraBrowser(api: ExtensionAPI) {
-  api.registerTool(browserTool);
+  api.registerTool<typeof browserParameters>({
+    ...browserTool,
+    async execute(toolCallId, params, signal, onUpdate, ctx) {
+      const sessionId = ctx.sessionManager.getSessionId();
+      const turn = ctx.sessionManager.getBranch?.().findLast(entry => entry.type === "message" && entry.message.role === "user");
+      return withBrowserPreview<Awaited<ReturnType<typeof browserTool.execute>>>({
+        sessionId, turn: turn?.id ?? sessionId, toolCallId, params, signal,
+        page: () => {
+          const page = agentBrowserSession(sessionId)?.page;
+          return page && !runtime.privatePages?.has(page) && !runtime.recovering?.has(sessionId) ? page : undefined;
+        },
+      }, requiredTab => requiredTab
+        ? executeDesktopBrowser(sessionId, { action: "snapshot", tabId: requiredTab }, signal)
+        : browserTool.execute(toolCallId, params, signal, onUpdate, ctx),
+      message => textResult(message, { backend: "desktop", status: "skipped_after_handoff" }));
+    },
+  });
   api.on?.("before_agent_start", (event) => {
     const selected = event.systemPromptOptions?.selectedTools ?? [];
     const hidden = new Set(event.systemPromptOptions?.hiddenTools ?? []);

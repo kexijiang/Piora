@@ -3,6 +3,7 @@ import { modelTimeoutDisplay } from "@/lib/model-timeout-display";
 import type { ChatCommandQueueActions } from "./ChatCommandCard";
 import { NestedToolCallsContext } from "./NestedToolCalls";
 import { BrowserHandoffNotice } from "./BrowserHandoffNotice";
+import { BrowserPreviewScope } from "./browser-preview/BrowserActivityCard";
 import { latestReplySource } from "@/lib/reply-suggestions";
 import { registerAbortHandler } from "@/hooks/useKeyboardShortcuts";
 import type { HistoryChatControls } from "@/lib/history-navigation";
@@ -1011,6 +1012,8 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
         </NewSessionLauncher>
       ) : (
       <>
+      <BrowserPreviewScope visible={visible && !historyVisible && !browserWaiting && !sessionReadOnly}
+        flow={flowOpen} anchored={historyAnchored} running={agentRunning && agentPhase?.kind !== "stopping"} stop={handleAbort}>
       <TurnFlow enabled={flowEnabled} open={flowOpen} onChange={setFlowOpen} sessionId={session?.id ?? sessionIdRef.current ?? undefined}
         messages={messages} entryIds={entryIds} timeline={historyTimeline} loadTimeline={loadTimeline} leafId={data?.leafId}
         active={agentRunning} phase={taskPhase} agentPhase={agentPhase} timings={chatCommands.taskTimings}
@@ -1157,6 +1160,7 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
       </div>
 
       </TurnFlow>
+      </BrowserPreviewScope>
       <div className="relative" data-chat-composer-area>
         <div
           style={{

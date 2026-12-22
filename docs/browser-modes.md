@@ -55,6 +55,31 @@ In either browser mode, you can ask the agent to upload a specific local file
 to a website. Give it the file path and destination. The agent selects the
 files through the site's upload control and follows the site's submission flow.
 
+## Browser preview in chat
+
+The preview is off by default. Turn on **Settings → Laboratory → Preview the browser in chat**
+to show one card per turn while the first-party browser tool is active.
+Select the thumbnail for a larger read-only view. Escape closes the preview
+and leaves the task running. The selected browser step in the workflow can
+show the same preview. Collapse the card to stop requesting images.
+Turning the experiment off hides previews and preserves the selected browser
+backend, existing sign-ins and the option to return a tab you already control.
+
+In the desktop built-in browser, select **Take over** and wait for the manual
+control indicator. The right panel opens the original tab. Use **Return to AI**
+there or in the card. Piora skips browser actions queued before the handoff
+and requires a fresh snapshot of that tab before allowing new actions.
+Stopping the task ends the handoff. An unattended handoff stops browser
+automation for that task after 15 minutes. Other tools can still run.
+Web and background browser previews are read-only.
+
+When the original tab is already visible, the card stops duplicating it.
+Recognized sign-in, challenge, payment and protected credential pages suppress
+previews. Other sensitive information may still appear on ordinary pages.
+The card releases its temporary images on completion and keeps a text summary
+with a link to the steps. Screenshots explicitly requested through the browser
+tool remain ordinary tool results.
+
 ## Desktop sign-in handoff
 
 In the built-in desktop browser, `wait_for_user` with `purpose: "login"` reveals the current session browser and waits silently. A fixed read-only probe checks visible login controls and newly visible signed-in controls (such as Log out or a user menu). Two stable observations are required. Navigation or a dismissed login dialog alone cannot resume the task. The probe never returns passwords, cookie values, storage or page text. After five minutes without a recognized signed-in state, a small inline hint offers manual continuation after checking the browser. Pages without recognizable signed-in controls remain waiting and may time out; real provider/SSO flows still require site-specific acceptance.

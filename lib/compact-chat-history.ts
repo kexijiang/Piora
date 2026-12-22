@@ -14,6 +14,24 @@ export interface ProcessStep {
   output?: string;
 }
 
+/** A display anchor only. Live page access always comes from the active runtime. */
+export interface BrowserPreviewRow {
+  toolCallId: string;
+  active: boolean;
+  steps: number;
+  failed: boolean;
+  incomplete: boolean;
+  groupKey: string;
+  firstStepKey: string;
+}
+
+function recordedBrowserStep(result?: ToolResultMessage) {
+  if (!result || result.isStreaming || (result.toolName && result.toolName !== "browser")) return false;
+  const marker = (result.details as { browserPreview?: { v?: unknown; action?: unknown } } | undefined)?.browserPreview;
+  return marker?.v === 1 && typeof marker.action === "string" && marker.action !== "wait_for_user"
+    && /^[a-z_]{1,32}$/.test(marker.action);
+}
+
 export interface CompactProcessGroup {
   active: boolean;
   expanded: boolean;
@@ -66,6 +84,18 @@ export function prepareCompactChatHistoryRows(
     if (message.role === "toolResult") completeResults.set(message.toolCallId, message);
   }
   const limit = range?.end ?? messages.length;
+  // A queued recovery copy can follow the live turn without replacing it.
+  let browserTurn = -1;
+  if (busy) {
+    browserTurn = range?.start ?? 0;
+    for (let i = limit - 1; i > browserTurn; i--) {
+      const message = messages[i];
+      if (startsChatTurn(message) && !(message.role === "user" && message.sendUnconfirmed)) {
+        browserTurn = i;
+        break;
+      }
+    }
+  }
   for (let start = range?.start ?? 0; start < limit;) {
     let end = start + 1;
     // Compaction and custom status cards can occur within one user turn.
@@ -92,6 +122,10 @@ export function prepareCompactChatHistoryRows(
     const activities: CompactProcessGroup["activities"] = {};
     let unresolved = false;
     let nonCommandError = false;
+    let browser: BrowserPreviewRow | undefined;
+    let browserAnchor = -1;
+    let browserIndex = -1;
+    const browserLive = start === browserTurn;
     for (let i = start; i < end; i++) {
       const message = messages[i];
       if (message.role === "toolResult") continue;
@@ -136,12 +170,36 @@ export function prepareCompactChatHistoryRows(
       if (!segments.length && hasAssistantNotice(message)) turnRows.push({ key: rowKey, index: i, message });
       for (const [s, segment] of segments.entries()) {
         const last = s === segments.length - 1;
+        if (segment.activity && i !== streamingIndex) {
+          for (const block of segment.blocks) {
+            if (block.type !== "toolCall" || block.toolName !== "browser" || !block.toolCallId || block.input?.action === "wait_for_user") continue;
+            const result = results.get(block.toolCallId);
+            const recorded = recordedBrowserStep(result);
+            const pending = !result || result.isStreaming === true;
+            if (!browser && (recorded || (pending && browserLive))) {
+              browserAnchor = turnRows.length;
+              browserIndex = i;
+              browser = { toolCallId: block.toolCallId, active: browserLive, steps: 0, failed: false, incomplete: false,
+                groupKey: key, firstStepKey: `${rowKey}:${segment.offset}` };
+            }
+            if (browser) {
+              if (recorded) browser.steps++;
+              browser.failed ||= result?.isError === true;
+              browser.incomplete ||= pending;
+            }
+          }
+        }
         turnRows.push({ key: `${rowKey}:${segment.offset}`, index: i, secondary: segment.process,
           processGroupKey: segment.process ? key : undefined, attachRef: last,
           intermediate: !last || segment.process, isStreaming: i === streamingIndex && last,
           message: { ...message, content: segment.blocks, ...(!last ? { usage: undefined, stopReason: undefined, errorMessage: undefined, deferredContent: message.deferredAssistantBlocks ? message.deferredContent : undefined } : {}) } as AssistantMessage });
         if (segment.process && entryIds[i] && !direct) entryGroups.set(entryIds[i], key);
       }
+    }
+    if (browser) {
+      const turnId = (anchor.role === "user" && anchor.clientPromptId) || entryIds[start] || browser.toolCallId;
+      browser.incomplete ||= interrupted;
+      turnRows.splice(browserAnchor, 0, { key: `browser-preview:${turnId}`, index: browserIndex, browserPreview: browser });
     }
     // The final answer stays outside the turn's single process disclosure.
     const errorCount = steps.filter(step => step.status === "error").length;
@@ -169,6 +227,8 @@ export function materializeCompactChatHistoryRows(
     const open = turn.forcedOpen || (choices.get(key) ?? turn.defaultOpen);
     let headingAdded = false;
     for (const row of turn.rows) {
+      // The preview must not replace the message anchor or join a disclosure.
+      if (row.browserPreview) { rows.push(row); continue; }
       if (row.secondary && !headingAdded && !prepared.direct) {
         rows.push({ key, index: row.index - 0.1, compactProcess: { ...turn.group, expanded: open } });
         headingAdded = true;

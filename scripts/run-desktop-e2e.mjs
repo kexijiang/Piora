@@ -10,6 +10,7 @@ import { browserPersistence } from './desktop-e2e/scenarios/browser-persistence.
 import { browserHome } from './desktop-e2e/scenarios/browser-home.mjs';
 import { browserMenu, browserMenuNative, browserMenuAppearance } from './desktop-e2e/scenarios/browser-menu.mjs';
 import { browserLogin } from './desktop-e2e/scenarios/browser-login.mjs';
+import { browserActivityCard } from './desktop-e2e/scenarios/browser-activity-card.mjs';
 import { browserUpload } from './desktop-e2e/scenarios/browser-upload.mjs';
 import { browserSettings } from './desktop-e2e/scenarios/browser-settings.mjs';
 import { desktopExtensions } from './desktop-e2e/scenarios/desktop-extensions.mjs';
@@ -34,7 +35,7 @@ import { activityView } from './desktop-e2e/scenarios/activity-view.mjs';
 
 const scenarios = [sendPredictionNavigation, companionScaling, settingsTheme, stopShell, stopBash, desktopExtensions, browserHome, browserPersistence, browserMenu, browserMenuNative, browserMenuAppearance, browserLogin, browserUpload, browserSettings, harmonyMirror, companionPanel, harmonyLogs, planGoal, usageDashboard, identityAgents, subagents, subagentsReal, chatContextMenu, chatHistoryFull, workspaceIssueFixes, worktreeChatLayout];
 
-scenarios.push(browserSessionNavigation, workspaceAppearance, trashRestore, activityView, chatTimelineNavigation, speechManualImport, intelligentUi);
+scenarios.push(browserSessionNavigation, browserActivityCard, workspaceAppearance, trashRestore, activityView, chatTimelineNavigation, speechManualImport, intelligentUi);
 
 export function parseOptions(args) {
   const options = { scenario: 'settings-theme' };

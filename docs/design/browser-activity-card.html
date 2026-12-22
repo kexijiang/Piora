@@ -1,0 +1,993 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Piora 聊天内浏览器预览与接管 · 设计评审</title>
+<style>*{box-sizing:border-box}
+:root{color-scheme:light dark;--paper:light-dark(#fff,#1b1c1e);--fog:light-dark(#f6f7f8,#222428);--ink:light-dark(#181a1c,#f8f8fa);--muted:light-dark(#5c6268,#b7bec5);--rule:light-dark(#dfe4e6,#40444b);--key:light-dark(#106c60,#84d7c3);--wash:light-dark(#e6f5f0,#1b3b36);--code:light-dark(#f1f3f4,#2c3035);--shadow:0 5px 22px #0000000c,0 1px 4px #00000010}
+html{scroll-padding-top:20px}
+body{font:15px/1.85 "Segoe UI","PingFang SC","Microsoft YaHei UI",sans-serif;color:var(--ink);background:var(--paper);margin:0}
+a{color:var(--key);text-underline-offset:4px;text-decoration-thickness:1px;text-decoration-color:color-mix(in srgb,var(--key) 39%,transparent)}
+a:hover{text-decoration-color:currentColor}
+button,select{font:inherit;border:none;background:transparent;color:inherit;cursor:pointer}
+button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid var(--key);outline-offset:3px}
+[hidden]{display:none!important}
+.frame{max-width:1320px;margin:auto;display:grid;grid-template-columns:235px minmax(0,1fr);gap:clamp(40px,5vw,84px);padding:0 4vw 86px}
+.rail{position:sticky;top:0;align-self:start;padding-top:36px;max-height:100vh;overflow:auto}
+.brand{display:flex;gap:10px;align-items:center;font-size:21px;font-weight:660;letter-spacing:-.6px;line-height:1.25}
+.logo{display:grid;place-items:center;background:var(--ink);color:var(--paper);border-radius:10px;width:32px;height:32px;font-weight:700;letter-spacing:-1px;font-size:21px}
+.brand small,.eyebrow,.caption{color:var(--muted);font-size:12px;font-weight:500;letter-spacing:.025em}
+.brand small{border-left:1px solid var(--rule);padding-left:11px}
+.toc{margin:44px 0 26px;display:grid;gap:3px}
+.toc a{color:var(--muted);text-decoration:none;font-size:13px;display:flex;gap:12px;align-items:baseline;padding:8px 12px;border-radius:8px}
+.toc a em{font:12px/1.4 Consolas,monospace;min-width:15px}
+.toc a:hover{background:var(--fog)}
+.toc a.on{color:var(--key);background:var(--wash);font-weight:650}
+.railbottom{padding:16px 8px;border-top:1px solid var(--rule);display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.railbottom button{font-size:12px;border-radius:6px;background:var(--fog);padding:4px 12px}
+main{padding-top:42px;min-width:0}
+.eyebrow{display:flex;align-items:center;gap:12px;color:var(--key);font-weight:620;letter-spacing:.07em}
+.eyebrow span{color:var(--muted);font-weight:400;letter-spacing:normal}
+h1,h2,h3{line-height:1.45;text-wrap:balance;letter-spacing:-.015em}
+h1{font-size:clamp(29px,3.05vw,42px);margin:13px 0 14px}
+.intro{margin-bottom:25px;color:var(--muted);font-size:16px;line-height:1.85;max-width:840px}
+.intro strong{color:var(--ink)}
+h2{font-size:25px;margin:58px 0 17px;border-top:1px solid var(--rule);padding-top:30px}
+h2 .idx{color:var(--key);margin-right:13px;font:500 17px/1 Consolas,monospace}
+h3{margin:26px 0 13px;font-size:18px}
+article{overflow-wrap:anywhere}
+article p,article ul,article ol{margin:14px 0}
+article li+li{margin-top:9px}
+article ol,article ul{padding-left:1.5em}
+article li::marker{color:var(--key);font-weight:600}
+blockquote{margin:18px 0;padding:1px 20px;background:var(--fog);border-left:3px solid var(--key)}
+.scroller{max-width:100%;overflow:auto;margin:18px 0 25px}
+table{border-spacing:0;font-size:14px;line-height:1.73;width:100%;text-align:left}
+th,td{padding:13px 14px 13px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{background:var(--fog);font-size:13px;color:var(--muted);font-weight:600}
+td:first-child{font-weight:580;min-width:8em}
+td:not(:first-child){min-width:10em}
+table:has(th:nth-child(5)) td{min-width:6.6em;font-variant-numeric:tabular-nums}
+table:has(th:nth-child(5)) th{min-width:7em}
+#s9~.scroller:has(th:nth-child(3)) td:first-child{min-width:3.5em}
+pre{margin:21px 0;padding:18px 20px;background:var(--fog);border-radius:12px;overflow:auto;line-height:1.7;tab-size:2}
+code{font: .92em/1.65 "Cascadia Mono",Consolas,"Microsoft YaHei UI",monospace;padding:2px 4px;border-radius:4px;background:var(--code);overflow-wrap:anywhere}
+pre code{padding:0;background:transparent}
+details{padding:12px 16px;border:1px solid var(--rule);border-radius:10px;margin:10px 0}
+summary{cursor:pointer;font-weight:580}
+footer{font-size:13px;color:var(--muted);border-top:1px solid var(--rule);padding:28px 0;margin-top:44px}
+#demo{font-size:14px;line-height:1.55;border:1px solid var(--rule);border-radius:17px;overflow:clip;container-type:inline-size}
+.toolbar,.coach,.chrome,.panelbar,.actions,.toolbar div,.quick{display:flex;align-items:center;gap:8px}
+.toolbar,.coach,.panelbar{justify-content:space-between;flex-wrap:wrap}
+.toolbar{padding:10px 16px;background:var(--paper);border-bottom:1px solid var(--rule)}
+.toolbar strong{font-size:13px}
+.toolbar div{gap:2px;flex-wrap:wrap}
+.toolbar button{font-size:12px;border-radius:7px;padding:6px 10px;color:var(--muted)}
+.toolbar button[aria-pressed=true],.toolbar button:hover{color:var(--ink);background:var(--code)}
+.toolbar button[aria-pressed=true]{font-weight:650}
+.sandbox{background-color:var(--fog);background-image:radial-gradient(color-mix(in srgb,var(--muted) 13%,transparent) .8px,transparent .9px);background-size:15px 15px;padding:25px 18px;display:grid;gap:18px;grid-template-columns:minmax(0,1fr);align-items:center}
+.sandbox.split{grid-template-columns:minmax(185px, .7fr) minmax(0,1.8fr);gap:12px}
+.chat{width:min(100%,560px);margin:auto;min-width:0}
+.ask{background:var(--paper);border-radius:15px 15px 3px 15px;padding:11px 16px;box-shadow:0 1px 3px #0000000c;width:fit-content;max-width:96%;margin-left:auto;margin-bottom:18px}
+.browserbox,.viewer{background:var(--paper);border-radius:15px;box-shadow:var(--shadow);min-width:0;border:1px solid color-mix(in srgb,var(--rule) 85%,transparent)}
+.browserbox{max-width:440px;padding:8px}
+.chrome{padding:3px 4px 5px;min-height:52px;gap:10px}
+.chrome b{font-size:14px;font-weight:600;line-height:1.5}
+.description{flex:1 1 100px;min-width:0;overflow-wrap:anywhere}
+.meta{color:var(--muted);font-size:12px;margin-top:2px}
+.dot{height:7px;width:7px;background:var(--key);display:inline-block;border-radius:50%;margin-right:5px;vertical-align:2px}
+.browsericon{height:32px;width:32px;display:grid;place-items:center;border-radius:9px;background:var(--fog)}
+#demo svg{width:17px;height:17px;display:block;flex-shrink:0}
+#demo .tiny{display:flex;justify-content:center;align-items:center;gap:6px;flex-shrink:0;min-height:32px;padding:6px 10px;background:var(--fog);border-radius:9px;font-size:13px;font-weight:540}
+#demo .icon{padding:6px;background:transparent}
+#demo button.tiny:hover{background:var(--code)}
+#demo .primary{color:var(--paper);background:var(--ink)}
+#demo .primary:hover{opacity:.82;background:var(--ink)}
+#demo .tiny:disabled{opacity:.55;cursor:wait}
+.cutout,.largepage{display:block;width:100%;overflow:hidden;position:relative;border-radius:9px;padding:0}
+.cutout{aspect-ratio:16/9}
+.expandcue{position:absolute;bottom:8px;left:55%;display:flex;align-items:center;gap:4px;font-size:12px;color:#fff;padding:4px 8px;border-radius:6px;background:#1c1c1dda}
+#demo .expandcue svg{width:14px;height:14px}
+#demo .cutout:hover .expandcue{background:#101010}
+.coach{font-size:13px;color:var(--muted);border-top:1px solid var(--rule);padding:12px 16px}
+.coach span{flex:1 1 180px}
+#demo .coach button{color:var(--key);font-weight:600}
+.viewer{padding:9px}
+.panelbar{font-size:13px;padding:3px 4px 10px;font-weight:580}
+.panelbar div{display:flex;gap:6px;flex-wrap:wrap}
+#notice{padding:12px 8px;text-align:center;border-radius:9px;background:var(--fog);color:var(--muted)}
+#hint{display:block;font-size:12px;color:var(--muted);margin-top:10px}
+.split .chrome{flex-wrap:wrap}
+.split .browsericon{display:none}
+.split .quick{margin-top:8px}
+.panelhint{font-size:13px;margin:10px 6px 4px;color:var(--muted)}
+#answer{margin:14px 0 0;line-height:1.75}
+#steps{margin:6px 12px 10px;padding-left:1.2em;font-size:13px;line-height:2;color:var(--muted)}
+#demo .guard{padding:18px;color:var(--muted);text-align:center;background:var(--fog);border-radius:10px}
+#demo .guard svg{height:24px;width:24px;margin:10px auto}
+#demo .guard b{display:block;font-size:15px;color:var(--ink)}
+#demo .guard .tiny{margin:15px auto 4px}
+#demo .guard small{display:block;margin-top:6px}
+@container (max-width:710px){.sandbox.split{grid-template-columns:minmax(0,1fr)}.split .ask{display:none}.split .chat{width:100%}.split .browserbox{max-width:none}.sandbox{padding:18px 12px}}
+@container (max-width:470px){.toolbar{padding:10px}.toolbar button{padding:6px 9px}.browsericon{display:none}.ask{font-size:13px}.chrome{gap:6px;flex-wrap:wrap}.chrome b{font-size:13px}.meta{font-size:11.5px}.actions{gap:2px}.sandbox{padding:14px 8px}.chrome{padding:3px 1px 7px}.panelbar{padding-inline:1px}}
+@media(max-width:1000px){.frame{display:block;padding:0 5vw 44px}.rail{position:static;padding:20px 0 0;max-height:none;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap}.railbottom{border:0;padding:0}.toc{order:3;display:flex;overflow:auto;gap:6px;flex-basis:100%;margin:16px 0 0}.toc a{white-space:nowrap;gap:5px;padding:6px}.railbottom .caption{display:none}main{padding-top:23px}}
+@media(max-width:660px){.frame{padding-inline:4vw}.intro{font-size:15px}h1{font-size:26px}h2{font-size:22px}body{font-size:14px}.scroller:not(.numeric) table,.scroller:not(.numeric) tbody,.scroller:not(.numeric) tr,.scroller:not(.numeric) td{display:block}.scroller:not(.numeric) thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}.scroller:not(.numeric) tr{padding:14px 0;border-top:1px solid var(--rule)}.scroller:not(.numeric) td{padding:3px 0;border:0;min-width:0}.scroller:not(.numeric) td+td:before{content:attr(data-field);color:var(--key);font-size:12px;display:block;margin-top:7px}td:first-child{font-size:15px}.scroller{margin-top:8px}pre{font-size:13px}article h3{font-size:17px}.eyebrow{flex-wrap:wrap}}
+@media(max-width:660px){
+ h1 span{display:block}
+ pre:has(.language-ts){white-space:pre-wrap;overflow-wrap:anywhere}
+ .numeric table,.numeric tbody,.numeric td{display:block}
+ .numeric thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ .numeric tr{display:grid;grid-template-columns:1fr 1fr;padding:14px 0;border-top:1px solid var(--rule);gap:7px}
+ .numeric td{padding:2px 0;border:0;text-align:left!important}
+ .numeric td:first-child{grid-column:1/-1}
+ .numeric td+td:before{display:block;content:attr(data-field);color:var(--key);font-size:12px}
+}
+@media(pointer:coarse){#demo button,#demo .tiny{min-height:44px;min-width:44px}}
+@media print{.rail,.toolbar,.coach,.expandcue,#hint,.viewer,.actions,article details{display:none!important}.frame,.sandbox{display:block!important}body{font-size:10pt;color:#111;background:white}.frame,main{padding:0}h2,h3{break-after:avoid}pre{white-space:pre-wrap}.scroller{overflow:visible}tr,#demo{break-inside:avoid}table{font-size:9pt}*{print-color-adjust:exact}}
+</style></head>
+<body><div class="frame"><aside class="rail"><div class="brand"><span class="logo">P</span>Piora <small>产品设计</small></div><nav class="toc" aria-label="目录"><a href="#demo"><em>00</em>交互示意</a><a href="#s1"><em>01</em>ChatGPT 如何实现</a><a href="#s2"><em>02</em>用户会看到什么</a><a href="#s3"><em>03</em>Piora 现状</a><a href="#s4"><em>04</em>推荐架构与数据流</a><a href="#s5"><em>05</em>接口与生命周期</a><a href="#s6"><em>06</em>接管和交还</a><a href="#s7"><em>07</em>隐私与权限边界</a><a href="#s8"><em>08</em>实测与性能预算</a><a href="#s9"><em>09</em>交付顺序与验收</a></nav><div class="railbottom"><button id="print">打印文档</button><span class="caption">基线 e53315dc</span></div></aside>
+<main><header><div class="eyebrow">设计评审 1.0 <span>2026.12.22　/　Windows 桌面优先</span></div><h1><span style="white-space:nowrap">Piora 聊天内</span><span style="white-space:nowrap">浏览器预览与接管</span></h1><div class="intro"><strong>AI 操作网页时，用户可以在聊天里跟着看，需要时接管同一个标签页。</strong> 每轮对话只显示一张卡，跟随页面更新，结束后收成一行。放大查看时 AI 继续工作，点「接管」才会移交控制权。</div><p>本页为早期交互原型。实际功能默认关闭，可在「设置 → 实验室 → 在聊天中预览浏览器」开启。<a href="browser-activity-card.md#实现说明">查看实现说明</a></p></header>
+<section id="demo" aria-label="浏览器卡片交互示意">
+<div class="toolbar"><strong>交互示意 · 模拟网页</strong><div role="group" aria-label="切换演示场景">
+<button data-mode="live" aria-pressed="true">浏览中</button><button data-mode="auth" aria-pressed="false">需登录</button><button data-mode="bg" aria-pressed="false">后台模式</button><button data-mode="done" aria-pressed="false">已结束</button>
+</div></div>
+<div class="sandbox" id="sandbox">
+<div class="chat">
+<div class="ask">帮我看看周六下午还有哪些陶艺体验课，先别预约。</div>
+<div class="browserbox" id="box">
+<div class="chrome">
+<div class="browsericon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M3 9h18M6 6.5h1m2 0h1M12 12l6 2-2.5 1.1-1.1 2.5z" stroke-linejoin="round"/></svg></div>
+<div class="description" role="status"><b id="phase">正在查看周六场次</b><div class="meta"><span class="dot" id="dot"></span><span id="host">taotu.example · AI 操作中</span></div></div>
+<div class="actions">
+<button class="tiny" id="grab">接管</button><button class="tiny" id="seeSteps" aria-expanded="false" aria-controls="steps" hidden>查看步骤</button>
+<button class="tiny icon" id="fold" aria-label="收起预览" aria-expanded="true" aria-controls="mini"><svg viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.8" fill="none" aria-hidden="true"><path d="M5 12l5-5 5 5" stroke-linecap="round"/></svg></button>
+</div></div>
+<button id="mini" class="cutout" aria-label="放大查看当前网页">
+<span id="thumb"></span>
+<span class="expandcue"><svg viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.5" fill="none" aria-hidden="true"><path d="M8 3H3v5m9-5h5v5M3 12v5h5m9-5v5h-5"/></svg>放大</span>
+</button>
+<div id="notice" hidden></div><ol id="steps" hidden></ol>
+</div>
+<div id="answer" hidden></div>
+</div>
+<div class="viewer" id="viewer" role="region" aria-label="右侧浏览器示意" hidden>
+<div class="panelbar"><span id="owner">只读大图</span><div><button class="tiny primary" id="control">接管</button><button class="tiny" id="leave">关闭</button></div></div>
+<div class="largepage" id="large"></div><div class="panelhint" id="panelhint"></div>
+</div>
+</div>
+<div class="coach"><span id="guide" aria-live="polite">点击画面放大，或接管后修改时间筛选。</span><button id="advance">模拟下一步 →</button></div>
+</section>
+<template id="site">
+<span class="pottery" lang="zh-CN">
+<span class="sitehead"><strong>陶土 · táo</strong><span>工作室　　 体验课程　　 关于我们</span></span>
+<span class="art">
+<span class="copy"><small>WEEKEND / STUDIO</small><b>周末陶艺体验</b><span>用双手，做一件日常器物。</span></span>
+<span class="wares" aria-hidden="true"><i class="vase"></i><i class="cup"></i><i class="plate"></i></span>
+</span>
+<span class="filters"><b>周六场次</b><span class="time"></span></span>
+<span class="entry first"><span>14:00</span>陶杯手捏<span>余 3 位</span></span>
+<span class="entry"><span>16:00</span>花器拉坯<span>余 2 位</span></span>
+</span>
+</template>
+<style>
+.pottery{color-scheme:light;display:block;font:500 3cqw/1.4 'Microsoft YaHei',sans-serif;color:#412d25;background:#fffdf8;aspect-ratio:16/9;container-type:inline-size;text-align:left;width:100%;overflow:hidden}
+.sitehead,.filters,.entry{display:flex;align-items:center;justify-content:space-between;margin:0 5cqw}
+.sitehead{height:8.8cqw;font-size:2.05cqw;color:#5e4a42}
+.sitehead strong{font:700 3.2cqw/1 Georgia,serif;color:#642f1a}
+.art{display:flex;height:21.6cqw;margin:0 3cqw;overflow:hidden;position:relative;background:linear-gradient(108deg,#faecda 3%,#f1d6bb 54%,#e2bd9b 54%,#eac9ad 75%,#f2dbc3 75%);border-radius:1.4cqw}
+.copy{display:flex;flex-direction:column;gap:1cqw;padding:2.8cqw 4cqw;font-size:2.15cqw}
+.copy small{font:600 1.7cqw 'Segoe UI',sans-serif;letter-spacing:.3cqw;color:#9d4c31}
+.copy b{font:700 5cqw/1.4 Georgia,SimSun,serif}
+.wares{position:absolute;right:2cqw;top:0;height:100%;width:43cqw}
+.wares:before{content:"";position:absolute;left:0;right:-6cqw;bottom:-.7cqw;height:6.3cqw;background:radial-gradient(ellipse at 55% 35%,#633b2088,transparent 70%)}
+.wares i{position:absolute;display:block}
+.vase{width:14.5cqw;height:15.5cqw;bottom:2cqw;left:12cqw;background:linear-gradient(100deg,#db9464,#b96239 37%,#873e26 76%,#652d1c 96%);border-radius:46% 46% 48% 48%/34% 34% 55% 55%;box-shadow:inset -.3cqw -.5cqw 1.5cqw #54210d33}
+.vase:before{content:"";position:absolute;top:-2.4cqw;left:4.25cqw;width:6cqw;height:3.6cqw;background:linear-gradient(90deg,#d38052,#b6623d 47%,#7c341e);border-radius:18%}
+.vase:after{content:"";position:absolute;top:-2.5cqw;left:4.25cqw;width:6cqw;height:1.1cqw;background:#612913;border-radius:50%;box-shadow:inset 0 0 0 .3cqw #d2865a}
+.cup{background:linear-gradient(90deg,#677257,#465039 70%,#303c2f);width:10.5cqw;height:9cqw;left:26cqw;bottom:2cqw;border-radius:12% 12% 25% 24%/15% 15% 25% 25%}
+.cup:after{content:"";position:absolute;right:-3.2cqw;top:1.4cqw;width:2.9cqw;height:4cqw;border:1cqw solid #394230;border-left:0;border-radius:0 100% 100% 0}
+.cup:before,.plate:before{content:"";position:absolute;background:#303724;width:100%;height:1.9cqw;top:-.3cqw;border-radius:50%;box-shadow:inset 0 0 0 .35cqw #788260}
+.plate{bottom:.7cqw;left:2cqw;width:16cqw;height:6.8cqw;background:linear-gradient(95deg,#fff9dd,#e9d0aa 52%,#b18b6c);border-radius:14% 14% 49% 49%/22% 22% 84% 84%}
+.plate:before{background:#b99a75;height:2.35cqw;box-shadow:inset 0 0 0 .4cqw #fff1d6}
+.filters{height:9.5cqw;font-size:3cqw}
+.time{background:#f7eee7;border-radius:1cqw;padding:.5cqw 2cqw;color:#7c3924;font-size:2.3cqw}
+.time button{padding:0;font-size:inherit}
+.time:has(button){border:1px solid #a5492a;background:#ffead9}
+.entry{border-top:1px solid #e9dfd7;font-size:2.6cqw;height:7.1cqw;justify-content:flex-start;gap:4cqw}
+.entry span:first-child{font-family:Georgia;font-weight:bold}
+.entry span:last-child{margin-left:auto;font-size:2.45cqw;color:#2e644c}
+.largepage .time:has(button){font-size:max(13px,2.5cqw)}
+@container (max-width:420px){.largepage .pottery:has(button){aspect-ratio:auto;padding-bottom:4cqw}.largepage .filters:has(button){height:auto;min-height:50px}.largepage .time button{min-height:38px!important}}
+</style>
+
+<article><p>建议首个完整版本交付 Windows 内置浏览器的「预览 → 放大 → 主动接管 → 交还 → 复核」。后台浏览器和 Web 先交付只读预览与大图。保留 Piora 已有的登录与业务确认流程。历史默认只留文字，关键帧回看作为独立、默认关闭的后续能力。</p>
+<blockquote>
+<p>示例任务　“帮我看看周六下午还有哪些陶艺体验课，先别预约。” 卡片先显示“正在查找课程”，随后显示“正在查看周六场次”。点画面能看清余位。想自己改筛选条件时点「接管」，等右栏出现「由你操作」再选时间。交还后 AI 重新读取筛选结果，回答可选场次，始终没有预约权限。</p>
+</blockquote>
+<h2 id="s1"><span class="idx">01</span>ChatGPT 如何实现</h2>
+<h3>公开资料能确认什么</h3>
+<div class="scroller"><table>
+<thead>
+<tr>
+<th>证据</th>
+<th>可以确认的行为</th>
+<th>对 Piora 的启发</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a target="_blank" rel="noopener noreferrer" href="https://help.openai.com/en/articles/20001280-using-cloud-browser-in-chatgpt">ChatGPT 云浏览器帮助</a></td>
+<td>云端另有浏览环境，聊天里可跟踪进度。卡住时可以接管，也可主动要求接管。支持的登录场景会展示网址、表单预览与检查实页的入口。</td>
+<td>卡片告诉用户发生了什么。进入实页、提供凭据、确认业务动作各有自己的入口。</td>
+</tr>
+<tr>
+<td><a target="_blank" rel="noopener noreferrer" href="https://learn.chatgpt.com/docs/enterprise/chatgpt-work-overview#cloud-browser-and-website-access">ChatGPT 任务概览</a></td>
+<td>Work 对话可查看可用的页面截图和浏览器回放。站点访问与重要操作的确认分开管理。文档未承诺完整的管理员审计记录。</td>
+<td>当时看到的画面和当前可操作的页面要明确区分。</td>
+</tr>
+<tr>
+<td><a target="_blank" rel="noopener noreferrer" href="https://learn.chatgpt.com/docs/browser">桌面内置浏览器指南</a></td>
+<td>桌面浏览器使用独立配置，可分栏或全屏，支持打开、点击、输入、检查及截图。云浏览器部分还描述了直接在网页登录后交还控制的路径。</td>
+<td>Piora 桌面可以复用现有浏览器，避免新开网页丢失当前选择。</td>
+</tr>
+<tr>
+<td><a target="_blank" rel="noopener noreferrer" href="https://learn.chatgpt.com/docs/whats-new/chat-and-work">2026 年 12 月 14 日产品更新</a></td>
+<td>Work 能力开始向普通聊天合并，桌面 Codex 仍有独立入口。</td>
+<td>解释近期在普通对话看到它的可能原因。该日期不能当作卡片首发日。</td>
+</tr>
+</tbody></table></div>
+<h3>客户端里看到的三个层次</h3>
+<p>本次只读检查本机 Windows 的 <code>OpenAI.Codex 26.1215.9514.0</code> 所带 <code>app/resources/webview.asar</code>。其中同时包含 <code>chatgptConversations.cloudBrowser</code> 与 Codex 本地对话分支。下表记录的是<strong>该安装包能走的代码路径</strong>，未登录复现用户账号对应的灰度版本，未抓取私人对话或调用内部服务。文件名用于同版本复核，换版本后可按标识检索。</p>
+<div class="scroller"><table>
+<thead>
+<tr>
+<th>层次</th>
+<th>直接看到的实现证据</th>
+<th>结论与限定</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>对话中的位置</td>
+<td><code>208659.5fea20527a.js</code> 的 ChatGPT 对话渲染器单独处理 <code>browser-card</code>、活动及交接。<code>990214.960c89d45a.js</code> 和 <code>142029.cf69fbecf6.js</code> 的 Codex 路径另有按调用 ID 插入的卡位。</td>
+<td>卡片由客户端按结构化活动生成，能在工具过程与最终回答之间编排。两个入口的聚合条件不能混用。</td>
+</tr>
+<tr>
+<td>小窗画面</td>
+<td><code>542771.f75337bff4.js</code> 的云端路径既读取截图资源，也可监听 <code>browser-preview-frame</code>。按会话、轮次、浏览器、标签页和消息匹配，接受递增序号，校验 JPEG 数据地址。预览组件处理当前帧、上一帧、加载失败和尺寸变化。</td>
+<td>用户看到的连续变化可以由一系列图片完成。这里能确认一种图片路径，不能据此给所有端指定固定帧率或网络协议。</td>
+</tr>
+<tr>
+<td>卡片形态</td>
+<td>同一资源中的 <code>BrowserUseCard</code>、<code>BrowserUsePreview</code> 和 <code>42023ea54b1d.css</code> 区分启动、活动、等待用户、完成、失败、空预览和侧栏已打开。完成路径可收起，折叠缩略图样式为 3∶2。还可单独叠加指针。</td>
+<td>状态与像素分开，缺图仍可说明进度。指针图层不意味着每个像素都可点击。</td>
+</tr>
+<tr>
+<td>放大与接管</td>
+<td><code>360763.9ec84486c0.js</code>、<code>186206.c77b410b25.js</code>、<code>522463.7bf80ed310.js</code> 可见侧栏、实时视频、SDP 交换及 WebRTC 接管和交还的状态处理。<code>63377.ed4669069c.js</code> 另有 noVNC 查看器分支，激活前禁止交互。</td>
+<td>客户端包含多条远程查看路径。包里出现某项能力，不能证明某次对话实际采用了哪条。noVNC 分支嵌入的是远程查看器。</td>
+</tr>
+<tr>
+<td>桌面本地任务</td>
+<td><code>142029.cf69fbecf6.js</code> 把截图地址、提供方、标签身份、交接状态传给卡片，侧栏已展示目标时可显示占位。<code>391476.6f61a15832.js</code> 处理图片切换与错误。</td>
+<td>可以用一种交互外观接不同来源。云端协议无需移植到本地 Electron。</td>
+</tr>
+</tbody></table></div>
+<p><strong>关键判断。</strong> 对话层知道“哪次任务正在浏览”，画面层知道“这帧属于哪个页面”，控制层决定“现在谁可以操作”。<a target="_blank" rel="noopener noreferrer" href="https://developers.openai.com/api/docs/guides/tools-computer-use">OpenAI Computer Use 指南</a>也展示了宿主执行操作、检查画面、再作决定的循环。那份指南描述模型与宿主的协作，不能用来证明 ChatGPT 前端依赖某个公开 API。公开资料和本地静态检查都无法确认服务端如何调度取帧、保存多久、每个账户的开关或端到端延迟。</p>
+<h2 id="s2"><span class="idx">02</span>用户会看到什么</h2>
+<h3>卡片的出现和收起</h3>
+<ol>
+<li>只有经运行时确认执行的第一方 <code>piora:browser</code> 工具才有活动卡。工具参数还在生成、排队或等待批准时，保留原来的进度或审批界面。普通网址、生成的 HTML、搜索结果和文件卡都不触发。</li>
+<li>在本轮第一次实际浏览的位置预留稳定行。前 350 毫秒只显示图标与用途。已有安全首帧且仍在浏览时展开。极短操作直接留下摘要，避免页面闪动。超过 2 秒无图显示「暂时没有画面，浏览仍在继续」，直到收到可展示帧或进入终态。</li>
+<li>同轮开页、滚动、跳转、切标签和重试更新原卡。第一行是用途，如「正在查看周六场次」，第二行用经过校验的站点主机名和状态。只有受信任务标题才显示具体用途，否则用「正在查看网页」等本地化模板。禁止从输入内容、页面标题或工具输出猜测意图。</li>
+<li>点画面或「放大」进入只读查看。桌面宽屏优先在右侧显示同源画面的高分辨率版本，窄屏使用独立对话框。卡片变为「正在大图中查看」，暂停小图。大图取得焦点后，首个 Esc 要阻止默认行为及冒泡，只关闭大图并恢复卡片焦点，避免触发 <a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/hooks/useKeyboardShortcuts.ts#L35">全局停止</a>。放大不导航、不改变网页尺寸、不暂停 AI，也不会把点击传给网页。</li>
+<li>「接管」单独显示，点击后先等控制权确认，成功才打开同一个原生标签并允许输入。交还后重新观察，再决定下一步。原有登录或确认请求优先，避免同时弹出两套操作提示。详见第 06 节。</li>
+<li>单次浏览操作完成后工具链可能仍在继续。空闲 3 秒降为静态「刚刚查看」，同一安全页面最多保留最近画面 10 秒，只在原任务仍可复核时展示。新浏览动作原位续接。整轮结束释放图片，留下「浏览结束 · 5 次操作」和「查看步骤」。失败、停止、超时显示真实原因和查看步骤入口，不能暗示业务完成。</li>
+</ol>
+<h3>场景与行为</h3>
+<div class="scroller"><table>
+<thead>
+<tr>
+<th>当时的情况</th>
+<th>卡片与面板</th>
+<th>可以做什么</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>首帧到达，AI 正在操作</td>
+<td>展示页面缩略图、用途、站点、状态</td>
+<td>放大、接管、折叠。折叠只停预览。</td>
+</tr>
+<tr>
+<td>用户正在读上面的消息</td>
+<td>维持原阅读位置，卡片出屏停止取帧</td>
+<td>滚回或从工作流节点查看，不强制滚到底。</td>
+</tr>
+<tr>
+<td>右侧正查看自己的其他标签</td>
+<td>小窗继续指向 AI，右侧原页保持原样</td>
+<td>放大可用只读浮层，关闭后恢复右栏。接管才显式切到目标标签。</td>
+</tr>
+<tr>
+<td>同一个原生标签已在右侧</td>
+<td>小窗显示「已在右侧打开」，不重复抓图</td>
+<td>定位原页或请求接管。AI 控制时右栏该标签拦截人工写入。</td>
+</tr>
+<tr>
+<td>需要登录、验证码或保存凭据</td>
+<td>立即撤图和指针，暂停该卡，登录沿用现有静默打开流程</td>
+<td>用户只在受保护原页操作。无第二次批准、无聊天输入密码、无新继续按钮。</td>
+</tr>
+<tr>
+<td>AI 请求人工确认</td>
+<td>撤图，让已有等待说明、取消入口和真网页承担交互</td>
+<td>完成网页步骤后复核。打开大图和交还控制都不代表已同意提交。</td>
+</tr>
+<tr>
+<td>无权限、目标丢失或过期</td>
+<td>分别显示「页面已隐藏」「页面已关闭」「预览已失效」，清空旧帧</td>
+<td>只可以重查绑定或看步骤。禁止重新访问网址、重试点击或自动换标签。</td>
+</tr>
+<tr>
+<td>已结束、历史回看、导出、复制或分叉</td>
+<td>文字摘要，按原过程查看步骤。旧记录缺少可信来源时仅保留原有工具行</td>
+<td>不用旧会话 ID 获取今天的页面。历史不能接管。</td>
+</tr>
+</tbody></table></div>
+<h3>视觉、键盘和可访问性</h3>
+<ul>
+<li>沿用 Piora 中性底色、文字和间距变量。卡宽取可用消息宽度与 440 px 中的较小者，标题区最小高 52 px，预览区按 16∶9 预留，内边距 8 px，圆角 12 px。按原比例完整放入，竖屏居中留边。缩略图的目标是识别页面，大图用于阅读小字。</li>
+<li>折叠后约 48–56 px 高。活动中手动折叠后不自动打开，等待用户操作的信息仍可见。完成态用浏览器图标替代截图。用户切换中英文时立即更新用途和状态。站点长名称单独一行，保持可辨识，不能只露出可伪造的前缀。</li>
+<li>图片按钮、接管、收起是并列控件。Tab 可达，Enter 或空格激活。状态变化用 <code>aria-live=&quot;polite&quot;</code> 报一次，帧更新不朗读。触屏热区至少 44 px。尊重减少动态效果，登录遮挡立即生效，不做淡出。375 px 下允许按钮换行。</li>
+<li>若能取得与画面同代的真实坐标，再用等比缩放后的图像内容框映射指针，留白不计入坐标。缺坐标、尺寸不匹配、切页或保护状态不画指针。不用动画假造 AI 点击。</li>
+</ul>
+<h2 id="s3"><span class="idx">03</span>Piora 已经具备哪些能力</h2>
+<p>已核对 <a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/tree/e53315dc9d78e886de4bde9416a1b786cf43226c">上游 main 的 e53315dc</a>。架构以 <a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/docs/ARCHITECTURE_GUIDE.md">模块地图</a> 为入口，以下按该提交的实际代码与测试断言列出。该基线尚未接入本设计。</p>
+<div class="scroller"><table>
+<thead>
+<tr>
+<th>环节</th>
+<th>当前实现与源码位置</th>
+<th>要补的部分</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>工具入口</td>
+<td><a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/lib/first-party-extensions.ts#L57">第一方清单</a> 和 <a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/lib/tool-review-evidence.ts#L58">来源判定</a> 能识别 <code>piora:browser</code>。<a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/extensions/piora-browser.ts#L499">执行入口</a> 取得会话和调用 ID，桌面桥不可用时部分操作可回退。</td>
+<td>由第一方工具执行入口签发活动身份，记录这次调用实际选择的后端。不能只看设置或工具名字。</td>
+</tr>
+<tr>
+<td>任务归属</td>
+<td><a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/lib/prompt-run-registry.ts#L83">PromptRun 注册表</a> 有活动任务与清理回调。<a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/lib/rpc/session-wrapper.ts#L700">RPC 包装器</a> 在工具开始时记录 runId，结束就移除调用。</td>
+<td>跨一次工具调用保有本轮卡片身份。卡片拥有单独的短期页面绑定，独立于模型消息。</td>
+</tr>
+<tr>
+<td>聊天与历史</td>
+<td><a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/lib/compact-chat-history.ts#L95">过程分组</a> 把普通浏览器调用收进过程。<a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/lib/chat-history-projection.ts#L69">历史投影</a> 分历史前缀与流式尾部。<a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/components/ChatHistory.tsx#L176">虚拟列表</a> 只挂载需要显示的行。</td>
+<td>增加独立行，原工具计数、错误、搜索定位与展开详情保持。不要将截图追加到每条消息。</td>
+</tr>
+<tr>
+<td>工作流</td>
+<td><a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/components/workflow/TurnFlow.tsx#L129">切换画布</a> 让聊天隐藏且不可操作，仍保留挂载。<a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/components/workflow/FlowDetails.tsx#L92">节点详情</a> 另有展示路径。</td>
+<td>让聊天与当前执行节点共用帧源，切换视图显式退订。旧节点只显示该步摘要。</td>
+</tr>
+<tr>
+<td>桌面标签</td>
+<td><a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/components/workspace/BrowserPanel.tsx#L177">浏览器面板</a> 只在 desktop 后端启用跟随。<a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/components/workspace/BrowserPanel.tsx#L426">跟随逻辑</a> 收到活动后可切页，<code>show_agent_tab</code> 定位当前标签。<a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/desktop/src/browser-agent-control.ts#L1380">控制器</a> 允许临时操作同会话其他标签。</td>
+<td>操作页可能不同于默认 Agent 标签。<a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/components/AppShell.tsx#L1986">现有打开事件</a> 只负责唤出对应会话面板。接管时需传受信绑定并核对实际页，阻止面板初始化逻辑再次跳回默认标签。</td>
+</tr>
+<tr>
+<td>桌面取帧</td>
+<td><a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/desktop/src/browser-manager.ts#L907">屏外视图</a> 与 <a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/desktop/src/browser-manager.ts#L1476">受保护读取</a> 已存在。<a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/desktop/src/browser-manager.ts#L1614">现有 capturePage</a> 服务于工具。<a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/desktop/src/browser-agent-control.ts#L1408">工具准备</a> 可能恢复卸载页、变更活跃状态。</td>
+<td>单独提供只读取帧，跳过工具准备和保活。沿用凭据检查，补足导航、交接与前后身份检查。</td>
+</tr>
+<tr>
+<td>Playwright</td>
+<td><a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/extensions/piora-browser.ts#L781">会话视图</a> 可找到已有页。<a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/extensions/piora-browser.ts#L818">截图</a> 合并同页在途请求，保护私密页。<a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/app/api/browser/route.ts#L8">状态接口</a> 与 <a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/app/api/browser/screenshot/route.ts#L6">PNG 接口</a> 支持 sessionId，带会话参数的 POST 被拒绝。</td>
+<td>现有两个 GET 没有共同的页面版本。全局 revision 不足以证实状态与帧对应。新接口只读目标页，不传全部标签、完整标题和 URL。</td>
+</tr>
+<tr>
+<td>人工介入</td>
+<td><a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/extensions/piora-browser.ts#L385">人工等待</a>、<a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/components/BrowserHandoffNotice.tsx#L60">交接通知</a>、<a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/lib/browser-user-wait.ts#L7">等待状态</a>、<a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/app/api/agent/%5Bid%5D/browser-wait/route.ts#L23">取消路由</a> 已覆盖工具发起的登录、确认和取消。</td>
+<td>用户主动接管需要新的互斥机制。现有等待接口只接受取消，不能把它当作任意暂停或继续接口。</td>
+</tr>
+</tbody></table></div>
+<p><strong>容易误接的地方。</strong> <a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/docs/browser-modes.md">旧模式说明</a> 中有关于后台和右栏共用页面的描述。当前 <a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/components/workspace/BrowserPanel.tsx#L207">面板分支</a> 和 <a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/lib/browser-mode-browser.test.mjs#L254">隔离断言</a> 表明，桌面后台右栏使用独立桌面页，Web 右栏使用独立 UI 会话。登录恢复按 <a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/desktop/src/browser-agent-control.ts#L975">最新实现</a> 和 <a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/scripts/desktop-e2e/scenarios/browser-login.mjs#L104">原生场景</a> 设计。恢复只代表可以重新检查页面。</p>
+<h3>后端能力矩阵</h3>
+<div class="scroller"><table>
+<thead>
+<tr>
+<th>运行环境</th>
+<th>小窗和放大</th>
+<th>怎样进入实页</th>
+<th>首版不提供的能力</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Windows 桌面 · 内置</td>
+<td>Electron 采集现有 Agent 标签。放大使用同一来源的高分辨率只读帧。</td>
+<td>用户主动接管成功后切到指定原生标签。工具发起的登录或确认继续走已有路径。</td>
+<td>不复制网页，不在卡内输入。</td>
+</tr>
+<tr>
+<td>Windows 桌面 · 后台</td>
+<td>Playwright 采集该任务自己的 Page。放大仍用该 Page。</td>
+<td>提示「后台浏览器仅支持查看」。需要人工时说明切换模式会使用另一份网页登录状态。</td>
+<td>不跳转到独立右栏，不承诺无缝迁移任务。</td>
+</tr>
+<tr>
+<td>Web</td>
+<td>仅在认证及会话可见性校验满足时提供同一 Page 的只读小窗和大图。</td>
+<td>无原生接管入口。未认证的远程访问只显示文字。</td>
+<td>不从聊天向后台页注入鼠标键盘。</td>
+</tr>
+<tr>
+<td>桥断开、后端未定或版本过旧</td>
+<td>文字说明，撤下图片</td>
+<td>仅保留原有可用的等待与停止路径</td>
+<td>不猜测目标，不因看图创建浏览器。</td>
+</tr>
+</tbody></table></div>
+<h2 id="s4"><span class="idx">04</span>推荐架构与数据流</h2>
+<p><strong>使用现有执行器，新增只读预览通道和独立的控制权交接。</strong> 图片不流经模型，也不占用聊天事件流。预览失效时工具照常运行。控制权无法确认时暂停后续浏览器操作。</p>
+<pre><code class="language-text">用户发送任务
+  └─ PromptRun ── 第一方 browser.execute ──┬─ 桌面控制器 ── 现有 WebContentsView
+                                         └─ Playwright ── 现有 Page
+                 │ 实际目标、操作、保护信号             │ 只读捕获
+                 ▼                                   ▼
+        任务内活动记录 ── 轻量状态 ──► 卡片 / 画布详情 / 大图
+                 │                        │ 仅前台可见者请求图片
+                 └─ 核验归属与版本 ◄──────┘
+用户点接管 ──► 服务端拦截新网页操作 ──► 主进程确认静止 ──► 同一原生标签
+用户交还   ──► 撤销人工输入、旧操作和旧定位 ──► 新快照核对 ──► 恢复
+</code></pre>
+<h3>为什么这样取舍</h3>
+<div class="scroller"><table>
+<thead>
+<tr>
+<th>方案</th>
+<th>优点</th>
+<th>关键代价与决策</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>对现有网页按需截取低频帧，用户接管时打开原生视图</td>
+<td>沿用会话、滚动位置、表单和登录状态。支持后端解绑与分级降载。</td>
+<td>快速滚动时会跳帧。首版采用，优先保证每一步能看懂。</td>
+</tr>
+<tr>
+<td>每张卡单独运行网页或绑定原生 View</td>
+<td>页面可直接操作</td>
+<td>重新加载会改变现场。多个原生视图还要处理滚动裁切、遮挡、焦点和虚拟列表回收。排除。</td>
+</tr>
+<tr>
+<td>每次调用都把模型截图插到消息里</td>
+<td>依托现有结果即可显示</td>
+<td>只有部分操作本就截图，额外截图会写入历史或占用上下文，无法稳定跟随。排除。</td>
+</tr>
+<tr>
+<td>整套远程视频与输入回传</td>
+<td>适合跨设备、远程后台交互</td>
+<td>引入单独的连接、权限、延迟与键盘输入处理。仅在后台接管有明确需求后评估。</td>
+</tr>
+</tbody></table></div>
+<h3>在现有代码里怎样接入</h3>
+<div class="scroller"><table>
+<thead>
+<tr>
+<th>建议落点，新增项以 ＋ 标记</th>
+<th>责任</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>＋ <code>lib/browser/preview-contract.ts</code>、<code>preview-registry.ts</code></td>
+<td>纯数据契约、脱敏、每个运行任务的绑定、序号和订阅结束。通过现有 PromptRun 或 RPC 注册表拥有生命周期，清理使用 <code>registerPromptRunCleanup</code>，不再散落全局变量。</td>
+</tr>
+<tr>
+<td><code>extensions/piora-browser.ts</code>、<code>lib/desktop-browser-agent.ts</code></td>
+<td>执行入口调用窄适配器，传递工具身份和实际后端。桌面请求关联服务端分配的操作 ID。在主进程解析了目标后回报绑定。Playwright 直接绑定已选 Page。</td>
+</tr>
+<tr>
+<td>＋ <code>desktop/src/browser/preview.ts</code>、<code>control-owner.ts</code></td>
+<td>只读取帧、标签关联、导航代次、保护状态、接管互斥。由现有 manager、agent-control、主进程 IPC 和 preload 按窄接口接入。</td>
+</tr>
+<tr>
+<td>＋ <code>app/api/agent/[id]/browser-preview/</code></td>
+<td>仅提供状态和 Playwright 只读画面。桌面接管与交还仅经受限 preload IPC 发起。通过现有代理和同源校验，禁止外部任意 URL、标签 ID、脚本、坐标输入。</td>
+</tr>
+<tr>
+<td>＋ <code>components/browser-preview/</code></td>
+<td>按会话共享的 Provider、接收状态和解码的 hook、BrowserActivityCard、只读大图。帧在局部 store 内更新，禁止每帧重新生成消息数组。</td>
+</tr>
+<tr>
+<td><code>lib/chat-history.ts</code>、<code>lib/compact-chat-history.ts</code>、<code>components/ChatHistory.tsx</code></td>
+<td>扩展 <code>ChatHistoryRow</code>，在首个确认过的浏览器步骤旁插入 <code>browserPreview</code> 行，独立于过程折叠。该行不写 <code>entryRows</code>，不占用原消息 ref，不重复计数。</td>
+</tr>
+<tr>
+<td><code>components/ChatWindow.tsx</code>、<code>components/workflow/FlowDetails.tsx</code>、<code>BrowserPanel.tsx</code></td>
+<td>在 TurnFlow 外注入可见性和会话，接入当前节点与面板显示状态。查看与接管分别走窄回调。新增组件自行管理行为，大文件中只做组合。</td>
+</tr>
+<tr>
+<td><code>lib/i18n/messages/</code> 与设置页</td>
+<td>中英文同步，在「设置 → 实验室」提供默认关闭的「在聊天中预览浏览器」开关。关闭后清理已显示的帧，原工具、接管提示及审批继续可用。</td>
+</tr>
+</tbody></table></div>
+<p><strong>卡片和事件如何合并。</strong> 卡片键使用会话和已投递用户轮次 turnKey（clientPromptId，缺失时用用户 entryId，落盘后映射到同一键）。<a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/lib/session-message-router.ts#L605">追加指令</a> 可能在同一 run 产生新用户轮次。只有新输入实际入上下文才冻结旧卡，排队与未确认草稿不转移画面，迟到结果按原调用 ID 归档。当前轮的后续工具只更新当前操作。当前消息尚未进入历史时允许短暂的尾部占位，落到正式位置时复用同一 key。已落盘与未落盘消息通过调用 ID 和用户轮次对应，不能按数组下标或消息文本匹配。历史前缀重算、迟到结果和分支切换都复用 <a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/lib/chat-history-projection.ts#L75">现有投影</a>。若一次调用没有可信归属，只显示已有工具明细。</p>
+<p><strong>工作流共用。</strong> 图上保留每一步，不为帧增节点。只有正在查看的活动节点才可放大，切到旧节点停止采样。浏览器节点在 <a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/lib/tool-summary.ts#L93">通用摘要</a> 和 <a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/components/workflow/FlowCard.tsx#L39">节点输出</a> 回退到任意字符串之前生成安全摘要。普通聊天、精简模式、直接展示、过程收起及最终文件卡维持现有排列。</p>
+<h2 id="s5"><span class="idx">05</span>接口、身份与生命周期</h2>
+<p>以下均为<strong>拟新增契约</strong>。<code>runId</code> 是服务端任务 ID，与客户端为丢弃迟到 SSE 使用的数字计数分开。<code>bindingId</code> 是运行时签发的不透明页面绑定。<code>epoch</code> 表示文档或隐私状态换代。<code>seq</code> 是该代内的画面序号。</p>
+<pre><code class="language-ts">type Target =
+  | { bindingId: null, backend: null, canPreview: false, canTakeOver: false }
+  | { bindingId: string, backend: &quot;desktop&quot; | &quot;playwright&quot;,
+      canPreview: boolean, canTakeOver: boolean }
+
+type BrowserActivity = Target &amp; {
+  v: 1
+  sessionId: string
+  runId: string
+  turnKey: string
+  firstCallId: string
+  toolCallId: string
+  epoch: number
+  revision: number
+  reasonCode?: &quot;private&quot; | &quot;closed&quot; | &quot;stale&quot; | &quot;unsupported&quot; | &quot;offline&quot; | &quot;ambiguous&quot;
+  phase: &quot;starting&quot; | &quot;active&quot; | &quot;idle&quot; | &quot;handoff&quot; | &quot;done&quot; | &quot;failed&quot; | &quot;stopped&quot;
+  owner: &quot;agent&quot; | &quot;draining&quot; | &quot;human&quot; | &quot;rechecking&quot; | &quot;none&quot;
+  privacy: &quot;clear&quot; | &quot;protected&quot; | &quot;unknown&quot;
+  action: &quot;open&quot; | &quot;read&quot; | &quot;scroll&quot; | &quot;interact&quot; | &quot;switch&quot; | &quot;wait&quot;
+  host?: string
+  steps: number
+  purposeKey?: string  // 仅允许受信本地化键
+}
+type FrameProof = {
+  bindingId: string
+  epoch: number
+  seq: number
+  capturedAt: number
+  width: number
+  height: number
+}
+</code></pre>
+<ul>
+<li><strong>创建。</strong> 第一方工具进入执行时，从 <a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/lib/prompt-run-registry.ts#L83">活动任务</a> 取得身份，与本次 toolCallId 关联。无活动任务、来自同名扩展、旁路脚本、群聊或子代理无明确独立归属时，不创建可取图绑定。未取得目标前 <code>canPreview=false</code>。</li>
+<li><strong>定位。</strong> 桌面用 <a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/desktop/src/browser-agent-logic.ts#L158">resolveOwnedTab</a> 核验本次实际标签，排除手工会话、主窗口及跨会话页，追加已卸载、WebContents 实例和本轮操作核验。Playwright 用 Page 对象身份，禁止按数组索引找页。并行操作指向不同页时只跟随有确定焦点的一页，无法判定就显示「正在处理多个页面」并停图。迟到的旧操作不能抢回焦点。</li>
+<li><strong>换代。</strong> 后端或标签变化更换 bindingId。导航开始、同页路由变化、文档重载、保护切换和控制权交接推进 epoch。先撤销旧帧，再发送状态。revision 在整个 run 内单调递增，换页不归零，只排序状态。对同一绑定以外的状态，要先核对 runId 和本地订阅代次。</li>
+<li><strong>收尾。</strong> <code>tool_execution_end</code> 只结算一步。<code>agent_end</code> 可能伴随重试或压缩。以服务端 PromptRun 清理和会话结算为最终依据。停止、销毁、分叉、任务替换时先删除授权，再取消计时器和丢弃在途结果。断线恢复先取最新状态。单纯阅读 <a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/docs/ARCHITECTURE_GUIDE.md">历史记录</a> 不应启动 Agent、创建页面或恢复卸载标签。</li>
+</ul>
+<h3>读通道</h3>
+<div class="scroller"><table>
+<thead>
+<tr>
+<th>通道</th>
+<th>请求与返回</th>
+<th>要求</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>原会话 SSE 新增 <code>browser_activity</code></td>
+<td>复用 useAgentSession 的订阅，只发安全状态。卡片不另连 <a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/app/api/agent/%5Bid%5D/events/route.ts#L20">events 路由</a>，避免浏览历史时拉起会话。<code>GET /api/agent/{id}/browser-preview</code> 取当前快照，无活动返回 204。</td>
+<td>SSE 断开立即停取图。首次加载、重连、恢复可见性时重新核对。低频状态心跳可发现漏掉的终止事件。</td>
+</tr>
+<tr>
+<td>桌面 <code>browser.previewFrame</code></td>
+<td>受限 preload IPC 接受 <code>runId, bindingId, epoch, size</code>。主进程查自己的绑定，返回 FrameProof 与单份二进制 JPEG。</td>
+<td>主进程校验可信窗口、主 frame、来源、任务绑定及控制权。桌面授权随服务端生命周期撤回，桥断即失效。</td>
+</tr>
+<tr>
+<td>Playwright <code>GET /api/agent/{id}/browser-preview/frame</code></td>
+<td>请求头传预期 runId、bindingId、epoch。尺寸枚举 <code>card / expanded</code>。返回 <code>image/jpeg</code>，响应头携带 FrameProof，<code>Cache-Control: private, no-store</code>。</td>
+<td>不给客户端 Page 句柄。对当前绑定先检查、捕获、再检查。不能把无参数的 UI 截图接口作为降级路径。</td>
+</tr>
+<tr>
+<td>失败语义</td>
+<td>204 无新画面，403 不可展示，404 目标不存在，409 身份过期，429 限频，503 临时不可用。IPC 返回同义枚举。</td>
+<td>403、404、409 立即清图，409 只重取状态。429 按建议时间退避。临时错误最多短暂保留同代安全帧并标明时间，连续三次失败改文字，下一次活动再尝试。</td>
+</tr>
+</tbody></table></div>
+<p><strong>验帧顺序。</strong> 请求前固定订阅代次、运行任务、绑定、epoch 和目标实例 → 捕获后在生产端复核 → 解码后、显示前在客户端再复核可见性、保护状态与 <code>seq &gt; lastSeq</code> → 同代才替换。切换时移除旧图并释放 Blob URL 或 ImageBitmap。进行中的原生捕获即使不能取消也必须弃用其结果。每次重新订阅先校验状态，避免旧 promise 在新会话里完成。</p>
+<p><strong>历史恢复。</strong> 在第一方工具已有结果的 <code>details</code> 中只补版本与安全动作枚举等最小标记，新增字段不含帧、主机名、临时授权和完整链接。原工具结果已有的 url 等字段保持原语义。<a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/lib/read-runtime/history-payload.mjs#L87">延迟加载投影</a> 在裁剪超大结果时优先保留安全标记。读历史按当前分支已完成的工具结果重算步骤和错误。普通历史与复制、分叉可有文字摘要，但只有实时注册表有权启用取帧。缺失来源标记的旧会话维持原工具行。任务异常中止且缺结果时标「未完成」，不凭猜测补成功记录。</p>
+<h2 id="s6"><span class="idx">06</span>接管和交还</h2>
+<h3>三条路径分开处理</h3>
+<div class="scroller"><table>
+<thead>
+<tr>
+<th>谁发起</th>
+<th>控制权变化</th>
+<th>完成条件</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>用户点「放大」</td>
+<td>不变，只读查看器没有网页输入通道</td>
+<td>关闭大图后恢复卡片。不能带来页面重新加载或额外工具调用。</td>
+</tr>
+<tr>
+<td>AI 调用 <code>wait_for_user</code></td>
+<td>保留现有登录恢复和人工确认。进入恢复前就撤销预览。Windows 内置模式在需要人工时显示本会话原页。后台与 Web 无法静默恢复时直接报告无法接管，不进入 15 分钟等待。</td>
+<td>等待器观察到可以复核的状态后，按现有流程读取新快照。最长 15 分钟，取消、超时、停止均终止该等待。</td>
+</tr>
+<tr>
+<td>用户点「接管」</td>
+<td>新增桌面专用控制权切换，先拦截 AI 浏览器操作，再启用人工输入。</td>
+<td>用户明确「交还给 AI」并通过重新观察，或停止任务。关闭大图、侧栏、换会话都不算交还。</td>
+</tr>
+</tbody></table></div>
+<h3>主动接管的完整时序</h3>
+<ol>
+<li><strong>申请。</strong> 仅受信桌面主窗口可发起。卡片和大图调用同一条新命令 <code>requestControl</code>，带本轮身份、目标、预期 epoch 和唯一 requestId。主进程校验当前实际操作页，立即进入 <code>draining</code>。新操作先被挡住，界面显示「正在暂停浏览器」，网页仍不可编辑。主进程与 Next 在现有进程桥上新增主动通知和回执，同步控制状态，避免把接管提交给模型。</li>
+<li><strong>等当前操作收尾。</strong> 服务端对本会话的第一方浏览器工具关闸，涵盖抓取、读 DOM、输入、导航、评估脚本、上传、自动填充及模式回退。主进程在实际分发前再检查一次，阻止排队中的旧命令。已经发出的点击或提交不保证可撤销，等待其返回，提示「上一操作可能已生效」。3 秒未就绪继续显示等待并允许取消申请。取消时仅在双方确认仍由 AI 控制后恢复原调度。10 秒仍不能确认静止则不给人工控制，提示停止任务或重新核对。不能用超时假装交接成功。</li>
+<li><strong>授予。</strong> 两端均确认没有在途自动操作，目标未变且原生视图可显示，才签发单一控制凭据 <code>leaseId</code>。它绑定窗口、会话、任务、浏览器和标签实例。先清帧、释放按键和鼠标按下状态、撤销旧元素引用，再显示同一标签并聚焦。页头固定显示「由你操作」「交还给 AI」「停止任务」。另一窗口只能查看状态。若目标在申请中跳转、关闭、切后端或被替换，本次申请失败并要求重新定位。</li>
+<li><strong>由你操作。</strong> 原生网页接收输入，自动化暂停，不采集预览，不向模型推送人工期间屏幕或键入内容。任务调度器在下一个工具或模型调用边界等待，已经发起的模型请求可结束，但新网页动作不执行。交接等待不计入模型流停滞时间。其它会话照常工作。此能力只保证 Piora 浏览器控制器的互斥，无法撤回外部网站已收到的请求。</li>
+<li><strong>交还。</strong> <code>returnControl(leaseId, requestId)</code> 先在主进程撤销人工访问，处于 <code>rechecking</code> 时仅允许必要只读观察。用户在同一标签内正常跳转时保留人工控制，但让旧文档和旧引用失效。交还重新核对最终标签、域名、保护状态及权限，生成新的页面快照。屏蔽未清除的凭据区域，不能安全核实时留在等待或引导原有登录流程。</li>
+<li><strong>恢复。</strong> 未执行的旧工具调用以“页面已由用户更改，请重新检查”结束，丢弃旧坐标、选择器与待提交动作。将新观察交还当前任务做下一步判断。需要确认的动作仍需单独确认。若用户已完成操作，只报告已验证的结果。网页读回不明时先说明不确定性，不自动重放。</li>
+</ol>
+<p><strong>输入隔离要落在原生层。</strong> 现有 <a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/desktop/src/browser-manager.ts#L653">鼠标与键盘监听</a> 用于记录用户参与等待，不能证明已有控制权互斥。右栏展示 AI 控制的目标时，优先用只读画面替代可输入的原生视图，或在原生宿主层隔离真实用户输入，同时保持自动化可运行。不要依靠 React 遮罩覆盖原生 WebContentsView。导航、快捷键、粘贴、拖放、弹窗、文件选择和历史前进后退均需测试。未解决遮挡或输入穿透前，只上线只读放大。</p>
+<p><strong>并发和退出。</strong> 每个任务最多一份人工控制凭据，同一 requestId 重发返回原结果。另一个窗口、旧凭据或旧版本返回冲突。人工期间只认目标标签，不跟随用户临时切到的其他页。收起侧栏保留「由你操作 · 返回网页」，任务仍等待。窗口刷新须重新核对主进程持有者，不能凭本地状态恢复。窗口销毁、服务断开、任务停止、目标关闭或人工 15 分钟超时，撤销授权并停止这轮自动浏览，绝不超时自动交还。失联时主进程保持禁止自动输入，直至核对完成或任务结束。遇到已有登录、确认等待时合并到原交接入口，禁止两套互斥状态同时成立。</p>
+<h3>开发时需要特别处理的反例</h3>
+<ul>
+<li>AI 在 A 页检查结果，此时用户切到自己的 B 页。预览仍指向 A，点放大不改变 B。若 A 已关，直接显示失效，绝不能拍 B。</li>
+<li>AI 点击「提交」后一瞬间用户接管。若在途请求已到站点，接管只能阻止下一次操作。交还要查看订单号或成功状态，不能根据按钮仍可点击就再次提交。</li>
+<li>网页跳转登录时截图刚解码完。保护信号使旧代失效，前端立即卸下旧图。恢复后先确认目标和保护状态，新帧到达前保持空白。</li>
+<li>本轮先浏览再写文件，下一轮又访问同一网址。两张卡分别只有各自的步骤，前一轮不得重新变成直播。</li>
+</ul>
+<h2 id="s7"><span class="idx">07</span>隐私与权限边界</h2>
+<p><strong>默认不保存预览画面。</strong> 这是针对新增 UI 帧的规则。模型主动调用的原有截图工具、会话记录和浏览器自身历史分别沿用原语义，不能据此对整个产品承诺“任何截图都不会落盘”。</p>
+<div class="scroller"><table>
+<thead>
+<tr>
+<th>风险</th>
+<th>设计约束</th>
+<th>验证手段</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>登录、验证码、支付、凭据库自动填充</td>
+<td>桌面复用 <a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/desktop/src/browser-manager.ts#L1182">requireLiveTab</a> 与读取前后校验。Playwright 复用 privatePages 和 recovering。再加登录挑战、密码框、敏感交易页与人工等待信号。未知状态默认停图。</td>
+<td>让保护状态在采样前、采样中、解码中变化，检查请求、可见 DOM、内存引用和日志。</td>
+</tr>
+<tr>
+<td>页面上存在手机号、内部工单、邮件等普通隐私信息</td>
+<td>单靠 DOM 识别无法覆盖 Canvas、图片或跨域内容。默认关闭，开启后只在当前可见私聊显示，可在本轮折叠预览。投屏时可用纯文字模式。站点级禁止预览可追加。</td>
+<td>不声称自动识别所有敏感像素。用含合成隐私标记的站点验证开关、隐藏和导出。</td>
+</tr>
+<tr>
+<td>进程或页面冒用身份</td>
+<td>沿用 <a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/lib/http/guard-app-request.ts#L11">应用请求守卫</a> 与 <a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/desktop/src/main.ts#L1207">主窗口校验</a>。仅凭 sessionId、工具名字或提示词不能取帧。远程 Web 缺身份或会话可见性证明时拒绝。</td>
+<td>伪造同名工具、过期绑定、跨会话、普通网页 frame、手工浏览器及副窗口均不能获得像素或控制权。遵循 <a target="_blank" rel="noopener noreferrer" href="https://www.electronjs.org/docs/latest/tutorial/security#17-validate-the-sender-of-all-ipc-messages">Electron IPC 建议</a>。</td>
+</tr>
+<tr>
+<td>旧接口绕过保护</td>
+<td>新旧读取入口共享同一隐私判定。现有带 sessionId 的状态及截图 GET 同步拦截人工控制和敏感页，检查标签列表中其它页的地址。独立 UI 路由保持隔离。</td>
+<td>直接测试原有 GET，保护期无截图、敏感标题或地址。保留带 sessionId 的写入拒绝断言。</td>
+</tr>
+<tr>
+<td>网页伪装成应用或诱导点击</td>
+<td>主机名取自受信运行时解析，禁用用户名、路径、查询串、锚点、任意 HTML 和远程 favicon 请求。应用操作条与网页有清晰留白。AI 仍按原工具权限执行。</td>
+<td>用长域名、双向控制符和“点击允许”诱导页检查。点击截图只会放大。</td>
+</tr>
+<tr>
+<td>泄漏到存储或运维数据</td>
+<td>帧仅在短期内存，禁入 JSONL、会话索引、SSE 日志、模型请求、剪贴板、导出和遥测。错误用枚举，日志不含网址、标题或帧数据。</td>
+<td>以独特合成文本和图片做标记，核对新增写入、重连响应、复制、备份和导出。</td>
+</tr>
+</tbody></table></div>
+<p><strong>可选回看。</strong> 如后续需要接近 ChatGPT 的浏览器回放，建议先提供“本轮临时回看”并显式开启。只在完成一次安全导航或关键步骤后采一张，最多 8 张或 2 MiB，先到为准。标注「当时画面」和相对时间，可前后切换，不可点击网页。遇到隐私状态、离开会话、删除或重启即清空。跨重启持久化须另行设计存储权限、过期、删除、备份与导出规则。首版不承诺录像或回看。</p>
+<h2 id="s8"><span class="idx">08</span>取帧开销和性能预算</h2>
+<h3>本机做过的对照实验</h3>
+<p>在同一个离线静态网页上，用 Edge 无头浏览器截取 1280 × 800 的中文列表、色块和 SVG 折线图。每种格式预热 5 次，交替先后顺序各取 25 帧。等待字体加载，不含外网请求。下表取每帧从调用到 Node 收到 Buffer 的耗时，P95 为升序第 24 个样本。</p>
+<div class="scroller numeric"><table>
+<thead>
+<tr>
+<th>格式</th>
+<th align="right">单帧字节中位数</th>
+<th align="right">耗时中位数</th>
+<th align="right">耗时 P95</th>
+<th align="right">每秒 2 帧的净图像量</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>PNG</td>
+<td align="right">71,827 B</td>
+<td align="right">51.528 ms</td>
+<td align="right">70.375 ms</td>
+<td align="right">140.3 KiB/s</td>
+</tr>
+<tr>
+<td>JPEG，质量 65</td>
+<td align="right">54,140 B</td>
+<td align="right">35.601 ms</td>
+<td align="right">50.531 ms</td>
+<td align="right">105.7 KiB/s</td>
+</tr>
+</tbody></table></div>
+<p>这张页面的 JPEG 每帧少 24.62%。按每秒两帧持续 10 分钟估算，这种 JPEG 将传送约 62 MiB。相同画面应跳过传输。首选操作触发的 JPEG，文字密集的大图可提高质量。不能把这组数当成 Electron、动态页面、渲染延迟或整机 CPU 测量。未测试模型速度及真实站点。</p>
+<p>复测环境为 Windows 10.0.26300 x64、i7-10700、Edge 159.0.4402.72、Node 24.5.0、Playwright Core 1.66.0。独立 context、DPR 1、<code>scale: &quot;css&quot;</code>、仅视口。夹具使用静态页与禁用动画选项。生产预览保留页面动画与光标行为，避免禁用动画改变网页进度。参见 <a target="_blank" rel="noopener noreferrer" href="https://playwright.dev/docs/api/class-page#page-screenshot">Playwright 截图说明</a>。同次实验的原始数据和可重复脚本附在 HTML 阅读版第 08 节。</p>
+<details><summary>查看 25 组原始样本</summary><pre><code>轮次,PNG 字节,PNG 毫秒,JPEG 字节,JPEG 毫秒
+1, 71827, 46.09, 54140, 36.623
+2, 71827, 66.32, 54140, 50.544
+3, 71827, 53.886, 54140, 30.287
+4, 71827, 60.586, 54140, 47.557
+5, 71827, 48.113, 54140, 32.985
+6, 71827, 54.43, 54140, 30.203
+7, 71827, 45.795, 54140, 39.799
+8, 71827, 48.144, 54140, 28.961
+9, 71827, 52.898, 54140, 40.359
+10, 71827, 70.375, 54140, 50.531
+11, 71827, 65.935, 54140, 49.289
+12, 71827, 44.394, 54140, 44.958
+13, 71827, 53.487, 54140, 35.601
+14, 71827, 47.647, 54140, 31.485
+15, 71827, 48.297, 54140, 31.217
+16, 71827, 45.788, 54140, 32.168
+17, 71827, 58.86, 54140, 35.951
+18, 71827, 42.543, 54140, 28.116
+19, 71827, 31.965, 54140, 18.973
+20, 71827, 39.291, 54140, 43.346
+21, 71827, 55.544, 54140, 41.038
+22, 71827, 47.136, 54140, 27.969
+23, 71827, 51.528, 54140, 35.026
+24, 71827, 79.556, 54140, 29.982
+25, 71827, 65.087, 54140, 44.789</code></pre></details><details><summary>复现实验的脚本和合成页</summary><p>在安装了 playwright-core 的独立测试目录中保存为 <code>probe.cjs</code>。默认使用 Windows 系统 Edge，可通过 PROBE_EDGE 指定路径。运行 <code>node probe.cjs</code>，脚本会在同目录写入夹具、两张样本及 report.json。请使用空目录，以免覆盖同名文件。</p><pre><code>'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const { performance } = require('node:perf_hooks');
+const dir = __dirname;
+for (const name of ['TMP','TMPDIR','TEMP']) process.env[name] = dir;
+const pw = process.env.PROBE_PLAYWRIGHT || 'playwright-core';
+const { chromium } = require(pw);
+const exe = process.env.PROBE_EDGE || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const write = (file, data) =&gt; fs.writeFileSync(path.join(dir, file), data);
+const html = `&lt;!doctype html&gt;&lt;html lang="zh-CN"&gt;&lt;meta charset="utf-8"&gt;
+&lt;meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"&gt;
+&lt;style&gt;
+*{box-sizing:border-box}body{margin:0;background:#eef3f5;color:#122a3b;font:16px/1.5 'Microsoft YaHei',sans-serif}header{padding:22px 78px;background:#102e3e;color:white;letter-spacing:.05em}
+main{max-width:1124px;margin:32px auto}h1{font-size:30px;margin:0 0 22px}section{display:grid;grid-template-columns:1.7fr 1fr;gap:28px}
+article{background:white;border:1px solid #d1e2e8;border-radius:18px;padding:25px}h2{margin:0 0 14px;font-size:19px}
+ul{list-style:none;margin:0;padding:0}li{display:flex;align-items:center;gap:14px;padding:14px 0;border-top:1px solid #e2e9ec}
+i{width:12px;height:12px;border-radius:5px}small{margin-left:auto;color:#566b79;font-variant-numeric:tabular-nums}svg{width:100%;height:auto;margin:15px 0}
+b{font-size:34px}p{color:#496874;margin-top:4px}div{display:flex;gap:12px}aside{flex:1;border-radius:12px;background:#e1f1e8;padding:14px}
+&lt;/style&gt;&lt;header&gt;城市观察　 /　城市绿地　　开放数据　　研究资料　　关于项目&lt;/header&gt;
+&lt;main&gt;&lt;h1&gt;本周公园步道客流观察&lt;/h1&gt;&lt;section&gt;&lt;article&gt;&lt;h2&gt;每日步行人数&lt;/h2&gt;&lt;b&gt;12,380&lt;/b&gt;&lt;p&gt;本周累计 • 仅供演示&lt;/p&gt;
+&lt;svg viewBox="0 0 600 225" xmlns="http://www.w3.org/2000/svg"&gt;
+&lt;defs&gt;&lt;linearGradient id="f" x1="0" x2="0" y1="0" y2="1"&gt;&lt;stop stop-color="#72d4b4"/&gt;&lt;stop offset="1" stop-color="#eefaf6"/&gt;&lt;/linearGradient&gt;&lt;/defs&gt;
+&lt;path stroke="#d1e1ea" d="M0 10h600M0 60h600M0 110h600M0 160h600M0 210h600"/&gt;
+&lt;path fill="url(#f)" d="M0 149L100 89L200 106L300 58L400 95L500 31L600 18V210H0Z"/&gt;
+&lt;path stroke="#0b715e" stroke-width="5" fill="none" d="M0 149L100 89L200 106L300 58L400 95L500 31L600 18"/&gt;
+&lt;path stroke="#d57e49" stroke-width="4" fill="none" d="M0 162L100 145L200 170L300 120L400 132L500 89L600 96"/&gt;
+&lt;/svg&gt;&lt;div&gt;&lt;aside&gt;工作日&lt;br&gt;&lt;b&gt;7,860&lt;/b&gt;&lt;/aside&gt;&lt;aside style="background:#faeddc"&gt;周末&lt;br&gt;&lt;b&gt;4,520&lt;/b&gt;&lt;/aside&gt;&lt;/div&gt;
+&lt;/article&gt;&lt;article&gt;&lt;h2&gt;热门步道排名&lt;/h2&gt;&lt;ul&gt;${['湖畔南岸','山顶观景台','森林漫步线','城市花园','滨江绿道','老街入口','东湖栈道','西湾森林公园','河口湿地'].map((title,i)=&gt;`&lt;li&gt;&lt;i style="background:hsl(${i*40} 55% 55%)"&gt;&lt;/i&gt;${i+1}. ${title}&lt;small&gt;${1960-i*140} 人次&lt;/small&gt;&lt;/li&gt;`).join('')}&lt;/ul&gt;&lt;/article&gt;&lt;/section&gt;&lt;/main&gt;&lt;/html&gt;`;
+function stats(values) {
+  const a = values.slice().sort((x,y)=&gt;x-y);
+  return { median: a[Math.floor(a.length/2)], p95: a[Math.ceil(a.length*.95)-1], min: a[0], max: a.at(-1) };
+}
+async function main() {
+  write('fixture.html',html);
+  const browser = await chromium.launch({ executablePath: exe, headless: true,
+    args:['--disable-background-networking','--disable-component-update','--no-first-run','--disable-sync','--disable-default-apps','--disable-extensions','--disable-crash-reporter','--disable-breakpad','--host-resolver-rules=MAP * ~NOTFOUND'] });
+  try {
+    const viewport = {width:1280,height:800};
+    const context = await browser.newContext({viewport, deviceScaleFactor:1, offline:true, serviceWorkers:'block',locale:'zh-CN'});
+    let requestCount = 0;
+    await context.route('**/*',route=&gt;{requestCount++;return route.abort();});
+    const page=await context.newPage();
+    await page.setContent(html);
+    await page.evaluate(async()=&gt;{await document.fonts.ready;await new Promise(r=&gt;requestAnimationFrame(()=&gt;requestAnimationFrame(r)));});
+    const probes = { png:{type:'png'}, jpeg65:{type:'jpeg',quality:65} };
+    const rows=[];
+    for (let i=-5;i&lt;25;i++) {
+      for (const format of (i%2===0?['png','jpeg65']:['jpeg65','png'])) {
+        const options = {...probes[format], scale:'css', animations:'disabled', fullPage:false};
+        const start=performance.now();
+        const buffer=await page.screenshot(options);
+        const ms=Number((performance.now()-start).toFixed(3));
+        if (i===0) write(format==='png'?'frame.png':'frame-q65.jpg',buffer);
+        if (i&gt;=0) rows.push({round:i+1,format,ms,bytes:buffer.byteLength});
+      }
+    }
+    const summary={};
+    for (const format of Object.keys(probes)) {
+      const samples=rows.filter(r=&gt;r.format===format);
+      summary[format]={count:samples.length,ms:stats(samples.map(r=&gt;r.ms)),bytes:stats(samples.map(r=&gt;r.bytes))};
+    }
+    const metadata={timestamp:new Date().toISOString(),edge:browser.version(),node:process.version,playwright:require(path.join(pw,'package.json')).version,os:[os.type(),os.release(),os.arch()].join(' '),cpu:os.cpus()[0].model,logicalCores:os.cpus().length,viewport,dpr:await page.evaluate(()=&gt;devicePixelRatio),requestCount};
+    const protocol='Synthetic static local Chinese dashboard via setContent. Offline headless Edge. Waited for fonts and two animation frames. Five warmup pairs, then 25 pairs with alternating order. PNG and JPEG q65 both scale css, fullPage false, animations disabled. Timed page.screenshot() through Node buffer receipt, excluding file writes, network, renderer paint and user interaction. Median and nearest-rank p95.';
+    write('report.json',JSON.stringify({metadata,protocol,summary,rows},null,2));
+    console.log(JSON.stringify({metadata,protocol,summary},null,2));
+    await context.close();
+  } finally { await browser.close(); }
+}
+main().catch(error=&gt;{console.error(error);process.exitCode=1;});
+</code></pre></details><h3>建议起始值，均待端到端验证</h3>
+<ul>
+<li><strong>桌面取帧。</strong> 现有网页视口使用 <code>capturePage(undefined, { stayHidden: true, stayAwake: false })</code>。不调用工具截图的准备链，不唤醒已卸载页。缩小后编码。相关语义见 <a target="_blank" rel="noopener noreferrer" href="https://www.electronjs.org/docs/latest/api/web-contents#contentscapturepagerect-opts">Electron webContents</a>。</li>
+<li><strong>触发条件。</strong> 页面就绪、导航完成、切页、滚动或点击后标记待更新，120 ms 合并短促动作。活动小窗最高 2 帧/秒，大图最高 4 帧/秒，有变化才发。空闲 3 秒后停止连续采样。小窗目标宽度上限 800 px，JPEG 质量 65，大图上限 1440 px，质量 82，不放大源图。Playwright 先输出 CSS 像素视口，如需缩小只处理结果图片，不能调整实际网页 viewport。</li>
+<li><strong>压力控制。</strong> 同一标签最多一次实际捕获，慢请求合并为最新需求，不堆积队列。大图优先，小窗与工作流共享。按任务限速，进程初始最多两个并发采集。小图目标 ≤ 96 KiB，大图 ≤ 320 KiB。超预算先降频、再缩图，仍失败改文字。对比同代内容摘要，画面相同返回无变化。取帧失败不触发模型重试。</li>
+<li><strong>暂停条件。</strong> 文档隐藏、卡片出屏、会话不活跃、切换工作流且未选择活动节点、打开设置、折叠、敏感页、用户接管或任务停止。可见性来自外层容器、页面和 IntersectionObserver 三方，不能只等组件卸载。恢复时先拉安全状态，再取新图。</li>
+<li><strong>首轮验收目标。</strong> 同机本地夹具，页面可安全截图至首帧可见 P95 ≤ 1 秒，可见窗口操作稳定至相应画面 P95 ≤ 900 ms。不可见后 1 秒内新增截图请求为零，切换任务或保护状态后旧图显示次数为零，新增模型输入图像为零。对照预览开关各跑 30 轮，记录浏览操作 P95 增幅，目标 ≤ 10%。连续切换 100 次后查计时器、帧引用和堆内存。未达标先降低刷新频率。</li>
+</ul>
+<h2 id="s9"><span class="idx">09</span>交付顺序与验收</h2>
+<h3>分批交付</h3>
+<div class="scroller"><table>
+<thead>
+<tr>
+<th>批次</th>
+<th>用户可用能力</th>
+<th>放行条件</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>A　只读链路</td>
+<td>Windows 内置浏览器在聊天里显示一张更新的小窗，可看大图、折叠、查步骤。已有人工等待照常生效。</td>
+<td>原生屏外捕获、敏感页遮挡、旧帧隔离、无被动打开或导航、性能对照完成。</td>
+</tr>
+<tr>
+<td>B　主动接管</td>
+<td>在卡片或大图接管同一标签，交还后自动重新检查。这是 Windows 完整版本的交付点。</td>
+<td>两端互斥、暂停期间无新动作、失联保护、无重复提交。只有能力握手成功才显示接管按钮。</td>
+</tr>
+<tr>
+<td>C　扩展覆盖</td>
+<td>桌面后台和 Web 的只读小窗、大图，工作流活动节点共用同一预览。</td>
+<td>不能打开独立 UI 页，远程认证和旧接口保护通过，同屏只有一个采集源。</td>
+</tr>
+<tr>
+<td>D　可选回看</td>
+<td>由用户开启的本轮关键帧回顾</td>
+<td>验证数据清理和用户可控性后另行决定是否上线。</td>
+</tr>
+</tbody></table></div>
+<h3>关键验收用例</h3>
+<div class="scroller"><table>
+<thead>
+<tr>
+<th>编号</th>
+<th>操作</th>
+<th>必须观察到的结果</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>01</td>
+<td>一轮打开网页、滚动三次、切页、输出回答</td>
+<td>一张卡，画面跟随当前页，工具详情各一次。下一轮开始后旧卡没有任何截图请求。</td>
+</tr>
+<tr>
+<td>02</td>
+<td>用户在读前文，AI 开网页，随后切画布、看旧节点、回到聊天</td>
+<td>不抢焦点、不自动打开侧栏、不改变阅读位置。旧节点无实时图，同一时刻只有一个画面消费者。</td>
+</tr>
+<tr>
+<td>03</td>
+<td>A、B 会话打开颜色和编号不同的页面，延迟 A 的响应后切到 B</td>
+<td>A 的响应即便最后解码也不上屏。同会话换页、同地址重载、临时借用标签和模式切换重复验证。</td>
+</tr>
+<tr>
+<td>04</td>
+<td>看大图，按 Esc，折叠和展开</td>
+<td>大图和卡片指向同一页。网页访问次数、滚动位置、表单状态、任务控制权不改变。关闭后键盘焦点回原入口，首个 Esc 没有触发停止。</td>
+</tr>
+<tr>
+<td>05</td>
+<td>登录、自动填充、验证码、确认、取消，包含嵌套页面与保护中途切换</td>
+<td>聊天、画布、旧截图接口均无受保护画面。登录静默，确认仍需原网页操作，取消无自动继续。</td>
+</tr>
+<tr>
+<td>06</td>
+<td>主动接管时已有点击在途，另一窗口也申请</td>
+<td>静止前不能人工输入，只授予一个窗口。交还后读取新快照，站点提交计数最多一次。</td>
+</tr>
+<tr>
+<td>07</td>
+<td>人工期间关闭侧栏、断线、关闭网页、停止、超时，随后收到旧交还消息</td>
+<td>收起侧栏仍可找回人工页。失联或旧请求不能激活 AI，任务结束后无可用旧控制权。</td>
+</tr>
+<tr>
+<td>08</td>
+<td>Web、后台和旧版桌面混合，伪造工具名、关联 ID、页面脚本调用</td>
+<td>无错误页、无越权像素、无模拟接管。无浏览器时查看历史不能创建页面或 Agent。</td>
+</tr>
+<tr>
+<td>09</td>
+<td>SSE 重连、压缩、回退、错误、分叉、分页、历史搜索、复制与导出</td>
+<td>仅当前有效任务续接，历史锚点稳定，新增预览图不进入持久记录。失败仍能定位原调用。</td>
+</tr>
+<tr>
+<td>10</td>
+<td>中英文、浅深色、375 px、键盘、减少动画、系统缩放 125% 与 150%</td>
+<td>状态可读，长主机名不挤掉控制，弹层与原生视图不重叠，停止始终可达。</td>
+</tr>
+</tbody></table></div>
+<h3>工程验证计划</h3>
+<ul>
+<li>单元测试扩展 <a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/lib/agent-browser-view.test.mjs">只读截图</a>、<a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/lib/browser-agent-control.test.mjs">控制器</a>、<a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/lib/browser-user-wait.test.mjs">人工等待</a>、<a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/lib/chat-history-projection.test.mjs">历史投影</a>。新增乱序、同页合并、保护竞态、交接失败与清理的状态测试。</li>
+<li>组件测试扩展 <a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/components/CompactProcess.browser.test.mjs">过程折叠</a>、<a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/components/workflow/turn-flow.test.mjs">工作流</a> 及 <a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/lib/browser-mode-browser.test.mjs#L211">面板隔离</a>。新的接管状态必须有真实授权，旧的 <code>paused</code> 字段仍不得触发控制界面。保留已存在的登录零额外按钮、手动标签隔离和切换后无取帧断言。</li>
+<li>按 <a target="_blank" rel="noopener noreferrer" href="https://github.com/kexijiang/Piora/blob/e53315dc9d78e886de4bde9416a1b786cf43226c/docs/desktop-automated-testing.md">桌面自测说明</a> 新增 <code>browser-activity-card</code> 场景。合成站点提供可辨识页码、延迟导航、测试口令和提交计数器。通过 UI 触发发消息、放大、接管、改筛选、交还和停止。只读检查用于核验。再跑已有 <code>browser-login</code>、<code>browser-upload</code> 和会话导航场景。原生画面要单独取证，不能仅凭聊天 DOM 截图验收。</li>
+<li>分别记录真实 Electron、模拟模型、Playwright、发布安装包和真实站点的覆盖情况。本地已用模拟模型和站点验证 Electron 预览与接管，并在无头 Edge 中验证只读取图。发布包和真实第三方站点仍需另行验收。</li>
+</ul>
+<h3>上线和回退</h3>
+<p><strong>预览与主动接管共用实验室开关，默认关闭。</strong> 先在 Windows 内置模式小范围启用。只收集首帧耗时、P95、字节数、丢帧类别、控制权切换结果及失败枚举，不上传域名、页面、会话文本或截图。出现串页、敏感帧或双重输入，立即关闭相关能力。回退时清理订阅、缓存与授权。正在人工控制的任务停在安全状态，必须由用户明确结束或重新核对，不能因关闭开关自动续跑。</p>
+<p><strong>评审建议。</strong> 优先批准 A 和 B，验收以一次真实的「看清页面 → 自己改选项 → 交还后 AI 读到新结果」为准。后台远程控制和长期回放独立评估，避免把额外的数据留存与远程输入权限带进第一版。</p>
+</article><footer>Piora　/　浏览器预览与接管设计稿　 ·　 示意使用本地合成数据，未连接真实浏览器或模型。</footer></main></div>
+<script>const by=id=>document.getElementById(id)
+let mode='live', panel='', folded=false, late=false, showSteps=false, browsing=0, timer
+const selectors=[...document.querySelectorAll('[data-mode]')]
+function drawPage(root,editable){
+ const content=by('site').content.cloneNode(true)
+ const t=content.querySelector('.time')
+ const label=late?'15:00 以后':'全部下午'
+ if(editable){
+  const b=document.createElement('button')
+  b.textContent=label+' ⇄'
+  b.setAttribute('aria-label','修改时间筛选，当前为'+label)
+  b.onclick=()=>{late=!late; paint(); by('large').querySelector('button').focus()}
+  t.append(b)
+ }else t.textContent=label+' ⌄'
+ content.querySelector('.first').hidden=late
+ if(browsing===1&&!late){content.querySelector('.filters b').textContent='花器拉坯 · 课程详情';content.querySelector('.first').hidden=true;if(!editable)content.querySelector('.time').textContent='周六下午'}
+ root.replaceChildren(content)
+}
+function paint(){
+ const auth=mode==='auth',done=mode==='done',bg=mode==='bg',human=panel==='human',active=panel==='waiting',checking=panel==='check'
+ const side=!!panel||auth
+ by('sandbox').classList.toggle('split',side)
+ by('viewer').hidden=!side
+ by('box').hidden=auth
+ by('mini').hidden=side||done||folded
+ by('grab').hidden=done||bg||side
+ by('fold').hidden=done||side
+ by('notice').hidden=!side||auth
+ by('notice').textContent=human?'由你操作 · 聊天画面已隐藏':checking?'正在核对新的筛选条件':active?'等待上一步操作结束':'正在大图中查看'
+ by('dot').hidden=done
+ by('phase').textContent=done?'浏览结束':human?'已交给你操作':checking?'正在重新读取网页':active?'正在暂停浏览器':browsing===1?'正在查看花器课程':'正在查看周六场次'
+ by('host').textContent=done?'5 次操作 · 仅保留步骤':bg?'taotu.example · 只读':human?'AI 已暂停':checking?'正在复核':active?'等待确认':'taotu.example · AI 操作中'
+ by('control').hidden=auth||bg||active||checking
+ by('control').textContent=human?'交还给 AI':'接管'
+ by('leave').textContent=human?'停止任务':'关闭'
+ by('leave').hidden=auth||active||checking
+ by('owner').textContent=auth?'右侧浏览器 · 请在网页中登录':human?'由你操作':active?'正在申请控制权':checking?'AI 正在核对页面':'只读大图 · AI 操作中'
+ by('panelhint').textContent=auth?'真实登录在原网页完成。此处不收集账号或密码。':human?'点时间筛选切换到「15:00 以后」，再交还给 AI。':active?'原操作仍在收尾，暂时不能操作。':checking?'旧页面定位已失效，正在获取新快照。':'当前只能查看。按 Esc 可关闭大图。'
+ by('fold').setAttribute('aria-expanded',String(!folded))
+ by('fold').setAttribute('aria-label',folded?'展开预览':'收起预览')
+ by('fold').firstElementChild.style.transform=folded?'rotate(180deg)':''
+ by('seeSteps').hidden=!done
+ by('seeSteps').textContent=showSteps?'收起步骤':'查看步骤'
+ by('seeSteps').setAttribute('aria-expanded',String(showSteps))
+ by('steps').hidden=!done||!showSteps
+ by('steps').replaceChildren(...['打开课程列表','查看周六场次','读取课程时间',late?'核对你修改的筛选条件':'查看剩余席位','复核可选场次'].map(s=>{let li=document.createElement('li');li.textContent=s;return li}))
+ by('answer').hidden=!done&&!auth
+ by('answer').textContent=auth?'浏览器已在右侧打开。':late?'按你改的时间，周六 15:00 后还有 16:00 的花器拉坯，余 2 位。没有预约。':'周六下午，14:00 的陶杯手捏余 3 位，16:00 的花器拉坯余 2 位。没有预约。'
+ if(!by('mini').hidden)drawPage(by('thumb'),false);else by('thumb').replaceChildren()
+ by('large').replaceChildren()
+ if(auth){
+  by('large').innerHTML='<div class="guard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V6a4 4 0 118 0v4m-4 4v3"/></svg><b>taotu.example</b><small>登录界面已隐藏</small><button id="signed" class="tiny primary">模拟网页已登录</button></div>'
+  by('signed').onclick=()=>{reset('live');by('mini').focus()}
+ }else if(active||checking) by('large').innerHTML='<div class="guard">'+(checking?'正在读取当前结果…':'正在确认当前操作已停止…')+'</div>'
+ else if(side) drawPage(by('large'),human)
+ by('guide').textContent=auth?'登录时撤下聊天画面。网页就绪后由 AI 重新检查。':done?'浏览已结束。查看步骤不会重新连接真实网页。':human?'你在操作网页，AI 不会同时点击。':checking?'重新检查后才会继续。':active?'收到交接确认后才允许操作。':bg?'后台模式支持放大查看，不支持人工接管。':panel?'放大不会打断操作。接管才会暂停 AI。':folded?'预览已折叠，浏览任务仍在继续。':'点画面放大，或接管后修改时间筛选。'
+ by('advance').textContent=side||done?'重新演示 ↻':browsing?'模拟完成 →':'模拟下一步 →'
+ selectors.forEach(b=>b.setAttribute('aria-pressed',String(mode===b.dataset.mode)))
+}
+function reset(m){clearTimeout(timer);mode=m;panel='';folded=false;showSteps=false;late=false;browsing=0;paint()}
+function grab(){if(mode!=='live'||['waiting','check'].includes(panel))return
+ if(panel==='human'){
+  panel='check';paint();timer=setTimeout(()=>{mode='done';panel='';paint();by('seeSteps').focus()},850)
+ }else{
+  panel='waiting';paint();timer=setTimeout(()=>{panel='human';paint();by('large').querySelector('button').focus()},650)
+ }}
+function closeBig(){panel='';paint();by('mini').focus()}
+by('mini').onclick=()=>{panel='zoom';paint();by('leave').focus()}
+by('fold').onclick=()=>{folded=!folded;paint()}
+by('seeSteps').onclick=()=>{showSteps=!showSteps;paint()}
+by('control').onclick=by('grab').onclick=grab
+by('leave').onclick=()=>{if(panel==='human'){panel='';mode='done';paint();by('phase').textContent='浏览已停止';by('host').textContent='已撤销控制权';by('seeSteps').hidden=true;by('answer').hidden=true;by('guide').textContent='已停止任务，不会自动交还给 AI。';by('advance').focus()}else closeBig()}
+by('advance').onclick=()=>{if(panel||mode==='done'||mode==='auth')reset('live');else{browsing++;if(browsing===2)mode='done';paint()}}
+selectors.forEach(b=>b.onclick=()=>reset(b.dataset.mode))
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&panel==='zoom'){e.preventDefault();e.stopPropagation();closeBig()}})
+paint()
+by('print').onclick=()=>window.print()
+const toc=[...document.querySelectorAll('.toc a')]
+const headers=toc.map(a=>by(a.hash.slice(1)))
+function markSection(){
+ const i=headers.findLastIndex(h=>h.getBoundingClientRect().top<140)
+ const j=Math.max(i,0)
+ toc.forEach((a,n)=>{a.classList.toggle('on',j===n);if(n===j)a.setAttribute('aria-current','location');else a.removeAttribute('aria-current')})
+}
+markSection();document.addEventListener('scroll',markSection,{passive:true})
+document.querySelectorAll('table').forEach(t=>{let hs=[...t.querySelectorAll('th')];t.querySelectorAll('tr').forEach(tr=>[...tr.querySelectorAll('td')].forEach((td,i)=>td.dataset.field=hs[i].innerText))})
+</script>
+</body></html>

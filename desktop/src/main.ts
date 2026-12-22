@@ -1843,8 +1843,20 @@ function configureSession(runtimeSession: Session, origin: string, token: string
   runtimeSession.webRequest.onBeforeSendHeaders(
     { urls: ["http://127.0.0.1/*", "ws://127.0.0.1/*"] },
     (details, callback) => {
+      // Ignore renderer-supplied ownership claims, including alternate casing.
+      // The desktop token alone also authenticates other windows in this partition.
+      for (const key of Object.keys(details.requestHeaders)) {
+        if (key.toLowerCase() === "x-piora-browser-owner") delete details.requestHeaders[key];
+      }
       if (isDesktopApplicationTransportUrl(details.url, applicationUrl)) {
         details.requestHeaders[DESKTOP_TOKEN_HEADER] = token;
+        if (details.method === "POST" && isAllowedOrigin(details.url)
+          && /^\/api\/agent\/[^/]+\/browser-preview\/control$/.test(new URL(details.url).pathname)
+          && mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()
+          && details.webContentsId === mainWindow.webContents.id && details.frame
+          && details.frame === mainWindow.webContents.mainFrame && isAllowedOrigin(details.frame.url)) {
+          details.requestHeaders["X-Piora-Browser-Owner"] = token;
+        }
       }
       callback({ requestHeaders: details.requestHeaders });
     },

@@ -54,8 +54,9 @@ function useFlowNode({ box, active, sessionId, live, phase, queued }: NodeProps)
     const { toolName, input } = call;
     const subagent = isSubagentTool(toolName) ? describeSubagentToolCall(toolName, input, agent, t) : null;
     const command = isCommandToolName(toolName);
+    const browser = toolName === "browser";
     const summary = summarizeToolDisclosure(toolName, input, undefined, t, locale);
-    const icon: AliIconName = subagent ? "robot" : toolActivityIcons[toolActivityKind(toolName)];
+    const icon: AliIconName = browser ? "earth" : subagent ? "robot" : toolActivityIcons[toolActivityKind(toolName)];
     const title = subagent ? subagent.actionLabel ?? t("chat.flow.agent") : summary.title;
     const subject = subagent?.title ?? (command && typeof input?.command === "string" ? input.command : summary.subject ?? summary.detail);
     const state = queued && !agent && !result ? "pending" : toolStatus;
@@ -63,7 +64,7 @@ function useFlowNode({ box, active, sessionId, live, phase, queued }: NodeProps)
       : state === "pending" ? t("chat.flow.pending")
       : state === "timed_out" ? t("command.status.timedOut")
       : state === "warning" ? t("command.status.warning") : t(`subagent.${state}`);
-    const output = (agent?.status === "running" && (agent.currentActivity || agent.currentTool)) || agent?.error || agent?.result
+    const output = browser ? status : (agent?.status === "running" && (agent.currentActivity || agent.currentTool)) || agent?.error || agent?.result
       || preview(result) || (state === "completed" ? t(result?.content?.length || result?.deferredPayload ? "chat.flow.inChat" : "chat.flow.empty") : status);
     const durationMs = agent
       ? agent.endedAt === undefined ? undefined : agent.endedAt - (agent.attemptStartedAt ?? agent.startedAt)
@@ -111,7 +112,7 @@ export const FlowCard = memo(function FlowCard({ selected, onSelect, ...props }:
 
 export function FlowInspector({ onClose, ...props }: NodeProps & { onClose: () => void }) {
   const { title, status, ...data } = useFlowNode(props);
-  return <FlowDetails title={title} status={status} sessionId={props.sessionId} onClose={onClose}
+  return <FlowDetails title={title} status={status} sessionId={props.sessionId} onClose={onClose} active={props.active && !props.queued}
     {...("call" in data ? { call: data.call, agent: data.agent, subject: data.subject, result: data.result, durationMs: data.durationMs }
       : { text: data.text })} />;
 }

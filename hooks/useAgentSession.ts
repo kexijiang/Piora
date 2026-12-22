@@ -1,5 +1,6 @@
 "use client";
 import { PromptErrorNotices } from "@/lib/prompt-error-notices";
+import { PREVIEW_CHANGED } from "@/lib/browser/preview-contract";
 import { getAssistantErrorMessage } from "@/lib/message-display";
 import { DEFAULT_TOOL_PERMISSION_CHANGED, notifyDefaultToolPermissionChanged, saveDefaultToolPermission } from "./useDefaultToolPermission";
 import { useDirectModelChanges } from "./useDirectModelChanges";
@@ -1959,13 +1960,10 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         });
         break;
       }
-      case "tool_execution_start": {
-        if (!agentRunningRef.current) break;
-        setAgentPhase((phase) => reduceAgentPhase(phase, event));
-        break;
-      }
+      case "tool_execution_start":
       case "tool_execution_end": {
         if (!agentRunningRef.current) break;
+        if (event.toolName === "browser") window.dispatchEvent(new CustomEvent(PREVIEW_CHANGED, { detail: { sessionId: sessionIdRef.current } }));
         setAgentPhase((phase) => reduceAgentPhase(phase, event));
         break;
       }

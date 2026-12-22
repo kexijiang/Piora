@@ -15,6 +15,7 @@ export function LaboratorySettings({ cwd }: { cwd?: string }) {
   const descriptionId = useId();
   const sideChatDescriptionId = useId();
   const turnFlowDescriptionId = useId();
+  const previewDescriptionId = useId();
   const designDescriptionId = useId();
   const intelligentUiDescriptionId = useId();
 
@@ -52,6 +53,22 @@ export function LaboratorySettings({ cwd }: { cwd?: string }) {
             testId="laboratory-turn-flow-toggle"
             disabled={settings.loading || settings.saving}
             onToggle={() => { void settings.setTurnFlowEnabled(!settings.turnFlowEnabled); }}
+          />
+        </SettingsRow>
+        <SettingsRow
+          title={t("browserPreview.setting")}
+          description={t("browserPreview.settingDescription")}
+          settingsId="laboratory.browserPreview"
+          descriptionId={previewDescriptionId}
+        >
+          <SettingsSwitch
+            checked={settings.browserPreviewEnabled}
+            label={t("browserPreview.setting")}
+            describedBy={previewDescriptionId}
+            busy={settings.saving}
+            testId="laboratory-browser-preview-toggle"
+            disabled={settings.loading || settings.saving}
+            onToggle={() => { void settings.setBrowserPreviewEnabled(!settings.browserPreviewEnabled); }}
           />
         </SettingsRow>
         <SettingsRow

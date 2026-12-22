@@ -33,7 +33,9 @@ export function prepareChatHistoryStructure(
     if (message.role === "toolResult") toolResults.set(message.toolCallId, message);
     if (startsChatTurn(message)) {
       if (lastAssistant >= 0) showTimestamps.add(lastAssistant);
-      lastTurn = i;
+      // Keep the executing turn in the projected tail while local queue
+      // receipts are displayed after it. They are not yet new SDK prompts.
+      if (!(message.role === "user" && message.sendUnconfirmed)) lastTurn = i;
       lastAssistant = -1;
       retryPrompt = undefined;
       if (message.role === "user") {

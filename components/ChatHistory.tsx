@@ -1,6 +1,7 @@
 "use client";
 import { memo, useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type Ref, type RefObject } from "react";
 import { CompactProcessSummary } from "./CompactProcessSummary";
+import { BrowserActivityCard } from "./browser-preview/BrowserActivityCard";
 import { applyChatHistoryExpansion, prepareChatHistoryStructure, projectChatHistoryTail } from "@/lib/chat-history-projection";
 import { CompactProcessContext, RevealProcessCommandContext } from "./CompactProcessContext";
 import { messageFingerprint } from "@/lib/chat-history";
@@ -172,9 +173,18 @@ function ChatHistoryContent({ visible: _visible, messages: savedMessages, hasOld
 
   // Mount the newly sent prompt before the session hook's layout scroll runs.
   const pendingUserKey = pendingScrollToUserRef.current ? base.userRowKey : undefined;
+  const previewKey = liveRows.find(row => row.browserPreview?.active)?.key;
+  const pinned = [pendingUserKey, previewKey].filter((key): key is string => !!key);
+  // Keep the one active observer mounted even when its row scrolls offscreen
+  // behind the read-only dialog. Only the visible surface requests frames.
   // During live output the session owns following so a resize cannot override a reader's position.
-  return <VirtualList keys={keys} pinnedKeys={pendingUserKey ? [pendingUserKey] : []} estimate={160} initialTail keepBottomOnContentResize={!busy && !streaming} scrollContainer={scrollContainer} handleRef={list} renderItem={(_key, rowIndex) => {
+  return <VirtualList keys={keys} pinnedKeys={pinned} estimate={160} initialTail keepBottomOnContentResize={!busy && !streaming} scrollContainer={scrollContainer} handleRef={list} renderItem={(_key, rowIndex) => {
     const row = rows.get(rowIndex)!;
+    const preview = row.browserPreview;
+    if (preview) return <BrowserActivityCard sessionId={messageProps.sessionId} row={preview} onSteps={() => {
+      toggle(preview.groupKey, true);
+      requestAnimationFrame(() => list.current?.scrollToKey(preview.firstStepKey));
+    }} />;
     if (row.modelChange) return <ModelChangeNotice notice={row.modelChange} modelNames={messageProps.modelNames} />;
     if (row.operation) return commandActions ? <ChatCommandCard record={row.operation} actions={commandActions} /> : null;
     if (row.compactProcess) return <CompactProcessSummary group={row.compactProcess} groupKey={row.key}

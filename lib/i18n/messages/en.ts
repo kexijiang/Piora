@@ -1,4 +1,5 @@
 import { memesEn } from "./memes";
+import { browserPreviewEn } from "./browser-preview";
 import { workflowsEn } from "./workflows";
 import { subagentsEn } from "./subagents";
 import { characterThemesEn } from "./character-themes";
@@ -24,6 +25,7 @@ export const enLocale: LocalePlugin = {
   label: "English",
   messages: {
     ...workflowsEn,
+    ...browserPreviewEn,
     ...intelligentUiEn,
     ...subagentsEn,
     ...characterThemesEn,
