@@ -4,6 +4,11 @@ import React, { useCallback, useEffect, useState } from "react";
 import type { PermissionMode, ToolPermissionState } from "@/lib/tool-permission-policy";
 import type { UserInputAnswers } from "@/lib/user-input";
 import type { WorkflowActionName, WorkflowSnapshot } from "@/lib/workflow-types";
+import {
+  clearDismissedStepsSignature,
+  resolveDockTodoSteps,
+  snapshotHasActiveSteps,
+} from "@/lib/workflow/step-pill-state";
 import type { WorkflowActionExtra } from "@/hooks/useWorkflow";
 import { ComposerPendingRequestPanel } from "./ComposerPendingRequestPanel";
 import { FloatingStepProgressPill } from "./FloatingStepProgressPill";
@@ -123,14 +128,14 @@ export function ChatWorkflowDock({
   }, [replaceGoalRequest, onAction, onClearReplaceGoalRequest, onEnterGoalDraft]);
 
   const currentRun = snapshot?.current ?? null;
-  const isTerminalRun = currentRun?.status === "completed" || currentRun?.status === "cancelled";
-  const todoSteps = isTerminalRun && !running
-    ? []
-    : snapshot?.todoSteps?.length
-      ? snapshot.todoSteps
-      : !isTerminalRun
-        ? currentRun?.steps ?? []
-        : [];
+  const todoSteps = resolveDockTodoSteps(snapshot, running);
+  const snapshotCarriesSteps = snapshotHasActiveSteps(snapshot);
+
+  useEffect(() => {
+    if (sessionId && snapshot?.sessionId === sessionId && !snapshotCarriesSteps) {
+      clearDismissedStepsSignature(sessionId);
+    }
+  }, [sessionId, snapshot?.sessionId, snapshotCarriesSteps]);
 
   return (
     <>

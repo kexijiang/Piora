@@ -69,12 +69,16 @@ function App() {
     history: [],
   });
   const [running, setRunning] = React.useState(true);
+  const [activeSessionId, setActiveSessionId] = React.useState('s1');
+  const [dockKey, setDockKey] = React.useState(0);
   const [standaloneSteps, setStandaloneSteps] = React.useState([]);
   const [standaloneRunning, setStandaloneRunning] = React.useState(false);
 
-  window.setDockState = ({ snapshot: nextSnapshot, running: nextRunning }) => {
+  window.setDockState = ({ sessionId, snapshot: nextSnapshot, running: nextRunning, remount }) => {
+    if (sessionId !== undefined) setActiveSessionId(sessionId);
     if (nextSnapshot !== undefined) setSnapshot(nextSnapshot);
     if (nextRunning !== undefined) setRunning(nextRunning);
+    if (remount) setDockKey((k) => k + 1);
   };
   window.setStandalone = ({ steps, running: nextRunning }) => {
     if (steps !== undefined) setStandaloneSteps(steps);
@@ -85,7 +89,8 @@ function App() {
     <I18nProvider>
       <div data-testid="dock-host">
         <ChatWorkflowDock
-          sessionId={snapshot?.sessionId ?? 's1'}
+          key={activeSessionId + ':' + dockKey}
+          sessionId={activeSessionId}
           snapshot={snapshot}
           busy={false}
           running={running}
@@ -291,6 +296,105 @@ createRoot(document.getElementById('root')).render(<App />);`,
     });
     await standalonePill.waitFor({ state: "visible" });
     await standalonePill.waitFor({ state: "detached", timeout: 2_000 });
+
+    // Idle ordinary Agent session with legacy todoSteps stays hidden; manual dismiss persists across session switches and reloads.
+    const pausedGoalSnapshot = {
+      sessionId: "s-paused",
+      revision: 1,
+      mode: "goal",
+      turnBudget: 5,
+      current: {
+        id: "goal-paused",
+        kind: "goal",
+        status: "paused",
+        objective: "Paused task",
+        title: "",
+        markdown: "",
+        criteria: [],
+        progress: "Paused",
+        reason: "user_paused",
+        turnBudget: 5,
+        turnsUsed: 1,
+        version: 1,
+        createdAt: 1,
+        updatedAt: 2,
+        noProgressTurns: 0,
+        steps: [
+          { id: "p1", label: "Inspect", status: "completed" },
+          { id: "p2", label: "Implement", status: "in_progress" },
+        ],
+      },
+      todoSteps: [
+        { id: "p1", label: "Inspect", status: "completed" },
+        { id: "p2", label: "Implement", status: "in_progress" },
+      ],
+      history: [],
+    };
+    const otherSessionSnapshot = {
+      sessionId: "s-other",
+      revision: 1,
+      mode: "agent",
+      turnBudget: 10,
+      current: null,
+      todoSteps: [{ id: "stale", label: "Legacy idle agent step", status: "in_progress" }],
+      history: [],
+    };
+
+    // Idle ordinary Agent snapshot with stale todoSteps must stay hidden.
+    await page.evaluate((snap) => {
+      window.setDockState({ sessionId: "s-other", snapshot: snap, running: false });
+    }, otherSessionSnapshot);
+    assert.equal(await dockPill.count(), 0, "idle ordinary Agent session hides stale todoSteps");
+
+    // Open s-paused, manually dismiss the pill, switch to s-other, then switch back to s-paused (even through a null loading frame).
+    await page.evaluate((snap) => {
+      window.setDockState({ sessionId: "s-paused", snapshot: snap, running: false });
+    }, pausedGoalSnapshot);
+    await dockPill.waitFor({ state: "visible" });
+    await page.locator('[data-testid="dock-host"] [data-testid="step-progress-dismiss"]').click();
+    await dockPill.waitFor({ state: "detached" });
+
+    // Switch away to another session (unmounts s-paused dock).
+    await page.evaluate((snap) => {
+      window.setDockState({ sessionId: "s-other", snapshot: snap, running: false });
+    }, otherSessionSnapshot);
+    assert.equal(await dockPill.count(), 0);
+
+    // Switch back to s-paused: first with snapshot=null (simulating fetch hydration), then with the same snapshot.
+    await page.evaluate(() => {
+      window.setDockState({ sessionId: "s-paused", snapshot: null, running: false });
+    });
+    await page.evaluate((snap) => {
+      window.setDockState({ sessionId: "s-paused", snapshot: snap, running: false });
+    }, pausedGoalSnapshot);
+    assert.equal(await dockPill.count(), 0, "manually dismissed step pill stays hidden after switching sessions and returning");
+
+    // Simulate a full page reload: localStorage keeps the manual dismissal intact.
+    await page.reload();
+    await page.evaluate((snap) => {
+      window.setDockState({ sessionId: "s-paused", snapshot: snap, running: false });
+    }, pausedGoalSnapshot);
+    assert.equal(await dockPill.count(), 0, "manually dismissed step pill stays hidden after page reload");
+
+    // Once the server clears steps for s-paused, a subsequent new task with the exact same step labels can show again.
+    await page.evaluate(() => {
+      window.setDockState({
+        sessionId: "s-paused",
+        running: false,
+        snapshot: {
+          sessionId: "s-paused",
+          revision: 2,
+          mode: "agent",
+          turnBudget: 5,
+          current: null,
+          history: [],
+        },
+      });
+    });
+    await page.evaluate((snap) => {
+      window.setDockState({ sessionId: "s-paused", snapshot: snap, running: true });
+    }, { ...pausedGoalSnapshot, revision: 3 });
+    await dockPill.waitFor({ state: "visible" });
 
     assert.deepEqual(errors, []);
   } finally {
