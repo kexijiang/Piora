@@ -9,6 +9,7 @@ import {
 } from "@/lib/file-access";
 import type { FileIndexEntry } from "@/lib/file-fuzzy";
 import { readInWorker } from "@/lib/read-worker";
+import { directoryForReaddir } from "@/lib/read-runtime/directory-path.mjs";
 
 // Same skip lists as /api/files — only used for the non-git readdir fallback.
 // Git-tracked repos rely on .gitignore instead (matches the TUI's fd behavior).
@@ -82,8 +83,10 @@ async function listWithWalk(cwd: string): Promise<FileListing> {
     const { abs, rel, depth } = queue[cursor];
     let dirents: fs.Dirent[];
     try {
-      dirents = await fs.promises.readdir(abs, { withFileTypes: true });
-    } catch {
+      dirents = await fs.promises.readdir(directoryForReaddir(abs), { withFileTypes: true });
+    } catch (error) {
+      // An unreadable workspace is a failed search, not proof that the file is missing.
+      if (depth === 0) throw error;
       continue;
     }
     for (const d of dirents) {
@@ -102,6 +105,18 @@ async function listWithWalk(cwd: string): Promise<FileListing> {
     }
   }
   return { files, hardTruncated };
+}
+
+// Several cards in the same reply can miss at once. Share only the running
+// walk, never a completed result that might predate a newly generated file.
+const pendingWalks = new Map<string, Promise<FileListing>>();
+
+function listForRecovery(cwd: string): Promise<FileListing> {
+  const pending = pendingWalks.get(cwd);
+  if (pending) return pending;
+  const walk = listWithWalk(cwd).finally(() => pendingWalks.delete(cwd));
+  pendingWalks.set(cwd, walk);
+  return walk;
 }
 
 // GET /api/file-index?cwd=/abs/path[&q=query]
@@ -144,7 +159,7 @@ export async function GET(req: NextRequest) {
     if (exactName) {
       // Generated documents may be gitignored, or the cwd itself may be under
       // an ignored directory. Filename recovery searches the actual workspace.
-      const listing = await listWithWalk(cwd);
+      const listing = await listForRecovery(cwd);
       const compare = (value: string) => process.platform === "win32" ? value.toLowerCase() : value;
       const matches = listing.files.filter(file => {
         if (compare(path.posix.basename(file)) !== compare(exactName)) return false;

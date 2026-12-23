@@ -8,6 +8,7 @@ import {
   isWindowsAbsolutePath,
   normalizeSlashes,
 } from "@/lib/file-access";
+import { directoryForReaddir } from "@/lib/read-runtime/directory-path.mjs";
 import {
   DOCX_PREVIEW_MAX_BYTES,
   IMAGE_PREVIEW_MAX_BYTES,
@@ -86,6 +87,8 @@ function getLanguage(filePath: string): string {
 
 function filePathFromSegments(segments: string[]): string {
   const joined = segments.join("/");
+  // The API encoder drops empty segments, including the trailing slash in T:/.
+  if (process.platform === "win32" && /^[a-z]:$/i.test(joined)) return joined + "/";
   const slashJoined = normalizeSlashes(joined);
   if (isWindowsAbsolutePath(slashJoined)) return slashJoined;
   return "/" + joined.replace(/^\/+/, "");
@@ -729,7 +732,7 @@ export async function GET(
 
     // Avoid per-entry stat calls for normal files and directories. Symlinks and
     // filesystems without directory type information use the stat fallback.
-    const dirents = fs.readdirSync(filePath, { withFileTypes: true });
+    const dirents = fs.readdirSync(directoryForReaddir(filePath), { withFileTypes: true });
     const entries = dirents
       .filter((d) => !IGNORED_NAMES.has(d.name) && !IGNORED_SUFFIXES.some((s) => d.name.endsWith(s)))
       .flatMap((d) => {

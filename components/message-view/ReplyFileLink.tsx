@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useRef, type ComponentPropsWithoutRef } from "react";
 import { useI18n } from "@/hooks/useI18n";
+import { createLocalFileLinkClickHandler } from "@/lib/file-link-click";
 import { getFileName } from "@/lib/file-paths";
 import { isDeliverableFilePath } from "@/lib/file-references";
 import { AliIcon } from "../AliIcon";
@@ -16,6 +17,7 @@ export interface ReplyReference {
 export const ReplyFileContext = createContext<{
   register: (item: ReplyReference) => () => void;
   showCard: (path: string, link: HTMLAnchorElement | null) => void;
+  openFile: (path: string) => void;
 } | null>(null);
 
 export function focusReference(element?: HTMLElement | null) {
@@ -59,7 +61,7 @@ export function ReplyFileLink({ path, hasLocation, children, ...props }: Props) 
   const jump = t("fileCard.toCard", { name });
   return (
     <span className="reply-file-chip">
-      <a {...props} ref={register}>
+      <a {...props} ref={register} onClick={card ? createLocalFileLinkClickHandler(path, card.openFile) : props.onClick}>
         <ReplyFileIcon path={path} size={15} />
         <span>{children}</span>
       </a>

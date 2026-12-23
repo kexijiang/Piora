@@ -4,7 +4,7 @@ import { createContext, lazy, memo, Suspense, useContext, useDeferredValue, useI
 import ReactMarkdown, { type Components } from "react-markdown";
 import { resolveLocalFileHref } from "@/lib/file-links";
 import { createLocalFileLinkClickHandler } from "@/lib/file-link-click";
-import { FILE_REFERENCE_HREF, formatFileReference, parseFileReference, remarkFileReferences, resolveFileReferenceTarget } from "@/lib/file-references";
+import { FILE_REFERENCE_HREF, formatFileReference, parseFileReference, remarkFileReferences } from "@/lib/file-references";
 import { getFileApiUrl, getFileName } from "@/lib/file-paths";
 import { isImagePath } from "@/lib/file-types";
 import { parseAnsiLine } from "@/lib/ansi";
@@ -208,7 +208,7 @@ const MarkdownRenderer = memo(function MarkdownRenderer({ children, className, i
         let path = "";
         try { path = decodeURIComponent(src.slice(FILE_REFERENCE_HREF.length)); } catch { /* Invalid reference stays inert. */ }
         if (parseFileReference(path) && isImagePath(path)) {
-          const resolved = resolveFileReferenceTarget(path, cwd)?.filePath;
+          const resolved = resolveLocalFileHref(path, cwd);
           const target = resolved ?? path;
           return <>
             {resolved && !resolved.startsWith("//") && (

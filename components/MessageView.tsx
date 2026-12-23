@@ -498,7 +498,7 @@ function AssistantMessageView({
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
-      <ReplyFiles sessionId={sessionId} onOpenFile={hideFooter || providerError || stopped || assistantInterruption ? undefined : onOpenFile}>
+      <ReplyFiles cwd={cwd} sessionId={sessionId} onOpenFile={hideFooter || providerError || stopped || assistantInterruption ? undefined : onOpenFile}>
         {blockGroups.map((group) => {
           const key = `${entryId ?? "stream"}-${group.items[0].originalIndex}`;
           const content = group.items.map(({ block, originalIndex, htmlArtifactSourceId }) => (

@@ -1,30 +1,28 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { useI18n } from "@/hooks/useI18n";
 import { useImageHover } from "@/hooks/useImageHover";
-import { getFileApiUrl, getFileName } from "@/lib/file-paths";
-import { buildFileMetaUrl } from "@/lib/file-preview/open-linked-file";
+import { fileReferenceKey } from "@/lib/file-links";
+import { getFileApiUrl, getFileName, getRelativeFilePath } from "@/lib/file-paths";
 import type { OpenFileReference } from "@/lib/file-references";
 import { getFileExt, getFileViewerKind, IMAGE_PREVIEW_MAX_BYTES } from "@/lib/file-types";
 import { AliIcon } from "../AliIcon";
 import { FileCardMenu } from "../ChatContentContextMenu";
 import { formatFileSize } from "../chat-input/shared";
 import { focusReference, ReplyFileContext, ReplyFileIcon, type ReplyReference } from "./ReplyFileLink";
+import { useReplyFileTarget } from "./useReplyFileTarget";
 import styles from "./ReplyFiles.module.css";
 
-function pathKey(path: string) {
-  return /^(?:[a-z]:\/|\/\/)/i.test(path) ? path.toLowerCase() : path;
-}
-
-type Actions = { sessionId?: string; onOpenFile: OpenFileReference };
+type Actions = { cwd?: string; sessionId?: string; onOpenFile: OpenFileReference };
+type CardHandle = { focus: () => void; open: () => void };
 
 // Collect the actual rendered references, including worker-rendered long replies.
 // One provider spans all text blocks and stays mounted through streaming settlement.
-export function ReplyFiles({ children, sessionId, onOpenFile }: Partial<Actions> & { children: ReactNode }) {
+export function ReplyFiles({ children, cwd, sessionId, onOpenFile }: Partial<Actions> & { children: ReactNode }) {
   const [references, setReferences] = useState<ReplyReference[]>([]);
-  const cards = useRef(new Map<string, HTMLElement>());
+  const cards = useRef(new Map<string, CardHandle>());
   const origin = useRef<ReplyReference | null>(null);
   const context = useMemo(() => ({
     register(item: ReplyReference) {
@@ -33,13 +31,14 @@ export function ReplyFiles({ children, sessionId, onOpenFile }: Partial<Actions>
     },
     showCard(path: string, link: HTMLAnchorElement | null) {
       origin.current = link ? { path, link } : null;
-      focusReference(cards.current.get(pathKey(path)));
+      cards.current.get(fileReferenceKey(path))?.focus();
     },
+    openFile(path: string) { cards.current.get(fileReferenceKey(path))?.open(); },
   }), []);
   const files = useMemo(() => {
     const unique = new Map<string, ReplyReference>();
     for (const item of references) {
-      const key = pathKey(item.path);
+      const key = fileReferenceKey(item.path);
       const previous = unique.get(key);
       if (!previous) unique.set(key, item);
       else if (!previous.description && item.description) unique.set(key, { ...previous, description: item.description });
@@ -54,13 +53,12 @@ export function ReplyFiles({ children, sessionId, onOpenFile }: Partial<Actions>
       {onOpenFile && files.length > 0 && (
         <div className={styles.replyFiles}>
           {files.map(([key, file]) => (
-            <div key={`${sessionId}:${file.path}`} tabIndex={-1} className={styles.replyCard} title={file.path} data-chat-file-path={file.path}
-              ref={node => { if (node) cards.current.set(key, node); else cards.current.delete(key); }}>
-              <FileCard file={file} sessionId={sessionId} onOpenFile={onOpenFile} onBack={() => {
+            <FileCard key={`${sessionId}:${cwd}:${file.path}`} file={file} cwd={cwd} sessionId={sessionId} onOpenFile={onOpenFile}
+              handleRef={handle => { if (handle) cards.current.set(key, handle); else cards.current.delete(key); }}
+              onBack={() => {
                 const source = origin.current;
-                focusReference(source?.link.isConnected && pathKey(source.path) === key ? source.link : file.link);
+                focusReference(source?.link.isConnected && fileReferenceKey(source.path) === key ? source.link : file.link);
               }} />
-            </div>
           ))}
         </div>
       )}
@@ -68,38 +66,18 @@ export function ReplyFiles({ children, sessionId, onOpenFile }: Partial<Actions>
   );
 }
 
-type Metadata = { size?: number; error?: "fileReference.missing" | "fileReference.denied" | "fileReference.unavailable" };
+type CardAction = "open" | "inline" | HTMLButtonElement;
 
-function FileCard({ file, sessionId, onOpenFile, onBack }: Actions & { file: ReplyReference; onBack: () => void }) {
+function FileCard({ file, cwd, sessionId, onOpenFile, onBack, handleRef }: Actions & {
+  file: ReplyReference; onBack: () => void; handleRef: Ref<CardHandle>;
+}) {
   const { t } = useI18n();
-  const { path, description } = file;
+  const { element, metadata, resolve } = useReplyFileTarget(file.path, cwd, sessionId);
+  const path = metadata?.path ?? file.path;
+  const [choosing, setChoosing] = useState<CardAction | null>(null);
   const name = getFileName(path);
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const close = useCallback(() => setAnchor(null), []);
-  const [metadata, setMetadata] = useState<Metadata | null>(null);
-  const icon = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    const element = icon.current;
-    // Avoid probing network shares or loading metadata for offscreen history.
-    if (!element || path.startsWith("//")) return;
-    const controller = new AbortController();
-    const observer = new IntersectionObserver(entries => {
-      if (!entries.some(entry => entry.isIntersecting)) return;
-      observer.disconnect();
-      void fetch(buildFileMetaUrl(path, { sessionId }), { signal: controller.signal, cache: "no-store", redirect: "error" })
-        .then(async response => {
-          if (response.status === 404) return { error: "fileReference.missing" } as const;
-          if (response.status === 403) return { error: "fileReference.denied" } as const;
-          if (!response.ok) throw new Error();
-          const { size } = await response.json();
-          return { size: typeof size === "number" ? size : undefined };
-        })
-        .then(result => { if (!controller.signal.aborted) setMetadata(result); })
-        .catch(() => { if (!controller.signal.aborted) setMetadata({ error: "fileReference.unavailable" }); });
-    });
-    observer.observe(element);
-    return () => { observer.disconnect(); controller.abort(); };
-  }, [path, sessionId]);
 
   const kind = getFileViewerKind(path);
   const external = kind === "unsupported";
@@ -117,14 +95,32 @@ function FileCard({ file, sessionId, onOpenFile, onBack }: Actions & { file: Rep
     // Keep the whole card, including its action buttons, outside the preview.
     getAnchor: button => button.parentElement ?? button,
   });
-  const subtitle = description || [getFileExt(path).toUpperCase(), size != null && formatFileSize(size)].filter(Boolean).join(" · ");
-  const open = () => onOpenFile(path, external ? undefined : { modeHint: "preview" });
+  const choiceLabel = metadata?.choices?.truncated ? "fileReference.truncated" : "fileReference.choose";
+  const subtitle = metadata?.error ? t(metadata.error)
+    : metadata?.choices ? t(choiceLabel)
+      : file.description || [getFileExt(path).toUpperCase(), size != null && formatFileSize(size)].filter(Boolean).join(" · ");
+  const perform = async (action: CardAction, selected?: string) => {
+    const target = await resolve(selected);
+    if (!target) return;
+    setChoosing(target.choices ? action : null);
+    if (target.choices || (target.error && typeof action === "string")) {
+      focusReference(element.current);
+      return;
+    }
+    if (typeof action !== "string") setAnchor(action);
+    else onOpenFile(target.path, action === "open" && !external ? { modeHint: "preview" } : undefined);
+  };
+  useImperativeHandle(handleRef, () => ({
+    focus: () => focusReference(element.current),
+    open: () => { void perform("inline"); },
+  }));
+  const open = () => { void perform("open"); };
   const openTitle = t(external ? "files.openWithDefaultApp" : "files.previewInPiora");
   const back = t("fileCard.toLink", { name });
   return (
-    <>
+    <div ref={element} tabIndex={-1} className={styles.replyCard} title={path} data-chat-file-path={path}>
       <button type="button" onClick={open} className={styles.replyDetails} {...trigger}>
-        <span ref={icon} className={styles.replyIcon} data-image={kind === "image" || undefined}>
+        <span className={styles.replyIcon} data-image={kind === "image" || undefined}>
           {src ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={src} alt="" title="" decoding="async" loading="lazy"
@@ -135,7 +131,7 @@ function FileCard({ file, sessionId, onOpenFile, onBack }: Actions & { file: Rep
         <span className={styles.replyLabels}>
           <span className={styles.replyName}>{name}</span>
           <span className={styles.replySubtitle} data-error={!!metadata?.error || undefined}>
-            {metadata?.error ? t(metadata.error) : subtitle}
+            {subtitle}
           </span>
         </span>
       </button>
@@ -155,11 +151,22 @@ function FileCard({ file, sessionId, onOpenFile, onBack }: Actions & { file: Rep
         </button>
         <button type="button" title={t("files.contextMenu")} aria-label={t("files.contextMenu")}
           aria-expanded={!!anchor} aria-haspopup="menu" className={styles.replyToggle}
-          onClick={event => setAnchor(anchor ? null : event.currentTarget)}>
+          onClick={event => anchor ? close() : void perform(event.currentTarget)}>
           <AliIcon name="chevron-down" size={15} />
         </button>
         {anchor && <FileCardMenu filePath={path} sessionId={sessionId} onOpenFile={onOpenFile} anchor={anchor} onClose={close} />}
       </div>
-    </>
+      {choosing && metadata?.choices && (
+        <div role="group" aria-label={t("fileReference.choose")} className={styles.replyChoices}>
+          {metadata.choices.truncated && <p>{t("fileReference.truncated")}</p>}
+          {metadata.choices.matches.map(match => (
+            <button type="button" key={match} title={match} onClick={() => void perform(choosing, match)}>
+              {getRelativeFilePath(match, cwd)}
+            </button>
+          ))}
+          <button type="button" onClick={() => setChoosing(null)}>{t("i18n.close")}</button>
+        </div>
+      )}
+    </div>
   );
 }

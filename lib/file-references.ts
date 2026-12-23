@@ -76,7 +76,12 @@ export function remarkFileReferences() {
         const value = node.value ?? "";
         if ((node.type === "link" || node.type === "image") && node.url) {
           let target = node.url;
-          try { target = decodeURIComponent(target); } catch { /* Keep malformed escapes literal. */ }
+          try {
+            // Keep URL delimiters and literal percent escapes intact until the
+            // href resolver has separated the filename from any fragment.
+            const decoded = decodeURIComponent(target);
+            if (!/^file:\/\//i.test(target) && !/[%?#]/.test(decoded)) target = decoded;
+          } catch { /* Keep malformed escapes literal. */ }
           if (parseFileReference(target) && (node.type === "link" || isImagePath(target))) {
             node.url = FILE_REFERENCE_HREF + encodeURIComponent(target);
             node.title ??= target;

@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { copyText } from "@/lib/clipboard";
-import { getFileName } from "@/lib/file-paths";
-import { resolveWorkspaceFilePath } from "@/lib/file-links";
+import { getRelativeFilePath } from "@/lib/file-paths";
+import { findWorkspaceFiles } from "@/lib/file-preview/reply-file-target";
 import { useI18n } from "@/hooks/useI18n";
 
 /** Only a confirmed 404 enters filename search; read/permission failures stay distinct. */
@@ -26,13 +26,10 @@ export function FileReferenceRecovery({ filePath, cwd, onFound, active = true }:
     controller.current = request;
     setSearching(true); setError(""); setSearched(false); setMatches([]);
     try {
-      const response = await fetch(`/api/file-index?${new URLSearchParams({ cwd, name: getFileName(filePath) })}`, { signal: request.signal });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const result = await response.json() as { matches?: Array<{ path: string; isDir?: boolean }>; truncated?: boolean };
+      const result = await findWorkspaceFiles(filePath, cwd, request.signal);
       if (request.signal.aborted || !activeRef.current) return;
-      const found = (result.matches ?? []).filter(match => !match.isDir && resolveWorkspaceFilePath(match.path, cwd));
-      setMatches(found.map(match => match.path)); setTruncated(Boolean(result.truncated)); setSearched(true);
-      if (found.length === 1 && !result.truncated) onFoundRef.current(resolveWorkspaceFilePath(found[0].path, cwd)!);
+      setMatches(result.matches); setTruncated(result.truncated); setSearched(true);
+      if (result.matches.length === 1 && !result.truncated) onFoundRef.current(result.matches[0]);
     } catch {
       if (!request.signal.aborted) setError(t("fileReference.searchFailed"));
     } finally { if (!request.signal.aborted) setSearching(false); }
@@ -45,7 +42,7 @@ export function FileReferenceRecovery({ filePath, cwd, onFound, active = true }:
     {error ? <p role="alert">{error}</p> : null}
     {searched && !matches.length ? <p role="status">{t("fileReference.noMatches")}</p> : null}
     {matches.length ? <div role="group" aria-label={t("fileReference.choose")}><p>{t("fileReference.choose")}</p>
-      {matches.map(path => <button type="button" key={path} style={{ display: "block", maxWidth: "100%", overflowWrap: "anywhere", textAlign: "left" }} onClick={() => onFoundRef.current(resolveWorkspaceFilePath(path, cwd)!)}>{path}</button>)}
+      {matches.map(path => <button type="button" key={path} style={{ display: "block", maxWidth: "100%", overflowWrap: "anywhere", textAlign: "left" }} onClick={() => onFoundRef.current(path)}>{getRelativeFilePath(path, cwd)}</button>)}
     </div> : null}
     {truncated ? <p role="status">{t("fileReference.truncated")}</p> : null}
   </div>;

@@ -1,4 +1,4 @@
-import { encodeFilePathForApi, normalizeFilePathSlashes } from "../file-paths";
+import { getFileApiUrl } from "../file-paths";
 import { canOpenWithSystemDefaultApp, getFileViewerKind } from "../file-types";
 
 interface OpenLinkedFileDesktopBridge {
@@ -32,11 +32,7 @@ interface OpenFileOptions {
 }
 
 export function buildFileMetaUrl(filePath: string, options?: { sessionId?: string | null; systemOpen?: boolean }): string {
-  const params = new URLSearchParams({ type: "meta" });
-  if (options?.sessionId) params.set("sessionId", options.sessionId);
-  if (options?.systemOpen) params.set("systemOpen", "1");
-  const uncPrefix = normalizeFilePathSlashes(filePath).startsWith("//") ? "%2F%2F" : "";
-  return `/api/files/${uncPrefix}${encodeFilePathForApi(filePath)}?${params}`;
+  return getFileApiUrl(filePath, "meta", options?.sessionId, { systemOpen: options?.systemOpen ? 1 : undefined });
 }
 
 export async function openLinkedFile(options: OpenFileOptions): Promise<OpenLinkedFileOutcome> {

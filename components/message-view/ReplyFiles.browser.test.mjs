@@ -56,12 +56,24 @@ window.show=(texts,props={})=>root.render(<I18nProvider>
     browser = await chromium.launch({ channel: process.platform === "win32" ? "msedge" : "chromium", headless: true });
     const page = await browser.newPage({ viewport: { width: 680, height: 650 }, locale: "zh-CN" });
     const requests = [], errors = [];
+    const searches = [];
+    const releaseSearch = Promise.withResolvers();
     const sunsetMetadata = Promise.withResolvers();
     page.setDefaultTimeout(12000);
     page.on("pageerror", error => errors.push(error.message));
     await page.addInitScript(() => localStorage.setItem("pi-locale", "zh-CN"));
     await page.route("http://cards.test/**", async route => {
       const url = new URL(route.request().url());
+      if (url.pathname === "/api/file-index") {
+        const name = url.searchParams.get("name");
+        searches.push([url.searchParams.get("cwd"), name]);
+        if (name === "summary.xlsx") await releaseSearch.promise;
+        const matches = name === "lost.pdf" ? [] : [{ path: "exports/" + name }];
+        if (name === "preview.png") {
+          matches.push({ path: "exports//preview.png" }, { path: "EXPORTS\\PREVIEW.PNG" });
+        }
+        return route.fulfill({ json: { matches, truncated: name === "partial.pdf" } });
+      }
       if (url.pathname.startsWith("/api/files/")) {
         requests.push(url);
         if (url.searchParams.get("type") === "read") {
@@ -69,7 +81,8 @@ window.show=(texts,props={})=>root.render(<I18nProvider>
           return route.fulfill({ contentType: "image/svg+xml", body: landscape });
         }
         if (url.pathname.endsWith("sunset.svg")) await sunsetMetadata.promise;
-        const status = url.pathname.endsWith("lost.pdf") ? 404 : /blocked\.(pdf|png)$/.test(url.pathname) ? 403 : 200;
+        const missing = /\/(lost\.pdf|summary\.xlsx|partial\.pdf|moved\.svg|preview\.png)$/.test(url.pathname) && !url.pathname.includes("/exports/");
+        const status = missing ? 404 : /blocked\.(pdf|png)$/.test(url.pathname) ? 403 : 200;
         const size = url.pathname.endsWith("large.jpg") ? 10 * 1024 * 1024 + 1 : 2048;
         return route.fulfill({ status, json: { size } });
       }
@@ -136,6 +149,7 @@ window.show=(texts,props={})=>root.render(<I18nProvider>
     await cards.getByText("引用的文件在此路径下不存在。").waitFor();
     await cards.getByText("无权访问此文件。").waitFor();
     assert.equal(await cards.count(), 3);
+    assert.deepEqual(searches, [["C:/My Project", "lost.pdf"]], "denied files cannot be substituted");
     await page.setViewportSize({ width: 320, height: 720 });
     await page.evaluate(() => document.documentElement.classList.add("dark"));
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -211,6 +225,46 @@ window.show=(texts,props={})=>root.render(<I18nProvider>
     assert.equal(await thumb.count(), 0);
     assert.ok(!requests.some(url => url.pathname.endsWith("remote.png") ||
       (/\/(blocked\.png|large\.jpg)$/.test(url.pathname) && url.searchParams.get("type") === "read")));
+
+    await show(["[表格](summary.xlsx) 和 [插图](moved.svg) 以及 partial.pdf"]);
+    const oldCount = await page.evaluate(() => window.opened.length);
+    const sheet = cards.filter({ hasText: "summary.xlsx" });
+    await sheet.getByRole("button", { name: "打开", exact: true }).click();
+    assert.equal(await page.evaluate(() => window.opened.length), oldCount, "wait for the in-flight recovery before opening");
+    releaseSearch.resolve();
+    await page.waitForFunction(n => window.opened.length > n, oldCount);
+    const actual = "C:/My Project/exports/summary.xlsx";
+    assert.deepEqual(await page.evaluate(() => window.opened.at(-1)), { path: actual, options: undefined });
+    assert.equal(await sheet.getAttribute("data-chat-file-path"), actual);
+    assert.equal(await sheet.getAttribute("title"), actual);
+    assert.equal(searches.filter(([, name]) => name === "summary.xlsx").length, 1);
+    await page.getByRole("link", { name: "表格", exact: true }).click();
+    assert.equal(await page.evaluate(() => window.opened.at(-1).path), actual);
+    await thumb.evaluate(img => img.decode());
+    assert.equal(await thumb.getAttribute("src"), "/api/files/C%3A/My%20Project/exports/moved.svg?type=read&sessionId=test-session");
+    await cards.filter({ hasText: "moved.svg" }).getByRole("button", { name: "文件操作" }).click();
+    await page.getByRole("menuitem", { name: "在 Piora 中预览" }).click();
+    assert.deepEqual(await page.evaluate(() => window.opened.at(-1)), {
+      path: "C:/My Project/exports/moved.svg", options: { preferBuiltIn: true, modeHint: "preview" },
+    });
+    const partial = cards.filter({ hasText: "partial.pdf" });
+    await partial.getByRole("button", { name: "预览", exact: true }).click();
+    await partial.getByRole("button", { name: "exports/partial.pdf", exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => window.opened.length), oldCount + 3, "a truncated search cannot auto-open its first match");
+    assert.equal(await cards.locator("[data-error]").count(), 0);
+    await show(["[图标](T://polaris_logo//preview-icon.png) [同一张](t:/POLARIS_LOGO/PREVIEW-ICON.PNG) [简写](preview.png)"], { cwd: "T:/" });
+    const rootImage = cards.filter({ hasText: "preview-icon.png" });
+    await rootImage.locator("img").waitFor();
+    assert.equal(await rootImage.getAttribute("data-chat-file-path"), "T:/polaris_logo/preview-icon.png");
+    await rootImage.locator(".replyDetails").click();
+    assert.equal(await page.evaluate(() => window.opened.at(-1).path), "T:/polaris_logo/preview-icon.png");
+    const recovered = cards.filter({ hasText: "preview.png" });
+    await recovered.locator("img").waitFor();
+    await recovered.getByRole("button", { name: "预览", exact: true }).click();
+    assert.equal(await page.evaluate(() => window.opened.at(-1).path), "T:/exports/preview.png");
+    assert.equal(await cards.count(), 2);
+    assert.equal(await cards.locator("[data-error], [role=group]").count(), 0);
+    assert.deepEqual(searches.at(-1), ["T:/", "preview.png"]);
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();
