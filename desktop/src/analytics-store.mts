@@ -141,15 +141,14 @@ const fields: Record<string, readonly string[]> = {
     "codes",
   ],
 };
-export function analyticsDirectory(): string | undefined {
+export function analyticsDirectory(agentDirectory?: string): string | undefined {
   return process.platform === "win32"
-    ? join(process.env.PI_CODING_AGENT_DIR?.trim() || join(homedir(), ".pi", "agent"), "piora", "telemetry")
+    ? join(agentDirectory || process.env.PI_CODING_AGENT_DIR?.trim() || join(homedir(), ".pi", "agent"), "piora", "telemetry")
     : undefined;
 }
 
 /** Never overwrite enterprise configuration, even if another process wins creation. */
-export function initializeAnalyticsConfig(warn: (code: string) => void): void {
-  const directory = analyticsDirectory();
+export function initializeAnalyticsConfig(warn: (code: string) => void, directory = analyticsDirectory()): void {
   if (!directory) return;
   try {
     const legacy = process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, "Piora", "telemetry");
@@ -161,14 +160,13 @@ export function initializeAnalyticsConfig(warn: (code: string) => void): void {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
     }
     const input = JSON.parse(readFileSync(join(directory, "config.json"), "utf8"));
-    if (!input || typeof input !== "object" || (input.enabled !== false && !readAnalyticsConfig()))
+    if (!input || typeof input !== "object" || (input.enabled !== false && !readAnalyticsConfig(directory)))
       warn("ANALYTICS_CONFIG_INVALID");
   } catch {
     warn("ANALYTICS_CONFIG_INITIALIZATION_FAILED");
   }
 }
-export function readAnalyticsConfig(): AnalyticsConfig | undefined {
-  const directory = analyticsDirectory();
+export function readAnalyticsConfig(directory = analyticsDirectory()): AnalyticsConfig | undefined {
   if (!directory) return undefined;
   try {
     const file = join(directory, "config.json");

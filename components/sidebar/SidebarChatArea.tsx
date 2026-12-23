@@ -88,6 +88,7 @@ export function SidebarChatArea({
             onMarkUnread={onMarkUnread}
             onMoveSession={onMoveSession}
             scope="projectless"
+            pageSize={5}
             sessionOrder={sessionOrder}
             onReorderSessions={onReorderSessions}
           />

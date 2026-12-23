@@ -48,7 +48,12 @@ async function fixture(locale = "en", initialMode = "network") {
     nextHeld: () => heldRequests.length ? Promise.resolve(heldRequests.shift()) : new Promise(resolve => heldWaiters.push(resolve)),
   };
   page.on("pageerror", error => state.errors.push(error.message));
-  page.on("console", message => { if (message.type() === "warning") state.logs.push(message.text()); });
+  const firstFailure = Promise.withResolvers();
+  page.on("console", message => {
+    if (message.type() !== "warning") return;
+    state.logs.push(message.text());
+    if (message.text().includes("GET /api/rooms")) firstFailure.resolve();
+  });
   await page.route("https://room-sidebar.test/**", async route => {
     const pathname = new URL(route.request().url()).pathname;
     if (pathname === "/api/identities") {
@@ -129,7 +134,18 @@ async function fixture(locale = "en", initialMode = "network") {
   const alert = section.getByRole("alert");
   const retry = () => section.getByRole("button", { name: locale === "en" ? "Retry" : "重试", exact: true });
   const refresh = () => page.getByRole("button", { name: "Refresh fixture", exact: true }).click();
-  return { page, state, section, alert, retry, refresh };
+  const expectPersistentFailure = async (initial = false) => {
+    if (initial) await firstFailure.promise;
+    else {
+      const failure = page.waitForEvent("console", { predicate: msg => msg.type() === "warning" && msg.text().includes("GET /api/rooms") });
+      await refresh();
+      await failure;
+    }
+    assert.equal(await alert.count(), 0, "a transient failure retries silently");
+    await page.clock.runFor(1000);
+    await alert.waitFor();
+  };
+  return { page, state, section, alert, retry, refresh, expectPersistentFailure };
 }
 
 test("pick a starter, create inline, filter and retry one group; return to a private chat without touching the original draft", { timeout: 60000 }, async () => {
@@ -334,9 +350,9 @@ test("empty group text and add icon align with the group heading", async () => {
 
 for (const locale of ["en", "zh-CN"]) {
   test(`group sidebar recovers from failures and isolates creation errors (${locale})`, { timeout: 90000 }, async () => {
-    const { page, state, section, alert, retry, refresh } = await fixture(locale);
+    const { page, state, section, alert, retry, expectPersistentFailure } = await fixture(locale);
     try {
-      await alert.waitFor();
+      await expectPersistentFailure(true);
       assert.match(await alert.innerText(), locale === "en" ? /Couldn’t refresh groups/ : /群聊加载失败/);
       assert.doesNotMatch(await section.innerText(), /TypeError|Failed to fetch|Internal fixture/);
       assert.equal(await section.getByRole("button", { name: locale === "en" ? "Build a team and get work done" : "组建团队，一起完成工作" }).count(), 0);
@@ -349,7 +365,7 @@ for (const locale of ["en", "zh-CN"]) {
       await retrying.waitFor();
       assert.equal(await retrying.isDisabled(), true);
       await page.clock.runFor(5000);
-      assert.equal(state.requests, 2, "polling does not overlap a manual retry");
+      assert.equal(state.requests, 3, "polling does not overlap a manual retry after two failures");
       state.mode = "ok";
       await state.held.shift().fulfill({ json: { rooms: [{ id: "room", name: state.name, updatedAt: 1, members: [] }] } });
       await alert.waitFor({ state: "detached" });
@@ -358,13 +374,13 @@ for (const locale of ["en", "zh-CN"]) {
       assert.equal(await page.getByLabel("Chat draft").inputValue(), "Keep my draft");
 
       for (const mode of ["http", "json", "shape"]) {
-        state.mode = mode; await refresh(); await alert.waitFor();
+        state.mode = mode; await expectPersistentFailure();
         assert.equal(await section.getByRole("button", { name: /Existing group/ }).first().isVisible(), true, "failures retain cached groups");
         assert.doesNotMatch(await alert.innerText(), /Internal fixture|JSON|TypeError/);
         state.mode = "ok"; await retry().click(); await alert.waitFor({ state: "detached" });
       }
 
-      state.mode = "network"; await refresh(); await alert.waitFor();
+      state.mode = "network"; await expectPersistentFailure();
       const toggle = section.locator("button[aria-expanded]");
       await toggle.click(); assert.equal(await alert.count(), 0, "collapsed groups hide the failure too");
       await toggle.click(); await alert.waitFor();
@@ -378,12 +394,12 @@ for (const locale of ["en", "zh-CN"]) {
       state.mode = "ok"; state.name = "Recovered automatically";
       await page.clock.runFor(5000);
       await section.getByRole("button", { name: /Recovered automatically/ }).first().waitFor();
-      state.mode = "network"; await refresh(); await alert.waitFor();
+      state.mode = "network"; await expectPersistentFailure();
       state.mode = "ok";
       await page.evaluate(() => window.dispatchEvent(new Event("online")));
       await alert.waitFor({ state: "detached" });
 
-      state.mode = "network"; await refresh(); await alert.waitFor();
+      state.mode = "network"; await expectPersistentFailure();
       await page.setViewportSize({ width: 1180, height: 850 });
       await section.locator("button[aria-expanded]").first().hover();
       await section.getByRole("button", { name: locale === "en" ? "New group" : "新建群聊", exact: true }).click();
@@ -391,10 +407,14 @@ for (const locale of ["en", "zh-CN"]) {
       assert.equal(await dialog.evaluate(element => element.parentElement.parentElement === document.body), true);
       await dialog.getByRole("button", { name: locale === "en" ? "Advanced setup" : "高级建群", exact: true }).click();
       const desktopBox = await dialog.boundingBox();
+      const [left, right] = await dialog.locator(".createColumns > *").evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().width));
+      assert.ok(Math.abs(left - right) <= 1, "both setup columns have equal room");
       assert.ok(desktopBox.width >= 760 && Math.abs(desktopBox.x + desktopBox.width / 2 - 590) <= 1,
         "the creation form is centered in the viewport and wider than the sidebar");
       await page.setViewportSize({ width: 420, height: 740 });
       const narrowBox = await dialog.boundingBox();
+      assert.ok(await dialog.locator(".createColumns").evaluate(node => node.scrollWidth <= node.clientWidth &&
+        node.lastElementChild.getBoundingClientRect().top >= node.firstElementChild.getBoundingClientRect().bottom));
       assert.ok(narrowBox.width > 360 && narrowBox.x >= 0 && narrowBox.x + narrowBox.width <= 420,
         "the creation form fits a narrow application window");
       assert.equal(await dialog.getByRole("alert").count(), 0, "list failures must not become creation errors");
@@ -412,7 +432,7 @@ for (const locale of ["en", "zh-CN"]) {
 }
 
 test("group refresh cancels superseded requests and releases a timed-out retry", { timeout: 90000 }, async () => {
-  const { page, state, section, alert, retry, refresh } = await fixture("en", "hold");
+  const { page, state, section, alert, retry, refresh, expectPersistentFailure } = await fixture("en", "hold");
   const expectAbort = request => page.waitForEvent("requestfailed", { predicate: failed => failed === request, timeout: 10000 })
     .then(failed => assert.match(failed.failure()?.errorText ?? "", /ABORTED/, "the exact pending request must be cancelled"));
   try {
@@ -420,7 +440,8 @@ test("group refresh cancels superseded requests and releases a timed-out retry",
     const timedOut = expectAbort(await state.nextHeld());
     await page.clock.runFor(15000);
     await timedOut;
-    await alert.waitFor();
+    state.mode = "http";
+    await expectPersistentFailure(true);
     assert.ok(state.logs.some(message => message.includes("GET /api/rooms")));
     state.mode = "ok"; await retry().click(); await alert.waitFor({ state: "detached" });
     await section.getByRole("button", { name: /Existing group/ }).first().waitFor();

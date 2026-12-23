@@ -946,6 +946,9 @@ select:focus:enabled {
   }
 }
 
+:root[data-window-resizing] .sidebar-container,
+:root[data-window-resizing] .sidebar-container > * { transition: none !important; }
+
 .sidebar-container {
   contain: style;
   background:

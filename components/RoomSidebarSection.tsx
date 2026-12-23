@@ -122,12 +122,12 @@ export function RoomSidebarSection({ sessions, selectedSessionId, selectedRoomId
     let disposed = false;
     let active: AbortController | null = null;
     let timer: number | undefined;
-    let failedLastRefresh = false;
+    let consecutiveFailures = 0;
     const scheduleRefresh = () => {
       timer = window.setTimeout(() => {
         if (document.visibilityState === "visible") void refresh();
         else scheduleRefresh();
-      }, 5_000);
+      }, consecutiveFailures === 1 ? 1_000 : 5_000);
     };
     const refresh = async () => {
       // Manual retries, polling and reconnect events share one in-flight request.
@@ -149,7 +149,7 @@ export function RoomSidebarSection({ sessions, selectedSessionId, selectedRoomId
         setRooms(next);
         setLoadFailed(false);
         setLoadNoticeDismissed(false);
-        failedLastRefresh = false;
+        consecutiveFailures = 0;
         if (initialRoomId && !restored.current) {
           restored.current = true;
           const room = next.find((candidate) => candidate.id === initialRoomId);
@@ -159,14 +159,15 @@ export function RoomSidebarSection({ sessions, selectedSessionId, selectedRoomId
       } catch (reason) {
         if (disposed) return;
         // Retain the last good list; only diagnostics receive the raw exception.
-        if (!failedLastRefresh) console.warn("[RoomSidebarSection] GET /api/rooms failed", reason);
-        failedLastRefresh = true;
-        setLoadFailed(true);
+        consecutiveFailures++;
+        if (consecutiveFailures <= 2) console.warn("[RoomSidebarSection] GET /api/rooms failed", reason);
+        if (consecutiveFailures >= 2) setLoadFailed(true);
       } finally {
         window.clearTimeout(timeout);
         active = null;
         if (!disposed) {
-          setLoading(false);
+          // Keep the initial loading placeholder during a single transient failure.
+          setLoading(consecutiveFailures === 1);
           scheduleRefresh();
         }
       }

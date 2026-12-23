@@ -826,7 +826,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         setBackgroundSubagents(true);
       }
       if (liveState.stats && statsSequence === statsRefreshSequence.current) setSessionStatsOverride(liveState.stats);
-      if (liveState.contextUsage !== undefined) setContextUsage(liveState.contextUsage ?? null);
+      if (liveState.contextUsage !== undefined && statsSequence === statsRefreshSequence.current) setContextUsage(liveState.contextUsage ?? null);
       if (liveState.systemPrompt !== undefined) setSystemPrompt(liveState.systemPrompt ?? null);
       if (liveState.systemPromptBinding !== undefined) restorePromptBinding(liveState.systemPromptBinding);
       if (liveState.thinkingLevel !== undefined) setThinkingLevel((liveState.thinkingLevel as ThinkingLevelOption) ?? "auto");
@@ -1634,7 +1634,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       // Context usage is useful while the run is still active (especially
       // across multi-tool turns), so do not defer it until idle settlement.
       if (state?.stats && statsSequence === statsRefreshSequence.current) setSessionStatsOverride(state.stats);
-      if (state?.contextUsage !== undefined) setContextUsage(state.contextUsage ?? null);
+      if (state?.contextUsage !== undefined && statsSequence === statsRefreshSequence.current) setContextUsage(state.contextUsage ?? null);
       if (busy || !agentRunningRef.current) return;
       if (!isPromptCommandSettled(commandId, data.promptCommand)) return;
       if (state) {
@@ -2019,7 +2019,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           setCompactResult(null);
         } else if (!event.aborted) {
           setCompactResult(readCompactResult(event.result, (event.reason as string | undefined) ?? "auto"));
-          if (sessionIdRef.current) loadSession(sessionIdRef.current);
+          setContextUsage(null);
+          if (sessionIdRef.current) loadSession(sessionIdRef.current, false, true);
         }
         break;
       case "extension_ui_request":
@@ -2951,8 +2952,10 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         void ensureEventsConnected(sid).catch(() => {});
       }
       const result = await sendAgentCommand<CompactCommandResult>(sid, { type: "compact" });
+      if (sessionIdRef.current !== sid) return;
       setCompactResult(readCompactResult(result, "manual"));
-      await loadSession(sid, true);
+      setContextUsage(null);
+      await loadSession(sid, true, true);
     } catch (e) {
       setCompactError(e instanceof Error ? e.message : String(e));
       setCompactResult(null);
@@ -3051,7 +3054,10 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
             ...(args ? { customInstructions: args } : {}),
           });
           setCompactResult(readCompactResult(result, "manual"));
-          if (await loadSession(sid, true)) promoteNewSession();
+          if (sessionIdRef.current === sid) {
+            setContextUsage(null);
+            if (await loadSession(sid, true, true)) promoteNewSession();
+          }
           return complete({ handled: true, message: "Compacted context" });
         }
 

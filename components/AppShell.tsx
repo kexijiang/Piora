@@ -63,7 +63,7 @@ import {
   getDefaultRightPanelWidth,
   getRightPanelMaxWidth,
   getSidebarMaxWidth,
-  isRightPanelOverlayViewport,
+  observePanelMode,
   RIGHT_PANEL_FALLBACK_WIDTH,
   RIGHT_PANEL_MAX_WIDTH,
   RIGHT_PANEL_MIN_WIDTH,
@@ -441,12 +441,7 @@ export function AppShell() {
       // Import still applies when session storage is unavailable; only reopening is skipped.
     }
   }, []);
-  useEffect(() => {
-    const syncPanelMode = () => setRightPanelOverlayMode(isRightPanelOverlayViewport(window.innerWidth));
-    syncPanelMode();
-    window.addEventListener("resize", syncPanelMode);
-    return () => window.removeEventListener("resize", syncPanelMode);
-  }, []);
+  useEffect(() => observePanelMode(window, setRightPanelOverlayMode), []);
   useEffect(() => {
     if (rightPanelOverlayMode && rightPanelOpen && sidebarOpen) setSidebarOpen(false);
   }, [rightPanelOpen, rightPanelOverlayMode, sidebarOpen]);

@@ -255,7 +255,8 @@ export function TaskList({ nodes, scope, pageSize, groupByDay, reorderable = tru
   };
   return <div>
     <div id={treeId} role="tree" aria-label={t("sidebar.chats")}>
-      <VirtualList keys={virtualKeys} estimate={estimateTask} handleRef={listRef} pinnedKeys={dragState ? [dragState.sourceId] : []} renderItem={(_key, index) => {
+      <VirtualList keys={virtualKeys} estimate={estimateTask} handleRef={listRef} keepBottomOnViewportResize={false}
+        keepBottomOnContentResize={false} pinnedKeys={dragState ? [dragState.sourceId] : []} renderItem={(_key, index) => {
         const item = items[index];
         const { row } = item;
         if (!row) {

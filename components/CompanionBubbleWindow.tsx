@@ -70,7 +70,7 @@ export function CompanionBubbleWindow() {
   }, [focusTimer?.endsAt, focusTimer?.status]);
 
   const focus = focusTimer ? getCompanionFocusPetPresentation(focusTimer, clock) : null;
-  // The native bubble is only 300 × 128 and ignores mouse input. Keep the
+  // The native bubble is only 300 × 128. Keep the
   // focus timer visible while showing several compact task rows at once, then
   // page any overflow instead of reducing the surface to one rotating task.
   const taskPageSize = focus ? 2 : 3;
@@ -87,9 +87,32 @@ export function CompanionBubbleWindow() {
   const visibleTasks = runningTasks.slice(firstVisibleTask, firstVisibleTask + taskPageSize);
   const reminderVisible = decisionVisible && decision?.event === "todo.reminder";
   const visible = decisionVisible || focus !== null || runningTasks.length > 0;
+  const surface = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const publish = window.piDesktop?.setCompanionHitTest;
+    if (!publish || reminderVisible || !visibleTasks.length) return;
+    // Match the desktop guard's short lease. Never capture the transparent
+    // margin, timer, or reminder above the actual rows.
+    const update = () => {
+      const rows = surface.current?.querySelectorAll<HTMLElement>("[data-session-id]");
+      const first = rows?.[0]?.getBoundingClientRect();
+      const last = rows?.[rows.length - 1]?.getBoundingClientRect();
+      const region = !document.hidden && first && last
+        ? { x: first.x, y: first.y, width: first.width, height: last.bottom - first.top } : null;
+      void publish(region).catch(() => {});
+    };
+    update();
+    const interval = window.setInterval(update, 250);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", update);
+      void publish(null).catch(() => {});
+    };
+  }, [visibleTasks.length, reminderVisible, safeTaskPage]);
 
   return (
-    <main className={`${styles.surface}${visible ? ` ${styles.visible}` : ""}`}>
+    <main ref={surface} className={`${styles.surface}${visible ? ` ${styles.visible}` : ""}`}>
       {!reminderVisible && (focus || visibleTasks.length > 0) ? (
         <div
           className={`${styles.bubble} ${styles.statusStack}`}
@@ -121,6 +144,7 @@ export function CompanionBubbleWindow() {
                 className={styles.taskRow}
                 data-testid="companion-activity-bubble"
                 data-session-id={task.id}
+                onDoubleClick={() => void window.piDesktop?.companionAction?.("open-session", task.id)}
                 data-status={presentation.status}
               >
                 <span

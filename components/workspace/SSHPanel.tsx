@@ -12,6 +12,11 @@ import { SSHFiles } from "./SSHFiles";
 import styles from "./SSHPanel.module.css";
 
 export function SSHPanel({ agentSessionId }: { agentSessionId?: string | null }) {
+  // Drop tabs and the terminal subscription before the next scope's first paint.
+  return <ScopedSSHPanel key={agentSessionId || "manual"} agentSessionId={agentSessionId} />;
+}
+
+function ScopedSSHPanel({ agentSessionId }: { agentSessionId?: string | null }) {
   const scope = agentSessionId || "manual";
   const { t } = useI18n();
   const [sessions, setSessions] = useState<SSHSessionSummary[]>([]);
@@ -52,12 +57,14 @@ export function SSHPanel({ agentSessionId }: { agentSessionId?: string | null })
   };
   const closeTab = async (id: string) => {
     if (closingIds.current.has(id)) return;
+    const tab = sessions.find(item => item.id === id);
+    if (tab?.agentSessionId && (tab.agentSessionId !== agentSessionId || !window.confirm(t("ssh.confirmCloseLinked")))) return;
     closingIds.current.add(id);
     setClosing([...closingIds.current]);
     setCloseError(null);
     try {
       try {
-        await sshRequest(`/api/ssh/sessions/${encodeURIComponent(id)}`, { method: "DELETE" });
+        await sshRequest(`/api/ssh/sessions/${encodeURIComponent(id)}?scope=${encodeURIComponent(scope)}`, { method: "DELETE" });
       } catch (cause) {
         if (!(cause instanceof SSHRequestError && cause.status === 404)) throw cause;
       }
@@ -124,7 +131,8 @@ function SSHWorkspace({ agentSessionId, sessionId: selectedId, onClosed }: { age
     const abort = new AbortController(); activeAction.current = abort;
     setBusy(name); setError(null); if (menu.current) menu.current.open = false;
     try {
-      const data = await sshRequest<{ snapshot?: SSHSessionSnapshot }>(`/api/ssh/sessions/${snapshot.id}${method === "POST" ? "/actions" : ""}`, { method, headers: { "Content-Type": "application/json" }, ...(method !== "DELETE" ? { body: JSON.stringify(payload) } : {}), signal: abort.signal });
+      const suffix = method === "POST" ? "/actions" : method === "DELETE" ? "?scope=" + encodeURIComponent(agentSessionId || "manual") : "";
+      const data = await sshRequest<{ snapshot?: SSHSessionSnapshot }>(`/api/ssh/sessions/${snapshot.id}${suffix}`, { method, headers: { "Content-Type": "application/json" }, ...(method !== "DELETE" ? { body: JSON.stringify(payload) } : {}), signal: abort.signal });
       if (!abort.signal.aborted) {
         if (method === "DELETE") { remember(null); setFilesOpen(false); setFilesMounted(false); onClosed(); }
         else if (data.snapshot) remember(data.snapshot);
@@ -143,6 +151,9 @@ function SSHWorkspace({ agentSessionId, sessionId: selectedId, onClosed }: { age
   const connected = !!snapshot?.connected && streamReady;
   const linked = snapshot?.mode === "agent-controlled";
   const sameTask = linked && snapshot.agentSessionId === agentSessionId;
+  if ((snapshot?.ownerSessionId && snapshot.ownerSessionId !== agentSessionId) || (linked && !sameTask)) {
+    return <div className={styles.centerState} role="status">{t("ssh.linkedOther")} · {t("ssh.otherTaskHint")}</div>;
+  }
 
   return <section ref={root} className={styles.root} aria-label="SSH">
     {session.restoring ? <div className={styles.centerState} role="status"><span className={styles.spinner} />{t("ssh.restoring")}</div> : session.restoreError ? <div className={styles.centerState} role="alert">{t("ssh.restoreError")}<button className={styles.secondary} onClick={session.retryRestore}>{t("ssh.retry")}</button></div> : !snapshot ? <div className={styles.centerState}>{t("ssh.offline")}<button className={styles.secondary} onClick={onClosed}>{t("ssh.addHost")}</button></div> : <>
@@ -179,7 +190,10 @@ function SSHWorkspace({ agentSessionId, sessionId: selectedId, onClosed }: { age
         {filesMounted ? <div id="ssh-remote-files" className={styles.filesSlot} hidden={!filesOpen}><SSHFiles sessionId={snapshot.id} connected={connected} /></div> : null}
       </div>
       <footer className={styles.aiBar}><AliIcon name="brain" size={30} /><div className={styles.aiDescription}><strong>{t(linked ? sameTask ? "ssh.linked" : "ssh.linkedOther" : "ssh.manual")}</strong><p>{t(linked ? "ssh.linkedHint" : agentSessionId ? "ssh.manualHint" : "ssh.noTask")}</p></div>
-        <button className={linked ? styles.secondary : styles.primary} disabled={!!busy || snapshot.busy || (!linked && (!agentSessionId || !connected))} onClick={() => void action("bind", "PATCH", { mode: linked ? "independent" : "agent-controlled", agentSessionId })}>{t(busy === "bind" ? "ssh.linking" : linked ? "ssh.unlink" : "ssh.link")}</button>
+        <button className={linked ? styles.secondary : styles.primary} disabled={!!busy || snapshot.busy || (!linked && (!agentSessionId || !connected))} onClick={() => {
+          if (linked && !window.confirm(t("ssh.confirmUnlink"))) return;
+          void action("bind", "PATCH", { mode: linked ? "independent" : "agent-controlled", agentSessionId });
+        }}>{t(busy === "bind" ? "ssh.linking" : linked ? "ssh.unlink" : "ssh.link")}</button>
       </footer>
     </>}
   </section>;

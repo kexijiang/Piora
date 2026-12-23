@@ -202,6 +202,31 @@ export async function patchElectronBuilderWorkspaceCollector(root = projectRoot)
   return { patched: true, version: packageManifest.version };
 }
 
+// The assisted installer disables shortcut preservation for manual launches.
+// Keep the upstream KeepShortcuts / executable checks on in-place upgrades.
+export async function patchNsisShortcutRetention(root = projectRoot) {
+  const packageRoot = join(root, "node_modules", "app-builder-lib");
+  const { name, version } = await readPackage(packageRoot);
+  if (name !== "app-builder-lib" || version !== "26.18.0") throw new Error("Review NSIS shortcut retention before upgrading electron-builder");
+  const file = join(packageRoot, "templates", "nsis", "include", "installUtil.nsh");
+  const original = '      StrCpy $isTryToKeepShortcuts "false"';
+  const replacement = [
+    '      Push $R0',
+    '      ReadRegStr $R0 SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}" InstallLocation',
+    '      ${if} $R0 != "$INSTDIR"',
+    '        StrCpy $isTryToKeepShortcuts "false"',
+    '      ${endIf}',
+    '      Pop $R0',
+  ].join("\n");
+  const source = await readFile(file, "utf8");
+  const restored = source.replace(replacement, original);
+  if (createHash("sha256").update(restored).digest("hex") !== "97bd546b5cd2aaf16b77bc9e2be8a18962dd74ab5c4d23b35b163ca89bf4dd2a"
+      || restored.split(original).length !== 2) throw new Error("Unexpected NSIS shortcut retention template");
+  if (source !== restored) return { patched: false, reason: "already-patched", version };
+  await writeFile(file, source.replace(original, replacement), "utf8");
+  return { patched: true, version };
+}
+
 export async function patchNodePtyShutdown(root = projectRoot) {
   const packageRoot = join(root, "node_modules", "node-pty");
   const manifest = await readPackage(packageRoot);
@@ -223,6 +248,7 @@ async function main() {
     patchBundledUndici().then((result) => ({ package: "undici", ...result })),
     patchNodeForgeDigestAlgorithm().then((result) => ({ package: "node-forge", ...result })),
     patchElectronBuilderWorkspaceCollector().then((result) => ({ package: "app-builder-lib", ...result })),
+    patchNsisShortcutRetention().then((result) => ({ package: "app-builder-lib/nsis", ...result })),
     patchNodePtyShutdown().then((result) => ({ package: "node-pty", ...result })),
     patchSharpElectronLinux(projectRoot).then((result) => ({ package: "sharp", ...result })),
   ]);

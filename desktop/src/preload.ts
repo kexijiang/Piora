@@ -237,8 +237,8 @@ const runtime = Object.freeze({
   setCompanionHitTest(region: { x: number; y: number; width: number; height: number } | null): Promise<boolean> {
     return ipcRenderer.invoke("pi:companion-hit-test", region) as Promise<boolean>;
   },
-  companionAction(action: "focus-main" | "open-settings" | "open-panel" | "hide"): Promise<boolean> {
-    return ipcRenderer.invoke("pi:companion-window-action", action) as Promise<boolean>;
+  companionAction(action: "focus-main" | "open-settings" | "open-panel" | "hide" | "open-session", sessionId?: string): Promise<boolean> {
+    return ipcRenderer.invoke("pi:companion-window-action", action, sessionId) as Promise<boolean>;
   },
   getAutoLaunchState() {
     return ipcRenderer.invoke("pi:auto-launch-get");

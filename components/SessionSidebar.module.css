@@ -394,6 +394,10 @@
   flex: 1 1 auto;
 }
 
+.chatSectionExpanded:has(.sessionShowMore) {
+  flex: 1 1 min(220px, 30vh);
+}
+
 .chatSessionList {
   min-height: 0;
   flex: 1 1 auto;

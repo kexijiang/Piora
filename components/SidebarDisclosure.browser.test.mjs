@@ -267,6 +267,8 @@ createRoot(document.getElementById('root')).render(location.search==='?activity'
       await page.waitForFunction(() => document.querySelector('[data-session-drag-id="fork"]')?.getAttribute('aria-level') === '2');
       const sessionDay = id => project.locator(`[data-session-drag-id="${id}"]`).evaluate(row => row.closest("[data-session-day]").dataset.sessionDay);
       assert.equal(await sessionDay("fork"), await sessionDay("older"), "a fork stays under the root even on another day");
+      const forkChevron = project.locator('[data-session-drag-id="older"] button[aria-expanded] svg');
+      assert.ok((await forkChevron.boundingBox()).width >= 13);
       assert.equal(await project.getByRole("treeitem").count(), 10, "expanded fork rows also count toward the page limit");
       await more(5).click();
       assert.equal(await project.getByRole("treeitem").count(), 15, "a second click adds the next five rows");
@@ -364,6 +366,9 @@ createRoot(document.getElementById('root')).render(location.search==='?activity'
         await page.evaluate(() => window.setChatCount(40));
         await chatToggle.click();
         const chatList = chats.locator('[data-session-drag-scroll]');
+        assert.equal(await chats.getByRole("treeitem").count(), 5);
+        await chats.getByRole("button", { name: moreName(5) }).click();
+        assert.equal(await chats.getByRole("treeitem").count(), 10);
         const chatBounds = await chatList.boundingBox();
         const account = page.locator('#account-fixture');
         const accountBounds = await account.boundingBox();
@@ -374,6 +379,11 @@ createRoot(document.getElementById('root')).render(location.search==='?activity'
         await more(5).click();
         await page.setViewportSize({ width: 900, height: 560 });
         const projectScroll = page.locator('.sidebar-project-scroll');
+        await chatToggle.click();
+        await projectScroll.evaluate(node => node.scrollTop = 0);
+        await chatToggle.click();
+        await chatList.waitFor();
+        assert.equal(await projectScroll.evaluate(node => node.scrollTop), 0, "opening chats preserves the top project");
         const scrolls = locator => locator.evaluate(element => element.clientHeight > 0 && element.scrollHeight > element.clientHeight);
         assert.equal(await scrolls(projectScroll), true, "projects scroll in the short sidebar");
         assert.equal(await scrolls(chatList), true, "chats also scroll in the short sidebar");

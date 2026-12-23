@@ -162,6 +162,8 @@ test("keeps projectless conversations in a project-aligned chat section", () => 
   assert.match(source, /name="plus"/);
   assert.match(sidebarStyles, /\.chatSection\s*\{[^}]*flex:\s*0 0 auto/s);
   assert.match(sidebarStyles, /\.chatSectionExpanded\s*\{[^}]*flex:\s*1 1 auto/s);
+  assert.match(sidebarStyles, /\.chatSectionExpanded:has\(\.sessionShowMore\)\s*\{[^}]*flex:\s*1 1 min\(220px, 30vh\)/s);
+  assert.match(source, /scope="projectless"\s+pageSize=\{5\}/);
   assert.doesNotMatch(sidebarStyles, /\.chatSection\s*\{[^}]*border-top:/s);
   assert.match(sidebarStyles, /\.chatSessionList\s*\{[^}]*flex:\s*1 1 auto[^}]*overflow-y:\s*auto[^}]*padding:\s*4px 1px 8px/s);
   assert.doesNotMatch(sidebarStyles, /\.chatSessionList\s*\{[^}]*max-height:/s);

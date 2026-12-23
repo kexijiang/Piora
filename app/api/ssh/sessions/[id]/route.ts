@@ -15,7 +15,9 @@ export async function DELETE(_request: Request, context: { params: Promise<{ id:
   const id = (await context.params).id;
   const session = getSSHSession(id);
   if (!session) return NextResponse.json({ error: "SSH session not found" }, { status: 404 });
-  try { if (session.agentSessionId) await changeSSHBinding(session); }
+  const scope = new URL(_request.url).searchParams.get("scope");
+  if (session.ownerSessionId && scope !== session.ownerSessionId) return NextResponse.json({ error: "SSH belongs to another task", code: "alreadyBound" }, { status: 409 });
+  try { if (session.agentSessionId) changeSSHBinding(session, undefined, scope ?? undefined); }
   catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : String(error), code: error instanceof SSHBindingError ? error.code : "connection" }, { status: 409 }); }
   closeSSHSession(id);
   return NextResponse.json({ ok: true });
@@ -29,7 +31,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   try {
     const body = await parseJsonWithinLimit(request, 4096) as { mode?: string; agentSessionId?: string };
     if (body.mode === "agent-controlled" && typeof body.agentSessionId === "string" && body.agentSessionId.trim()) await changeSSHBinding(session, body.agentSessionId.trim());
-    else if (body.mode === "independent") await changeSSHBinding(session);
+    else if (body.mode === "independent") changeSSHBinding(session, undefined, body.agentSessionId);
     else return NextResponse.json({ error: "mode and agentSessionId are required" }, { status: 400 });
     return NextResponse.json({ snapshot: session.snapshot() });
   } catch (error) {

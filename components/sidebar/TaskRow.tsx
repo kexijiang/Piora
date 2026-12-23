@@ -302,11 +302,11 @@ export const TaskRow = memo(function TaskRow({
             style={{
               display: "flex", alignItems: "center", justifyContent: "center",
               width: 20, height: 20, padding: 0, flexShrink: 0, background: "none",
-              border: "none", color: "var(--text-dim)", cursor: "pointer",
+              border: "none", color: "var(--text-muted)", cursor: "pointer",
               transform: collapsed ? "rotate(-90deg)" : "none", transition: "transform 0.15s",
             }}
           >
-            <AliIcon name="arrowdown" size={10} />
+            <AliIcon name="arrowdown" size={14} />
           </button>
         ) : null}
 

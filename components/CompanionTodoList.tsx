@@ -128,7 +128,7 @@ export function CompanionTodoList({ todos, busy, onChange }: {
     <header className={styles.heading}><div><h1>待办</h1><p>{active} 项待办 · {todos.length - active} 项已完成</p></div><button type="button" aria-pressed={showCompleted} onClick={() => setShowCompleted(!showCompleted)}>{showCompleted ? "隐藏已完成" : "查看已完成"}</button></header>
     <form className={styles.capture} onSubmit={(event) => { event.preventDefault(); void add(); }}>
       <input ref={input} aria-label="新待办" placeholder="添加一个待办任务" maxLength={240} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.nativeEvent.isComposing && event.key === "Enter") event.preventDefault(); }} />
-      <button className={styles.reminder} type="button" aria-label="新待办的宠物提醒" aria-pressed={reminder} title={reminder ? "新待办会由宠物偶尔提醒" : "新待办不提醒"} onClick={() => setReminder(!reminder)}><AliIcon name="bell" size={17} /></button>
+      <button className={styles.reminder} type="button" aria-label="新待办的宠物提醒" aria-pressed={reminder} title={reminder ? "新待办会由宠物偶尔提醒" : "新待办不提醒"} onClick={() => setReminder(!reminder)}><AliIcon name={reminder ? "bell" : "bell-off"} size={17} /></button>
       <button className={styles.add} disabled={busy || !draft.trim() || todos.length >= MAX_COMPANION_TODOS}>添加</button>
     </form>
     <p className={styles.hint}>{todos.length >= MAX_COMPANION_TODOS ? "清单已满 100 项，移除不需要的待办后继续添加。" : "开启铃铛，宠物每隔 30–60 分钟轻声提醒一件事。专注与安静时段不打扰。"}</p>
@@ -157,7 +157,7 @@ export function CompanionTodoList({ todos, busy, onChange }: {
         <button disabled={busy || !editText.trim()}>保存</button><button type="button" onClick={() => setEditing(null)}>取消</button>
       </form> : <button className={styles.title} type="button" aria-label={`编辑：${todo.text}`} onClick={() => { setEditing(todo.id); setEditText(todo.text); }}>{todo.text}</button>}
       <div className={styles.actions}>
-        {!todo.completed ? <button type="button" className={styles.reminder} aria-label={`宠物提醒：${todo.text}`} aria-pressed={Boolean(todo.reminderEnabled)} title={todo.reminderEnabled ? "关闭宠物提醒" : "开启宠物提醒"} disabled={busy} onClick={() => void update(todo.id, { reminderEnabled: !todo.reminderEnabled })}><AliIcon name="bell" size={16} /></button> : null}
+        {!todo.completed ? <button type="button" className={styles.reminder} aria-label={`宠物提醒：${todo.text}`} aria-pressed={Boolean(todo.reminderEnabled)} title={todo.reminderEnabled ? "关闭宠物提醒" : "开启宠物提醒"} disabled={busy} onClick={() => void update(todo.id, { reminderEnabled: !todo.reminderEnabled })}><AliIcon name={todo.reminderEnabled ? "bell" : "bell-off"} size={16} /></button> : null}
         <button type="button" aria-label={`删除：${todo.text}`} title="删除待办" disabled={busy} onClick={async () => { const index = todos.findIndex((item) => item.id === todo.id); if (await onChange((current) => current.filter((item) => item.id !== todo.id))) { setRemoved({ todo, index }); if (editing === todo.id) setEditing(null); } }}><AliIcon name="delete" size={16} /></button>
       </div>
     </article>)}</div>

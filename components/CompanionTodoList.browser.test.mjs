@@ -62,6 +62,17 @@ function Fixture(){const[state,setState]=useState(null),[busy,setBusy]=useState(
     const order = () => runtime.readCompanionRuntimeState().todos.map(todo => todo.text);
     await page.goto("https://todo-order.test/");
     await handle("计划B").waitFor();
+    for (const label of ["新待办的宠物提醒", "宠物提醒：计划A"]) {
+      const button = page.getByRole("button", { name: label, exact: true });
+      const original = await button.getAttribute("aria-pressed");
+      const icon = await button.locator("svg").innerHTML();
+      await button.click();
+      await button.and(page.locator('[aria-pressed="' + (original === "true" ? "false" : "true") + '"]')).waitFor();
+      assert.notEqual(await button.locator("svg").innerHTML(), icon, "reminders differ by shape as well as color");
+      await button.click();
+      await button.and(page.locator('[aria-pressed="' + original + '"]:enabled')).waitFor();
+      assert.equal(await button.locator("svg").innerHTML(), icon);
+    }
     await startDrag("计划B", "计划A", "before");
     await markedRow("计划A", "before").waitFor();
     await page.keyboard.press("Escape");
