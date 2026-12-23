@@ -2,9 +2,9 @@
 
 > Deterministically generated from the committed npm lockfile. Do not edit by hand; run `npm run licenses:generate`.
 
-Lockfile SHA-256: `483379dcd5a81d12e9f0389870c57aef80263c9ede6c226b4f6476790418e918`
+Lockfile SHA-256: `16aecf02c98be67e87691fa439949baabf3ef90fbc51935c0d47099af06cd88a`
 
-Unique locked packages: **1270**. Runtime packages: **768**. Build/development-only packages: **502**.
+Unique locked packages: **1269**. Runtime packages: **767**. Build/development-only packages: **502**.
 
 This source inventory records lockfile package-declared license labels plus exact version-scoped reviewed declarations before reviewed postinstall replacements. The packaged application additionally contains a build-derived SBOM, the final package-copy inventory, every published LICENSE/LICENCE/COPYING/NOTICE file, and version-scoped reviewed upstream fallbacks when a compiled npm package omits its required license text. A runtime package marked `UNDECLARED` fails generation.
 
@@ -281,7 +281,7 @@ Every locked package declares a license.
 | `async` | `3.2.6` | MIT | No |
 | `asyncbox` | `3.0.0` | Apache-2.0 | No |
 | `asynckit` | `0.4.0` | MIT | No |
-| `axios` | `1.20.0` | MIT | No |
+| `axios` | `1.23.0` | MIT | No |
 | `b4a` | `1.8.1` | Apache-2.0 | No |
 | `bail` | `2.0.2` | MIT | No |
 | `balanced-match` | `1.0.2` | MIT | No |
@@ -410,7 +410,7 @@ Every locked package declares a license.
 | `es-errors` | `1.3.0` | MIT | No |
 | `es-object-atoms` | `1.1.1` | MIT | No |
 | `es-set-tostringtag` | `2.1.0` | MIT | No |
-| `es-toolkit` | `1.52.0` | MIT | No |
+| `es-toolkit` | `1.54.0` | MIT | No |
 | `escalade` | `3.2.0` | MIT | No |
 | `escape-html` | `1.0.3` | MIT | No |
 | `escape-string-regexp` | `5.0.0` | MIT | No |
@@ -648,7 +648,6 @@ Every locked package declares a license.
 | `protobufjs` | `7.6.6` | BSD-3-Clause | No |
 | `proxy-addr` | `2.0.8` | MIT | No |
 | `proxy-agent-negotiate` | `1.1.0` | MIT | No |
-| `proxy-from-env` | `2.1.0` | MIT | No |
 | `qs` | `6.16.1` | BSD-3-Clause | No |
 | `quickjs-wasi` | `3.6.2` | MIT | No |
 | `range-parser` | `1.3.0` | MIT | No |
