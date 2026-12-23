@@ -73,6 +73,7 @@ export interface DesktopBrowserState {
   url: string;
   agentTabId?: string | null;
   agentOperating?: boolean;
+  agentRecovering?: boolean;
   agentWaiting?: boolean;
   agentWaitReason?: string;
   agentWaitPurpose?: "login" | "confirmation";
@@ -124,7 +125,7 @@ interface BrowserAgentBinding {
   cancel(requestId: string): void;
   handleRequest(message: unknown): Promise<unknown>;
   agentTabId(sessionId: string): string | null;
-  status(sessionId: string): { tabId: string | null; operating: boolean; waiting: boolean; reason?: string; purpose?: "login" | "confirmation" };
+  status(sessionId: string): { tabId: string | null; operating: boolean; recovering?: boolean; waiting: boolean; reason?: string; purpose?: "login" | "confirmation" };
   noteUsed(tabId: string): void;
   noteUserInteraction(sessionId: string, tabId: string): void;
   idleTabIds(): string[];
@@ -873,6 +874,7 @@ export class DesktopBrowserManager {
       ...(agent ? {
         agentTabId: agent.tabId,
         agentOperating: agent.operating,
+        agentRecovering: Boolean(agent.recovering),
         agentWaiting: agent.waiting,
         ...(agent.waiting && agent.reason ? { agentWaitReason: agent.reason } : {}),
         ...(agent.waiting && agent.purpose ? { agentWaitPurpose: agent.purpose } : {}),
@@ -1743,7 +1745,7 @@ export class DesktopBrowserManager {
           try { contents.debugger.off("detach", listener); } catch { /* The tab is already gone. */ }
         };
       },
-      pushActivity: (activity: { sessionId: string; tabId: string | null; operating: boolean; waiting?: boolean; reason?: string; purpose?: "login" | "confirmation" }) => {
+      pushActivity: (activity: { sessionId: string; tabId: string | null; operating: boolean; recovering?: boolean; waiting?: boolean; reason?: string; purpose?: "login" | "confirmation" }) => {
         if (this.window.isDestroyed() || this.window.webContents.isDestroyed()) return;
         this.window.webContents.send(BROWSER_AGENT_ACTIVITY_CHANNEL, activity);
         this.sendState();

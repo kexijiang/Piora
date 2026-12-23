@@ -299,10 +299,10 @@ const runtime = Object.freeze({
       ipcRenderer.on("pi:browser-agent-backend", handler);
       return () => ipcRenderer.removeListener("pi:browser-agent-backend", handler);
     },
-    onAgentActivity(listener: (activity: { sessionId: string; tabId: string | null; operating: boolean; waiting?: boolean; reason?: string; purpose?: "login" | "confirmation" }) => void) {
+    onAgentActivity(listener: (activity: { sessionId: string; tabId: string | null; operating: boolean; recovering?: boolean; waiting?: boolean; reason?: string; purpose?: "login" | "confirmation" }) => void) {
       const handler = (_event: Electron.IpcRendererEvent, payload: unknown) => {
         if (!payload || typeof payload !== "object") return;
-        const candidate = payload as { sessionId?: unknown; tabId?: unknown; operating?: unknown; waiting?: unknown; reason?: unknown; purpose?: unknown };
+        const candidate = payload as { sessionId?: unknown; tabId?: unknown; operating?: unknown; recovering?: unknown; waiting?: unknown; reason?: unknown; purpose?: unknown };
         if (typeof candidate.sessionId !== "string") return;
         if (candidate.tabId !== null && typeof candidate.tabId !== "string") return;
         if (typeof candidate.operating !== "boolean") return;
@@ -312,6 +312,7 @@ const runtime = Object.freeze({
           sessionId: candidate.sessionId,
           tabId: typeof candidate.tabId === "string" ? candidate.tabId : null,
           operating: candidate.operating,
+          recovering: candidate.recovering === true,
           waiting,
           ...(waiting && reason !== undefined ? { reason } : {}),
           ...(waiting && (candidate.purpose === "login" || candidate.purpose === "confirmation") ? { purpose: candidate.purpose } : {}),

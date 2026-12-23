@@ -436,6 +436,7 @@ export const SessionSidebar = memo(forwardRef<SessionSidebarHandle, Props>(funct
         projectRoot: target.projectRoot,
         projectless: undefined,
         worktreeBranch: undefined,
+        mainBranch: undefined,
       });
     }
     await loadSessions();

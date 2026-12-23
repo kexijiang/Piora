@@ -66,6 +66,7 @@ async function projectCatalog(piSessions: SessionCatalogEntry[]): Promise<Sessio
       ...(!projectless ? { projectRoot: project?.projectRoot ?? s.cwd } : {}),
       ...(projectless ? { projectless: true } : {}),
       ...(project?.isWorktree && project.branch ? { worktreeBranch: project.branch } : {}),
+      ...(project?.isTopLevel && !project.isWorktree && project.branch ? { mainBranch: project.branch } : {}),
     };
   });
 }

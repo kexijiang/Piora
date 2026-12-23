@@ -32,7 +32,10 @@ import{GitToolsPopover}from'@/components/workspace/GitToolsPopover';
 const noop=()=>{}, asyncNoop=async()=>{}, empty=new Set();
 const make=(id,day,cwd='C:/fixture',parentSessionId)=>({id,name:id,firstMessage:id,path:id+'.jsonl',cwd,projectRoot:cwd,modified:'2026-01-'+String(day).padStart(2,'0')+'T00:00:00Z',created:'2026-01-01T00:00:00Z',messageCount:1,parentSessionId});
 const sessions=[make('pinned',1),make('fork',9,'C:/fixture','older'),make('newest',8),make('third',7),make('fourth',7),make('fifth',5),make('older',2),...Array.from({length:8},(_,i)=>make('older-'+i,1)),make('archived',10),make('small-a',2,'C:/small'),make('small-b',2,'C:/small'),...Array.from({length:5},(_,i)=>make('small-'+i,i<3?2:1,'C:/small'))];
-const groups=buildSessionProjectGroups(sessions,null,[{cwd:'C:/empty'}]);
+const groups=location.search==='?checkouts'?buildSessionProjectGroups([
+  {...make('main task',2,'C:/repo'),mainBranch:'main'},
+  {...make('linked task',3,'C:/wt-test'),projectRoot:'C:/repo',worktreeBranch:'feature/topic'},
+]):buildSessionProjectGroups(sessions,null,[{cwd:'C:/empty'}]);
 const activities=Array.from({length:50},(_,i)=>({...make('item-'+String(i).padStart(2,'0'),i<4?8:7),name:'Activity title '+i+' '+ 'long '.repeat(20)}));
 function ActivityFixture(){
   const[selected,setSelected]=useState(null);
@@ -86,6 +89,18 @@ createRoot(document.getElementById('root')).render(location.search==='?activity'
         return route.fulfill({ contentType: "text/html", body: `<!doctype html><meta charset="utf-8"><style>${css}body{margin:0}</style><div id="root"></div><script src="/bundle.js"></script>` });
       });
       await checkNavigationAlignment(page, locale);
+      await page.goto("https://sidebar.test/?checkouts");
+      const linked = page.locator('button[title="C:/wt-test"]');
+      await linked.waitFor();
+      assert.equal(await linked.textContent(), "wt-testfeature/topic");
+      assert.equal(await page.locator('button[title="C:/repo"]').last().textContent(), "repomain");
+      await page.locator('[data-session-drag-id="linked task"]').click();
+      assert.equal(await linked.getAttribute("aria-current"), "true");
+      await linked.click();
+      await page.reload();
+      assert.equal(await linked.getAttribute("aria-expanded"), "false");
+      assert.equal(await page.locator('[data-session-drag-id="linked task"]').count(), 0);
+      assert.equal(await page.locator('[data-session-drag-id="main task"]').count(), 1);
       await page.goto("https://sidebar.test/");
       const project = page.locator('[data-project-drag-root="C:/fixture"]');
       const previewIds = () => project.getByRole("treeitem").evaluateAll(rows => rows.map(row => row.dataset.sessionDragId));

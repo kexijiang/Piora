@@ -63,7 +63,8 @@ test("starts session dragging on left pointer down and persists moved pointer re
   assert.match(list, /onReorderSessions\(activeDrag\.sourceId, activeDrag\.targetId, activeDrag\.position\)/);
   assert.match(sidebar, /sessionOrder, setSessionOrder/);
   assert.match(projectArea, /data-session-drag-scroll/);
-  assert.match(projectList, /const visibleRoots = orderedRoots/);
+  assert.match(projectList, /nodes=\{applySessionOrder\(\s*checkout\.tree, sessionOrder,/);
+  assert.match(projectList, /scope=\{grouped \? `worktree:\$\{checkout\.key\}` : `project:\$\{group\.projectRoot\}`\}/);
   assert.match(projectList, /projectOpen \? <div className=\{styles\.sessionList\}>/);
   assert.match(projectList, /reorderable=\{projectOpen\}/);
   assert.match(list, /if \(!reorderable\) return/);

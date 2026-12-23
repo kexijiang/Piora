@@ -370,6 +370,8 @@ export interface SessionInfo {
   projectRoot?: string;
   /** Branch name when cwd is a linked git worktree (not the main checkout) */
   worktreeBranch?: string;
+  /** Main checkout branch for the sidebar. Linked checkouts use worktreeBranch. */
+  mainBranch?: string;
   /** Piora-managed conversation with no user project attached. */
   projectless?: boolean;
   /** The session was created for a project automation run. */

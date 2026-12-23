@@ -529,6 +529,7 @@ function DesktopBrowserPanel({ active, bridge, maximized, sessionId, workspace, 
 
   const agentTabId = agentActivity?.sessionId === sessionId ? agentActivity.tabId : (state?.agentTabId ?? null);
   const agentOperating = agentActivity?.sessionId === sessionId ? agentActivity.operating : Boolean(state?.agentOperating);
+  const agentRecovering = agentActivity?.sessionId === sessionId ? agentActivity.recovering : state?.agentRecovering;
   const agentWaiting = agentActivity?.sessionId === sessionId ? agentActivity.waiting === true : Boolean(state?.agentWaiting);
   const preview = useBrowserPreview({ sessionId: sessionId ?? undefined, size: null,
     visible: active && linkAgent && sessionId === readySession, busy: agentOperating && !agentWaiting });
@@ -571,13 +572,13 @@ function DesktopBrowserPanel({ active, bridge, maximized, sessionId, workspace, 
     {preview.activity?.phase === "human" ? <div className={styles.browserAgentOperating} role="status" data-browser-preview-owner>
       <span>{t(preview.error === "return" ? "browserPreview.returnFailed" : "browserPreview.controlled")}</span>
       <button type="button" data-preview-return disabled={preview.pending} onClick={preview.returnControl}>{t("browserPreview.return")}</button>
-    </div> : linkAgent && !state?.vaultProtected && (agentOperating || agentWaiting) ? <div className={styles.browserAgentOperating} role="status">
+    </div> : linkAgent && !state?.vaultProtected && (agentOperating || agentWaiting || agentRecovering) ? <div className={styles.browserAgentOperating} role="status">
       {agentWaiting ? <>
         <span>{loginWaiting ? t("browser.loginWaiting") : (agentWaitReason || t("browser.waitTitle"))}</span>
         <span className={styles.browserAgentActions}>
           <button type="button" onClick={() => void cancelWait()}>{t("browser.waitCancel")}</button>
         </span>
-      </> : <span>{t("browser.agentOperating")}</span>}
+      </> : <span>{t(agentRecovering ? "browser.agentRecovering" : "browser.agentOperating")}</span>}
     </div> : null}
     <div className={styles.browserTabs} role="tablist" aria-label={t("browser.tabs")}>
       {state?.tabs.map((tab) => <button

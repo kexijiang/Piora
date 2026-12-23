@@ -438,6 +438,21 @@
   padding: 1px 0 2px 23px;
 }
 
+.checkoutHeading {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  padding: 5px 6px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  border-radius: 6px;
+}
+.checkoutHeading:hover { background: var(--bg-hover); }
+.checkoutHeading[aria-current] { color: var(--accent); font-weight: 620; }
+.checkoutHeading svg { flex-shrink: 0; }
+.checkoutHeading span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .sessionTreeBlock { position: relative; }
 .sessionDayDragNotice {
   pointer-events: none;

@@ -156,6 +156,16 @@ test("run file changes settle after Stop, keep their scope distinct from Git, an
       if (pathname === "/api/worktrees") return route.fulfill({ json: {
         projectRoot: workspace, isGit: true, isTopLevel: true, worktrees: [{ path: workspace, branch: "main", isMain: true }],
       } });
+      const child = workspace + "/child";
+      if (pathname === "/api/cwd/browse") return route.fulfill({ json: {
+        path: searchParams.get("path"), directories: [{ name: "child", path: child }, { name: "src", path: workspace + "/src" }],
+      } });
+      if (searchParams.get("cwd") === child) {
+        if (pathname === "/api/git/status") return route.fulfill({ json: {
+          ...gitStatus, repositoryRoot: child, branch: "nested", files: [{ ...gitStatus.files[0], filePath: child + "/inner.txt" }],
+        } });
+        if (pathname === "/api/git/branches") return route.fulfill({ json: { currentBranch: "nested", branches: ["nested"] } });
+      }
       if (pathname === "/api/git/status") return route.fulfill({ json: gitStatus });
       if (pathname === "/api/git/branches") return route.fulfill({ json: { currentBranch: "main", branches: ["main"] } });
       if (pathname === "/api/git/identity") return route.fulfill({ json: { name: "Example", email: "example@example.test", configured: true } });
@@ -240,6 +250,22 @@ test("run file changes settle after Stop, keep their scope distinct from Git, an
       await nestedFile.screenshot({ path: path.join(capture, "633-review-path.png"), animations: "disabled" });
       await page.locator("#change-scope-evidence").screenshot({ path: path.join(capture, "595-workspace-and-run.png"), animations: "disabled" });
     }
+    await review.getByRole("button", { name: "切换审阅目录" }).click();
+    const picker = page.locator(".directory-picker-panel");
+    const choose = picker.getByRole("button", { name: "选择此文件夹" });
+    await picker.getByText("src", { exact: true }).click();
+    await page.waitForFunction(() => document.querySelector("#directory-path")?.value.endsWith("/src"));
+    await choose.click();
+    await picker.getByText("请选择当前工作区或工作区内的 Git 子仓库根目录。").waitFor();
+    await picker.getByText("child", { exact: true }).click();
+    await page.waitForFunction(() => document.querySelector("#directory-path")?.value.endsWith("/child"));
+    await choose.click();
+    await review.getByText("nested", { exact: true }).first().waitFor();
+    await review.getByRole("treeitem").filter({ hasText: "inner.txt" }).waitFor();
+    assert.equal(await nestedFile.count(), 0);
+    await review.getByRole("button", { name: "返回工作区" }).click();
+    await workspaceCount.waitFor();
+    await nestedFile.waitFor();
     await summaryButton.click();
     await review.waitFor({ state: "hidden" });
     await detail.getByText("new line", { exact: true }).waitFor();
