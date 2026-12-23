@@ -589,7 +589,7 @@ test("self-built identities support permanent deletion with confirmation focus-t
     await confirmDialog.waitFor();
     await confirmDialog.getByRole("button", { name: "确认彻底删除", exact: true }).click();
     await confirmDialog.waitFor({ state: "detached" });
-    assert.equal(await panel.getByText("自定义助手", { exact: true }).count(), 0);
+    await panel.getByText("自定义助手", { exact: true }).waitFor({ state: "detached" });
 
     // Open Archived list and permanently delete the archived self-built agent.
     await panel.getByRole("button", { name: /已归档 · 1/ }).click();
@@ -597,7 +597,7 @@ test("self-built identities support permanent deletion with confirmation focus-t
     await confirmDialog.waitFor();
     await confirmDialog.getByRole("button", { name: "确认彻底删除", exact: true }).click();
     await confirmDialog.waitFor({ state: "detached" });
-    assert.equal(await panel.getByText("已归档自建", { exact: true }).count(), 0);
+    await panel.getByText("已归档自建", { exact: true }).waitFor({ state: "detached" });
     assert.deepEqual(state.errors, []);
   } finally { await page.close(); }
 });
