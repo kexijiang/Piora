@@ -2,6 +2,7 @@ import { memesZh } from "./memes";
 import { browserPreviewZh } from "./browser-preview";
 import { workflowsZh } from "./workflows";
 import { subagentsZh } from "./subagents";
+import { backgroundTasksZh } from "./background-tasks";
 import { characterThemesZh } from "./character-themes";
 import { flagshipThemesZh } from "./flagship-themes";
 import { desktopExtensionsZh } from "./desktop-extensions";
@@ -28,6 +29,7 @@ export const zhCNLocale: LocalePlugin = {
     ...browserPreviewZh,
     ...intelligentUiZh,
     ...subagentsZh,
+    ...backgroundTasksZh,
     ...characterThemesZh,
     ...flagshipThemesZh,
     ...desktopExtensionsZh,

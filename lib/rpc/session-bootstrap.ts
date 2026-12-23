@@ -15,6 +15,7 @@ import {
 } from "../agent-profile-store";
 import { assertCurrentAgentRuntimeProfile, getAgentRuntimeProfile } from "../agent-runtime-profile";
 import { installAnalyticsFileObserver, installAnalyticsModelObserver } from "../analytics-telemetry";
+import { installSessionBackgroundShells } from "../background-tasks/shell-integration";
 import { installModelAwareCompactionSettings } from "../compaction-settings";
 import { installSessionEnvModelOverlay, installSessionEnvTools, resolveSessionRuntimeEnv } from "../identities/env-runtime";
 import { readDefaultModel } from "../default-model-store";
@@ -363,7 +364,10 @@ export async function startRpcSession(
     });
     startupInner = inner;
     installAnalyticsFileObserver(inner, cwd, inner.sessionId);
-    if (runtimeProfile === "normal") installSessionEnvTools(inner, inner.sessionId, cwd, projectRoot);
+    if (runtimeProfile === "normal") {
+      installSessionEnvTools(inner, inner.sessionId, cwd, projectRoot);
+      installSessionBackgroundShells(inner, inner.sessionId, cwd, projectRoot);
+    }
     // The SDK stream function reads this from SettingsManager on every request.
     // Leave the Agent override unset so its startup snapshot cannot mask updates.
     inner.agent.maxRetryDelayMs = undefined;

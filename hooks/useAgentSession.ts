@@ -32,7 +32,7 @@ import { reduceAgentPhase, type AgentPhase } from "@/lib/agent-phase";
 import { isRunProgressEvent, type RunStatusClock } from "@/lib/run-progress";
 import { useI18n } from "@/hooks/useI18n";
 import { useExtensionDialog } from "@/hooks/useExtensionDialog";
-import { markSubagentChanged } from "@/hooks/useTaskStatus";
+import { markBackgroundTaskChanged, markSubagentChanged } from "@/hooks/useTaskStatus";
 import { useChatCommandOperations } from "@/hooks/useChatCommandOperations";
 import type { ChatStateBundle } from "@/lib/session-index/state-bundle-types";
 import { chatTimingPromptIds, fetchChatStateBundle, fetchChatStateFallback } from "./session/session-state-client";
@@ -1771,6 +1771,11 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         if (event.background && event.status === "running") {
           backgroundSubagentsRef.current = true;
           setBackgroundSubagents(true);
+        }
+        break;
+      case "background_task_update":
+        if (typeof event.sessionId === "string") {
+          markBackgroundTaskChanged(event.sessionId);
         }
         break;
       case "agent_start":

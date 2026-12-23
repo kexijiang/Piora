@@ -22,6 +22,7 @@ import { ChatInput, type ChatInputHandle } from "./ChatInput";
 import { ChatWorkflowDock } from "./workflow/ChatWorkflowDock";
 import type { PausedGoalPendingSubmission } from "./workflow/useComposerWorkflow";
 import { SubagentSessionBar } from "./subagents/SubagentSessionBar";
+import { BackgroundTasksPill } from "./background-tasks/BackgroundTasksPill";
 import { useWorkflow } from "@/hooks/useWorkflow";
 import { useLaboratorySettings } from "@/hooks/useLaboratorySettings";
 import { DEFAULT_WORKFLOW_TURN_BUDGET } from "@/lib/workflow-types";
@@ -813,6 +814,7 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
     <div style={isEmptyNew ? undefined : { paddingLeft: isMobile ? CHAT_COLUMN_PADDING : CHAT_COLUMN_LEFT_PADDING, paddingRight: isMobile ? CHAT_COLUMN_PADDING : CHAT_INPUT_RIGHT_PADDING }}>
       <div className="chat-column">
         <SubagentSessionBar sessionId={session?.id} named={!!session?.identity} />
+        <BackgroundTasksPill sessionId={session?.id} foregroundBusy={sessionBusy} />
         <ChatWorkflowDock
           sessionId={session?.id ?? sessionIdRef.current}
           snapshot={workflow.snapshot}

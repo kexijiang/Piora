@@ -7,6 +7,7 @@ import type { GitStatusResponse } from "@/lib/git-types";
 import { getTrackedGitLineStats } from "@/lib/git-line-stats";
 import { STATUS_PRESENTATION, getTaskStatusPresentationKey } from "@/lib/task-status";
 import { AliIcon } from "./AliIcon";
+import { openBackgroundTasksDrawer } from "./background-tasks/BackgroundTasksPill";
 import styles from "./TaskHeader.module.css";
 
 interface ProjectHeaderInfo {
@@ -213,6 +214,19 @@ export function TaskHeader({
           <span className={styles.statusText} style={{ "--task-status-color": statusColor } as CSSProperties}>{statusLabel}</span>
           {active ? <span className={styles.duration}>{formatElapsed(elapsedMs)}</span> : null}
         </button>
+        {!active && (taskStatus.runningBackgroundTaskCount ?? 0) > 0 ? (
+          <button
+            className={styles.slotButton}
+            type="button"
+            data-testid="task-header-bg-chip"
+            onClick={() => openBackgroundTasksDrawer(sessionId)}
+            style={{ color: "var(--status-running)" }}
+            title={t("backgroundTask.sidebarRunning", { count: taskStatus.runningBackgroundTaskCount ?? 1 })}
+          >
+            <AliIcon name="terminal" size={12} />
+            <span>{t("backgroundTask.headerChip", { count: taskStatus.runningBackgroundTaskCount ?? 1 })}</span>
+          </button>
+        ) : null}
       </div>
 
       <div className={styles.environmentSlot}>

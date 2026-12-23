@@ -2,6 +2,7 @@ import { memesEn } from "./memes";
 import { browserPreviewEn } from "./browser-preview";
 import { workflowsEn } from "./workflows";
 import { subagentsEn } from "./subagents";
+import { backgroundTasksEn } from "./background-tasks";
 import { characterThemesEn } from "./character-themes";
 import { flagshipThemesEn } from "./flagship-themes";
 import { desktopExtensionsEn } from "./desktop-extensions";
@@ -28,6 +29,7 @@ export const enLocale: LocalePlugin = {
     ...browserPreviewEn,
     ...intelligentUiEn,
     ...subagentsEn,
+    ...backgroundTasksEn,
     ...characterThemesEn,
     ...flagshipThemesEn,
     ...desktopExtensionsEn,

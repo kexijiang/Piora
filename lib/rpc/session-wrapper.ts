@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import type { AgentRuntimeProfile } from "../agent-runtime-profile";
 import { recordAgentTerminalEvent } from "../agent-terminal-registry";
 import { installAnalyticsFileObserver, withAnalyticsSession } from "../analytics-telemetry";
+import { installSessionBackgroundShells } from "../background-tasks/shell-integration";
 import { installSessionEnvTools } from "../identities/env-runtime";
 import { ChatCommandActivityTracker } from "../chat-command-activity";
 import type { ChatCommandPhase } from "../chat-command-types";
@@ -262,7 +263,10 @@ export class AgentSessionWrapper {
       beforeSessionStart: async () => {
         this.permissions.installToolPermissions();
         installAnalyticsFileObserver(inner, this.cwd, this.sessionId);
-        if (this.runtimeProfile === "normal") installSessionEnvTools(inner, this.sessionId, this.cwd, this.projectRoot);
+        if (this.runtimeProfile === "normal") {
+          installSessionEnvTools(inner, this.sessionId, this.cwd, this.projectRoot);
+          installSessionBackgroundShells(inner, this.sessionId, this.cwd, this.projectRoot);
+        }
         await options?.beforeSessionStart?.();
       },
     });
@@ -331,6 +335,16 @@ export class AgentSessionWrapper {
       status: record.status,
       attempt: record.attempt ?? 1,
       revision: record.revision ?? 0,
+    });
+    scheduleRunningChange();
+  }
+
+  notifyBackgroundTaskChanged(taskId: string, status: string): void {
+    this.emit({
+      type: "background_task_update",
+      sessionId: this.sessionId,
+      taskId,
+      status,
     });
     scheduleRunningChange();
   }

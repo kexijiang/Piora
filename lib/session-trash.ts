@@ -2,6 +2,7 @@ import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, unlinkSync, writeFileSync } from "fs";
 import { dirname, isAbsolute, join, relative, resolve } from "path";
 import { createHash } from "node:crypto";
+import { deleteSessionTaskArtifacts } from "./background-tasks/store";
 
 /**
  * Reversible session deletion (task T-01).
@@ -153,7 +154,10 @@ export function purgeExpiredTrash(olderThanMs = TRASH_RETENTION_MS): void {
         removed = false;
       }
     }
-    if (removed) removeManifest(manifest.id);
+    if (removed) {
+      removeManifest(manifest.id);
+      deleteSessionTaskArtifacts(manifest.id);
+    }
   }
 }
 

@@ -1,3 +1,4 @@
+import { listActiveSessionBackgroundSummaries } from "./background-tasks/store";
 import type { AgentSessionWrapper } from "./rpc-manager";
 import { getActivityWait, type SideChatActivity, type TaskRuntimeSnapshot } from "./task-status";
 
@@ -67,6 +68,15 @@ export function getRunningRpcSessionStatuses(includeIdle = false): TaskRuntimeSn
       ...(byId.get(parentId) ?? { id: parentId, runtime: "idle", pendingApproval: false, lastPromptFailed: false }),
       runningSideChatIds: sideChatActivity.map(side => side.id),
       sideChatActivity,
+    });
+  }
+
+  for (const summary of listActiveSessionBackgroundSummaries()) {
+    const existing = byId.get(summary.sessionId);
+    byId.set(summary.sessionId, {
+      ...(existing ?? { id: summary.sessionId, runtime: "idle", pendingApproval: false, lastPromptFailed: false }),
+      runningBackgroundTaskCount: summary.runningCount,
+      ...(summary.earliestStartedAt !== undefined ? { backgroundTaskStartedAt: summary.earliestStartedAt } : {}),
     });
   }
 
