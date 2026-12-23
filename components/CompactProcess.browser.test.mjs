@@ -600,7 +600,9 @@ createRoot(document.getElementById("root")).render(location.search.includes("flo
     assert.equal(await processHeading.getAttribute("aria-expanded"), "false");
     assert.equal(await page.locator(".command-execution-card, .thinking-block").count(), 0);
     assert.deepEqual(await page.locator(".compact-process-step-label").allInnerTexts(), commandLabels);
-    assert.deepEqual(await page.locator(".compact-process-step-detail").allInnerTexts(), ["npm run test", "echo second", "echo third"]);
+    assert.equal(await page.locator(".compact-process-step-detail, .compact-process-preview .command-summary-preview").count(), 0);
+    assert.deepEqual(await page.locator(".compact-process-step-label").evaluateAll(labels => labels.map(label => label.title)), ["npm run test", "echo second", "echo third"]);
+    assert.equal(await page.locator(".compact-process-step-status").count(), 3);
     await switchLocale(page, "en", page.locator(".compact-process-step-label"), "Run tests");
     const englishLabels = ["Run tests", "Run command", "Run command"];
     assert.deepEqual(await page.locator(".compact-process-step-label").allInnerTexts(), englishLabels);
@@ -721,7 +723,7 @@ createRoot(document.getElementById("root")).render(location.search.includes("flo
     if (await beforePreview.getAttribute("aria-expanded") === "true") await beforePreview.click();
     await page.locator(".compact-process-preview").waitFor();
     assert.equal(await page.locator(".compact-command-tail, .command-output-section").count(), 0);
-    const inspectedCommand = (await page.locator(".compact-process-preview .compact-process-step").filter({ has: page.locator(".compact-command-expand") }).first().locator(".compact-process-step-detail").innerText()).replace(/\s+/g, " ").trim();
+    const inspectedCommand = (await page.locator(".compact-process-preview .compact-process-step").filter({ has: page.locator(".compact-command-expand") }).first().locator(".compact-process-step-label").getAttribute("title")).replace(/\s+/g, " ").trim();
     await page.locator(".compact-process-preview .compact-command-expand").first().click();
     await page.locator(".command-execution-card.is-expanded .cm-content").waitFor();
     assert.equal((await page.locator(".command-execution-card.is-expanded .command-summary-preview").innerText()).replace(/\s+/g, " ").trim(), inspectedCommand);

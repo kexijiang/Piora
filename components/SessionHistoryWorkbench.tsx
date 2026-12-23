@@ -131,10 +131,11 @@ export function SessionHistoryWorkbench({ sessionId, sessionName, location, cont
       if (process.length) {
         const open = preferences.processes.includes(turn.id);
         result.push({ key: `process:${turn.id}`, kind: "process", id: turn.id, count: process.length, preview: "", open });
-        if (open) for (const node of process) {
-          // Paired outputs are already rendered in the shared tool card. Keep a
-          // standalone row when it is the target, or in the all-events view.
-          if (!node.toolOwnerId || node.hasMedia || node.id === preferences.entryId) result.push({ key: node.id, kind: "entry", node });
+        for (const node of process) {
+          // Show tool media at its original entry even when the process is folded.
+          if ((node.category === "tool" && node.hasMedia) || (open && (!node.toolOwnerId || node.id === preferences.entryId))) {
+            result.push({ key: node.id, kind: "entry", node });
+          }
         }
       }
       if (answer) result.push({ key: answer.id, kind: "entry", node: answer });

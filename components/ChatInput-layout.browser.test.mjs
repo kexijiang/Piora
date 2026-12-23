@@ -214,7 +214,7 @@ function App(){
       thinkingLevel="high" extensionStatuses={[{key:"fixture",text:"Ready"}]}
       toolbarControl={conversationWorkflowEnabled?<SystemPromptSelector selection={{mode:"default"}} onChange={()=>{}}/>:undefined}
       contextControl={!conversationWorkflowEnabled?<SystemPromptSelector selection={{mode:"default"}} onChange={()=>{}}/>:undefined}/></section>
-    <section id="room" data-send-shortcut={shortcut}><RoomComposer room={{id:"shortcut-room",members:[],coordination:{mode:"manual"}}} actorSessionId="actor" submissions={[]} onSubmit={async input=>{(window.roomInputs??=[]).push(input);return {...input,status:"delivered"}}/></section>
+    <section id="room" data-send-shortcut={shortcut}><RoomComposer room={{id:"shortcut-room",members:Array.from({length:14},(_,i)=>({memberId:"m"+i,profile:{name:"Member "+i,role:"worker"},binding:{sessionId:"s"+i}})),coordination:{mode:"manual"}}} actorSessionId="actor" submissions={[]} onSubmit={async input=>{(window.roomInputs??=[]).push(input);return {...input,status:"delivered"}}/></section>
     <section id="shortcut-settings"><ShortcutSettings/></section>
   </main></I18nProvider>;
 }
@@ -636,6 +636,22 @@ createRoot(document.getElementById("root")).render(<App/>);`);
       assert.deepEqual(await page.evaluate(() => window.queuedInputs.at(-1)), { text: 'Custom guidance', delivery: 'steer' });
       // Newlines replace the selection and leave the caret after the inserted break.
       const roomEditor = page.locator('#room textarea');
+      await roomEditor.fill('@');
+      const mentions = page.locator('#room [role=listbox]');
+      await mentions.waitFor();
+      const selectedMention = mentions.locator('[aria-selected=true]');
+      const isInMenu = option => {
+        const { top, bottom } = option.getBoundingClientRect();
+        const menu = option.parentElement.getBoundingClientRect();
+        return top >= menu.top && bottom <= menu.bottom;
+      };
+      for (let i = 0; i < 14; i++) await roomEditor.press('ArrowDown');
+      assert.match(await selectedMention.innerText(), /Member 13/);
+      assert.ok(await selectedMention.evaluate(isInMenu), "keyboard navigation scrolls the last member into view");
+      await roomEditor.press('ArrowDown');
+      assert.ok(await selectedMention.evaluate(isInMenu), "wrapping back reveals the first option");
+      assert.ok(await roomEditor.evaluate(node => node === document.activeElement));
+      await roomEditor.press('Escape');
       for (const input of [editor, roomEditor]) {
         await input.fill('before REPLACE after');
         await input.evaluate(element => element.setSelectionRange(7, 14));
@@ -778,6 +794,7 @@ createRoot(document.getElementById("root")).render(<App/>);`);
           locale + ": the project bar spans the composer with equal insets");
         const overlap = bar.bottom - surface.top;
         assert.ok(overlap >= 4 && overlap <= 8, "the project bar tucks under the top edge of the input");
+        assert.ok(Math.abs(surface.top - controls[0].bottom - 10) < 1, "keep a 10px gap below the project selector");
         const visibleBarCenter = (bar.top + surface.top) / 2;
         assert.ok(controls[0].left - bar.left < 16 && controls.every((box, index) =>
           box.left >= bar.left && box.right <= bar.right && box.bottom <= surface.top

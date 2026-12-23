@@ -98,7 +98,7 @@ const MarkdownRenderer = memo(function MarkdownRenderer({ children, className, i
   const answerLinks = useAnswerLinks();
   const fallbackSourceId = useId();
   const sourceId = htmlArtifactSourceId ?? fallbackSourceId;
-  const fileReferences = Boolean(onOpenFile) && isAssistantMessage;
+  const fileReferences = Boolean(onOpenFile) && (isAssistantMessage || Boolean(className?.split(/\s+/).includes("markdown-thinking")));
   // Stable renderer identities keep stateful blocks mounted across message hover updates.
   const components = useMemo<Components>(() => ({
     text({ children }) {
@@ -188,9 +188,9 @@ const MarkdownRenderer = memo(function MarkdownRenderer({ children, className, i
 
       const handleClick = createLocalFileLinkClickHandler(filePath, openFile);
 
-      if (isAssistantMessage && reference) {
+      if (fileReferences && reference) {
         return (
-          <ReplyFileLink {...props} href={href} title={filePath} onClick={handleClick}
+          <ReplyFileLink {...props} href={href} title={filePath} onOpen={() => openFile(filePath)} sessionId={sourceSessionId}
             path={resolved ?? reference.path} hasLocation={!!reference.line}>
             {children}
           </ReplyFileLink>
@@ -215,7 +215,7 @@ const MarkdownRenderer = memo(function MarkdownRenderer({ children, className, i
               // eslint-disable-next-line @next/next/no-img-element
               <img src={getFileApiUrl(resolved, "read", sourceSessionId)} alt={alt ?? ""} loading="lazy" {...props} />
             )}
-            <ReplyFileLink path={target} hasLocation={false} href={src} title={target} onClick={createLocalFileLinkClickHandler(target, onOpenFile)}>
+            <ReplyFileLink path={target} hasLocation={false} href={src} title={target} sessionId={sourceSessionId} onOpen={() => onOpenFile(target)}>
               {alt || getFileName(target)}
             </ReplyFileLink>
           </>;
@@ -236,7 +236,7 @@ const MarkdownRenderer = memo(function MarkdownRenderer({ children, className, i
         </div>
       );
     },
-  }), [cwd, onOpenFile, isAssistantMessage, answerLinks, sourceId, htmlArtifactSourceId, sourceSessionId]);
+  }), [cwd, onOpenFile, isAssistantMessage, fileReferences, answerLinks, sourceId, htmlArtifactSourceId, sourceSessionId]);
 
   return (
     <MarkdownStreamingContext.Provider value={Boolean(isStreaming)}>

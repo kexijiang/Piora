@@ -304,7 +304,8 @@ export function AppShell() {
   const [modelsRefreshKey, setModelsRefreshKey] = useState(0);
   const [onboardingRestartKey, setOnboardingRestartKey] = useState(0);
   const [onboardingProjectPickerRequestKey, setOnboardingProjectPickerRequestKey] = useState(0);
-  const [onboardingProjectCwd, setOnboardingProjectCwd] = useState<string | null>(null);
+  // Undefined follows the sidebar until the launcher explicitly selects or clears a project.
+  const [onboardingProjectCwd, setOnboardingProjectCwd] = useState<string | null | undefined>(undefined);
   const [onboardingPromptSubmittedKey, setOnboardingPromptSubmittedKey] = useState(0);
   const [settingsDialogOpen, setSettingsDialogOpen] = useState(false);
   const [mcpToolsFocus, setMcpToolsFocus] = useState<{ name: string; toolNames: string[] } | null>(null);
@@ -1028,7 +1029,11 @@ export function AppShell() {
     if (!isRestore) { setHistoryDialogOpen(false); setHistoryLocation({ open: false, leafId: null, entryId: null }); }
     setSelectedRoom(null);
     setLauncherRequest(null);
-    if (!isRestore && selectedSessionIdRef.current === session.id) {
+    // Moving the active chat preserves its id but changes the workspace and
+    // requires the same reload as selecting a session in another project.
+    const moved = selectedSession?.id === session.id && !!session.cwd && (selectedSession.cwd !== session.cwd
+      || Boolean(selectedSession.projectless) !== Boolean(session.projectless));
+    if (!isRestore && !moved && selectedSessionIdRef.current === session.id) {
       setActiveTopPanel(null);
       if (entryId) setFocusedEntryId(entryId);
       replaceUrlWithoutNextNavigation(`?session=${encodeURIComponent(session.id)}${entryId ? `&entry=${encodeURIComponent(entryId)}` : ""}`);
@@ -1063,7 +1068,7 @@ export function AppShell() {
       });
     }
     return true;
-  }, [setSelectedRoom, isMobile]);
+  }, [setSelectedRoom, isMobile, selectedSession?.id, selectedSession?.cwd, selectedSession?.projectless]);
 
   const closeSubagent = useCallback(() => {
     if (subagentFocus.current) subagentFocus.current.restore = true;
@@ -1628,7 +1633,11 @@ export function AppShell() {
 
   const chatWorkspaceCwd = selectedSession?.cwd ?? newSessionCwd;
   const isProjectlessConversation = selectedSession?.projectless === true || isProjectlessChatCwd(chatWorkspaceCwd);
-  const workspaceCwd = selectedRoom?.workspace.path ?? (isProjectlessConversation ? null : chatWorkspaceCwd ?? activeCwd);
+  const launcherCwd = onboardingProjectCwd === undefined ? activeCwd : onboardingProjectCwd;
+  const workspaceCwd = selectedRoom?.workspace.path ?? (isProjectlessConversation ? null : chatWorkspaceCwd ?? launcherCwd);
+  useEffect(() => {
+    if (selectedRoom || selectedSession || newSessionCwd) setOnboardingProjectCwd(undefined);
+  }, [selectedRoom, selectedSession, newSessionCwd]);
   const activateFileTab = useCallback((tabId: string) => {
     setActiveFileTabId(tabId);
     setFilePaneLayout(layout => layout === "preview" ? layout : "split");
@@ -1940,11 +1949,12 @@ export function AppShell() {
 
   const handleOnboardingChooseProject = useCallback(() => {
     if (showPlaceholder) {
+      if (rightPanelOverlayMode || isMobile || rightPanelMaximized) setRightPanelOpen(false);
       setOnboardingProjectPickerRequestKey((key) => key + 1);
       return;
     }
     handleOpenProjectPicker();
-  }, [handleOpenProjectPicker, showPlaceholder]);
+  }, [handleOpenProjectPicker, showPlaceholder, rightPanelOverlayMode, isMobile, rightPanelMaximized, setRightPanelOpen]);
 
   const handlePrepareFirstPrompt = useCallback((prompt: string) => {
     chatInputRef.current?.insertIfEmpty(prompt);
@@ -3367,6 +3377,7 @@ export function AppShell() {
           onMaximizedChange={setRightPanelMaximized}
           onClosePanel={handleCloseRightPanel}
           cwd={workspaceCwd}
+          onChooseProject={handleOnboardingChooseProject}
           refreshKey={explorerRefreshKey}
           commitRequest={commitRequest}
           active={effectiveRightPanelOpen && !shownSubagent}

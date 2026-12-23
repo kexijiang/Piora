@@ -344,6 +344,33 @@ test("renders short user queries without an expand control", () => {
   assert.doesNotMatch(html, /message-user-expand/);
 });
 
+test("tool screenshots use the image viewer once and diagnostics summarize their bytes", () => {
+  const data = "YWJjZA==";
+  const url = "/api/sessions/s/entries/e/media?block=1";
+  for (const [image, src] of [
+    [{ type: "image", data, mimeType: "image/png" }, "data:image/png;base64," + data],
+    [{ type: "image", source: { type: "base64", data, media_type: "image/png" } }, "data:image/png;base64," + data],
+    [{ type: "image", source: { type: "url", url } }, url],
+  ]) {
+    const result = { role: "toolResult", toolCallId: "shot", content: [{ type: "text", text: "Capture" }, image] };
+    const message = { role: "assistant", content: [{ type: "toolCall", toolName: "browser", toolCallId: "shot", input: { action: "screenshot" } }] };
+    const props = { message, toolResults: new Map([["shot", result]]) };
+    const store = createVirtualRowState();
+    store.set("diagnostics:shot", true);
+    const card = renderToStaticMarkup(React.createElement(I18nProvider, null,
+      React.createElement(VirtualRowStateContext.Provider, { value: store }, React.createElement(MessageView, props))));
+    assert.match(card, /tool-call-toggle" aria-expanded="true"/);
+    for (const html of [card, renderMessage(result), renderMessage(message, { ...props, mode: "history" })]) {
+      assert.equal(html.match(/class="message-image-thumbnail"/g)?.length, 1);
+      assert.ok(html.includes(`src="${src}"`));
+    }
+    const diagnostics = card.match(/<pre class="chat-disclosure-diagnostics">([\s\S]*?)<\/pre>/)?.[1];
+    assert.match(diagnostics, /Capture/);
+    assert.ok(!diagnostics.includes(data));
+    if (src !== url) assert.match(diagnostics, /image\/png[\s\S]*bytes&quot;: 4/);
+  }
+});
+
 test("renders user images as keyboard-accessible zoom controls", () => {
   const html = renderMessage({
     role: "user",

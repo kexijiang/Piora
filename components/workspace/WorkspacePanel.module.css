@@ -618,5 +618,10 @@
   backdrop-filter: blur(5px);
 }
 .browserModeContent { flex: 1; min-height: 0; overflow: hidden; }
+.browserAgentOperating[data-background-browser] { flex-shrink: 0; }
+.browserAgentOperating[data-background-browser] button { flex-shrink: 0; }
+.backgroundPreview { display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--bg-panel); color: var(--text-muted); }
+.backgroundPreview span { padding: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); }
+.backgroundPreview img { width: 100%; flex: 1; min-height: 0; object-fit: contain; }
 .browserZoom { display: flex; align-items: center; flex-shrink: 0; border-right: 1px solid var(--border); padding-right: 4px; margin-right: 4px; }
 .browserZoom button { font-size: var(--text-sm); min-width: 24px; padding: 2px 4px; font-variant-numeric: tabular-nums; }

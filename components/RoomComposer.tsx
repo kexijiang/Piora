@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useImperativeHandle, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type Ref } from "react";
+import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type Ref } from "react";
 import { clearDraft, deferDraftPersistence, getDraft, hydrateDraft, setDraft, type ChatDraft, type ChatDraftImage } from "@/lib/draft-store";
 import { confirmPendingPrompts, dismissPendingPrompt, dismissPendingPrompts, PROMPT_RECOVERY_CONFIRMED_EVENT, readPendingPrompts, savePendingPrompt, type PendingPrompt } from "@/lib/prompt-recovery";
 import { storeBrowserFiles } from "@/lib/file-attachments";
@@ -202,8 +202,20 @@ function RoomComposerPopovers({
   onSelectMention: (id: string) => void;
   t: (key: string) => string;
 }) {
+  const menuRef = useRef<HTMLDivElement>(null);
+  const selected = slashCandidates[slashIndex]?.command ?? mentionCandidates[mentionIndex]?.id;
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    const option = menu?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!menu || !option) return;
+    // Keep the caret in the composer and scroll only the list, never the chat.
+    const top = option.offsetTop;
+    const bottom = top + option.offsetHeight;
+    if (top < menu.scrollTop) menu.scrollTop = top;
+    else if (bottom > menu.scrollTop + menu.clientHeight) menu.scrollTop = bottom - menu.clientHeight;
+  }, [selected, slashIndex, mentionIndex]);
   if (slashCandidates.length > 0) {
-    return <div className={bar.mentionMenu} role="listbox" aria-label={t("roomUx.slashCommands")}>
+    return <div ref={menuRef} className={bar.mentionMenu} role="listbox" aria-label={t("roomUx.slashCommands")}>
       {slashCandidates.map((item, index) => (
         <button key={item.command} type="button" role="option" aria-selected={index === slashIndex} onMouseDown={(event) => event.preventDefault()} onClick={() => onSelectSlash(item.command)}>
           <span><strong>/{item.command} · {t(item.labelKey)}</strong><small>{t(item.hintKey)}</small></span>
@@ -212,7 +224,7 @@ function RoomComposerPopovers({
     </div>;
   }
   if (mentionCandidates.length > 0) {
-    return <div className={bar.mentionMenu} role="listbox" aria-label={t("roomUx.selectMember")}>
+    return <div ref={menuRef} className={bar.mentionMenu} role="listbox" aria-label={t("roomUx.selectMember")}>
       {mentionCandidates.map((candidate, index) => (
         <button key={candidate.id} type="button" role="option" aria-selected={index === mentionIndex} onMouseDown={(event) => event.preventDefault()} onClick={() => onSelectMention(candidate.id)}>
           {candidate.member

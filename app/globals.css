@@ -4368,7 +4368,7 @@ pre, code {
   text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent);
 }
 .markdown-body a:hover { text-decoration-color: var(--accent); }
-.markdown-assistant-message .reply-file-chip {
+:is(.markdown-assistant-message, .markdown-thinking) .reply-file-chip {
   display: inline-flex;
   align-items: center;
   vertical-align: middle;
@@ -4378,6 +4378,9 @@ pre, code {
   font-size: .94em;
   line-height: 1.5;
 }
+.reply-file-chip[data-error] { flex-wrap: wrap; color: var(--text-muted); }
+.reply-file-chip[data-error] a { text-decoration: underline dashed; color: inherit; }
+.reply-file-chip[data-error] [role="status"] { padding-inline: 5px; font-size: var(--text-xs); }
 .reply-file-chip a {
   display: inline-flex;
   gap: 4px;
@@ -5746,8 +5749,7 @@ span.linenumber {
   align-items: center;
 }
 .chat-disclosure-caption > .chat-disclosure-description { flex: 1; }
-.chat-disclosure-caption > .chat-disclosure-description,
-.compact-process-step-detail:has(> .command-summary-preview) {
+.chat-disclosure-caption > .chat-disclosure-description {
   container-type: inline-size;
 }
 .chat-disclosure-caption .command-summary-preview { padding-inline-start: 8px; }

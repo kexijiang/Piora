@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext } from "react";
-import { messageImageUrl } from "@/lib/message-images";
+import { messageImageUrl, summarizeDiagnosticImage } from "@/lib/message-images";
 import type {
   AgentMessage,
   AssistantMessage,
@@ -139,7 +139,7 @@ export function imageSource(img: ImageContent): string {
 
 export function safeJson(value: unknown): string {
   try {
-    return JSON.stringify(value, null, 2);
+    return JSON.stringify(value, summarizeDiagnosticImage, 2);
   } catch {
     return String(value);
   }

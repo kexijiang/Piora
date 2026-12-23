@@ -82,7 +82,7 @@ window.show=(texts,props={})=>root.render(<I18nProvider>
         }
         if (url.pathname.endsWith("sunset.svg")) await sunsetMetadata.promise;
         const missing = /\/(lost\.pdf|summary\.xlsx|partial\.pdf|moved\.svg|preview\.png)$/.test(url.pathname) && !url.pathname.includes("/exports/");
-        const status = missing ? 404 : /blocked\.(pdf|png)$/.test(url.pathname) ? 403 : 200;
+        const status = missing || url.pathname.endsWith("package.json.bak") ? 404 : /blocked\.(pdf|png|ts)$/.test(url.pathname) ? 403 : 200;
         const size = url.pathname.endsWith("large.jpg") ? 10 * 1024 * 1024 + 1 : 2048;
         return route.fulfill({ status, json: { size } });
       }
@@ -156,6 +156,7 @@ window.show=(texts,props={})=>root.render(<I18nProvider>
     assert.ok(await cards.first().locator(".replyName").evaluate(node => node.scrollWidth > node.clientWidth));
     await show(["定位 `src/main.ts:12`、guide.md:42、[网页](https://example.org/doc.pdf) 和 `../outside.pdf`。"]);
     await page.getByRole("link", { name: "src/main.ts:12" }).click();
+    await page.waitForFunction(() => window.opened.at(-1)?.path === "C:/My Project/src/main.ts:12");
     assert.equal(await page.evaluate(() => window.opened.at(-1).path), "C:/My Project/src/main.ts:12");
     assert.equal(await cards.count(), 0);
     await show(["[查看表格][result]\n\n[result]: docs/Annual%20Sales.xlsx"]);
@@ -265,6 +266,18 @@ window.show=(texts,props={})=>root.render(<I18nProvider>
     assert.equal(await cards.count(), 2);
     assert.equal(await cards.locator("[data-error], [role=group]").count(), 0);
     assert.deepEqual(searches.at(-1), ["T:/", "preview.png"]);
+    const beforeMissing = await page.evaluate(() => window.opened.length);
+    await show(["建议改名为 `D:\\package.json.bak`"]);
+    await page.locator(".reply-file-chip a").click();
+    await page.locator(".reply-file-chip[data-error='fileReference.missing'] [role=status]").waitFor();
+    await show([], { message: { role: "assistant", content: [{ type: "thinking", thinking: "检查 `src/blocked.ts` 和 `src/ok.ts:5`" }] }, isStreaming: true });
+    const thinking = page.locator(".markdown-thinking");
+    await thinking.getByRole("link", { name: "src/blocked.ts" }).click();
+    await thinking.locator("[data-error='fileReference.denied'] [role=status]").waitFor();
+    assert.equal(await page.evaluate(() => window.opened.length), beforeMissing);
+    await thinking.getByRole("link", { name: "src/ok.ts:5" }).click();
+    await page.waitForFunction(() => window.opened.at(-1)?.path === "C:/My Project/src/ok.ts:5");
+    assert.equal(requests.at(-1).searchParams.get("sessionId"), "test-session");
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();

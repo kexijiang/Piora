@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useCallback, useContext, useRef, type ComponentPropsWithoutRef } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ComponentPropsWithoutRef } from "react";
+import { resolveReplyFileTarget, type ReplyFileTarget } from "@/lib/file-preview/reply-file-target";
 import { useI18n } from "@/hooks/useI18n";
 import { createLocalFileLinkClickHandler } from "@/lib/file-link-click";
 import { getFileName } from "@/lib/file-paths";
@@ -43,13 +44,30 @@ export function ReplyFileIcon({ path, size }: { path: string; size: number }) {
   );
 }
 
-type Props = ComponentPropsWithoutRef<"a"> & { path: string; hasLocation: boolean };
+type Props = ComponentPropsWithoutRef<"a"> & { path: string; hasLocation: boolean; sessionId?: string; onOpen: () => void };
 
-export function ReplyFileLink({ path, hasLocation, children, ...props }: Props) {
+export function ReplyFileLink({ path, hasLocation, sessionId, onOpen, children, ...props }: Props) {
   const { t } = useI18n();
   const context = useContext(ReplyFileContext);
   const card = !hasLocation && isDeliverableFilePath(path) && /^(?:[a-z]:\/|\/)/i.test(path) ? context : null;
   const source = useRef<HTMLAnchorElement | null>(null);
+  const pending = useRef<AbortController | null>(null);
+  const [failure, setFailure] = useState<ReplyFileTarget>();
+  const error = failure?.path === path ? failure.error : undefined;
+  useEffect(() => () => pending.current?.abort(), [path, sessionId]);
+  const open = async () => {
+    if (card) return card.openFile(path);
+    // Plain links have no card to check the target. Only inspect on explicit
+    // clicks and never substitute a different file with the same basename.
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    const target = await resolveReplyFileTarget(path, undefined, sessionId, controller.signal);
+    if (controller.signal.aborted) return;
+    pending.current = null;
+    setFailure(target.error ? target : undefined);
+    if (!target.error) onOpen();
+  };
   const name = getFileName(path);
   const register = useCallback((link: HTMLAnchorElement | null) => {
     if (!link || !card) return;
@@ -60,11 +78,12 @@ export function ReplyFileLink({ path, hasLocation, children, ...props }: Props) 
   }, [card, name, path, children]);
   const jump = t("fileCard.toCard", { name });
   return (
-    <span className="reply-file-chip">
-      <a {...props} ref={register} onClick={card ? createLocalFileLinkClickHandler(path, card.openFile) : props.onClick}>
+    <span className="reply-file-chip" data-error={error}>
+      <a {...props} ref={register} title={error ? t(error) : props.title} onClick={createLocalFileLinkClickHandler(path, open)}>
         <ReplyFileIcon path={path} size={15} />
         <span>{children}</span>
       </a>
+      {error && <span role="status">{t(error)}</span>}
       {card && (
         <button type="button" title={jump} aria-label={jump} onClick={() => card.showCard(path, source.current)}>
           <AliIcon name="arrowdown" size={13} />

@@ -19,6 +19,12 @@ test("Design to Harmony requires both Laboratory access and a visible tool while
   assert.match(shell, /"panel\.design"/);
 });
 
+test("the empty design panel opens the app project picker", () => {
+  assert.match(shell, /<RightPanel\s[\s\S]*?onChooseProject=\{handleOnboardingChooseProject\}/);
+  assert.match(rightPanel, /<DesignToHarmonyPanel\s[\s\S]*?onChooseProject=\{props\.onChooseProject\}/);
+  assert.match(panel, /if \(!cwd\)[\s\S]*?<button [^>]*onClick=\{onChooseProject\}>\s*<AliIcon name="folder-open"/);
+});
+
 test("models a complete design document rather than a screenshot upload", () => {
   assert.match(panel, /DesignTreeNodeSummary/);
   assert.match(panel, /DocumentTree/);

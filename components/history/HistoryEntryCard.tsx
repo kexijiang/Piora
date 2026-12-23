@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import type { HistoryDetail, HistoryNode } from "@/lib/session-history";
 import { createVirtualRowState } from "@/lib/virtual-row-state";
@@ -8,8 +8,8 @@ import { MessageView } from "../MessageView";
 import { VirtualRowStateContext } from "../VirtualRowState";
 import { ChatDisclosure } from "../ChatDisclosure";
 import { RenderErrorBoundary } from "../RenderErrorBoundary";
-import { MessageImage, MessageImageViewer } from "../MessageImage";
-import { messageImageUrl } from "@/lib/message-images";
+import { ToolResultImages } from "../message-view/ToolResultImages";
+import { toolResultImages } from "@/lib/message-images";
 import { AliIcon } from "../AliIcon";
 import { useVirtualRowToggle } from "../VirtualRowState";
 
@@ -40,17 +40,18 @@ export function HistoryEntryCard(props: Props) {
 function EntryContent({ node, detail, error, selected, sessionId, version, cwd, ensure, onOpenFile, onOpenCommand, onCopy, onFocus, canFocus, onFork, busy }: Props) {
   const { t, locale } = useI18n();
   const [expanded, setExpanded] = useVirtualRowToggle("event-details");
-  const [image, setImage] = useState<{ src: string; index: number } | null>(null);
-  const tools = useMemo(() => new Map((detail?.tools ?? []).map(result => [result.toolCallId, result])), [detail?.tools]);
+  // Both reading modes keep a separate row for media. Avoid showing those
+  // same thumbnails again on the parent tool call.
+  const tools = useMemo(() => new Map((detail?.tools ?? []).map(result => [result.toolCallId,
+    { ...result, content: result.content.filter(block => block.type !== "image") }] as const)), [detail?.tools]);
   let content: ReactNode;
   const message = detail?.message;
   if (error) content = <div className="history-inline-error" role="alert">{error}<button type="button" onClick={() => ensure(node.id, true)}>{t("history.retry")}</button></div>;
   else if (!detail) content = <div className="history-entry-skeleton" role="status">{t("history.loadingEntry")}</div>;
-  else if (message?.role === "toolResult") content = <ChatDisclosure label={message.toolName || t("history.kind.tool")} icon="activity" expanded={expanded} onExpandedChange={setExpanded}
+  else if (message?.role === "toolResult") content = <><ChatDisclosure label={message.toolName || t("history.kind.tool")} icon="activity" expanded={expanded} onExpandedChange={setExpanded}
     metadata={message.isError ? t("command.status.failed") : t("command.status.success")}>
     <pre className="tool-result-output">{message.content.filter(block => block.type === "text").map(block => block.text).join("\n")}</pre>
-    {message.content.filter(block => block.type === "image").map((block, index) => <MessageImage key={index} index={index} src={messageImageUrl(block)} onOpen={() => setImage({ src: messageImageUrl(block), index })} />)}
-  </ChatDisclosure>;
+  </ChatDisclosure><ToolResultImages images={toolResultImages(message)} /></>;
   else if (detail.raw && detail.raw.type !== "compaction" && detail.raw.type !== "custom_message") content = <ChatDisclosure label={t(`history.event.${detail.raw.type}`) === `history.event.${detail.raw.type}` ? detail.raw.type : t(`history.event.${detail.raw.type}`)} icon="file"
     description={node.preview} expanded={expanded} onExpandedChange={setExpanded}>
     <pre className="chat-disclosure-diagnostics">{JSON.stringify(detail.raw, null, 2)}</pre>
@@ -70,6 +71,5 @@ function EntryContent({ node, detail, error, selected, sessionId, version, cwd, 
       </div>
     </div>
     <RenderErrorBoundary resetKey={`${node.id}:${Boolean(detail)}`} fallbackLabel={t("chat.messageRenderFailed")}>{content}</RenderErrorBoundary>
-    {image ? <MessageImageViewer {...image} onClose={() => setImage(null)} /> : null}
   </article>;
 }

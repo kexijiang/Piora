@@ -50,6 +50,7 @@ export type { RightPanelTab } from "@/hooks/useRightPanelLayout";
 export interface RightPanelHandle { focusActiveTab: () => void; focusFileSearch: () => void; }
 
 interface Props {
+  onChooseProject?: () => void;
   sideChat?: RightPanelSideChatProps;
   answerNavigation?: BrowserNavigationRequest;
   onAnswerNavigationConsumed?: (id: string) => void;
@@ -640,6 +641,7 @@ export const RightPanel = memo(forwardRef<RightPanelHandle, Props>(function Righ
       {activeTab === "design" ? <RenderErrorBoundary resetKey={`design:${cwd ?? "no-project"}:${refreshKey}`} fallbackLabel={t("workspace.panelRenderFailed")}><DesignToHarmonyPanel
         cwd={cwd}
         active={active && activeTab === "design"}
+        onChooseProject={props.onChooseProject}
         onGuideAgent={props.onGuideAgent}
         onOpenFile={(path, name) => { props.onOpenFile(path, name); onActiveTabChange("files"); }}
         onOpenReview={() => onActiveTabChange("review")}

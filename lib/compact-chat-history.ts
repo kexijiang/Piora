@@ -1,4 +1,5 @@
-import type { AssistantMessage, AssistantContentBlock, ToolResultMessage } from "./types";
+import type { AssistantMessage, AssistantContentBlock, ImageContent, ToolResultMessage } from "./types";
+import { toolResultImages } from "./message-images";
 import { startsChatTurn, type ChatHistoryRow } from "./chat-history";
 import { isEmptyThinkingBlock, hasAssistantNotice } from "./message-display";
 import { isCommandToolName, toolResultText } from "./command-execution";
@@ -42,6 +43,7 @@ export interface CompactProcessGroup {
   errorCount: number;
   interrupted?: boolean;
   preview: ProcessStep[];
+  images?: ImageContent[];
   activities: Partial<Record<"read" | "search" | "command" | "edit" | "thinking" | "other", number>>;
 }
 
@@ -62,7 +64,7 @@ function needsAttention(block: AssistantContentBlock, result: ToolResultMessage 
     && (!result || result.isStreaming === true || (result.details as { status?: string } | undefined)?.status === "unsupported");
 }
 
-interface HistoryRange { start: number; end: number; results: Pick<ReadonlyMap<string, ToolResultMessage>, "get"> }
+interface HistoryRange { start: number; end: number; results: Pick<ReadonlyMap<string, ToolResultMessage>, "get">; prefixToolCalls?: ReadonlySet<string> }
 interface PreparedTurn {
   key: string;
   rows: ChatHistoryRow[];
@@ -84,6 +86,7 @@ export function prepareCompactChatHistoryRows(
     if (message.role === "toolResult") completeResults.set(message.toolCallId, message);
   }
   const limit = range?.end ?? messages.length;
+  const seenCalls = new Set<string>();
   // A queued recovery copy can follow the live turn without replacing it.
   let browserTurn = -1;
   if (busy) {
@@ -119,6 +122,7 @@ export function prepareCompactChatHistoryRows(
       }
     }
     const steps: ProcessStep[] = [];
+    const images: ImageContent[] = [];
     const activities: CompactProcessGroup["activities"] = {};
     let unresolved = false;
     let nonCommandError = false;
@@ -128,7 +132,8 @@ export function prepareCompactChatHistoryRows(
     const browserLive = start === browserTurn;
     for (let i = start; i < end; i++) {
       const message = messages[i];
-      if (message.role === "toolResult") continue;
+      if (message.role === "toolResult" && (seenCalls.has(message.toolCallId)
+        || range?.prefixToolCalls?.has(message.toolCallId) || !toolResultImages(message).length)) continue;
       const rowKey = `message:${entryIds[i] || (message.role === "user" ? message.clientPromptId : undefined) || i}`;
       if (message.role !== "assistant") {
         turnRows.push({ key: rowKey, index: i, message });
@@ -139,6 +144,7 @@ export function prepareCompactChatHistoryRows(
       const progressText = compact && (i !== lastAssistant || content.some(block => block.type === "toolCall"));
       const segments: Array<{ offset: number; process: boolean; activity?: ToolActivityKind; blocks: AssistantContentBlock[] }> = [];
       for (const [b, original] of content.entries()) {
+        if (original.type === "toolCall") seenCalls.add(original.toolCallId);
         if (Boolean(isEmptyThinkingBlock(original, { isStreaming: i === streamingIndex }))) continue;
         // Splitting rows must not change deferred lookup or disclosure identities.
         const block = original.type === "thinking" ? { ...original, deferredBlockIndex: original.deferredBlockIndex ?? b } : original;
@@ -154,6 +160,7 @@ export function prepareCompactChatHistoryRows(
         else segments.push({ offset: b, process, activity, blocks: [block] });
         if (process) {
           const result = block.type === "toolCall" ? results.get(block.toolCallId) : undefined;
+          if (result) images.push(...toolResultImages(result));
           const command = block.type === "toolCall" && isCommandToolName(block.toolName);
           unresolved ||= needsAttention(block, result, active);
           nonCommandError ||= !command && result?.isError === true;
@@ -209,6 +216,7 @@ export function prepareCompactChatHistoryRows(
       forcedOpen: direct || (!interrupted && ((active && nonCommandError) || (unresolved && (active || !compact)))),
       defaultOpen: interrupted || (compact ? active : end === messages.length),
       group: { active, count: steps.length, attention, errorCount, activities,
+        ...(images.length ? { images } : {}),
         ...(interrupted ? { interrupted: true } : {}),
         startedAt, endedAt: active ? undefined : endedAt, preview: steps.slice(-3) },
     });

@@ -8,6 +8,7 @@ import { summarizeToolDisclosure } from "@/lib/tool-summary";
 import { formatStatusDuration } from "@/lib/status-duration";
 import { useI18n } from "@/hooks/useI18n";
 import { AliIcon } from "./AliIcon";
+import { ToolResultImages } from "./message-view/ToolResultImages";
 import { ChatDisclosureTrigger, togglePreservingScroll } from "./ChatDisclosure";
 
 export function CompactProcessSummary({ group, groupKey, onToggle, onInspectCommand }: { group: CompactProcessGroup; groupKey?: string; onToggle: () => void; onInspectCommand: (id: string) => void }) {
@@ -32,15 +33,14 @@ export function CompactProcessSummary({ group, groupKey, onToggle, onInspectComm
         const block = step.block;
         const command = block.type === "toolCall" && isCommandToolName(block.toolName);
         const summary = block.type === "toolCall" ? summarizeToolDisclosure(block.toolName, block.input, undefined, t, locale) : undefined;
-        const detail = block.type === "toolCall" ? command ? String(block.input.command ?? "") : summary?.subject ?? summary?.detail : undefined;
+        const commandText = command ? String(block.input.command ?? "") : "";
+        const detail = command ? undefined : summary?.subject ?? summary?.detail;
         const label = block.type === "thinking" ? t("i18n.thinking") : summary?.title ?? t("chat.processUpdate");
         return <div key={step.key} className={`compact-process-step is-${step.status}`}>
           <div className="compact-process-step-line">
             <AliIcon name={block.type === "thinking" ? "brain" : block.type === "toolCall" ? toolActivityIcons[toolActivityKind(block.toolName)] : "info"} size={14} />
-            <span className="compact-process-step-label" title={label}>{label}</span>
-            {detail ? <span className="compact-process-step-detail" title={detail}>
-              {command ? <span className="command-summary-preview" title={detail}>{detail}</span> : detail}
-            </span> : null}
+            <span className="compact-process-step-label" title={commandText || label}>{label}</span>
+            {detail ? <span className="compact-process-step-detail" title={detail}>{detail}</span> : null}
             {block.type === "toolCall" ? <span className="compact-process-step-status">{t(step.status === "running" ? "command.status.running" : step.status === "unknown" ? "chat.processUnknown" : step.status === "error" ? "command.status.failed" : "chat.processStepDone")}</span> : null}
           </div>
           {command && block.type === "toolCall" && step.status === "running" ? <button type="button" className="compact-command-expand" onClick={(event) => {
@@ -53,5 +53,6 @@ export function CompactProcessSummary({ group, groupKey, onToggle, onInspectComm
         </div>;
       })}
     </div> : null}
+    {!group.expanded && group.images && <ToolResultImages images={group.images} />}
   </section>;
 }
