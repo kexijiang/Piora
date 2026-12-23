@@ -91,6 +91,9 @@
 .auth { margin: 22px 0 30px; }
 .extras { display: grid; gap: 24px; }
 .extras > [data-settings-id="models.fallback"] { border-block: 1px solid var(--settings-rule, var(--border)); }
+.runtimeSection { display: grid; gap: 8px; padding-top: 16px; border-top: 1px solid var(--settings-rule, var(--border)); }
+.runtimeTitle { margin: 0; font-size: var(--text-sm); font-weight: 600; color: var(--text); }
+.runtimeDescription { margin: 0 0 4px; font-size: var(--text-xs); color: var(--text-muted); line-height: 1.5; }
 .backdrop { position: fixed; inset: 0; z-index: 220; display: grid; place-items: center; padding: 24px; background: #0009; backdrop-filter: blur(4px); }
 .dialog { display: flex; flex-direction: column; box-sizing: border-box; width: min(672px, 100%); max-height: calc(100dvh - 48px); min-height: 0; padding: 16px; border-radius: 16px; border: 1px solid var(--border); background: var(--bg-panel); color: var(--text); box-shadow: 0 12px 50px #0003; }
 .dialogTitle { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }

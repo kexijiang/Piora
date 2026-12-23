@@ -12,8 +12,10 @@ import { AliIcon, type AliIconName } from "./AliIcon";
 import { ModelSamplingEditor } from "./ModelSamplingEditor";
 import { modelSamplingError } from "@/lib/model-sampling";
 import { requestConfirmation } from "./ConfirmDialog";
+import { ModelCompactionSettings } from "./ModelCompactionSettings";
 import { ModelErrorText } from "./ModelErrorText";
 import { ModelFallbackSetting } from "./ModelFallbackSetting";
+import { ModelRetrySettings } from "./ModelRetrySettings";
 import { ApiKeyDetail, OAuthDetail, VisionAgentDetail, API_OPTIONS, type ApiKeyProvider, type OAuthProvider, type ModelEntry, type ModelsJson, type ProviderEntry, type ModelScopeResponse } from "./ModelsConfig";
 import styles from "./ModelsExperience.module.css";
 import { orderByProvider } from "@/lib/provider-order";
@@ -34,6 +36,9 @@ const copy = {
 
 type View = { kind: "home" } | { kind: "picker" } | { kind: "auth"; mode: "api" | "oauth"; id: string } | { kind: "vision" } | { kind: "manage"; id: string } | { kind: "wizard"; id?: string } | { kind: "edit"; provider: string; index: number };
 
+const RUNTIME_ITEM_IDS = new Set(["models.fallback", "general.modelRetry", "models.compaction", "modelRuntime"]);
+const ADVANCED_RUNTIME_IDS = new Set(["general.modelRetry", "models.compaction"]);
+
 
 async function jsonRequest<T>(url: string, options?: RequestInit): Promise<T> {
   const response = await fetch(url, options);
@@ -49,6 +54,7 @@ export function ModelsExperience({
   embedded = false,
   focusTarget,
   onClearFocusTarget,
+  focusedItemId,
 }: {
   cwd?: string;
   onClose: () => void;
@@ -56,6 +62,7 @@ export function ModelsExperience({
   embedded?: boolean;
   focusTarget?: ModelSettingsFocusTarget | null;
   onClearFocusTarget?: () => void;
+  focusedItemId?: string;
 }) {
   const { locale, t } = useI18n();
   const c = { ...(locale === "zh-CN" ? copy.zh : copy.en), ...(locale === "zh-CN" ? {
@@ -71,7 +78,10 @@ export function ModelsExperience({
   const rootRef = useRef<HTMLDivElement>(null);
   const channelToggle = useRef<HTMLButtonElement>(null);
   const channelListId = useId();
-  const [view, setView] = useState<View>({ kind: "home" });
+  const [view, setView] = useState<View>(() => (
+    focusedItemId && RUNTIME_ITEM_IDS.has(focusedItemId) ? { kind: "vision" } : { kind: "home" }
+  ));
+  const [advancedRuntimeOpen, setAdvancedRuntimeOpen] = useState(() => Boolean(focusedItemId && ADVANCED_RUNTIME_IDS.has(focusedItemId)));
   const [showChannels, setShowChannels] = useState(false);
   const [config, setConfig] = useState<ModelsJson>({ providers: {} });
   const [scope, setScope] = useState<ModelScopeResponse | null>(null);
@@ -124,6 +134,15 @@ export function ModelsExperience({
       setView({ kind: "manage", id: focusTarget.provider });
     }
   }, [focusTarget, loading]);
+
+  useEffect(() => {
+    if (!focusedItemId || !RUNTIME_ITEM_IDS.has(focusedItemId)) return;
+    setShowChannels(false);
+    setView({ kind: "vision" });
+    if (ADVANCED_RUNTIME_IDS.has(focusedItemId)) {
+      setAdvancedRuntimeOpen(true);
+    }
+  }, [focusedItemId]);
 
   const toggleImageCapability = async (provider: string, id: string, enabled: boolean) => {
     setBusy(true); setError(null);
@@ -208,7 +227,22 @@ export function ModelsExperience({
   };
   const remove = async (provider: string, id?: string) => {
     if (!await requestConfirmation({ title: c.remove, message: c.removeQuestion, confirmLabel: c.remove, tone: "danger" })) return;
-    await mutate(async () => { await jsonRequest("/api/models-config", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider, ...(id ? { id } : {}) }) }); onModelsChanged?.(); if (!id) setView({ kind: "home" }); });
+    await mutate(async () => {
+      await jsonRequest("/api/models-config", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider, ...(id ? { id } : {}) }) });
+      clearModelCatalogCache();
+      if (!id) {
+        providerNamesRevision.current += 1;
+        setProviderNames((current) => {
+          if (!Object.hasOwn(current, provider)) return current;
+          const next = { ...current };
+          delete next[provider];
+          return next;
+        });
+        window.dispatchEvent(new Event(MODEL_PROVIDER_NAMES_CHANGED));
+        setView({ kind: "home" });
+      }
+      onModelsChanged?.();
+    });
   };
 
   const removedProviders = new Set(scope?.removedProviders ?? []);
@@ -316,7 +350,27 @@ export function ModelsExperience({
               </SettingsDisclosure>
             </>
           )}
-          {view.kind === "vision" && <div className={styles.extras}><h3 className={styles.subviewTitle}>{c.vision}</h3><VisionAgentDetail cwd={cwd} /><ModelFallbackSetting inline /></div>}
+          {view.kind === "vision" && (
+            <div className={styles.extras}>
+              <h3 className={styles.subviewTitle}>{c.vision}</h3>
+              <VisionAgentDetail cwd={cwd} />
+              <div className={styles.runtimeSection}>
+                <h4 className={styles.runtimeTitle}>{t("settings.tab.modelRuntime")}</h4>
+                <p className={styles.runtimeDescription}>{t("settings.page.modelRuntimeDescription")}</p>
+                <ModelFallbackSetting inline />
+                <SettingsDisclosure
+                  key={advancedRuntimeOpen ? "open" : "closed"}
+                  summary={t("settings.advancedTimeoutsAndCompaction")}
+                  defaultOpen={advancedRuntimeOpen}
+                >
+                  <div data-settings-id="general.modelRetry">
+                    <ModelRetrySettings compact />
+                  </div>
+                  <ModelCompactionSettings compact />
+                </SettingsDisclosure>
+              </div>
+            </div>
+          )}
           {((["home", "manage"].includes(view.kind) && custom) || view.kind === "wizard") && <ProviderPanel key={custom ? `${selectedProvider}:${JSON.stringify(custom)}` : "new"} c={c} embedded={embedded}
             existingNames={Object.keys(config.providers ?? {})} initialName={custom ? selectedProvider : undefined} initial={custom} scope={scope} imageCapabilities={imageCapabilities} busy={busy} onDirty={setDirty} onModal={setModalOpen} saveError={error}
             displayName={displayName(selectedProvider)} onRename={name => renameProvider(selectedProvider, name)}

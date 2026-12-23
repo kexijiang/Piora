@@ -89,6 +89,7 @@ import { readSessionTitleModel, readSessionTitlePrompt } from "@/lib/session-tit
 import { useProfileChanges } from "./identities/profileChanges";
 import { DirectTitle } from "./identities/ConversationIdentity";
 import { isProjectlessChatCwd } from "@/lib/projectless-chat-path";
+import { clearModelCatalogCache } from "@/lib/model-catalog-client";
 import { fetchSessionMetadata } from "@/lib/session-catalog-client";
 import type { SessionCapabilitiesState } from "@/lib/session-capabilities";
 
@@ -2262,10 +2263,10 @@ export function AppShell() {
   const settingsPage = settingsDialogOpen ? (
     <SettingsDialog
       open={settingsDialogOpen}
-      onClose={() => setSettingsDialogOpen(false)}
+      onClose={() => { setSettingsDialogOpen(false); setSettingsItemId(undefined); }}
       activeKey={settingsKey}
       focusedItemId={settingsItemId}
-      onActiveKeyChange={(key) => { setMcpToolsFocus(null); setSettingsKey(key); }}
+      onActiveKeyChange={(key, itemId) => { setMcpToolsFocus(null); setSettingsKey(key); setSettingsItemId(itemId); }}
       onOpenOnboarding={() => {
         setSettingsDialogOpen(false);
         setOnboardingRestartKey((key) => key + 1);
@@ -2299,13 +2300,20 @@ export function AppShell() {
             embedded
             cwd={projectCwd ?? activeCwd ?? undefined}
             focusTarget={modelsFocus}
+            focusedItemId={settingsKey === "modelRuntime" ? (settingsItemId ?? "modelRuntime") : settingsItemId}
             onClearFocusTarget={() => setModelsFocus(null)}
-            onModelsChanged={() => setModelsRefreshKey((key) => key + 1)}
+            onModelsChanged={() => { clearModelCatalogCache(); setModelsRefreshKey((key) => key + 1); }}
             onClose={() => setSettingsKey("models")}
           />
         ),
         skills: settingsProjectCwd ? (
-          <SkillsConfig embedded cwd={settingsProjectCwd!} onClose={() => setSettingsKey("skills")} />
+          <SkillsConfig
+            embedded
+            cwd={settingsProjectCwd!}
+            sessionId={selectedSession?.id ?? null}
+            onReloaded={() => setSessionKey((key) => key + 1)}
+            onClose={() => setSettingsKey("skills")}
+          />
         ) : chooseSettingsProject(translate("common.skills")),
         plugins: settingsProjectCwd ? (
           <PluginsConfig
@@ -3250,6 +3258,7 @@ export function AppShell() {
                 onLaunch={handleNewSessionLaunch}
                 onProjectSelected={setOnboardingProjectCwd}
                 projectPickerRequestKey={onboardingProjectPickerRequestKey}
+                modelsRefreshKey={modelsRefreshKey}
               />
             ) : null}
             </div>

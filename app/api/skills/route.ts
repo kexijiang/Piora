@@ -21,7 +21,12 @@ export async function GET(req: Request) {
     guard(req);
     if (cwd) await allowedCwd(cwd, true);
     const data = await loadSkillsWithInstallInfo(cwd || getRuntimeHomeDirectory());
-    return NextResponse.json(cwd ? data : { ...data, skills: data.skills.filter(s => s.sourceInfo?.scope !== "project"), projectResourcesLoaded: false });
+    return NextResponse.json(cwd ? data : {
+      ...data,
+      skills: data.skills.filter(s => s.sourceInfo?.scope !== "project"),
+      managedInstalls: data.managedInstalls?.filter(item => item.scope !== "project"),
+      projectResourcesLoaded: false,
+    });
   } catch (e) {
     if (e instanceof Error && "status" in e) return apiError(e);
     return NextResponse.json({ error: String(e) }, { status: 500 });

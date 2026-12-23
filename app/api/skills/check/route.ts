@@ -31,10 +31,18 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "package and scope must be provided together" }, { status: 400 });
     }
 
-    const { skills } = await loadSkillsWithInstallInfo(cwd);
-    const installs = skills
-      .map((skill) => skill.install)
-      .filter((install): install is NonNullable<typeof install> => Boolean(install))
+    const { skills, managedInstalls = [] } = await loadSkillsWithInstallInfo(cwd);
+    const seen = new Set<string>();
+    const allInstalls = [
+      ...skills.map((skill) => skill.install).filter((install): install is NonNullable<typeof install> => Boolean(install)),
+      ...managedInstalls,
+    ].filter((install) => {
+      const k = `${install.scope}:${install.package}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+    const installs = allInstalls
       .filter((install) => body.cwd || install.scope === "global")
       .filter((install) => !pkg || (install.package === pkg && install.scope === scope));
 

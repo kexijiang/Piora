@@ -13,7 +13,7 @@ import { useLaboratorySettings } from "@/hooks/useLaboratorySettings";
 import { useDefaultToolPermission } from "@/hooks/useDefaultToolPermission";
 import { useCharacterDirectorState } from "@/hooks/useCharacterDirectorState";
 import type { AttachedFile } from "@/hooks/useAgentSession";
-import { fetchModelCatalog, type ModelCatalogEntry } from "@/lib/model-catalog-client";
+import { fetchModelCatalog, MODEL_PROVIDER_NAMES_CHANGED, type ModelCatalogEntry } from "@/lib/model-catalog-client";
 import { buildSessionProjectGroups } from "@/lib/session-project-groups";
 import type { SessionInfo } from "@/lib/types";
 import type { SystemPromptSelection } from "@/lib/system-prompt-types";
@@ -50,6 +50,7 @@ export function NewSessionProjectPicker({
   onLaunch,
   onProjectSelected,
   projectPickerRequestKey = 0,
+  modelsRefreshKey = 0,
 }: {
   activeCwd?: string | null;
   activeProjectRoot?: string | null;
@@ -58,6 +59,7 @@ export function NewSessionProjectPicker({
   onLaunch: (request: NewSessionLaunch) => void;
   onProjectSelected?: (cwd: string | null) => void;
   projectPickerRequestKey?: number;
+  modelsRefreshKey?: number;
 }) {
   const { t } = useI18n();
   const publishCharacterComposer = useCharacterDirectorState(true, "idle");
@@ -120,6 +122,12 @@ export function NewSessionProjectPicker({
   }, [projectlessReloadKey]);
 
   useEffect(() => {
+    const onProviderNamesChanged = () => setModelsReloadKey((key) => key + 1);
+    window.addEventListener(MODEL_PROVIDER_NAMES_CHANGED, onProviderNamesChanged);
+    return () => window.removeEventListener(MODEL_PROVIDER_NAMES_CHANGED, onProviderNamesChanged);
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
     const controller = new AbortController();
     const requestCwd = selectedProject?.cwd;
@@ -128,7 +136,8 @@ export function NewSessionProjectPicker({
     setLoadedModelCwd(undefined);
     void fetchModelCatalog({
       cwd: requestCwd,
-      forceRefresh: modelsReloadKey > 0,
+      settingsRevision: modelsRefreshKey,
+      forceRefresh: modelsReloadKey > 0 || modelsRefreshKey > 0,
       signal: controller.signal,
     })
       .then((data) => {
@@ -156,7 +165,7 @@ export function NewSessionProjectPicker({
       })
       .finally(() => { if (!cancelled) setModelsLoading(false); });
     return () => { cancelled = true; controller.abort(); };
-  }, [modelsReloadKey, selectedProject?.cwd]);
+  }, [modelsReloadKey, modelsRefreshKey, selectedProject?.cwd]);
 
   const [projectRegistry, setProjectRegistry] = useState(() => ({
     remembered: new Set<string>(),

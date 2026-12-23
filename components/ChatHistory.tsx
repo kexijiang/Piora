@@ -185,7 +185,7 @@ function ChatHistoryContent({ visible: _visible, messages: savedMessages, hasOld
       toggle(preview.groupKey, true);
       requestAnimationFrame(() => list.current?.scrollToKey(preview.firstStepKey));
     }} />;
-    if (row.modelChange) return <ModelChangeNotice notice={row.modelChange} modelNames={messageProps.modelNames} />;
+    if (row.modelChange) return <ModelChangeNotice notice={row.modelChange} modelNames={messageProps.modelNames} modelList={messageProps.modelList} />;
     if (row.operation) return commandActions ? <ChatCommandCard record={row.operation} actions={commandActions} /> : null;
     if (row.compactProcess) return <CompactProcessSummary group={row.compactProcess} groupKey={row.key}
       onToggle={() => { setInspectCommand(null); toggle(row.key, !row.compactProcess!.expanded); }}

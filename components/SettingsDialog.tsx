@@ -20,7 +20,7 @@ interface Props {
   onClose: () => void;
   activeKey: SettingsKey;
   focusedItemId?: string;
-  onActiveKeyChange: (key: SettingsKey) => void;
+  onActiveKeyChange: (key: SettingsKey, focusedItemId?: string) => void;
   onOpenOnboarding?: () => void;
   modelCwd?: string;
   sections?: Partial<Record<SettingsKey, ReactNode>>;
@@ -120,7 +120,11 @@ export function SettingsDialog({
   const [showDirectory, setShowDirectory] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [targetItem, setTargetItem] = useState<{ id: string } | null>(null);
-  useEffect(() => { setTargetItem(focusedItemId ? { id: focusedItemId } : null); }, [focusedItemId, open]);
+  useEffect(() => {
+    if (focusedItemId) setTargetItem({ id: focusedItemId });
+    else if (requestedKey === "modelRuntime") setTargetItem({ id: "models.fallback" });
+    else setTargetItem(null);
+  }, [focusedItemId, open, requestedKey]);
   useEffect(() => {
     if (!open || searchQuery || !targetItem || targetItem.id === activeKey || targetItem.id.startsWith("browser.page.")) return;
     const root = dialogRef.current;
@@ -192,7 +196,7 @@ export function SettingsDialog({
     setTargetItem(null);
     setSearchQuery("");
     setShowDirectory(false);
-    onActiveKeyChange(entry.key);
+    onActiveKeyChange(entry.key, undefined);
     if (showDirectory) requestAnimationFrame(() => contentRef.current?.focus({ preventScroll: true }));
   };
 
@@ -278,7 +282,7 @@ export function SettingsDialog({
                     const section = availableEntries.find((candidate) => candidate.key === entry.section);
                     const group = section && SETTINGS_GROUPS.find((candidate) => entryInGroup(section, candidate));
                     return (
-                      <button className={styles.settingRow} type="button" key={entry.id} onClick={() => { setSearchQuery(""); setTargetItem({ id: entry.id }); onActiveKeyChange(entry.section); }}>
+                      <button className={styles.settingRow} type="button" key={entry.id} onClick={() => { setSearchQuery(""); setTargetItem({ id: entry.id }); onActiveKeyChange(entry.section, entry.id); }}>
                         <span className={styles.rowIcon}>{section?.icon}</span>
                         <span className={styles.rowCopy}>
                           <span className={styles.rowTitle}>{t(entry.labelKey)}</span>
@@ -304,6 +308,11 @@ export function SettingsDialog({
                   notificationEnabled={conversation.notificationEnabled}
                   notificationCapability={conversation.notificationCapability}
                   onNotificationToggle={conversation.onNotificationToggle}
+                  onOpenModelRuntime={sections.models !== undefined ? () => {
+                    setSearchQuery("");
+                    setTargetItem({ id: "models.fallback" });
+                    onActiveKeyChange("models", "models.fallback");
+                  } : undefined}
                 />
               ) : activeKey === "prompts" ? (
                 <PromptsSettingsPage

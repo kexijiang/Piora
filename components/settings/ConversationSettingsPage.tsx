@@ -1,25 +1,21 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import { useLiveOutputAutoScrollPreference } from "@/hooks/useLiveOutputAutoScrollPreference";
 import { useRunningSendMode } from "@/hooks/useRunningSendMode";
 import { AnswerLinkSettings } from "../AnswerLinkSettings";
-import { ModelCompactionSettings } from "../ModelCompactionSettings";
-import { ModelFallbackSetting } from "../ModelFallbackSetting";
-import { ModelRetrySettings } from "../ModelRetrySettings";
 import { ReplySuggestionsSettings } from "../ReplySuggestionsSettings";
 import { RunningStatusSettings } from "../RunningStatusSettings";
 import { ToolApprovalSettings } from "../ToolApprovalSettings";
 import { InputPredictionSettings } from "./InputPredictionSettings";
 import {
-  SettingsDisclosure,
   SettingsPage,
   SettingsRow,
   SettingsSection,
   SettingsSegmented,
   SettingsSwitch,
 } from "./SettingsPrimitives";
+import primitiveStyles from "./SettingsPrimitives.module.css";
 
 interface Props {
   modelCwd?: string;
@@ -27,27 +23,19 @@ interface Props {
   notificationEnabled: boolean;
   notificationCapability: "desktop" | "browser" | "unsupported";
   onNotificationToggle: () => void | Promise<void>;
+  onOpenModelRuntime?: () => void;
 }
-
-const ADVANCED_IDS = new Set(["general.modelRetry", "models.compaction"]);
 
 export function ConversationSettingsPage({
   modelCwd,
-  focusedItemId,
   notificationEnabled,
   notificationCapability,
   onNotificationToggle,
+  onOpenModelRuntime,
 }: Props) {
   const { t } = useI18n();
   const { mode: runningSendMode, setMode: setRunningSendMode } = useRunningSendMode();
   const { enabled: autoScrollEnabled, setEnabled: setAutoScrollEnabled } = useLiveOutputAutoScrollPreference();
-  const [advancedOpen, setAdvancedOpen] = useState(() => Boolean(focusedItemId && ADVANCED_IDS.has(focusedItemId)));
-
-  useEffect(() => {
-    if (focusedItemId && ADVANCED_IDS.has(focusedItemId)) {
-      setAdvancedOpen(true);
-    }
-  }, [focusedItemId]);
 
   return (
     <SettingsPage
@@ -114,17 +102,21 @@ export function ConversationSettingsPage({
 
       <SettingsSection title={t("settings.section.execution")}>
         <ToolApprovalSettings inline />
-        <ModelFallbackSetting inline />
-        <SettingsDisclosure
-          key={advancedOpen ? "open" : "closed"}
-          summary={t("settings.advancedTimeoutsAndCompaction")}
-          defaultOpen={advancedOpen}
-        >
-          <div data-settings-id="general.modelRetry">
-            <ModelRetrySettings compact />
-          </div>
-          <ModelCompactionSettings compact />
-        </SettingsDisclosure>
+        {onOpenModelRuntime && (
+          <SettingsRow
+            title={t("settings.tab.modelRuntime")}
+            description={t("settings.page.modelRuntimeDescription")}
+            settingsId="conversation.modelRuntimeLink"
+          >
+            <button
+              type="button"
+              className={primitiveStyles.button}
+              onClick={onOpenModelRuntime}
+            >
+              {t("settings.page.models")}
+            </button>
+          </SettingsRow>
+        )}
       </SettingsSection>
     </SettingsPage>
   );

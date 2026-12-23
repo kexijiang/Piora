@@ -59,16 +59,31 @@ export function readLocalFiles(root: string): Map<string, Buffer> {
   }
   visit(root); return files;
 }
-export function managedInstallInfo(record: ManagedInstall): SkillInstallInfo {
-  const source = listSources().find(s => s.id === record.sourceId);
-  return { package: `piora:${record.id}`, scope: record.scope, source: record.sourceName, sourceId: record.sourceId, skillId: record.skillId,
+function normalizePathForCompare(value: string): string {
+  const resolved = resolve(value);
+  return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+}
+export function resolveMatchingSource(record: ManagedInstall) {
+  const sources = listSources();
+  const exact = sources.find((s) => s.id === record.sourceId);
+  if (exact && sourceIdentity(exact) === record.sourceIdentity) return exact;
+  return sources.find((s) => s.enabled && sourceIdentity(s) === record.sourceIdentity);
+}
+export function managedInstallInfo(record: ManagedInstall): SkillInstallInfo & { name: string } {
+  const source = resolveMatchingSource(record);
+  return { name: record.name, package: `piora:${record.id}`, scope: record.scope, source: source?.name ?? record.sourceName, sourceId: source?.id ?? record.sourceId, skillId: record.skillId,
     installId: record.id, sourceUrl: record.url, sourceType: "piora", versionHash: record.version, pinned: record.pinned,
     canCheckForUpdates: Boolean(source?.enabled && sourceIdentity(source) === record.sourceIdentity && !record.pinned) };
+}
+export function listManagedInstallInfos(cwd?: string): Array<SkillInstallInfo & { name: string }> {
+  const all = [...records("global"), ...(cwd ? records("project", cwd) : [])];
+  return all.map((record) => managedInstallInfo(record));
 }
 export function annotateManagedSkills(skills: SkillInfo[], cwd?: string): SkillInfo[] {
   const all = [...records("global"), ...(cwd ? records("project", cwd) : [])];
   return skills.map(skill => {
-    const match = all.find(record => resolve(join(targetPath(record, cwd), "SKILL.md")) === resolve(skill.filePath));
+    const skillPath = normalizePathForCompare(skill.filePath);
+    const match = all.find(record => normalizePathForCompare(join(targetPath(record, cwd), "SKILL.md")) === skillPath);
     return match ? { ...skill, install: managedInstallInfo(match) } : skill;
   });
 }
@@ -82,10 +97,30 @@ export async function checkManagedUpdate(install: SkillInstallInfo, cwd?: string
   try {
     const record = findManagedInstall(install.installId!, install.scope, cwd);
     if (record.pinned) return { ...result, message: "Version is pinned" };
-    const source = getSource(record.sourceId);
+    const matched = resolveMatchingSource(record);
+    if (!matched) {
+      const original = listSources().find((s) => s.id === record.sourceId);
+      if (!original) throw new SkillSourceError("missing", "Skill source no longer exists", 404);
+      if (!original.enabled) throw new SkillSourceError("disabled", "Skill source is disabled", 409);
+      throw new SkillSourceError("changed", "The original source is unavailable", 409);
+    }
+    const source = getSource(matched.id);
     if (sourceIdentity(source) !== record.sourceIdentity) throw new SkillSourceError("changed", "The original source is unavailable", 409);
+    let localModified = false;
+    try {
+      const target = targetPath(record, cwd);
+      if (existsSync(target)) localModified = contentHash(readLocalFiles(target)) !== record.hash;
+    } catch {
+      localModified = true;
+    }
     const bundle = await fetchBundle(source, record.skillId);
-    return { ...result, state: contentHash(bundle.files) === record.hash ? "up-to-date" : "update-available", latestVersion: bundle.detail.version };
+    return {
+      ...result,
+      currentVersion: record.version,
+      state: contentHash(bundle.files) === record.hash ? "up-to-date" : "update-available",
+      latestVersion: bundle.detail.version,
+      ...(localModified ? { localModified: true } : {}),
+    };
   } catch (error) { return { ...result, state: "error", message: error instanceof SkillSourceError ? error.message : "Update check failed" }; }
 }
 
@@ -106,7 +141,12 @@ export async function commitSkillBundle(options: { sourceId: string; skillId: st
   return withStoreLock(paths.data, async () => {
     const all = records(options.scope, options.cwd);
     const previous = options.updateId ? findManagedInstall(options.updateId, options.scope, options.cwd) : undefined;
-    if (previous && (previous.pinned || previous.name !== name || previous.sourceId !== source.id || previous.skillId !== options.skillId || previous.sourceIdentity !== sourceIdentity(source))) throw new SkillSourceError("changed", "Installed skill identity or version pin prevents this update", 409);
+    const sameIdentity = previous && previous.sourceIdentity === sourceIdentity(source);
+    const sameSource = previous && (previous.sourceId === source.id || !listSources().some((s) => s.id === previous.sourceId));
+    const sameSkill = previous && previous.name === name && (previous.skillId === options.skillId || sameIdentity);
+    if (previous && (previous.pinned || !sameIdentity || !sameSource || !sameSkill)) {
+      throw new SkillSourceError("changed", "Installed skill identity or version pin prevents this update", 409);
+    }
     const target = join(paths.skills, name);
     assertDirectoryChain(target);
     if (existsSync(target) && !previous) {

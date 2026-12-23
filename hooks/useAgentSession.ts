@@ -64,7 +64,7 @@ import type { ContextUsage, SessionStatsInfo } from "@/lib/pi-types";
 import { estimateProjectedSessionContextUsage, mergeContextUsageWithEstimate } from "@/lib/context-usage";
 import { isPromptMaterialRuntimeMessage, type PromptMaterialReference } from "@/lib/prompt-material-format";
 import { isProjectlessChatCwd } from "@/lib/projectless-chat-path";
-import { fetchModelCatalog, type ModelCatalogEntry } from "@/lib/model-catalog-client";
+import { fetchModelCatalog, MODEL_PROVIDER_NAMES_CHANGED, type ModelCatalogEntry } from "@/lib/model-catalog-client";
 import {
   applySessionCapabilitySelectionToState,
   createDefaultSessionCapabilitiesState,
@@ -3599,6 +3599,24 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       setModelError(e instanceof Error ? e.message : String(e));
     });
     return () => controller.abort();
+  }, [loadModels]);
+
+  // Refresh model catalog when a provider is renamed or removed from Settings
+  // (covers side-chat and other sessions without an explicit modelsRefreshKey).
+  useEffect(() => {
+    let activeController: AbortController | null = null;
+    const onProviderNamesChanged = () => {
+      activeController?.abort();
+      activeController = new AbortController();
+      loadModels(activeController.signal, true).catch(() => {
+        // Keep the last usable catalog on transient refresh failures.
+      });
+    };
+    window.addEventListener(MODEL_PROVIDER_NAMES_CHANGED, onProviderNamesChanged);
+    return () => {
+      window.removeEventListener(MODEL_PROVIDER_NAMES_CHANGED, onProviderNamesChanged);
+      activeController?.abort();
+    };
   }, [loadModels]);
 
   // A file edited outside Settings produces no refresh notification. Recheck
