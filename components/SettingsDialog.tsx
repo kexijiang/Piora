@@ -196,7 +196,7 @@ export function SettingsDialog({
     setTargetItem(null);
     setSearchQuery("");
     setShowDirectory(false);
-    onActiveKeyChange(entry.key, undefined);
+    onActiveKeyChange(entry.key);
     if (showDirectory) requestAnimationFrame(() => contentRef.current?.focus({ preventScroll: true }));
   };
 

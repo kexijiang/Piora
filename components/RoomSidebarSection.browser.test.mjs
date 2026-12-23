@@ -17,11 +17,11 @@ test.before(async () => {
   await writeFile(path.join(directory, "css.cjs"), `module.exports=s=>"export default "+JSON.stringify(Object.fromEntries([...s.matchAll(/\\.([a-zA-Z][\\w-]*)/g)].map(m=>[m[1],m[1]])))`);
   await writeFile(path.join(directory, "entry.tsx"), `
 import {useState} from 'react';import {createRoot} from 'react-dom/client';
-import {I18nProvider} from '@/hooks/useI18n';import {RoomSidebarSection} from '@/components/RoomSidebarSection';
+import {I18nProvider} from '@/hooks/useI18n';import {RoomSidebarSection} from '@/components/RoomSidebarSection';import {ConfirmationHost} from '@/components/ConfirmDialog';
 window.events={restored:0,done:0,selected:0};
 function App(){const[key,setKey]=useState(0);const[mounted,setMounted]=useState(true);return <I18nProvider>
 <button onClick={()=>setKey(k=>k+1)}>Refresh fixture</button><button onClick={()=>setMounted(v=>!v)}>Toggle fixture</button>
-<input aria-label="Chat draft"/><aside style={{width:180,height:"100vh",overflow:"auto",transform:"translateZ(0)"}}>{mounted&&<RoomSidebarSection sessions={[]} selectedSessionId={null} selectedRoomId={null} activeProjectRoot="F:/fixture" initialRoomId="room" refreshKey={key} onSelectSession={session=>window.direct=session.id} onSelectRoom={(_room,restore)=>{window.events[restore?'restored':'selected']++}} onInitialRestoreDone={()=>window.events.done++}/>}</aside></I18nProvider>};
+<input aria-label="Chat draft"/><aside style={{width:180,height:"100vh",overflow:"auto",transform:"translateZ(0)"}}>{mounted&&<RoomSidebarSection sessions={[]} selectedSessionId={null} selectedRoomId={null} activeProjectRoot="F:/fixture" initialRoomId="room" refreshKey={key} onSelectSession={session=>window.direct=session.id} onSelectRoom={(_room,restore)=>{window.events[restore?'restored':'selected']++}} onInitialRestoreDone={()=>window.events.done++}/>}</aside><ConfirmationHost/></I18nProvider>};
 createRoot(document.getElementById('root')).render(<App/>);`);
   const compiler = webpack({ mode: "development", target: "web", devtool: false,
     entry: path.join(directory, "entry.tsx"), output: { path: directory, filename: "bundle.js" },
@@ -61,11 +61,45 @@ async function fixture(locale = "en", initialMode = "network") {
         return route.fulfill({ json: { identity } });
       }
       if (data.action === "direct") return route.fulfill({ json: { session: { id: "private-" + data.key } } });
+      if (data.action === "deletionPreview") {
+        const target = (state.identities ?? []).find(p => p.id === data.id);
+        return route.fulfill({ json: { preview: { id: target.id, name: target.name, revision: target.revision, archived: Boolean(target.archived), directCount: 2, roomCount: 1, noteCount: 1 } } });
+      }
+      if (data.action === "delete") {
+        state.identities = (state.identities ?? []).filter(p => p.id !== data.id);
+        return route.fulfill({ json: { deletedId: data.id, directSessionIds: [], roomCount: 1 } });
+      }
       if (data.action === "createRoom") {
         if (state.offline) return route.fulfill({ status: 503, json: { error: "Connection lost" } });
         return route.fulfill({ json: { room: { id: "created", name: "Created", members: [], updatedAt: 2 } } });
       }
       throw new Error("Unexpected action " + data.action);
+    }
+    if (pathname === "/api/identities/env") {
+      state.envStore ??= { identity: [], workspace: [] };
+      const buildSnap = () => ({
+        identityEntries: state.envStore.identity.map(e => ({ ...e, value: e.secret ? "" : e.value, maskedValue: e.secret ? "••••••••" : e.value, hasValue: Boolean(e.value) })),
+        workspaceEntries: state.envStore.workspace.map(e => ({ ...e, value: e.secret ? "" : e.value, maskedValue: e.secret ? "••••••••" : e.value, hasValue: Boolean(e.value) })),
+        workspaceRoot: "F:/fixture",
+        workspaceLabel: "fixture",
+        effective: state.envStore.identity.filter(e => e.enabled !== false).map(e => ({ key: e.key, source: "identity", secret: Boolean(e.secret), maskedValue: e.secret ? "••••••••" : e.value, expanded: false })),
+        liveSessions: { identity: { total: 1, idle: 1, busy: 0 }, workspace: { total: 1, idle: 1, busy: 0 } },
+      });
+      if (route.request().method() === "GET") return route.fulfill({ json: buildSnap() });
+      const data = route.request().postDataJSON();
+      (state.envActions ??= []).push(data);
+      if (data.action === "save") {
+        state.envStore[data.scope] = data.entries.map(e => ({ ...e, updatedAt: Date.now() }));
+        return route.fulfill({ json: buildSnap() });
+      }
+      if (data.action === "reveal") {
+        const hit = state.envStore[data.scope].find(e => e.key === data.key);
+        return route.fulfill({ json: { key: data.key, value: hit?.value ?? "" } });
+      }
+      if (data.action === "apply") {
+        return route.fulfill({ json: { ...buildSnap(), restartedCount: 1, busyCount: 0 } });
+      }
+      return route.fulfill({ json: buildSnap() });
     }
     if (pathname === "/api/rooms") {
       if (route.request().method() === "POST") {
@@ -500,6 +534,70 @@ test("room creation keeps the submitted retry identity separate from the editabl
     await dialog.getByRole("button", { name: "Retry creation", exact: true }).click();
     await error.waitFor();
     assert.deepEqual(state.postBodies.at(-1), editedSubmission);
+    assert.deepEqual(state.errors, []);
+  } finally { await page.close(); }
+});
+
+test("self-built identities support permanent deletion with confirmation focus-trap safety and independent env vars tab", { timeout: 90000 }, async () => {
+  const { page, state } = await fixture("zh-CN", "ok");
+  state.identities = [
+    { id: "starter-1", starter: "engineer", name: "阿码", specialty: "写代码", tone: "ocean", revision: 1, createdAt: 1, updatedAt: 1 },
+    { id: "custom-1", name: "自定义助手", specialty: "运维排障", tone: "mint", revision: 2, createdAt: 2, updatedAt: 2 },
+    { id: "custom-archived", name: "已归档自建", specialty: "旧助手", tone: "amber", revision: 3, archived: true, createdAt: 3, updatedAt: 3 },
+  ];
+  try {
+    await page.getByRole("button", { name: "智能体", exact: true }).click();
+    const panel = page.getByRole("dialog").first();
+    await page.getByRole("dialog", { name: "智能体" }).waitFor();
+
+    // Built-in starter has NO permanent delete button in profile.
+    await panel.getByRole("button", { name: "查看资料 阿码", exact: true }).click();
+    await page.getByRole("dialog", { name: "阿码" }).waitFor();
+    assert.equal(await panel.getByRole("button", { name: "彻底删除", exact: true }).count(), 0);
+    await panel.getByRole("button", { name: "返回", exact: true }).click();
+    await page.getByRole("dialog", { name: "智能体" }).waitFor();
+
+    // Open self-built agent profile -> test Environment Variables tab (#777).
+    await panel.getByRole("button", { name: "查看资料 自定义助手", exact: true }).click();
+    await page.getByRole("dialog", { name: "自定义助手" }).waitFor();
+    await panel.getByRole("button", { name: "环境变量", exact: true }).click();
+    await panel.getByRole("button", { name: "添加变量", exact: true }).click();
+    await panel.getByLabel("变量名", { exact: true }).fill("MY_SECRET_TOKEN");
+    await panel.getByLabel("变量值", { exact: true }).fill("tok-secret-value");
+    await panel.getByLabel("密文", { exact: true }).check();
+    await panel.getByRole("button", { name: "保存环境变量", exact: true }).click();
+    await panel.getByText(/已保存。新会话自动生效/).waitFor();
+    assert.equal(await panel.getByLabel("变量值", { exact: true }).inputValue(), "");
+    await panel.getByRole("button", { name: "显示明文", exact: true }).click();
+    await panel.getByRole("button", { name: "隐藏明文", exact: true }).waitFor();
+    assert.equal(await panel.getByLabel("变量值", { exact: true }).inputValue(), "tok-secret-value");
+    await panel.getByRole("button", { name: "立即应用 / 重启会话", exact: true }).click();
+    await panel.getByText(/已重启 1 个空闲会话/).waitFor();
+
+    // Switch back to Profile tab -> test permanent deletion (#779) & Escape focus-trap behavior.
+    await panel.getByRole("button", { name: "资料", exact: true }).click();
+    await panel.getByRole("button", { name: "彻底删除", exact: true }).click();
+    const confirmDialog = page.getByRole("dialog", { name: "彻底删除智能体？" });
+    await confirmDialog.waitFor();
+    assert.match(await confirmDialog.textContent(), /关联私聊：2 个/);
+    assert.match(await confirmDialog.textContent(), /关联群聊：1 个/);
+    await page.keyboard.press("Escape");
+    await confirmDialog.waitFor({ state: "detached" });
+    assert.equal(await panel.isVisible(), true);
+
+    await panel.getByRole("button", { name: "彻底删除", exact: true }).click();
+    await confirmDialog.waitFor();
+    await confirmDialog.getByRole("button", { name: "确认彻底删除", exact: true }).click();
+    await confirmDialog.waitFor({ state: "detached" });
+    assert.equal(await panel.getByText("自定义助手", { exact: true }).count(), 0);
+
+    // Open Archived list and permanently delete the archived self-built agent.
+    await panel.getByRole("button", { name: /已归档 · 1/ }).click();
+    await panel.getByRole("button", { name: "彻底删除 已归档自建", exact: true }).click();
+    await confirmDialog.waitFor();
+    await confirmDialog.getByRole("button", { name: "确认彻底删除", exact: true }).click();
+    await confirmDialog.waitFor({ state: "detached" });
+    assert.equal(await panel.getByText("已归档自建", { exact: true }).count(), 0);
     assert.deepEqual(state.errors, []);
   } finally { await page.close(); }
 });

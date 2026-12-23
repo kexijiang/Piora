@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import type { AgentRuntimeProfile } from "../agent-runtime-profile";
 import { recordAgentTerminalEvent } from "../agent-terminal-registry";
 import { installAnalyticsFileObserver, withAnalyticsSession } from "../analytics-telemetry";
+import { installSessionEnvTools } from "../identities/env-runtime";
 import { ChatCommandActivityTracker } from "../chat-command-activity";
 import type { ChatCommandPhase } from "../chat-command-types";
 import { mergeCommandOutputDetails } from "../command-execution";
@@ -261,6 +262,7 @@ export class AgentSessionWrapper {
       beforeSessionStart: async () => {
         this.permissions.installToolPermissions();
         installAnalyticsFileObserver(inner, this.cwd, this.sessionId);
+        if (this.runtimeProfile === "normal") installSessionEnvTools(inner, this.sessionId, this.cwd, this.projectRoot);
         await options?.beforeSessionStart?.();
       },
     });

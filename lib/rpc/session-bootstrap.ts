@@ -16,6 +16,7 @@ import {
 import { assertCurrentAgentRuntimeProfile, getAgentRuntimeProfile } from "../agent-runtime-profile";
 import { installAnalyticsFileObserver, installAnalyticsModelObserver } from "../analytics-telemetry";
 import { installModelAwareCompactionSettings } from "../compaction-settings";
+import { installSessionEnvModelOverlay, installSessionEnvTools, resolveSessionRuntimeEnv } from "../identities/env-runtime";
 import { readDefaultModel } from "../default-model-store";
 import { applyExtensionLoadPlan, installExtensionLoadPlanReload, resolveExtensionLoadPlan } from "../extension-config";
 import { FILE_REFERENCE_INSTRUCTIONS } from "../file-references";
@@ -149,6 +150,7 @@ export async function startRpcSession(
     const sessionManager = sessionFile
       ? SessionManager.open(sessionFile, undefined)
       : SessionManager.create(cwd, options.subagentDirectory);
+    const runtimeSessionId = sessionManager.getSessionId();
 
     const notesOnly = isLegacyNotesSession(sessionManager.getEntries());
     const sideChatMeta = readSideChatMetaFromEntries(sessionManager.getEntries());
@@ -206,7 +208,11 @@ export async function startRpcSession(
     if (!services) {
       const settingsManager = SettingsManager.create(cwd, agentDir);
       const extensionPlan = await resolveExtensionLoadPlan({ cwd, agentDir, settingsManager, profile: runtimeProfile, installMissing: true });
-      const nativeMcp = needsNativeMcpForSession(runtimeProfile, options) ? new NativeMcpController(cwd, agentDir) : undefined;
+      const nativeMcp = needsNativeMcpForSession(runtimeProfile, options)
+        ? new NativeMcpController(cwd, agentDir, {
+          sessionEnv: () => resolveSessionRuntimeEnv(runtimeSessionId, projectRoot),
+        })
+        : undefined;
       const budgetTracker = runtimeProfile === "normal" && !notesOnly ? createSessionPromptBudgetTracker() : undefined;
       const composeSkillsOverride = allowedSkillSet || budgetTracker
         ? <S extends { name: string }, D>(base: { skills: S[]; diagnostics: D[] }): { skills: S[]; diagnostics: D[] } => {
@@ -302,6 +308,7 @@ export async function startRpcSession(
     await services.settingsManager.reload();
     installModelAwareCompactionSettings(services.settingsManager);
     installProviderPayloadValidation(services.modelRuntime);
+    installSessionEnvModelOverlay(services.modelRuntime, runtimeSessionId, projectRoot);
     installAnalyticsModelObserver(services.modelRuntime, "chat");
     installModelStallGuard(services.modelRuntime, process.env, services.settingsManager);
     const scope = await resolveVisibleModels(
@@ -356,6 +363,7 @@ export async function startRpcSession(
     });
     startupInner = inner;
     installAnalyticsFileObserver(inner, cwd, inner.sessionId);
+    if (runtimeProfile === "normal") installSessionEnvTools(inner, inner.sessionId, cwd, projectRoot);
     // The SDK stream function reads this from SettingsManager on every request.
     // Leave the Agent override unset so its startup snapshot cannot mask updates.
     inner.agent.maxRetryDelayMs = undefined;

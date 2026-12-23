@@ -143,27 +143,25 @@ export async function getRoomUsageSummary(
       const collaborators: NonNullable<RoomMemberUsageSummary["collaborators"]> = [];
       // One durable record per delegate already aggregates continuation attempts.
       // Don't rescan child transcripts or add their token counts to cached scans.
-      if (member.identity) {
-        const records = listSubagentRecords(member.binding.sessionId);
-        for (const record of records) {
-          if (record.assignment?.roomId !== room.id) continue;
-          const usage = record.assignmentUsage;
-          const cost = nonNegativeNumber(usage?.costUsd);
-          const tokens = nonNegativeNumber(record.totalTokens);
-          for (const key of ["input", "output", "cacheRead", "cacheWrite", "turns"] as const) {
-            scan[key] += nonNegativeNumber(usage?.[key]);
-          }
-          scan.totalTokens += tokens;
-          scan.costUsd += cost;
-          scan.hasKnownCost ||= cost > 0;
-          scan.hasUnknownCost ||= tokens > 0 && (!cost || usage?.unknownCost === true);
-          collaborators.push({
-            agentId: record.agentId, agentType: record.agentType.slice(0, 200),
-            description: record.description.slice(0, 160), status: record.status, startedAt: record.startedAt,
-            totalTokens: tokens, costUsd: usage?.unknownCost || !cost ? undefined : cost,
-            messageId: record.assignment.messageId,
-          });
+      const records = listSubagentRecords(member.binding.sessionId);
+      for (const record of records) {
+        if (record.assignment?.roomId !== room.id) continue;
+        const usage = record.assignmentUsage;
+        const cost = nonNegativeNumber(usage?.costUsd);
+        const tokens = nonNegativeNumber(record.totalTokens);
+        for (const key of ["input", "output", "cacheRead", "cacheWrite", "turns"] as const) {
+          scan[key] += nonNegativeNumber(usage?.[key]);
         }
+        scan.totalTokens += tokens;
+        scan.costUsd += cost;
+        scan.hasKnownCost ||= cost > 0;
+        scan.hasUnknownCost ||= tokens > 0 && (!cost || usage?.unknownCost === true);
+        collaborators.push({
+          agentId: record.agentId, agentType: record.agentType.slice(0, 200),
+          description: record.description.slice(0, 160), status: record.status, startedAt: record.startedAt,
+          totalTokens: tokens, costUsd: usage?.unknownCost || !cost ? undefined : cost,
+          messageId: record.assignment.messageId,
+        });
       }
       return {
         ...(collaborators.length && { collaborators: collaborators.slice(-60) }),

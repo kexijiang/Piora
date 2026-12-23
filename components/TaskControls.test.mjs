@@ -54,7 +54,7 @@ test("opens settings as a viewport-wide page above the complete application shel
   assert.match(settingsDialog, /sections\[activeKey\]/);
   assert.match(settingsDialog, /onActiveKeyChange\(entry\.key\)/);
   assert.match(appShell, /<ModelsConfig[\s\S]*?embedded/);
-  assert.match(appShell, /<SkillsConfig embedded/);
+  assert.match(appShell, /<SkillsConfig[\s\S]*?embedded/);
   assert.match(appShell, /<PluginsConfig[\s\S]*?embedded/);
   assert.match(appShell, /<CompanionSettingsDialog[\s\S]*?embedded/);
   assert.doesNotMatch(appShell, /setSettingsDialogOpen\(false\);\s*setModelsConfigOpen/);
@@ -88,7 +88,7 @@ test("settings search stays inside the settings page and navigates to matching s
   assert.match(settingsDialog, /useDeferredValue\(searchQuery\)/);
   assert.match(settingsDialog, /settings\.searchPlaceholder/);
   assert.match(settingsDialog, /searchItems\.map/);
-  assert.match(settingsDialog, /onActiveKeyChange\(entry\.section\)/);
+  assert.match(settingsDialog, /onActiveKeyChange\(entry\.section,\s*entry\.id\)/);
   assert.match(settingsDialog, /setTargetItem\(\{ id: entry\.id \}\)/);
   assert.match(settingsCss, /\.searchResults/);
 });

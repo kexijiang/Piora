@@ -60,7 +60,11 @@ export function applyLinks(roomId: string, people: Identity[], busy: (member: Ro
       if (!member.identity) continue;
       const person = people.find(p => p.id === member.identity!.id);
       const changing = edit && member.memberId === edit.memberId;
-      if (!person || (!changing && member.identity.revision === person.revision)) continue;
+      if (!person) {
+        if (changing) throw new IdentityError("该智能体已不存在，请刷新后重试。", 404);
+        continue;
+      }
+      if (!changing && member.identity.revision === person.revision) continue;
       if (member.binding.status !== "ready" || busy(member)) {
         if (changing) throw new IdentityError("成员正在工作，请在任务结束后再修改。", 409);
         continue;
