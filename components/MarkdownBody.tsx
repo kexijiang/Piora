@@ -191,6 +191,7 @@ const MarkdownRenderer = memo(function MarkdownRenderer({ children, className, i
       if (fileReferences && reference) {
         return (
           <ReplyFileLink {...props} href={href} title={filePath} onOpen={() => openFile(filePath)} sessionId={sourceSessionId}
+            recoverMissing={!!resolved && !/^(?:[a-z]:|[\\/]|file:)/i.test(reference.path)}
             path={resolved ?? reference.path} hasLocation={!!reference.line}>
             {children}
           </ReplyFileLink>

@@ -268,7 +268,7 @@ window.show=(texts,props={})=>root.render(<I18nProvider>
     assert.deepEqual(searches.at(-1), ["T:/", "preview.png"]);
     const beforeMissing = await page.evaluate(() => window.opened.length);
     await show(["建议改名为 `D:\\package.json.bak`"]);
-    await page.locator(".reply-file-chip a").click();
+    await page.getByRole("link", { name: "D:\\package.json.bak", exact: true }).click();
     await page.locator(".reply-file-chip[data-error='fileReference.missing'] [role=status]").waitFor();
     await show([], { message: { role: "assistant", content: [{ type: "thinking", thinking: "检查 `src/blocked.ts` 和 `src/ok.ts:5`" }] }, isStreaming: true });
     const thinking = page.locator(".markdown-thinking");

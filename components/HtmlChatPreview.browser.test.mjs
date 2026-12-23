@@ -430,6 +430,8 @@ createRoot(document.getElementById("root")!).render(<I18nProvider><Fixture /></I
     await chatHtmlLink.waitFor();
     await chatHtmlLink.click();
     const activePanel = page.locator("#right-panel > div").filter({ visible: true });
+    // The previous inline preview also has an iframe until the file check finishes.
+    await activePanel.locator(".file-viewer-path").filter({ hasText: /^report\.html$/ }).waitFor();
     const rightFrame = activePanel.locator("[data-html-preview-pane='true'] iframe");
     await rightFrame.waitFor();
     assert.equal(await activePanel.locator(".cm-content").count(), 0);

@@ -5,6 +5,7 @@ import { resolveReplyFileTarget, type ReplyFileTarget } from "@/lib/file-preview
 import { useI18n } from "@/hooks/useI18n";
 import { createLocalFileLinkClickHandler } from "@/lib/file-link-click";
 import { getFileName } from "@/lib/file-paths";
+import { canOpenWithSystemDefaultApp, getFileViewerKind } from "@/lib/file-types";
 import { isDeliverableFilePath } from "@/lib/file-references";
 import { AliIcon } from "../AliIcon";
 import { getFileIcon } from "../FileIcons";
@@ -44,12 +45,19 @@ export function ReplyFileIcon({ path, size }: { path: string; size: number }) {
   );
 }
 
-type Props = ComponentPropsWithoutRef<"a"> & { path: string; hasLocation: boolean; sessionId?: string; onOpen: () => void };
+type Props = ComponentPropsWithoutRef<"a"> & {
+  path: string;
+  hasLocation: boolean;
+  sessionId?: string;
+  recoverMissing?: boolean;
+  onOpen: () => void;
+};
 
-export function ReplyFileLink({ path, hasLocation, sessionId, onOpen, children, ...props }: Props) {
+export function ReplyFileLink({ path, hasLocation, sessionId, recoverMissing, onOpen, children, ...props }: Props) {
   const { t } = useI18n();
   const context = useContext(ReplyFileContext);
-  const card = !hasLocation && isDeliverableFilePath(path) && /^(?:[a-z]:\/|\/)/i.test(path) ? context : null;
+  const absolute = /^(?:[a-z]:\/|\/)/i.test(path);
+  const card = !hasLocation && isDeliverableFilePath(path) && absolute ? context : null;
   const source = useRef<HTMLAnchorElement | null>(null);
   const pending = useRef<AbortController | null>(null);
   const [failure, setFailure] = useState<ReplyFileTarget>();
@@ -57,16 +65,23 @@ export function ReplyFileLink({ path, hasLocation, sessionId, onOpen, children, 
   useEffect(() => () => pending.current?.abort(), [path, sessionId]);
   const open = async () => {
     if (card) return card.openFile(path);
-    // Plain links have no card to check the target. Only inspect on explicit
-    // clicks and never substitute a different file with the same basename.
+    // Leave unresolved paths to the workspace guard and external files to
+    // openLinkedFile's systemOpen metadata check and recovery notice.
+    if (!absolute || (getFileViewerKind(path) === "unsupported" && canOpenWithSystemDefaultApp(path))) return onOpen();
     pending.current?.abort();
     const controller = new AbortController();
     pending.current = controller;
     const target = await resolveReplyFileTarget(path, undefined, sessionId, controller.signal);
     if (controller.signal.aborted) return;
     pending.current = null;
-    setFailure(target.error ? target : undefined);
-    if (!target.error) onOpen();
+    // Only project-relative references may need FileViewer's filename search.
+    // It preserves line/column and asks the user to choose ambiguous matches.
+    if (target.error && !(recoverMissing && target.error === "fileReference.missing")) {
+      setFailure(target);
+      return;
+    }
+    setFailure(undefined);
+    onOpen();
   };
   const name = getFileName(path);
   const register = useCallback((link: HTMLAnchorElement | null) => {
