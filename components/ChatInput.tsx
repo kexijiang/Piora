@@ -13,7 +13,8 @@ import type { AttachedFile, BuiltinSlashCommandResult, CompactResultInfo, SlashC
 import type { ChatCommandCatalog, ChatInputOptions } from "@/lib/chat-command-types";
 import { parseChatInput } from "@/lib/chat-command-input";
 import commandStyles from "./ChatCommandComposer.module.css";
-import { storeBrowserFiles } from "@/lib/file-attachments";
+import { AttachmentLimitError, prepareSelectedFiles } from "@/lib/file-attachments";
+import { useFileReservations } from "./chat-input/useFileReservations";
 import { clearDraft, getDraft, setDraft, hydrateDraft, deferDraftPersistence, DRAFT_STORAGE_ERROR_EVENT } from "@/lib/draft-store";
 import {
   MAX_ATTACHED_IMAGE_BYTES,
@@ -23,8 +24,7 @@ import {
 } from "@/lib/image-attachments";
 import {
   LARGE_PASTE_CHARACTER_THRESHOLD,
-  MAX_ATTACHED_FILE_BYTES,
-  MAX_PROMPT_MATERIAL_BYTES,
+  attachmentsFit,
   shouldMaterializeDirectPrompt,
 } from "@/lib/prompt-input-policy";
 import { ModelChangeCoordinator } from "@/lib/model-change-coordinator";
@@ -55,7 +55,6 @@ import {
 } from "@/lib/commands";
 import {
   COMPOSITION_END_ENTER_GRACE_MS,
-  MAX_ATTACHED_FILES,
   MODEL_FILTER_THRESHOLD,
   SLASH_SOURCES,
   THINKING_LEVEL_LABEL_KEYS,
@@ -293,7 +292,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
   ));
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const [isProcessingImages, setIsProcessingImages] = useState(false);
-  const [isProcessingFiles, setIsProcessingFiles] = useState(false);
+  const { reserve, fits, isPending, busy: isProcessingFiles } = useFileReservations(draftKey);
   const canAttachFiles = !isStreaming || Boolean(onQueueInput);
   const trimmedValue = value.trimStart();
   const bashMode = attachedImages.length === 0 && attachedFiles.length === 0 && trimmedValue.startsWith("!");
@@ -336,7 +335,8 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
   const attachedImagesRef = useRef(attachedImages);
   const pendingImageCountRef = useRef(0);
   const pendingImageBytesRef = useRef(0);
-  const pendingFileCountRef = useRef(0);
+  const mounted = useRef(true);
+  useLayoutEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   valueRef.current = value;
   attachedImagesRef.current = attachedImages;
   const attachedFilesRef = useRef(attachedFiles);
@@ -497,56 +497,35 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
     if (imageFiles.length) processImageFiles(imageFiles);
 
     const nonImageFiles = files.filter((file) => !file.type.startsWith("image/"));
-    const remainingCount = Math.max(0, MAX_ATTACHED_FILES - attachedFilesRef.current.length - pendingFileCountRef.current);
+    if (!nonImageFiles.length) return;
     const originDraftKey = draftKeyRef.current;
-    const selected = nonImageFiles.slice(0, remainingCount);
-    const prepared = new Map<File, AttachedFile>();
-    const browserFiles: File[] = [];
-    let remainingBytes = MAX_PROMPT_MATERIAL_BYTES;
-    let rejectedForSize = false;
-    for (const file of selected) {
-      let path = "";
-      try { path = window.piDesktop?.files?.getPathForFile(file) ?? ""; } catch { /* Browser upload fallback. */ }
-      if (path) {
-        prepared.set(file, { name: getAttachmentFileName(file), size: file.size, text: null, path });
-        continue;
-      }
-      if (file.size > MAX_ATTACHED_FILE_BYTES || file.size > remainingBytes) {
-        rejectedForSize = true;
-        continue;
-      }
-      browserFiles.push(file);
-      remainingBytes -= file.size;
+    const release = reserve(attachedFilesRef.current, nonImageFiles);
+    if (!release) {
+      setAttachmentError(t("chat.attachmentLimits"));
+      return;
     }
-    if (rejectedForSize) {
-      setAttachmentError(t("chat.attachmentTooLarge", { size: "100 MB" }));
-    } else if (nonImageFiles.length > remainingCount) {
-      setAttachmentError(t("chat.attachmentCountLimit", { count: MAX_ATTACHED_FILES }));
-    }
-    if (!selected.length) return;
-    pendingFileCountRef.current += selected.length;
-    setIsProcessingFiles(true);
     try {
-      if (browserFiles.length) {
-        const stored = await storeBrowserFiles(browserFiles, browserFiles.map(getAttachmentFileName));
-        browserFiles.forEach((file, index) => prepared.set(file, stored[index]));
+      const selected = await prepareSelectedFiles(nonImageFiles, getAttachmentFileName, cwd);
+      // Recovery or hydration can change the destination while I/O is pending.
+      if (mounted.current && draftKeyRef.current === originDraftKey) {
+        const next = [...attachedFilesRef.current, ...selected];
+        if (!attachmentsFit(next)) throw new AttachmentLimitError();
+        attachedFilesRef.current = next;
+        setAttachedFiles(next);
+      } else if (originDraftKey) {
+        const origin = getDraft(originDraftKey) ?? { value: "", images: [], files: [] };
+        const next = [...origin.files, ...selected];
+        if (attachmentsFit(next)) setDraft(originDraftKey, { ...origin, files: next });
       }
     } catch (error) {
-      if (draftKeyRef.current === originDraftKey) {
-        setAttachmentError(t("chat.attachmentReadFailed", { error: error instanceof Error ? error.message : String(error) }));
+      if (mounted.current && draftKeyRef.current === originDraftKey) {
+        setAttachmentError(error instanceof AttachmentLimitError ? t("chat.attachmentLimits")
+          : t("chat.attachmentReadFailed", { error: error instanceof Error ? error.message : String(error) }));
       }
     } finally {
-      const attachments = selected.flatMap((file) => prepared.has(file) ? [prepared.get(file)!] : []);
-      if (draftKeyRef.current === originDraftKey) {
-        setAttachedFiles((prev) => [...prev, ...attachments].slice(0, MAX_ATTACHED_FILES));
-      } else if (originDraftKey && attachments.length) {
-        const origin = getDraft(originDraftKey) ?? { value: "", images: [], files: [] };
-        setDraft(originDraftKey, { ...origin, files: [...origin.files, ...attachments].slice(0, MAX_ATTACHED_FILES) });
-      }
-      pendingFileCountRef.current -= selected.length;
-      if (!pendingFileCountRef.current) setIsProcessingFiles(false);
+      release();
     }
-  }, [canAttachFiles, processImageFiles, t]);
+  }, [canAttachFiles, cwd, processImageFiles, reserve, t]);
 
   useImperativeHandle(ref, () => ({
     focus() {
@@ -680,13 +659,15 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
   }));
 
   const removeFile = useCallback((index: number) => {
-    setAttachedFiles((prev) => prev.filter((_, i) => i !== index));
+    attachedFilesRef.current = attachedFilesRef.current.filter((_, i) => i !== index);
+    setAttachedFiles(attachedFilesRef.current);
+    setAttachmentError(null);
   }, []);
 
   const restorePastedFile = useCallback((index: number) => {
     const file = attachedFilesRef.current[index];
     if (file?.kind !== "paste" || file.text == null) return;
-    setAttachedFiles((current) => current.filter((_, currentIndex) => currentIndex !== index));
+    removeFile(index);
     setValue((current) => current ? `${current}\n\n${file.text}` : file.text!);
     requestAnimationFrame(() => {
       const textarea = textareaRef.current;
@@ -695,7 +676,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
       textarea.setSelectionRange(textarea.value.length, textarea.value.length);
       resizeComposerTextarea(textarea);
     });
-  }, [setValue]);
+  }, [removeFile, setValue]);
 
   const clearImages = useCallback(() => {
     setPreviewImage(null);
@@ -757,6 +738,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
     const draft = draftKey ? getDraft(draftKey) : null;
     setCommandInputOptions(draft?.commandInput ?? {});
     draftKeyRef.current = draftKey;
+    setAttachmentError(null);
     retryOfPromptIdsRef.current = draft?.retryOfPromptIds ?? [];
     promptOptimizerAbortRef.current?.abort();
     promptOptimizerAbortRef.current = null;
@@ -832,7 +814,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
     // Delivery from a recovered draft must never turn an ordinary send into steering.
     if (!commandSubmission) sentCommandOptions.delivery = overrideOptions?.delivery ?? (isStreaming ? runningSendMode : "next_turn");
     if (!msg && !attachedImages.length && !attachedFiles.length) return;
-    if (sendDisabled || permissionSaving || (isStreaming && !onQueueInput) || isProcessingImages || pendingFileCountRef.current > 0 || (isAutoModelSelection && !commandSubmission)) return;
+    if (sendDisabled || permissionSaving || (isStreaming && !onQueueInput) || isProcessingImages || isPending() || (isAutoModelSelection && !commandSubmission)) return;
     if (attachedFiles.some((file) => !file.path && file.text == null)) {
       setAttachmentError(t("chat.attachmentMissingPath"));
       return;
@@ -852,6 +834,10 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
         },
       ];
       messageToSend = "";
+    }
+    if (!attachmentsFit(filesToSend)) {
+      setAttachmentError(t("chat.attachmentLimits"));
+      return;
     }
     const sentReplyDraft = replyDraftRef.current;
     const sentValue = value;
@@ -931,7 +917,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
     } catch (error) {
       setAttachmentError(error instanceof Error ? error.message : String(error));
     } finally { sendingRef.current = false; }
-  }, [attachedImages, attachedFiles, sendDisabled, permissionSaving, isStreaming, isProcessingImages, isAutoModelSelection, onBuiltinCommand, onSend, onQueueInput, clearInput, contextUsage, t, replyDraftRef, resetReplyDraft, commandInputOptions, runningSendMode, commandCatalog, workflow, workflowEnabled]);
+  }, [attachedImages, attachedFiles, sendDisabled, permissionSaving, isStreaming, isProcessingImages, isPending, isAutoModelSelection, onBuiltinCommand, onSend, onQueueInput, clearInput, contextUsage, t, replyDraftRef, resetReplyDraft, commandInputOptions, runningSendMode, commandCatalog, workflow, workflowEnabled]);
 
   useEffect(() => {
     submitRef.current = () => { void handleSend(); };
@@ -1452,16 +1438,23 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
       return;
     }
     const pastedText = e.clipboardData?.getData("text/plain") ?? "";
-    if (pastedText.length <= LARGE_PASTE_CHARACTER_THRESHOLD || attachedFilesRef.current.length >= MAX_ATTACHED_FILES) return;
+    if (pastedText.length <= LARGE_PASTE_CHARACTER_THRESHOLD) return;
     e.preventDefault();
     const index = attachedFilesRef.current.filter((file) => file.kind === "paste").length + 1;
-    setAttachedFiles((current) => [...current, {
+    const next = [...attachedFilesRef.current, {
       name: t("chat.pastedContentName", { count: index }),
       size: new TextEncoder().encode(pastedText).byteLength,
       text: pastedText,
       kind: "paste" as const,
-    }].slice(0, MAX_ATTACHED_FILES));
-  }, [processFileSelection, t]);
+    }];
+    if (!fits(next)) {
+      setAttachmentError(t("chat.attachmentLimits"));
+      return;
+    }
+    setAttachmentError(null);
+    attachedFilesRef.current = next;
+    setAttachedFiles(next);
+  }, [fits, processFileSelection, t]);
 
   useEffect(() => {
     slashCommandsRequestedRef.current = false;

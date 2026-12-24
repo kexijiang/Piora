@@ -3,7 +3,9 @@
 import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type Ref } from "react";
 import { clearDraft, deferDraftPersistence, getDraft, hydrateDraft, setDraft, type ChatDraft, type ChatDraftImage } from "@/lib/draft-store";
 import { confirmPendingPrompts, dismissPendingPrompt, dismissPendingPrompts, PROMPT_RECOVERY_CONFIRMED_EVENT, readPendingPrompts, savePendingPrompt, type PendingPrompt } from "@/lib/prompt-recovery";
-import { storeBrowserFiles } from "@/lib/file-attachments";
+import { AttachmentLimitError, storeBrowserFiles } from "@/lib/file-attachments";
+import { attachmentsFit } from "@/lib/prompt-input-policy";
+import { useFileReservations } from "./chat-input/useFileReservations";
 import { getBase64DecodedByteLength, MAX_ATTACHED_IMAGE_BYTES, MAX_ATTACHED_IMAGES, MAX_ATTACHED_IMAGE_TOTAL_BYTES } from "@/lib/image-attachments";
 import { adjustRoomMentions } from "@/lib/room-composer";
 import { ROOM_SLASH_COMMANDS, type RoomSlashCommandMeta, type RoomSlashCommandName } from "@/lib/rooms/slash-commands";
@@ -250,7 +252,9 @@ export function RoomComposer({ room, actorSessionId, submissions, checkingSubmis
   const [draft, updateDraft] = useState<ChatDraft>(() => getDraft(scope) ?? { value: "", images: [], files: [] });
   const [sendingId, setSendingId] = useState<string | null>(null);
   const [dismissing, setDismissing] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const [uploadingImages, setUploading] = useState(false);
+  const { reserve, busy: uploadingFiles, isPending } = useFileReservations(scope);
+  const uploading = uploadingImages || uploadingFiles;
   const [error, setError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<RoomSubmission | null>(null);
   const [pending, setPending] = useState<PendingPrompt[]>([]);
@@ -262,7 +266,10 @@ export function RoomComposer({ room, actorSessionId, submissions, checkingSubmis
   const fileInput = useRef<HTMLInputElement>(null);
   const current = useRef(draft);
   const currentScope = useRef(scope);
-  currentScope.current = scope;
+  useLayoutEffect(() => {
+    currentScope.current = scope;
+    return () => { currentScope.current = ""; };
+  }, [scope]);
   const revision = useRef(0);
   const sending = useRef(false);
   const composing = useRef(false);
@@ -398,29 +405,40 @@ export function RoomComposer({ room, actorSessionId, submissions, checkingSubmis
     if (!files.length) return;
     const images = files.filter((file) => file.type.startsWith("image/"));
     const nonImages = files.filter((file) => !file.type.startsWith("image/"));
-    if (images.length) await addImageFiles(images);
-    if (!nonImages.length) return;
     const key = scope;
-    setUploading(true);
     setError(null);
+    if (images.length) void addImageFiles(images);
+    if (!nonImages.length) return;
+    const release = reserve(current.current.files, nonImages);
+    if (!release) { setError(t("chat.attachmentLimits")); return; }
     try {
       const saved = await storeBrowserFiles(nonImages, nonImages.map((file) => file.name));
-      if (currentScope.current === key) commit({ ...current.current, files: [...current.current.files, ...saved] });
+      if (currentScope.current === key) {
+        const next = [...current.current.files, ...saved];
+        if (!attachmentsFit(next)) throw new AttachmentLimitError();
+        commit({ ...current.current, files: next });
+      } else {
+        const origin = getDraft(key) ?? { value: "", files: [], images: [] };
+        const next = [...origin.files, ...saved];
+        if (attachmentsFit(next)) setDraft(key, { ...origin, files: next });
+      }
     } catch (reason) {
-      if (currentScope.current === key) setError(String(reason));
+      if (currentScope.current === key) setError(reason instanceof AttachmentLimitError
+        ? t("chat.attachmentLimits") : formatRoomError(reason, t));
     } finally {
-      if (currentScope.current === key) setUploading(false);
+      release();
     }
   };
 
   const handlePaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
-    const pastedImages = Array.from(event.clipboardData?.items ?? [])
-      .filter((item) => item.kind === "file" && item.type.startsWith("image/"))
+    const files = Array.from(event.clipboardData?.files ?? []);
+    if (!files.length) files.push(...Array.from(event.clipboardData?.items ?? [])
+      .filter((item) => item.kind === "file")
       .map((item) => item.getAsFile())
-      .filter((file): file is File => Boolean(file));
-    if (!pastedImages.length) return;
+      .filter((file): file is File => Boolean(file)));
+    if (!files.length) return;
     event.preventDefault();
-    void addImageFiles(pastedImages);
+    void attachIncomingFiles(files);
   };
 
   const handleDrop = (event: DragEvent<HTMLDivElement>) => {
@@ -477,9 +495,11 @@ export function RoomComposer({ room, actorSessionId, submissions, checkingSubmis
   };
 
   const send = async (recovery?: PendingPrompt) => {
-    if (sending.current || uploading || dismissing) return;
+    if (sending.current || uploading || isPending() || dismissing) return;
     const original = recovery?.draft ?? current.current;
     if (!hasDraftPayload(original)) return;
+    if (!attachmentsFit(original.files)) { setError(t("chat.attachmentLimits")); return; }
+    if (original.files.some(file => !file.path)) { setError(t("chat.attachmentMissingPath")); return; }
     if (!recovery && isStopOnlyDraft(original) && onStop) {
       commit({ value: "", images: [], files: [] }); clearDraft(scope); setSlashQuery(null); onStop(); focus();
       return;
@@ -573,7 +593,7 @@ export function RoomComposer({ room, actorSessionId, submissions, checkingSubmis
           <button type="button" aria-label={`${t("roomUx.removeImage")} ${index + 1}`} onClick={() => commit({ ...draft, images: draft.images.filter((_, item) => item !== index) })}><AliIcon name="close" size={11} /></button>
         </span>
       ))}</div> : null}
-      {draft.files.length ? <div className={styles.attachments}>{draft.files.map((file, index) => <span key={`${file.path}:${index}`}><AliIcon name="file" size={14} />{file.name}<button type="button" className={styles.iconButton} aria-label={`${t("roomUx.removeAttachment")} ${file.name}`} onClick={() => commit({ ...draft, files: draft.files.filter((_, item) => item !== index) })}><AliIcon name="close" size={12} /></button></span>)}</div> : null}
+      {draft.files.length ? <div className={styles.attachments}>{draft.files.map((file, index) => <span key={`${file.path}:${index}`}><AliIcon name="file" size={14} />{file.name}<button type="button" className={styles.iconButton} aria-label={`${t("roomUx.removeAttachment")} ${file.name}`} onClick={() => { setError(null); commit({ ...current.current, files: current.current.files.filter((_, item) => item !== index) }); }}><AliIcon name="close" size={12} /></button></span>)}</div> : null}
       <RoomComposerPopovers
         slashCandidates={slashCandidates}
         slashIndex={slashIndex}

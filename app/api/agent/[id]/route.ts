@@ -1,3 +1,5 @@
+import { checkPromptAttachments, InvalidAttachmentError } from "@/lib/http/prompt-attachments";
+import { AttachmentLimitError, buildLocalFilePrompt } from "@/lib/file-attachments";
 import { commandOperationView } from "@/lib/chat-command-events";
 import { NextResponse } from "next/server";
 import { getRpcSession } from "@/lib/rpc-manager";
@@ -108,9 +110,12 @@ export async function POST(
 
     if (body.type === "prompt" || body.type === "steer" || body.type === "follow_up") {
       const router = getSessionMessageRouter();
+      if (body.localFiles !== undefined || body.materials !== undefined) await resolveSessionAgentRuntimeProfile(id, runtimeProfile);
+      const files = await checkPromptAttachments(body.localFiles, body.materials);
       const input = {
         targetSessionId: id,
-        content: typeof body.message === "string" ? body.message : "",
+        content: buildLocalFilePrompt(typeof body.message === "string" ? body.message : "", files.map(file => ({ ...file, text: null }))),
+        ...(files.length ? { localFiles: files } : {}),
         ...(replyContext ? { promptSuffix: replyContext } : {}),
         source: "ui" as const,
         uiLocale: parseUiLocale(body.uiLocale),
@@ -167,6 +172,8 @@ export async function POST(
 
     return NextResponse.json({ success: true, data: result });
   } catch (error) {
+    if (error instanceof AttachmentLimitError) return NextResponse.json({ error: error.message, code: "SESSION_MESSAGE_TOO_LARGE" }, { status: 413 });
+    if (error instanceof InvalidAttachmentError) return NextResponse.json({ error: error.message, code: "INVALID_SESSION_MESSAGE" }, { status: 400 });
     if (error instanceof WorkflowInputError) return NextResponse.json({ error: error.message, code: error.code }, { status: 400 });
     if (isWorkflowError(error)) return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });
     if (error instanceof ChatInputDispatchError) return NextResponse.json({ error: error.message, code: error.code, commandName: error.commandName }, { status: error.status });

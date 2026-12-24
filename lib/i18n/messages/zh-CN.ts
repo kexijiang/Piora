@@ -2911,6 +2911,7 @@ export const zhCNLocale: LocalePlugin = {
     "chat.attachFolderDescription": "递归添加文件夹中的可读取文件",
     "chat.attachmentCountLimit": "每条消息最多添加 {count} 个非图片文件，已保留前 {count} 个。",
     "chat.folderHasNoAttachableFiles": "该文件夹中没有可添加的文件。",
+    "chat.attachmentLimits": "每条消息最多添加 8 个非图片文件，单个文件及合计大小均不能超过 100 MiB。",
     "chat.attachmentTooLarge": "单个附件及本条消息的附件总量不能超过 {size}。",
     "chat.imageTooLarge": "单张图片及本条消息的图片总量不能超过 {size}。",
     "chat.processingImages": "正在处理图片…",

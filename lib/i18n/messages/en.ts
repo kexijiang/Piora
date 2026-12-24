@@ -2911,6 +2911,7 @@ export const enLocale: LocalePlugin = {
     "chat.attachFolderDescription": "Recursively add readable files from a folder",
     "chat.attachmentCountLimit": "A message can include up to {count} non-image files; the first {count} were kept.",
     "chat.folderHasNoAttachableFiles": "This folder has no files that can be attached.",
+    "chat.attachmentLimits": "Attach up to 8 non-image files per message. Each file and the total must be 100 MiB or less.",
     "chat.attachmentTooLarge": "Each attachment and the total attachments in one message must be {size} or smaller.",
     "chat.imageTooLarge": "Each image and the total images in one message must be {size} or smaller.",
     "chat.processingImages": "Processing images…",

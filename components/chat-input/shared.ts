@@ -175,7 +175,7 @@ export function attachedFileToDraftFile(file: AttachedFile): ChatDraftFile {
 }
 
 export function draftFilesToAttachedFiles(files: ChatDraftFile[] | undefined): AttachedFile[] {
-  return (files ?? []).slice(0, MAX_ATTACHED_FILES).map((file) => ({ ...file }));
+  return (files ?? []).map((file) => ({ ...file }));
 }
 
 export function revokeImagePreview(image: AttachedImage): void {
