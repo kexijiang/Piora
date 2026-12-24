@@ -1,0 +1,1 @@
+- 拆出零 SDK 依赖的 `lib/background-tasks/status-store.ts`，保持 `/api/agent/running` 冷启动路径不加载 Agent SDK 与进程探测依赖，并加固后台任务生命周期测试在高负载 CI 下的等待逻辑。

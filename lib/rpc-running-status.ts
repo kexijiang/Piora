@@ -1,4 +1,4 @@
-import { listActiveSessionBackgroundSummaries } from "./background-tasks/store";
+import { listActiveSessionBackgroundSummaries } from "./background-tasks/status-store";
 import type { AgentSessionWrapper } from "./rpc-manager";
 import { getActivityWait, type SideChatActivity, type TaskRuntimeSnapshot } from "./task-status";
 

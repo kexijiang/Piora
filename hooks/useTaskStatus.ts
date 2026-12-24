@@ -195,7 +195,8 @@ async function pollSnapshot(): Promise<void> {
       params.set("bgTasksAfter", String(bgTasksRefreshCursor));
     }
     const qs = params.toString();
-    const response = await fetch("/api/agent/running" + (qs ? "?" + qs : ""), { cache: "no-store", signal: controller.signal });
+    const query = qs ? "?" + qs : "";
+    const response = await fetch("/api/agent/running" + query, { cache: "no-store", signal: controller.signal });
     if (!response.ok) throw new Error("Could not refresh the running sessions");
     const payload = await response.json() as RunningSessionsPayload;
     if (!controller.signal.aborted) {
