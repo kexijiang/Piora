@@ -4,7 +4,7 @@ import { createContext, lazy, memo, Suspense, useContext, useDeferredValue, useI
 import ReactMarkdown, { type Components } from "react-markdown";
 import { resolveLocalFileHref } from "@/lib/file-links";
 import { createLocalFileLinkClickHandler } from "@/lib/file-link-click";
-import { FILE_REFERENCE_HREF, formatFileReference, parseFileReference, remarkFileReferences } from "@/lib/file-references";
+import { FILE_REFERENCE_HREF, formatFileReference, parseFileReference, remarkFileReferences, type OpenFileReference } from "@/lib/file-references";
 import { getFileApiUrl, getFileName } from "@/lib/file-paths";
 import { isImagePath } from "@/lib/file-types";
 import { parseAnsiLine } from "@/lib/ansi";
@@ -83,7 +83,7 @@ export interface MarkdownBodyProps {
   htmlArtifactSourceId?: string;
   sourceSessionId?: string;
   cwd?: string;
-  onOpenFile?: (filePath: string) => void;
+  onOpenFile?: OpenFileReference;
 }
 
 export const MarkdownBody = memo(function MarkdownBody(props: MarkdownBodyProps) {
@@ -170,7 +170,7 @@ const MarkdownRenderer = memo(function MarkdownRenderer({ children, className, i
       } else if (href && resolveLocalFileHref(href, cwd)) reference = parseFileReference(href);
       const resolved = reference ? resolveLocalFileHref(reference.path, cwd) : null;
       const filePath = onOpenFile ? reference ? formatFileReference({ ...reference, path: resolved ?? reference.path }) : resolveLocalFileHref(href, cwd) : null;
-      const openFile = onOpenFile;
+      const openFile = onOpenFile && ((path: string) => onOpenFile(path, sourceSessionId ? { sourceSessionId } : undefined));
       if (!filePath || !openFile) {
         const webUrl = isAssistantMessage && answerLinks ? normalizeAnswerLink(href) : null;
         const handleWebLink = (event: React.MouseEvent<HTMLAnchorElement>) => {
@@ -216,7 +216,7 @@ const MarkdownRenderer = memo(function MarkdownRenderer({ children, className, i
               // eslint-disable-next-line @next/next/no-img-element
               <img src={getFileApiUrl(resolved, "read", sourceSessionId)} alt={alt ?? ""} loading="lazy" {...props} />
             )}
-            <ReplyFileLink path={target} hasLocation={false} href={src} title={target} sessionId={sourceSessionId} onOpen={() => onOpenFile(target)}>
+            <ReplyFileLink path={target} hasLocation={false} href={src} title={target} sessionId={sourceSessionId} onOpen={() => onOpenFile(target, sourceSessionId ? { sourceSessionId } : undefined)}>
               {alt || getFileName(target)}
             </ReplyFileLink>
           </>;

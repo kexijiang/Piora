@@ -1,6 +1,6 @@
 import { fileReferenceKey, resolveWorkspaceFilePath } from "../file-links";
 import { getFileName } from "../file-paths";
-import { buildFileMetaUrl } from "./open-linked-file";
+import { buildFileMetaUrl, failureMessage, fileFailure } from "./open-linked-file";
 
 interface WorkspaceMatches {
   matches: string[];
@@ -10,8 +10,9 @@ interface WorkspaceMatches {
 export interface ReplyFileTarget {
   path: string;
   size?: number;
+  access?: "workspace" | "reference";
   choices?: WorkspaceMatches;
-  error?: "fileReference.missing" | "fileReference.denied" | "fileReference.unavailable" | "fileReference.searchFailed";
+  error?: "fileReference.missing" | "fileReference.denied" | "fileReference.osDenied" | "fileReference.outsideWorkspace" | "fileReference.unavailable" | "fileReference.searchFailed";
 }
 
 export async function findWorkspaceFiles(filePath: string, cwd: string, signal: AbortSignal): Promise<WorkspaceMatches> {
@@ -35,11 +36,12 @@ export async function findWorkspaceFiles(filePath: string, cwd: string, signal: 
 async function inspect(path: string, sessionId: string | undefined, signal: AbortSignal): Promise<ReplyFileTarget> {
   try {
     const response = await fetch(buildFileMetaUrl(path, { sessionId }), { signal, cache: "no-store", redirect: "error" });
-    if (response.status === 404) return { path, error: "fileReference.missing" };
-    if (response.status === 403) return { path, error: "fileReference.denied" };
-    if (!response.ok) return { path, error: "fileReference.unavailable" };
-    const { size } = await response.json();
-    return { path, size: typeof size === "number" ? size : undefined };
+    if (!response.ok) {
+      const body = await response.json().catch(() => null);
+      return { path, error: failureMessage[fileFailure(response.status, body?.code)] };
+    }
+    const { size, access } = await response.json();
+    return { path, size: typeof size === "number" ? size : undefined, access };
   } catch {
     return { path, error: "fileReference.unavailable" };
   }

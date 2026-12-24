@@ -146,9 +146,9 @@ const FileViewerTabSlot = memo(function FileViewerTabSlot({
   );
   const handleOpenFile = useCallback(
     (path: string, options?: FileTabOpenOptions) => {
-      onOpenFile(path, path.replace(/\\/g, "/").split("/").pop() ?? path, options);
+      onOpenFile(path, path.replace(/\\/g, "/").split("/").pop() ?? path, { sourceSessionId: tab.sourceSessionId, ...options });
     },
-    [onOpenFile],
+    [onOpenFile, tab.sourceSessionId],
   );
   if (tab.kind === "inline-html") {
     return <div aria-hidden={!selected} style={{ position: "absolute", inset: 0, display: selected ? "block" : "none", overflow: "hidden" }}>

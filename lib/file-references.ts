@@ -1,8 +1,8 @@
 import { resolveLocalFileHref, resolveWorkspaceFilePath } from "./file-links";
-import { AUDIO_EXT_TO_MIME, DOCUMENT_EXT_TO_MIME, IMAGE_EXT_TO_MIME, isImagePath } from "./file-types";
+import { AUDIO_EXT_TO_MIME, VIDEO_EXT_TO_MIME, DOCUMENT_EXT_TO_MIME, IMAGE_EXT_TO_MIME, isImagePath } from "./file-types";
 
 export interface FileReference { path: string; line?: number; column?: number }
-export type OpenFileReference = (filePath: string, options?: { preferBuiltIn?: boolean; modeHint?: "diff" | "preview" }) => void;
+export type OpenFileReference = (filePath: string, options?: { sourceSessionId?: string | null; preferBuiltIn?: boolean; modeHint?: "diff" | "preview" }) => void;
 export const FILE_REFERENCE_HREF = "#piora-file=";
 export const FILE_REFERENCE_INSTRUCTIONS = "When linking local files in replies, put the full workspace-relative path (or absolute path for files outside the workspace) and optional :line:column in the Markdown link target, and keep the visible link label concise (for example `[name.ts](path/to/name.ts:12)`).";
 
@@ -39,10 +39,10 @@ export function resolveFileReferenceTarget(value: string, cwd?: string): { fileP
 }
 
 const deliverableExtensions = new Set([
-  ...Object.keys(DOCUMENT_EXT_TO_MIME), ...Object.keys(IMAGE_EXT_TO_MIME), ...Object.keys(AUDIO_EXT_TO_MIME),
+  ...Object.keys(DOCUMENT_EXT_TO_MIME), ...Object.keys(IMAGE_EXT_TO_MIME), ...Object.keys(AUDIO_EXT_TO_MIME), ...Object.keys(VIDEO_EXT_TO_MIME),
   "md", "mdx", "markdown", "htm", "html", "txt", "rtf", "csv", "tsv", "epub",
-  "doc", "xls", "xlsx", "odt", "ods", "odp", "pages", "numbers", "key",
-  "psd", "ai", "mp4", "mov", "mkv", "avi", "wmv", "flv",
+  "doc", "xls", "xlsm", "xlsb", "odt", "ods", "odp", "pages", "numbers", "key",
+  "psd", "ai", "mov", "mkv", "avi", "wmv", "flv",
   "zip", "7z", "rar", "tar", "gz", "bz2", "xz",
 ]);
 

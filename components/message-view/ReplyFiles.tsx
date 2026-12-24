@@ -7,7 +7,7 @@ import { useImageHover } from "@/hooks/useImageHover";
 import { fileReferenceKey } from "@/lib/file-links";
 import { getFileApiUrl, getFileName, getRelativeFilePath } from "@/lib/file-paths";
 import type { OpenFileReference } from "@/lib/file-references";
-import { getFileExt, getFileViewerKind, IMAGE_PREVIEW_MAX_BYTES } from "@/lib/file-types";
+import { getFileExt, fileCapabilities, IMAGE_PREVIEW_MAX_BYTES } from "@/lib/file-types";
 import { AliIcon } from "../AliIcon";
 import { FileCardMenu } from "../ChatContentContextMenu";
 import { formatFileSize } from "../chat-input/shared";
@@ -79,8 +79,10 @@ function FileCard({ file, cwd, sessionId, onOpenFile, onBack, handleRef }: Actio
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const close = useCallback(() => setAnchor(null), []);
 
-  const kind = getFileViewerKind(path);
+  const access = metadata?.error ? "denied" : metadata?.access;
+  const { viewer: kind, canSystemOpen } = fileCapabilities(path, access);
   const external = kind === "unsupported";
+  const optionsOnly = external && (!canSystemOpen || typeof window === "undefined" || !window.piDesktop?.openPath);
   const [image, setImage] = useState<{ width: number; height: number } | "failed" | null>(null);
   const size = metadata?.size;
   const localImage = kind === "image" && !path.startsWith("//");
@@ -108,17 +110,24 @@ function FileCard({ file, cwd, sessionId, onOpenFile, onBack, handleRef }: Actio
       return;
     }
     if (typeof action !== "string") setAnchor(action);
-    else onOpenFile(target.path, action === "open" && !external ? { modeHint: "preview" } : undefined);
+    else {
+      const capabilities = fileCapabilities(target.path, target.access);
+      onOpenFile(target.path, {
+        sourceSessionId: sessionId ?? null,
+        ...(action === "open" && capabilities.canPreview ? { modeHint: "preview" } : {}),
+        ...(!capabilities.canPreview && (!capabilities.canSystemOpen || !window.piDesktop?.openPath) ? { preferBuiltIn: true } : {}),
+      });
+    }
   };
   useImperativeHandle(handleRef, () => ({
     focus: () => focusReference(element.current),
     open: () => { void perform("inline"); },
   }));
   const open = () => { void perform("open"); };
-  const openTitle = t(external ? "files.openWithDefaultApp" : "files.previewInPiora");
+  const openTitle = metadata?.error ? t(metadata.error) : t(optionsOnly ? "files.contextMenu" : external ? "files.openWithDefaultApp" : "files.previewInPiora");
   const back = t("fileCard.toLink", { name });
   return (
-    <div ref={element} tabIndex={-1} className={styles.replyCard} title={path} data-chat-file-path={path}>
+    <div ref={element} tabIndex={-1} className={styles.replyCard} title={path} data-chat-file-path={path} data-chat-file-access={access}>
       <button type="button" onClick={open} className={styles.replyDetails} {...trigger}>
         <span className={styles.replyIcon} data-image={kind === "image" || undefined}>
           {src ? (
@@ -145,16 +154,16 @@ function FileCard({ file, cwd, sessionId, onOpenFile, onBack, handleRef }: Actio
         <AliIcon name="arrowup" size={15} />
       </button>
       <div className={styles.replyActions}>
-        <button type="button" title={openTitle} onClick={open} className={styles.replyOpen}>
+        <button type="button" title={openTitle} disabled={!!metadata?.error} onClick={open} className={styles.replyOpen}>
           <AliIcon name={external ? "external-link" : "eye"} size={15} />
-          {t(external ? "fileCard.open" : "i18n.preview")}
+          {t(optionsOnly ? "files.fileOptions" : external ? "fileCard.open" : "i18n.preview")}
         </button>
         <button type="button" title={t("files.contextMenu")} aria-label={t("files.contextMenu")}
           aria-expanded={!!anchor} aria-haspopup="menu" className={styles.replyToggle}
           onClick={event => anchor ? close() : void perform(event.currentTarget)}>
           <AliIcon name="chevron-down" size={15} />
         </button>
-        {anchor && <FileCardMenu filePath={path} sessionId={sessionId} onOpenFile={onOpenFile} anchor={anchor} onClose={close} />}
+        {anchor && <FileCardMenu access={access} filePath={path} sessionId={sessionId} onOpenFile={onOpenFile} anchor={anchor} onClose={close} />}
       </div>
       {choosing && metadata?.choices && (
         <div role="group" aria-label={t("fileReference.choose")} className={styles.replyChoices}>

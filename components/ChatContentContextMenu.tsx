@@ -4,14 +4,15 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { createPortal } from "react-dom";
 import { copyText } from "@/lib/clipboard";
 import { resolveLocalFileHref } from "@/lib/file-links";
-import { buildFileMetaUrl, openFileWithSystemDefaultApp } from "@/lib/file-preview/open-linked-file";
+import { failureMessage, openFileWithSystemDefaultApp, revealFile } from "@/lib/file-preview/open-linked-file";
 import { FILE_REFERENCE_HREF, formatFileReference, parseFileReference, resolveFileReferenceTarget, type OpenFileReference } from "@/lib/file-references";
-import { canOpenWithSystemDefaultApp, getFileViewerKind } from "@/lib/file-types";
+import { getFileApiUrl, getFileName } from "@/lib/file-paths";
+import { fileCapabilities, type FileAccess } from "@/lib/file-types";
 import { useI18n } from "@/hooks/useI18n";
 import { AliIcon } from "./AliIcon";
 import styles from "./ChatContentContextMenu.module.css";
 
-type Target = { text: string; path?: string; filePath?: string; openPath?: string; href?: string };
+type Target = { access?: FileAccess; text: string; path?: string; filePath?: string; openPath?: string; href?: string };
 type MenuState = { point?: { x: number; y: number }; target: Target; selection: string; source: HTMLElement };
 
 function contextTarget(element: Element, cwd?: string): Target {
@@ -33,7 +34,8 @@ function contextTarget(element: Element, cwd?: string): Target {
     const resolved = /[\x00-\x1f\x7f]/.test(path) ? null : resolveFileReferenceTarget(path, cwd);
     const reference = parseFileReference(path);
     const target = resolved ? formatFileReference({ path: resolved.filePath, line: resolved.line, column: resolved.column }) : path;
-    return { text, path: target, filePath: resolved?.filePath, openPath: resolved && reference ? target : undefined };
+    const access = control.dataset.chatFileAccess;
+    return { text, access: access === "denied" || access === "reference" ? access : undefined, path: target, filePath: resolved?.filePath, openPath: resolved && reference ? target : undefined };
   }
   return { text, ...(href && !href.startsWith(FILE_REFERENCE_HREF) ? { href: control instanceof HTMLAnchorElement ? control.href : href } : {}) };
 }
@@ -68,13 +70,14 @@ export function ChatContentContextMenu({ children, cwd, sessionId, onOpenFile }:
       }
     }}>
     {children}
-    {menu ? <ContentMenu key={`${menu.point?.x}:${menu.point?.y}:${menu.target.path ?? menu.target.href ?? menu.target.text}`} menu={menu} onClose={close} onOpenFile={onOpenFile} sessionId={sessionId} /> : null}
+    {menu ? <ContentMenu key={`${menu.point?.x}:${menu.point?.y}:${menu.target.path ?? menu.target.href ?? menu.target.text}`} menu={menu} access={menu.target.access} onClose={close} onOpenFile={onOpenFile} sessionId={sessionId} /> : null}
   </div>;
 }
 
 /** Card paths have already been resolved relative to the originating conversation. */
 export function FileCardMenu({ filePath, anchor, ...props }: {
   filePath: string;
+  access?: FileAccess;
   sessionId?: string;
   onOpenFile: OpenFileReference;
   anchor: HTMLButtonElement;
@@ -84,7 +87,7 @@ export function FileCardMenu({ filePath, anchor, ...props }: {
   return <ContentMenu key={filePath} menu={{ target, selection: "", source: anchor }} {...props} />;
 }
 
-function ContentMenu({ menu, onClose, onOpenFile, sessionId }: { menu: MenuState; onClose: () => void; onOpenFile?: OpenFileReference; sessionId?: string }) {
+function ContentMenu({ menu, onClose, onOpenFile, sessionId, access }: { menu: MenuState; access?: FileAccess; onClose: () => void; onOpenFile?: OpenFileReference; sessionId?: string }) {
   const { t } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
   const [error, setError] = useState("");
@@ -152,46 +155,45 @@ function ContentMenu({ menu, onClose, onOpenFile, sessionId }: { menu: MenuState
   const copy = (value: string) => { void run(() => copyText(value), "chatContext.copyFailed"); };
   const { target, selection } = menu;
   const { filePath, path, openPath } = target;
-  const allowSystemOpen = Boolean(filePath && canOpenWithSystemDefaultApp(filePath));
-  const unsupported = filePath && getFileViewerKind(filePath) === "unsupported";
-  const revealOnly = !allowSystemOpen && unsupported;
-  const revealPath = desktop?.revealPath;
+  const capabilities = filePath && fileCapabilities(filePath, access);
   const copyPaths = path && <>
     <button type="button" role="menuitem" aria-disabled={busy} onClick={() => copy(path)}><AliIcon name="copy" size={15} />{t("files.copyPath")}</button>
     {filePath && filePath !== path && <button type="button" role="menuitem" aria-disabled={busy} onClick={() => copy(filePath)}><AliIcon name="copy" size={15} />{t("chatContext.copyFilePath")}</button>}
   </>;
-  const reveal = <button type="button" role="menuitem" aria-disabled={busy || !filePath || !revealPath} disabled={!filePath || !revealPath}
-    title={!revealPath ? t("chatContext.desktopOnly") : undefined}
-    onClick={() => {
-      if (!filePath || !revealPath) return;
-      void run(async signal => {
-        if (anchor || revealOnly) {
-          const response = await fetch(buildFileMetaUrl(filePath, { sessionId }), { cache: "no-store", redirect: "error", signal });
-          if (response.status === 404) return "fileReference.missing";
-          if (response.status === 403) return "fileReference.denied";
-          if (!response.ok || signal.aborted) return "chatContext.revealFailed";
-        }
-        if (!await revealPath(filePath)) return "chatContext.revealFailed";
-      }, "chatContext.revealFailed");
-    }}><AliIcon name="folder-open" size={15} />{t("chatContext.reveal")}</button>;
-  const external = filePath && openPath && allowSystemOpen && (anchor || desktop?.openPath) &&
+  const reveal = (!capabilities || capabilities.canReveal) &&
+    <button type="button" role="menuitem" aria-disabled={busy || !filePath || !desktop?.revealPath} disabled={!filePath || !desktop?.revealPath}
+      title={!desktop?.revealPath ? t("chatContext.desktopOnly") : undefined}
+      onClick={() => {
+        void run(async signal => {
+          if (!filePath) return "fileReference.unavailable";
+          const result = await revealFile({ filePath, desktop, signal });
+          if (result.kind === "external-failed") return failureMessage[result.reason];
+        }, "chatContext.revealFailed");
+      }}><AliIcon name="folder-open" size={15} />{t("chatContext.reveal")}</button>;
+  const download = filePath && openPath && capabilities && capabilities.canDownload &&
+    <button type="button" role="menuitem" aria-disabled={busy} onClick={() => {
+      if (busy) return;
+      const link = document.createElement("a");
+      link.href = getFileApiUrl(filePath, "download", sessionId);
+      link.download = getFileName(filePath);
+      link.click();
+      closeAndRestoreFocus();
+    }}><AliIcon name="download" size={15} />{t("i18n.downloadFile")}</button>;
+  const external = filePath && openPath && capabilities && capabilities.canSystemOpen && (anchor || desktop?.openPath) &&
     <button type="button" role="menuitem" aria-disabled={busy || !desktop?.openPath} disabled={!desktop?.openPath}
       title={!desktop?.openPath ? t("files.desktopOpenOnly") : undefined}
       onClick={() => {
         void run(async signal => {
           const result = await openFileWithSystemDefaultApp({ filePath, desktop, signal });
           if (result.kind === "opened-external") return;
-          if (result.reason === "missing") return "fileReference.missing";
-          if (result.reason === "denied") return "fileReference.denied";
-          if (result.reason === "executable") return "files.executableRevealOnly";
-          return "files.openWithDefaultAppFailed";
+          return failureMessage[result.reason];
         }, "files.openWithDefaultAppFailed");
       }}><AliIcon name="export" size={15} />{t("files.openWithDefaultApp")}</button>;
-  const preview = openPath && onOpenFile && !(anchor ? unsupported : revealOnly) &&
+  const preview = openPath && onOpenFile && capabilities && capabilities.canPreview &&
     <button type="button" role="menuitem" aria-disabled={busy} onClick={() => {
       if (busy) return;
       closeAndRestoreFocus();
-      onOpenFile(openPath, anchor ? { preferBuiltIn: true, modeHint: "preview" } : { preferBuiltIn: true });
+      onOpenFile(openPath, { sourceSessionId: sessionId ?? null, preferBuiltIn: true, ...(anchor ? { modeHint: "preview" } : {}) });
     }}><AliIcon name="file" size={15} />{t(anchor ? "files.previewInPiora" : "files.openInPiora")}</button>;
 
   return createPortal(<div ref={ref} className={styles.menu} role="menu" aria-label={t(anchor ? "files.contextMenu" : "chatContext.menu")} aria-busy={busy}
@@ -208,8 +210,8 @@ function ContentMenu({ menu, onClose, onOpenFile, sessionId }: { menu: MenuState
       items[index]?.focus();
     }}>
     {selection ? <button type="button" role="menuitem" aria-disabled={busy} onClick={() => copy(selection)}><AliIcon name="copy" size={15} />{t("chatContext.copySelection")}</button> : null}
-    {anchor ? <>{preview}{external}{reveal}{copyPaths}</>
-      : path ? <>{copyPaths}{reveal}{external}{preview}</>
+    {anchor ? <>{preview}{external}{download}{reveal}{copyPaths}</>
+      : path ? <>{copyPaths}{reveal}{external}{preview}{download}</>
       : target.href ? <button type="button" role="menuitem" aria-disabled={busy} onClick={() => copy(target.href!)}><AliIcon name="link" size={15} />{t("chatContext.copyLink")}</button> : null}
     {target.text && target.text !== selection && target.text !== (target.path ?? target.href) ? <button type="button" role="menuitem" aria-disabled={busy} onClick={() => copy(target.text)}><AliIcon name="copy" size={15} />{t("chatContext.copyText")}</button> : null}
     {error ? <p className={styles.error} role="alert">{error}</p> : null}
