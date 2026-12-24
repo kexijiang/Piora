@@ -22,7 +22,7 @@ import styles from "./SidebarActivity.module.css";
 const statusLabels = {
   approval: "activity.needsApproval", input: "activity.needsInput", interaction: "activity.needsInteraction",
   running: "activity.running", retry: "activity.retry", compacting: "activity.compacting",
-  stopping: "activity.stopping", subagents: "activity.subagents", unread: "activity.unread",
+  stopping: "activity.stopping", subagents: "activity.subagents", backgroundTasks: "activity.backgroundTasks", unread: "activity.unread",
 } as const satisfies Record<ActivityState, string>;
 const estimateRow = (key: string) => key.startsWith("heading:") ? 44 : 48;
 const emptyRows: SessionInfo[] = [];

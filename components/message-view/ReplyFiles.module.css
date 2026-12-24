@@ -67,7 +67,7 @@
 .replyName, .replySubtitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .replyName { font-size: var(--text-base); font-weight: 600; }
 .replySubtitle { font-size: var(--text-sm); color: var(--text-muted); }
-.replySubtitle[data-error] { color: var(--status-failed); }
+.replySubtitle[data-error] { color: var(--status-failed); white-space: normal; overflow-wrap: anywhere; }
 .replyCard .replyBack { flex: none; width: 26px; height: 28px; color: var(--text-dim); }
 .replyActions {
   display: flex;
@@ -83,6 +83,10 @@
 .replyActions .replyOpen { padding: 6px 10px; gap: 6px; border-radius: var(--radius-control) 0 0 var(--radius-control); }
 .replyActions .replyToggle { width: 29px; border-left: 1px solid var(--border); border-radius: 0 var(--radius-control) var(--radius-control) 0; }
 .replyActions button:hover, .replyActions button[aria-expanded=true], .replyBack:hover { background: var(--bg-hover); color: var(--accent); }
+.replyCard:has(.replyChoices) { flex-wrap: wrap; }
+.replyChoices { flex: 1 0 100%; min-width: 0; max-height: 12rem; overflow: auto; }
+.replyChoices button { justify-content: flex-start; text-align: left; padding: 4px 6px; width: 100%; overflow-wrap: anywhere; font-size: var(--text-sm); }
+.replyChoices button:hover { background: var(--bg-hover); color: var(--accent); }
 
 @container (max-width: 25rem) {
   .replyCard { gap: 6px; padding: 10px 8px; }

@@ -575,13 +575,14 @@ export async function submitRoomMessage(roomId: string, input: RoomSubmissionInp
   if (Buffer.byteLength(input.content, "utf8") > 256 * 1024) throw new TeamError("TEAM_INPUT_TOO_LARGE", "消息超过 256 KiB。");
   if (input.intent && !["auto", "new_task", "answer", "share"].includes(input.intent)) throw new TeamError("TEAM_INVALID_INPUT", "消息意图无效。");
   if (input.attachments?.length) {
-    if (input.attachments.length > 20) throw new TeamError("TEAM_INVALID_INPUT", "每条消息最多附加 20 个文件。");
-    const { getAllowedFileRoots, isExistingFilePathAllowed } = await import("./file-access");
-    const { getPromptFilesRoot } = await import("./prompt-files");
-    const roots = new Set(await getAllowedFileRoots());
-    roots.add(getPromptFilesRoot());
-    for (const file of input.attachments) {
-      if (typeof file.name !== "string" || typeof file.path !== "string" || !isExistingFilePathAllowed(file.path, roots)) throw new TeamError("TEAM_INVALID_INPUT", "附件不存在或不在允许的目录中。");
+    const { checkPromptAttachments, InvalidAttachmentError } = await import("./http/prompt-attachments");
+    const { AttachmentLimitError } = await import("./file-attachments");
+    try {
+      await checkPromptAttachments(input.attachments);
+    } catch (error) {
+      if (error instanceof AttachmentLimitError) throw new TeamError("TEAM_INPUT_TOO_LARGE", "每条消息最多添加 8 个文件，单文件及合计均不能超过 100 MiB。");
+      if (error instanceof InvalidAttachmentError) throw new TeamError("TEAM_INVALID_INPUT", "附件不存在或不在允许的目录中。");
+      throw error;
     }
   }
   const preparedImages = prepareRoomImages(input.images);

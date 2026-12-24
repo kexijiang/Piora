@@ -66,7 +66,7 @@ async function assertSections(root, expectedRows) {
 export const browserSettings = {
   id: "browser-settings",
   scope: "Real Electron settings renderer, chat browser preview and persisted browser download preferences.",
-  coverage: ["default-off laboratory browser preview and reload persistence in both states", "single browser heading", "styled download controls and zoom help",
+  coverage: ["default-on laboratory browser preview and reload persistence in both states", "single browser heading", "styled download controls and zoom help",
     "keyboard toggle", "save, reload, invalid input and reset", "flat browser and vault sections with dividers in light, dark and narrow layouts"],
   limits: ["native directory chooser interaction", "actual downloads", "browser tool execution"],
   async run({ page, directory, reload, screenshot, step, waitUntil }) {
@@ -105,19 +105,20 @@ export const browserSettings = {
     const folder = join(directory, "browser-settings-downloads", "a separate test directory");
     await mkdir(folder, { recursive: true });
 
-    await step("enable-laboratory-browser-preview", async () => {
+    await step("disable-default-laboratory-browser-preview", async () => {
+      const lab = await openBrowserPreviewLab(page, waitUntil, true);
+      await screenshot("browser-preview-default.png");
+      await lab.togglePreview();
+      await screenshot("browser-preview-off.png");
+    });
+
+    await step("restore-and-enable-laboratory-browser-preview", async () => {
+      await reload();
       const lab = await openBrowserPreviewLab(page, waitUntil, false);
       await lab.togglePreview();
       await screenshot("browser-preview-on.png");
-    });
-
-    await step("restore-and-disable-laboratory-browser-preview", async () => {
       await reload();
-      const lab = await openBrowserPreviewLab(page, waitUntil, true);
-      await lab.togglePreview();
-      await screenshot("browser-preview-off.png");
-      await reload();
-      await openBrowserPreviewLab(page, waitUntil, false);
+      await openBrowserPreviewLab(page, waitUntil, true);
     });
 
     let lightDivider;

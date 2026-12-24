@@ -113,7 +113,7 @@ function excerpt(command: string): string {
 function rejectMessage(category: "long-running" | "interactive", command: string, matched: string): string {
   const shown = excerpt(command);
   return category === "long-running"
-    ? `Piora blocked this shell command: "${shown}" looks like a long-running server or watch process (matched "${matched}") and would never return. Shell tool commands must terminate on their own. Options: (1) start it in the background and poll instead, e.g. \`npm run dev > dev.log 2>&1 &\` then read dev.log; (2) run it in the integrated terminal; (3) pass an explicit \`timeout\` in seconds if you deliberately want it killed after a bounded time.`
+    ? `Piora blocked this shell command: "${shown}" looks like a long-running server or watch process (matched "${matched}") and would never return. Shell tool commands must terminate on their own. Options: (1) pass \`run_in_background: true\` to run it as a tracked background task with live logs and stop controls; (2) start it in the background and poll a log file, e.g. \`npm run dev > dev.log 2>&1 &\`; (3) run it in the integrated terminal; (4) pass an explicit \`timeout\` in seconds if you deliberately want it killed after a bounded time.`
     : `Piora blocked this shell command: "${shown}" is interactive (matched "${matched}") and would wait for terminal input that never arrives. Use a non-interactive form (e.g. \`git commit -m "..."\`, \`git add -A\` instead of \`git add -p\`, \`git rebase\` without \`-i\`), or pass an explicit \`timeout\` in seconds to bound it.`;
 }
 
@@ -122,18 +122,22 @@ function rejectMessage(category: "long-running" | "interactive", command: string
  * without spawning a shell.
  */
 export function resolveShellGuard(
-  input: { command?: unknown; timeout?: unknown },
+  input: { command?: unknown; timeout?: unknown; run_in_background?: unknown },
   defaultTimeoutSeconds: number,
 ): ShellGuardResult {
   if (typeof input.timeout === "number" && Number.isFinite(input.timeout) && input.timeout > 0) {
     return { kind: "run", timeout: input.timeout };
   }
+  const runInBackground = input.run_in_background === true;
   const command = typeof input.command === "string" ? input.command : "";
   for (const statement of simpleCommands(command)) {
     if (statement.background) continue;
     const category = classifyCommand(statement.words);
-    if (category) return { kind: "reject", category, message: rejectMessage(category, command, statement.words[0]) };
+    if (!category) continue;
+    if (runInBackground && category === "long-running") continue;
+    return { kind: "reject", category, message: rejectMessage(category, command, statement.words[0]) };
   }
+  if (runInBackground) return { kind: "run" };
   return { kind: "run", timeout: defaultTimeoutSeconds };
 }
 
@@ -145,7 +149,7 @@ export default function pioraShellGuard(
     if (event.toolName !== "bash" && event.toolName !== "powershell") return;
     const guard = resolveShellGuard(event.input, readDefaultTimeoutSeconds());
     if (guard.kind === "reject") return { block: true, reason: guard.message };
-    event.input.timeout = guard.timeout;
+    if (guard.timeout !== undefined) event.input.timeout = guard.timeout;
     return preventHostStop(event.input.command);
   });
 }

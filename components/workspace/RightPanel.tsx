@@ -50,6 +50,7 @@ export type { RightPanelTab } from "@/hooks/useRightPanelLayout";
 export interface RightPanelHandle { focusActiveTab: () => void; focusFileSearch: () => void; }
 
 interface Props {
+  onChooseProject?: () => void;
   sideChat?: RightPanelSideChatProps;
   answerNavigation?: BrowserNavigationRequest;
   onAnswerNavigationConsumed?: (id: string) => void;
@@ -145,9 +146,9 @@ const FileViewerTabSlot = memo(function FileViewerTabSlot({
   );
   const handleOpenFile = useCallback(
     (path: string, options?: FileTabOpenOptions) => {
-      onOpenFile(path, path.replace(/\\/g, "/").split("/").pop() ?? path, options);
+      onOpenFile(path, path.replace(/\\/g, "/").split("/").pop() ?? path, { sourceSessionId: tab.sourceSessionId, ...options });
     },
-    [onOpenFile],
+    [onOpenFile, tab.sourceSessionId],
   );
   if (tab.kind === "inline-html") {
     return <div aria-hidden={!selected} style={{ position: "absolute", inset: 0, display: selected ? "block" : "none", overflow: "hidden" }}>
@@ -640,6 +641,7 @@ export const RightPanel = memo(forwardRef<RightPanelHandle, Props>(function Righ
       {activeTab === "design" ? <RenderErrorBoundary resetKey={`design:${cwd ?? "no-project"}:${refreshKey}`} fallbackLabel={t("workspace.panelRenderFailed")}><DesignToHarmonyPanel
         cwd={cwd}
         active={active && activeTab === "design"}
+        onChooseProject={props.onChooseProject}
         onGuideAgent={props.onGuideAgent}
         onOpenFile={(path, name) => { props.onOpenFile(path, name); onActiveTabChange("files"); }}
         onOpenReview={() => onActiveTabChange("review")}

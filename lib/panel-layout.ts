@@ -19,6 +19,31 @@ export function isRightPanelOverlayViewport(viewportWidth: number): boolean {
   return viewportWidth > MOBILE_MAX_WIDTH && viewportWidth < SPLIT_PANEL_MIN_WIDTH;
 }
 
+/** Resize geometry stays live. Commit the panel mode once at the end of a
+ * drag, so briefly crossing the breakpoint cannot close an open sidebar. */
+export function observePanelMode(view: Window, change: (overlay: boolean) => void) {
+  const root = view.document.documentElement;
+  let timer: number | undefined;
+  let overlay = isRightPanelOverlayViewport(view.innerWidth);
+  change(overlay);
+  const resize = () => {
+    root.setAttribute("data-window-resizing", "");
+    view.clearTimeout(timer);
+    timer = view.setTimeout(() => {
+      const next = isRightPanelOverlayViewport(view.innerWidth);
+      if (next !== overlay) change(next);
+      overlay = next;
+      root.removeAttribute("data-window-resizing");
+    }, 120);
+  };
+  view.addEventListener("resize", resize);
+  return () => {
+    view.clearTimeout(timer);
+    view.removeEventListener("resize", resize);
+    root.removeAttribute("data-window-resizing");
+  };
+}
+
 export function clampPanelWidth(width: number, minWidth: number, maxWidth: number): number {
   const finiteWidth = Number.isFinite(width) ? width : minWidth;
   const effectiveMax = Math.max(minWidth, maxWidth);

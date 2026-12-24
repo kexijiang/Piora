@@ -310,8 +310,11 @@ export function RealtimeLogs({ active, visible = true, serial, online, copy, onS
   const analyzeSelected = () => { setSavedFile(undefined);
     if (!selected) return;
     try {
-      if (!logSession.onAnalyze) throw Error('请在会话中打开日志');
-      logSession.onAnalyze(`请分析当前会话中的这条实时日志，只分析日志，不操作手机或重新执行测试。\n\n来源：实时日志\n应用：${bundle || '未指定'}\n时间：${selected.timestamp}\nPID：${selected.pid ?? '未指定'}\nTAG：${selected.tag || '未指定'}\n日志内容：${selected.raw.slice(0, 2000)}${selected.raw.length > 2000 ? '…（该行摘录已截断）' : ''}\n\n现象 / Bug 描述：\n其它补充：`);
+      if (!logSession.onAnalyze) throw Error(copy('请在会话中打开日志', 'Open logs in a session.'));
+      logSession.onAnalyze(copy(
+        `请分析当前会话中的这条实时日志，只分析日志，不操作手机或重新执行测试。\n\n来源：实时日志\n应用：${bundle || '未指定'}\n时间：${selected.timestamp}\nPID：${selected.pid ?? '未指定'}\nTAG：${selected.tag || '未指定'}\n日志内容：${selected.raw.slice(0, 2000)}${selected.raw.length > 2000 ? '…（该行摘录已截断）' : ''}\n\n现象 / Bug 描述：\n其它补充：`,
+        `Analyze only this live log entry from the current session. Do not operate the phone or rerun tests.\n\nSource: Live logs\nApp: ${bundle || 'Unspecified'}\nTime: ${selected.timestamp}\nPID: ${selected.pid ?? 'Unspecified'}\nTAG: ${selected.tag || 'Unspecified'}\nLog: ${selected.raw.slice(0, 2000)}${selected.raw.length > 2000 ? '… (excerpt truncated)' : ''}\n\nObserved behavior / bug description:\nAdditional details:`,
+      ));
       setNotice(copy('已填入当前会话草稿，请检查后发送', 'Draft inserted; review before sending'));
     } catch (failure) { setError((failure as Error).message); }
   };

@@ -63,7 +63,7 @@ import {
   getDefaultRightPanelWidth,
   getRightPanelMaxWidth,
   getSidebarMaxWidth,
-  isRightPanelOverlayViewport,
+  observePanelMode,
   RIGHT_PANEL_FALLBACK_WIDTH,
   RIGHT_PANEL_MAX_WIDTH,
   RIGHT_PANEL_MIN_WIDTH,
@@ -89,6 +89,7 @@ import { readSessionTitleModel, readSessionTitlePrompt } from "@/lib/session-tit
 import { useProfileChanges } from "./identities/profileChanges";
 import { DirectTitle } from "./identities/ConversationIdentity";
 import { isProjectlessChatCwd } from "@/lib/projectless-chat-path";
+import { clearModelCatalogCache } from "@/lib/model-catalog-client";
 import { fetchSessionMetadata } from "@/lib/session-catalog-client";
 import type { SessionCapabilitiesState } from "@/lib/session-capabilities";
 
@@ -303,7 +304,8 @@ export function AppShell() {
   const [modelsRefreshKey, setModelsRefreshKey] = useState(0);
   const [onboardingRestartKey, setOnboardingRestartKey] = useState(0);
   const [onboardingProjectPickerRequestKey, setOnboardingProjectPickerRequestKey] = useState(0);
-  const [onboardingProjectCwd, setOnboardingProjectCwd] = useState<string | null>(null);
+  // Undefined follows the sidebar until the launcher explicitly selects or clears a project.
+  const [onboardingProjectCwd, setOnboardingProjectCwd] = useState<string | null | undefined>(undefined);
   const [onboardingPromptSubmittedKey, setOnboardingPromptSubmittedKey] = useState(0);
   const [settingsDialogOpen, setSettingsDialogOpen] = useState(false);
   const [mcpToolsFocus, setMcpToolsFocus] = useState<{ name: string; toolNames: string[] } | null>(null);
@@ -439,12 +441,7 @@ export function AppShell() {
       // Import still applies when session storage is unavailable; only reopening is skipped.
     }
   }, []);
-  useEffect(() => {
-    const syncPanelMode = () => setRightPanelOverlayMode(isRightPanelOverlayViewport(window.innerWidth));
-    syncPanelMode();
-    window.addEventListener("resize", syncPanelMode);
-    return () => window.removeEventListener("resize", syncPanelMode);
-  }, []);
+  useEffect(() => observePanelMode(window, setRightPanelOverlayMode), []);
   useEffect(() => {
     if (rightPanelOverlayMode && rightPanelOpen && sidebarOpen) setSidebarOpen(false);
   }, [rightPanelOpen, rightPanelOverlayMode, sidebarOpen]);
@@ -1027,7 +1024,11 @@ export function AppShell() {
     if (!isRestore) { setHistoryDialogOpen(false); setHistoryLocation({ open: false, leafId: null, entryId: null }); }
     setSelectedRoom(null);
     setLauncherRequest(null);
-    if (!isRestore && selectedSessionIdRef.current === session.id) {
+    // Moving the active chat preserves its id but changes the workspace and
+    // requires the same reload as selecting a session in another project.
+    const moved = selectedSession?.id === session.id && !!session.cwd && (selectedSession.cwd !== session.cwd
+      || Boolean(selectedSession.projectless) !== Boolean(session.projectless));
+    if (!isRestore && !moved && selectedSessionIdRef.current === session.id) {
       setActiveTopPanel(null);
       if (entryId) setFocusedEntryId(entryId);
       replaceUrlWithoutNextNavigation(`?session=${encodeURIComponent(session.id)}${entryId ? `&entry=${encodeURIComponent(entryId)}` : ""}`);
@@ -1062,7 +1063,7 @@ export function AppShell() {
       });
     }
     return true;
-  }, [setSelectedRoom, isMobile]);
+  }, [setSelectedRoom, isMobile, selectedSession?.id, selectedSession?.cwd, selectedSession?.projectless]);
 
   const closeSubagent = useCallback(() => {
     if (subagentFocus.current) subagentFocus.current.restore = true;
@@ -1627,7 +1628,11 @@ export function AppShell() {
 
   const chatWorkspaceCwd = selectedSession?.cwd ?? newSessionCwd;
   const isProjectlessConversation = selectedSession?.projectless === true || isProjectlessChatCwd(chatWorkspaceCwd);
-  const workspaceCwd = selectedRoom?.workspace.path ?? (isProjectlessConversation ? null : chatWorkspaceCwd ?? activeCwd);
+  const launcherCwd = onboardingProjectCwd === undefined ? activeCwd : onboardingProjectCwd;
+  const workspaceCwd = selectedRoom?.workspace.path ?? (isProjectlessConversation ? null : chatWorkspaceCwd ?? launcherCwd);
+  useEffect(() => {
+    if (selectedRoom || selectedSession || newSessionCwd) setOnboardingProjectCwd(undefined);
+  }, [selectedRoom, selectedSession, newSessionCwd]);
   const activateFileTab = useCallback((tabId: string) => {
     setActiveFileTabId(tabId);
     setFilePaneLayout(layout => layout === "preview" ? layout : "split");
@@ -1657,7 +1662,7 @@ export function AppShell() {
     }
     const modeHint = options?.modeHint ?? (shouldDefaultChatFileToPreview(reference.filePath, reference.line) ? "preview" : undefined);
     const openInBuiltIn = (preferBuiltIn = false) => handleOpenFile(reference.filePath, getFileName(reference.filePath), {
-      sourceSessionId: selectedSession?.id ?? null,
+      sourceSessionId: options?.sourceSessionId === undefined ? selectedSession?.id ?? null : options.sourceSessionId,
       ...(modeHint ? { modeHint } : {}),
       line: reference.line,
       column: reference.column,
@@ -1933,17 +1938,21 @@ export function AppShell() {
     };
   }, [currentProjectCwd, selectedRoom, taskControls?.disabled, explorerRefreshKey]);
   const [commitRequest, setCommitRequest] = useState<{ cwd: string; id: number } | null>(null);
+  useEffect(() => {
+    if (!rightPanelOpen || rightPanelTab !== "review" || commitRequest?.cwd !== workspaceCwd) setCommitRequest(null);
+  }, [commitRequest, rightPanelOpen, rightPanelTab, workspaceCwd]);
   // While restoring initial session from URL, don't show the placeholder
   const showPlaceholder = initialSessionRestored && !showConversation;
   const onboardingProjectPath = onboardingProjectCwd ?? currentProjectCwd;
 
   const handleOnboardingChooseProject = useCallback(() => {
     if (showPlaceholder) {
+      if (rightPanelOverlayMode || isMobile || rightPanelMaximized) setRightPanelOpen(false);
       setOnboardingProjectPickerRequestKey((key) => key + 1);
       return;
     }
     handleOpenProjectPicker();
-  }, [handleOpenProjectPicker, showPlaceholder]);
+  }, [handleOpenProjectPicker, showPlaceholder, rightPanelOverlayMode, isMobile, rightPanelMaximized, setRightPanelOpen]);
 
   const handlePrepareFirstPrompt = useCallback((prompt: string) => {
     chatInputRef.current?.insertIfEmpty(prompt);
@@ -2262,10 +2271,10 @@ export function AppShell() {
   const settingsPage = settingsDialogOpen ? (
     <SettingsDialog
       open={settingsDialogOpen}
-      onClose={() => setSettingsDialogOpen(false)}
+      onClose={() => { setSettingsDialogOpen(false); setSettingsItemId(undefined); }}
       activeKey={settingsKey}
       focusedItemId={settingsItemId}
-      onActiveKeyChange={(key) => { setMcpToolsFocus(null); setSettingsKey(key); }}
+      onActiveKeyChange={(key, itemId) => { setMcpToolsFocus(null); setSettingsKey(key); setSettingsItemId(itemId); }}
       onOpenOnboarding={() => {
         setSettingsDialogOpen(false);
         setOnboardingRestartKey((key) => key + 1);
@@ -2299,13 +2308,20 @@ export function AppShell() {
             embedded
             cwd={projectCwd ?? activeCwd ?? undefined}
             focusTarget={modelsFocus}
+            focusedItemId={settingsKey === "modelRuntime" ? (settingsItemId ?? "modelRuntime") : settingsItemId}
             onClearFocusTarget={() => setModelsFocus(null)}
-            onModelsChanged={() => setModelsRefreshKey((key) => key + 1)}
+            onModelsChanged={() => { clearModelCatalogCache(); setModelsRefreshKey((key) => key + 1); }}
             onClose={() => setSettingsKey("models")}
           />
         ),
         skills: settingsProjectCwd ? (
-          <SkillsConfig embedded cwd={settingsProjectCwd!} onClose={() => setSettingsKey("skills")} />
+          <SkillsConfig
+            embedded
+            cwd={settingsProjectCwd!}
+            sessionId={selectedSession?.id ?? null}
+            onReloaded={() => setSessionKey((key) => key + 1)}
+            onClose={() => setSettingsKey("skills")}
+          />
         ) : chooseSettingsProject(translate("common.skills")),
         plugins: settingsProjectCwd ? (
           <PluginsConfig
@@ -3250,6 +3266,7 @@ export function AppShell() {
                 onLaunch={handleNewSessionLaunch}
                 onProjectSelected={setOnboardingProjectCwd}
                 projectPickerRequestKey={onboardingProjectPickerRequestKey}
+                modelsRefreshKey={modelsRefreshKey}
               />
             ) : null}
             </div>
@@ -3358,6 +3375,7 @@ export function AppShell() {
           onMaximizedChange={setRightPanelMaximized}
           onClosePanel={handleCloseRightPanel}
           cwd={workspaceCwd}
+          onChooseProject={handleOnboardingChooseProject}
           refreshKey={explorerRefreshKey}
           commitRequest={commitRequest}
           active={effectiveRightPanelOpen && !shownSubagent}
@@ -3378,7 +3396,7 @@ export function AppShell() {
           onMentionLines={handleFileLineMention}
           selectedAutomationId={selectedAutomationId}
           contextHeader={selectedRoom ? <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", borderBottom: "1px solid var(--border)", fontSize: "var(--text-sm)" }}>
-            <span>团队工作区</span><select aria-label="查看成员的工作区" value={roomPanelMember?.binding.sessionId ?? ""}
+            <span>{translate("roomUx.teamWorkspace")}</span><select aria-label={translate("roomUx.memberWorkspace")} value={roomPanelMember?.binding.sessionId ?? ""}
               onChange={(event) => setRoomBrowser({ roomId: selectedRoom.id, sessionId: event.target.value, manual: true })}
               style={{ minWidth: 0, flex: 1, color: "var(--text)", background: "var(--bg-panel)", padding: 4 }}>
               {selectedRoom.members.map((member) => <option key={member.memberId} value={member.binding.sessionId}>{member.profile.name}</option>)}

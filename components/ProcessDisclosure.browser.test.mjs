@@ -383,8 +383,9 @@ createRoot(document.getElementById("root")).render(<I18nProvider><App/></I18nPro
     await processToggle.click();
     const inspect = page.locator(".compact-process-preview .compact-command-expand").first();
     await inspect.waitFor();
-    const liveStep = page.locator(".compact-process-step").filter({ hasText: "npm run test --verbose" });
+    const liveStep = page.locator(".compact-process-step").filter({ has: page.getByTitle("npm run test --verbose", { exact: true }) });
     assert.equal(await liveStep.locator(".compact-process-step-label").innerText(), "检查构建脚本的测试结果");
+    assert.doesNotMatch(await liveStep.innerText(), /npm run test --verbose/);
     // Scroll as a reader before clicking the bottom control. Playwright's implicit
     // scrollIntoView can be undone by the previous collapse's virtual anchor.
     await page.locator("#chat-scroll-container").hover({ position: { x: 20, y: 400 } });

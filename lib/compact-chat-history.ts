@@ -1,6 +1,8 @@
-import type { AssistantMessage, AssistantContentBlock, ToolResultMessage } from "./types";
+import type { AssistantMessage, AssistantContentBlock, ImageContent, ToolResultMessage } from "./types";
+import { toolResultImages } from "./message-images";
 import { startsChatTurn, type ChatHistoryRow } from "./chat-history";
 import { isEmptyThinkingBlock, hasAssistantNotice } from "./message-display";
+import { isRpmLimit } from "./rpc/rpm-limit";
 import { isCommandToolName, toolResultText } from "./command-execution";
 import { toolActivityKind, type ToolActivityKind } from "./tool-activity";
 import { browserWaitPurpose } from "./browser-wait-policy";
@@ -42,6 +44,7 @@ export interface CompactProcessGroup {
   errorCount: number;
   interrupted?: boolean;
   preview: ProcessStep[];
+  images?: ImageContent[];
   activities: Partial<Record<"read" | "search" | "command" | "edit" | "thinking" | "other", number>>;
 }
 
@@ -62,7 +65,7 @@ function needsAttention(block: AssistantContentBlock, result: ToolResultMessage 
     && (!result || result.isStreaming === true || (result.details as { status?: string } | undefined)?.status === "unsupported");
 }
 
-interface HistoryRange { start: number; end: number; results: Pick<ReadonlyMap<string, ToolResultMessage>, "get"> }
+interface HistoryRange { start: number; end: number; results: Pick<ReadonlyMap<string, ToolResultMessage>, "get">; prefixToolCalls?: ReadonlySet<string> }
 interface PreparedTurn {
   key: string;
   rows: ChatHistoryRow[];
@@ -84,6 +87,7 @@ export function prepareCompactChatHistoryRows(
     if (message.role === "toolResult") completeResults.set(message.toolCallId, message);
   }
   const limit = range?.end ?? messages.length;
+  const seenCalls = new Set<string>();
   // A queued recovery copy can follow the live turn without replacing it.
   let browserTurn = -1;
   if (busy) {
@@ -119,26 +123,46 @@ export function prepareCompactChatHistoryRows(
       }
     }
     const steps: ProcessStep[] = [];
+    const images: ImageContent[] = [];
     const activities: CompactProcessGroup["activities"] = {};
     let unresolved = false;
     let nonCommandError = false;
     let browser: BrowserPreviewRow | undefined;
     let browserAnchor = -1;
     let browserIndex = -1;
+    let firstLimit = -1;
     const browserLive = start === browserTurn;
     for (let i = start; i < end; i++) {
       const message = messages[i];
-      if (message.role === "toolResult") continue;
+      if (message.role === "toolResult" && (seenCalls.has(message.toolCallId)
+        || range?.prefixToolCalls?.has(message.toolCallId) || !toolResultImages(message).length)) continue;
       const rowKey = `message:${entryIds[i] || (message.role === "user" ? message.clientPromptId : undefined) || i}`;
       if (message.role !== "assistant") {
         turnRows.push({ key: rowKey, index: i, message });
         continue;
       }
-      unresolved ||= i !== streamingIndex && hasAssistantNotice(message);
       const content = Array.isArray(message.content) ? message.content : [];
+      if (message.stopReason === "error" && isRpmLimit(message.errorMessage)
+        && !content.length && !message.deferredContent && !message.deferredAssistantBlocks) {
+        if (firstLimit < 0) firstLimit = i;
+        const next = i + 1 < end ? messages[i + 1] : undefined;
+        if (next?.role === "assistant" && next.stopReason === "error" && isRpmLimit(next.errorMessage)
+          && next.provider === message.provider && next.model === message.model
+          && !next.content?.length && !next.deferredContent && !next.deferredAssistantBlocks) continue;
+        // While backing off, the composer shows the countdown instead of a retry button.
+        if (!active || i !== lastAssistant) {
+          turnRows.push({ key: rowKey, index: i, groupedEntryIds: entryIds.slice(firstLimit, i),
+            message: { ...message, rpmCount: i - firstLimit + 1 } });
+          unresolved ||= i === lastAssistant;
+        }
+        firstLimit = -1;
+        continue;
+      }
+      unresolved ||= i !== streamingIndex && hasAssistantNotice(message);
       const progressText = compact && (i !== lastAssistant || content.some(block => block.type === "toolCall"));
-      const segments: Array<{ offset: number; process: boolean; activity?: ToolActivityKind; blocks: AssistantContentBlock[] }> = [];
+      const segments: Array<{ offset: number; process: boolean; activity?: ToolActivityKind | "browser"; blocks: AssistantContentBlock[] }> = [];
       for (const [b, original] of content.entries()) {
+        if (original.type === "toolCall") seenCalls.add(original.toolCallId);
         if (Boolean(isEmptyThinkingBlock(original, { isStreaming: i === streamingIndex }))) continue;
         // Splitting rows must not change deferred lookup or disclosure identities.
         const block = original.type === "thinking" ? { ...original, deferredBlockIndex: original.deferredBlockIndex ?? b } : original;
@@ -148,12 +172,16 @@ export function prepareCompactChatHistoryRows(
           || block.toolName === "piora_request_user_input"
         );
         const process = block.type === "thinking" || (block.type === "toolCall" && !standaloneTool) || (progressText && block.type === "text");
-        const activity = block.type === "toolCall" ? toolActivityKind(block.toolName) : undefined;
+        // Browser steps need their own row boundary even beside other tools
+        // that share the generic "other" activity kind.
+        const activity = block.type !== "toolCall" ? undefined
+          : block.toolName === "browser" && block.input?.action !== "wait_for_user" ? "browser" : toolActivityKind(block.toolName);
         const previous = segments.at(-1);
         if (previous?.process === process && previous.activity === activity) previous.blocks.push(block);
         else segments.push({ offset: b, process, activity, blocks: [block] });
         if (process) {
           const result = block.type === "toolCall" ? results.get(block.toolCallId) : undefined;
+          if (result) images.push(...toolResultImages(result));
           const command = block.type === "toolCall" && isCommandToolName(block.toolName);
           unresolved ||= needsAttention(block, result, active);
           nonCommandError ||= !command && result?.isError === true;
@@ -170,16 +198,18 @@ export function prepareCompactChatHistoryRows(
       if (!segments.length && hasAssistantNotice(message)) turnRows.push({ key: rowKey, index: i, message });
       for (const [s, segment] of segments.entries()) {
         const last = s === segments.length - 1;
-        if (segment.activity && i !== streamingIndex) {
+        if (segment.activity === "browser" && i !== streamingIndex) {
           for (const block of segment.blocks) {
-            if (block.type !== "toolCall" || block.toolName !== "browser" || !block.toolCallId || block.input?.action === "wait_for_user") continue;
+            if (block.type !== "toolCall" || !block.toolCallId) continue;
             const result = results.get(block.toolCallId);
             const recorded = recordedBrowserStep(result);
             const pending = !result || result.isStreaming === true;
-            if (!browser && (recorded || (pending && browserLive))) {
-              browserAnchor = turnRows.length;
+            if (recorded || (pending && browserLive)) {
+              // Follow the latest browser segment, but keep the first call for
+              // runtime membership and "View steps" throughout the turn.
+              browserAnchor = turnRows.length + 1;
               browserIndex = i;
-              browser = { toolCallId: block.toolCallId, active: browserLive, steps: 0, failed: false, incomplete: false,
+              browser ??= { toolCallId: block.toolCallId, active: browserLive, steps: 0, failed: false, incomplete: false,
                 groupKey: key, firstStepKey: `${rowKey}:${segment.offset}` };
             }
             if (browser) {
@@ -209,6 +239,7 @@ export function prepareCompactChatHistoryRows(
       forcedOpen: direct || (!interrupted && ((active && nonCommandError) || (unresolved && (active || !compact)))),
       defaultOpen: interrupted || (compact ? active : end === messages.length),
       group: { active, count: steps.length, attention, errorCount, activities,
+        ...(images.length ? { images } : {}),
         ...(interrupted ? { interrupted: true } : {}),
         startedAt, endedAt: active ? undefined : endedAt, preview: steps.slice(-3) },
     });
@@ -234,6 +265,7 @@ export function materializeCompactChatHistoryRows(
         headingAdded = true;
       }
       const id = entryIds[row.index];
+      for (const groupedId of row.groupedEntryIds ?? []) if (groupedId) entryRows.set(groupedId, row.key);
       if (id && (!entryRows.has(id) || entryRows.get(id) === key)) entryRows.set(id, row.secondary && !open ? key : row.key);
       if (!row.secondary || open) rows.push(row);
     }

@@ -31,6 +31,7 @@ interface Props {
   initialTail?: boolean;
   pinnedKeys?: readonly string[];
   keepBottomOnContentResize?: boolean;
+  keepBottomOnViewportResize?: boolean;
 }
 
 const MeasuredRow = memo(function MeasuredRow({ rowKey, measure, children }: { rowKey: string; measure: (key: string, height: number) => void; children: ReactNode }) {
@@ -61,7 +62,7 @@ const MeasuredRow = memo(function MeasuredRow({ rowKey, measure, children }: { r
 const INITIAL_WINDOW_ROWS = 10;
 
 /** Variable-height windowing with retained measurements and a stable scroll anchor. */
-export function VirtualList({ keys, renderItem, estimate, scrollContainer, handleRef, initialTail = false, pinnedKeys = [], keepBottomOnContentResize = true, onWindowChange }: Props) {
+export function VirtualList({ keys, renderItem, estimate, scrollContainer, handleRef, initialTail = false, pinnedKeys = [], keepBottomOnContentResize = true, keepBottomOnViewportResize = true, onWindowChange }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const parent = useRef<HTMLElement | null>(null);
   const heights = useRef(new Map<string, number>());
@@ -411,7 +412,7 @@ export function VirtualList({ keys, renderItem, estimate, scrollContainer, handl
       const width = root.current?.getBoundingClientRect().width ?? 0;
       const viewportChanged = width > 0 && viewportSnapshot.current.width > 0
         && (Math.abs(width - viewportSnapshot.current.width) > 1 || element.clientHeight !== viewportSnapshot.current.height);
-      if (viewportChanged && viewportSnapshot.current.atBottom && !navigation.current && !isChatBottomFollowing(element)) {
+      if (keepBottomOnViewportResize && viewportChanged && viewportSnapshot.current.atBottom && !navigation.current && !isChatBottomFollowing(element)) {
         resizeBottomAnchor.current = true;
         anchor.current = null;
         settleBottomResize();
@@ -448,7 +449,7 @@ export function VirtualList({ keys, renderItem, estimate, scrollContainer, handl
       document.removeEventListener("pointerdown", onInput, true);
       document.removeEventListener("keydown", onInput);
     };
-  }, [scrollContainer, syncRange, cancelNavigation, releaseDisclosure, listTop, rememberViewport, settleBottomResize, measureChangedLayout, preserveElementPosition, keepBottomOnContentResize]);
+  }, [scrollContainer, syncRange, cancelNavigation, releaseDisclosure, listTop, rememberViewport, settleBottomResize, measureChangedLayout, preserveElementPosition, keepBottomOnContentResize, keepBottomOnViewportResize]);
 
   useLayoutEffect(() => {
     const scroller = parent.current;

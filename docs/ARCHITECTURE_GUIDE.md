@@ -214,7 +214,7 @@ sequenceDiagram
 | **独立智能体** | — | `app/api/identities/`, `lib/identities/`, `components/identities/` | 资料、分层记忆和私聊映射由智能体目录管理。正式成员通过 Rooms 绑定，临时委托复用子代理，定时任务复用自动化调度 |
 | **多代理 Rooms & Teams** | 16 | `app/api/rooms/*`, `lib/room-store.ts` + `lib/rooms/*`, `lib/room-*.ts`, `lib/team-*.ts`（运行状态与协调入口）, `lib/team/`（派单、交接、重规划、集成、计划确认与预算）, `components/room-team/`（决策卡片、运行进度、看板与任务详情）, `extensions/piora-room.ts` | `docs/AGENT_TEAM_RUNTIME_DESIGN.md`, `docs/AGENT_TEAM_V2_ORCHESTRATION_DESIGN.md`, `docs/multi-agent-collaboration.md` |
 | **Companion 桌宠与 3D** | 14 | `app/api/companion*`, `app/desktop-pet`, `app/companion-3d`, `lib/companion-pets.ts` + `lib/companion/*`, `desktop/src/dsh-pet-*` | `docs/COMPANION_AUTONOMY_DESIGN.md`, `docs/jinx-3d-companion.md` |
-| **SSH 远程连接** | 11 | `app/api/ssh/*`, `lib/ssh/`, `extensions/piora-ssh.ts` | — |
+| **SSH 远程连接** | 11 | `app/api/ssh/*`, `lib/ssh/`, `extensions/piora-ssh.ts`, `components/workspace/ssh-v2/` | [SSH 工作台与生命周期](SSH_WORKBENCH.md) |
 | **定时任务 Automations** | 5 | `app/api/automations/*`, `lib/automation-*.ts`, `extensions/piora-automations.ts` | — |
 | **剪贴板 V2 / 凭证库 / 表情包 / 桌面 Cordis 扩展** | 若干 + IPC | `desktop/src/clipboard-*`, `credential-*`, `dsh-meme-*`, `cordis-*` | `docs/clipboard-v2-design.md`, `docs/credential-vault.md`, `docs/desktop-extensions.md` |
 | **本地语音与用量统计** | 6 | `app/api/speech/*`, `usage`, `analytics`, `lib/speech-*.ts`, `lib/analytics-telemetry.ts` | `docs/organization-analytics.md` |

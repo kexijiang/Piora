@@ -80,7 +80,7 @@
 .blueprints > span { margin-right: 5px; color: var(--text-muted); font-size: var(--text-xs); }
 .blueprints button { padding: 6px 12px; border-radius: 99px; color: var(--text-muted); font-size: var(--text-xs); background: var(--paper); }
 .blueprints button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 12%, var(--paper)); color: var(--action); font-weight: 600; }
-.createColumns { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); align-items: start; gap: 16px; }
+.createColumns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px; }
 .createFields, .createMembers {
   display: flex;
   min-width: 0;

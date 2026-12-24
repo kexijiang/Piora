@@ -6,7 +6,10 @@ export function normalizeFilePathSlashes(filePath: string): string {
 }
 
 export function encodeFilePathForApi(filePath: string): string {
-  return normalizeFilePathSlashes(filePath)
+  const normalized = normalizeFilePathSlashes(filePath);
+  // Keep the UNC prefix inside the first route segment, including for reads and watches.
+  const prefix = normalized.startsWith("//") ? "%2F%2F" : "";
+  return prefix + normalized
     .split("/")
     .filter(Boolean)
     .map(encodeURIComponent)

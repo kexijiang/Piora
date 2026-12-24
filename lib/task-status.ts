@@ -10,6 +10,8 @@ export interface TaskStatus {
   attention: Attention;
   /** Server-owned start time for the current run. Survives task switches. */
   startedAt?: number;
+  runningBackgroundTaskCount?: number;
+  backgroundTaskStartedAt?: number;
   taskRun?: TaskRunState;
   activeGoal?: boolean;
   awaitingPlanApproval?: boolean;
@@ -45,6 +47,8 @@ export interface TaskRuntimeSnapshot {
   id: string;
   runtime: Runtime;
   runningSubagentCount?: number;
+  runningBackgroundTaskCount?: number;
+  backgroundTaskStartedAt?: number;
   runningSideChatIds?: string[];
   sideChatActivity?: SideChatActivity[];
   activityWait?: ActivityWait;
@@ -97,6 +101,10 @@ export interface RunningSessionsPayload {
   subagentRefreshCursor?: number;
   subagentChanges?: string[];
   subagentRefreshReset?: boolean;
+  bgTasksRefreshEpoch?: string;
+  bgTasksRefreshCursor?: number;
+  bgTaskChanges?: string[];
+  bgTasksRefreshReset?: boolean;
 }
 
 export const STATUS_PRESENTATION: Record<TaskStatusPresentationKey, {

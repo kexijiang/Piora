@@ -137,6 +137,57 @@ export function archiveIdentity(id: string, revision: number, archived: boolean)
   });
 }
 
+export interface IdentityDeletionPreview {
+  id: string;
+  name: string;
+  revision: number;
+  archived: boolean;
+  directCount: number;
+  roomCount: number;
+  noteCount: number;
+}
+
+export function previewDeleteIdentity(
+  id: string,
+  liveSessionIds: ReadonlySet<string>,
+  roomCount: number,
+): IdentityDeletionPreview {
+  const data = readDirectory();
+  const item = requireIdentity(data, id, true);
+  if (item.starter) throw new IdentityError("内置推荐智能体不支持彻底删除，可使用归档隐藏。", 400);
+  const directIds = new Set(data.directs.filter((chat) => chat.identityId === id).map((chat) => chat.sessionId));
+  const directCount = [...directIds].filter((sessionId) => liveSessionIds.has(sessionId)).length;
+  const noteCount = data.notes.filter((note) =>
+    (note.scope === "identity" && note.key === id) || (note.scope === "direct" && directIds.has(note.key)),
+  ).length;
+  return {
+    id: item.id,
+    name: item.name,
+    revision: item.revision,
+    archived: Boolean(item.archived),
+    directCount,
+    roomCount,
+    noteCount,
+  };
+}
+
+export function deleteIdentity(id: string, revision: number) {
+  return changeDirectory((data) => {
+    const item = requireIdentity(data, id, true);
+    if (item.starter) throw new IdentityError("内置推荐智能体不支持彻底删除，可使用归档隐藏。", 400);
+    if (item.revision !== revision) throw new IdentityError("资料已更新，请刷新后重试。", 409);
+    const directSessionIds = data.directs.filter((chat) => chat.identityId === id).map((chat) => chat.sessionId);
+    const directSet = new Set(directSessionIds);
+    data.identities = data.identities.filter((person) => person.id !== id);
+    data.directs = data.directs.filter((chat) => chat.identityId !== id);
+    data.notes = data.notes.filter((note) =>
+      !(note.scope === "identity" && note.key === id)
+      && !(note.scope === "direct" && directSet.has(note.key)),
+    );
+    return { deleted: item, directSessionIds };
+  });
+}
+
 /** Opening or filtering the picker must not install a preset or start any sessions. */
 export function selectIdentities(keys: unknown, zh: boolean) {
   if (!Array.isArray(keys) || !keys.length || keys.length > 12 || keys.some(key => typeof key !== "string")) {

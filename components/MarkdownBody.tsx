@@ -4,8 +4,8 @@ import { createContext, lazy, memo, Suspense, useContext, useDeferredValue, useI
 import ReactMarkdown, { type Components } from "react-markdown";
 import { resolveLocalFileHref } from "@/lib/file-links";
 import { createLocalFileLinkClickHandler } from "@/lib/file-link-click";
-import { FILE_REFERENCE_HREF, formatFileReference, parseFileReference, remarkFileReferences, resolveFileReferenceTarget } from "@/lib/file-references";
-import { getFileApiUrl, getFileName } from "@/lib/file-paths";
+import { FILE_REFERENCE_HREF, formatFileReference, parseFileReference, remarkFileReferences, type OpenFileReference } from "@/lib/file-references";
+import { getFileApiUrl } from "@/lib/file-paths";
 import { isImagePath } from "@/lib/file-types";
 import { parseAnsiLine } from "@/lib/ansi";
 import { markdownRemarkPlugins, normalizeDisplayMath, normalizeTextHighlights } from "@/lib/markdown";
@@ -15,7 +15,7 @@ import { answerLinkTargetForClick, normalizeAnswerLink } from "@/lib/answer-link
 import { buildInlineHtmlTabId, isHtmlCodeLanguage } from "@/lib/file-preview/html-preview";
 import { useAnswerLinks } from "./AnswerLinkProvider";
 import { LongMarkdown } from "./LongMarkdown";
-import { ReplyFileLink } from "./message-view/ReplyFileLink";
+import { MarkdownReplyFile } from "./message-view/ReplyFileLink";
 import { RenderErrorBoundary } from "./RenderErrorBoundary";
 
 export { preloadMarkdownMathRenderer, preloadMarkdownRawHtmlParser } from "@/hooks/useMarkdownRehypePlugins";
@@ -83,7 +83,7 @@ export interface MarkdownBodyProps {
   htmlArtifactSourceId?: string;
   sourceSessionId?: string;
   cwd?: string;
-  onOpenFile?: (filePath: string) => void;
+  onOpenFile?: OpenFileReference;
 }
 
 export const MarkdownBody = memo(function MarkdownBody(props: MarkdownBodyProps) {
@@ -98,7 +98,7 @@ const MarkdownRenderer = memo(function MarkdownRenderer({ children, className, i
   const answerLinks = useAnswerLinks();
   const fallbackSourceId = useId();
   const sourceId = htmlArtifactSourceId ?? fallbackSourceId;
-  const fileReferences = Boolean(onOpenFile) && isAssistantMessage;
+  const fileReferences = Boolean(onOpenFile) && (isAssistantMessage || Boolean(className?.split(/\s+/).includes("markdown-thinking")));
   // Stable renderer identities keep stateful blocks mounted across message hover updates.
   const components = useMemo<Components>(() => ({
     text({ children }) {
@@ -163,6 +163,7 @@ const MarkdownRenderer = memo(function MarkdownRenderer({ children, className, i
     },
     a({ href, children, ...props }) {
       // `node` is react-markdown metadata, not a DOM attribute.
+      const mention = props.node?.properties.dataPioraMention === "true" || "data-piora-mention" in props;
       delete props.node;
       let reference = null;
       if (href?.startsWith(FILE_REFERENCE_HREF)) {
@@ -170,7 +171,7 @@ const MarkdownRenderer = memo(function MarkdownRenderer({ children, className, i
       } else if (href && resolveLocalFileHref(href, cwd)) reference = parseFileReference(href);
       const resolved = reference ? resolveLocalFileHref(reference.path, cwd) : null;
       const filePath = onOpenFile ? reference ? formatFileReference({ ...reference, path: resolved ?? reference.path }) : resolveLocalFileHref(href, cwd) : null;
-      const openFile = onOpenFile;
+      const openFile = onOpenFile && ((path: string) => onOpenFile(path, sourceSessionId ? { sourceSessionId } : undefined));
       if (!filePath || !openFile) {
         const webUrl = isAssistantMessage && answerLinks ? normalizeAnswerLink(href) : null;
         const handleWebLink = (event: React.MouseEvent<HTMLAnchorElement>) => {
@@ -188,12 +189,12 @@ const MarkdownRenderer = memo(function MarkdownRenderer({ children, className, i
 
       const handleClick = createLocalFileLinkClickHandler(filePath, openFile);
 
-      if (isAssistantMessage && reference) {
+      if (fileReferences && reference) {
         return (
-          <ReplyFileLink {...props} href={href} title={filePath} onClick={handleClick}
-            path={resolved ?? reference.path} hasLocation={!!reference.line}>
+          <MarkdownReplyFile {...props} href={href} reference={reference} mention={mention && isAssistantMessage}
+            cwd={cwd} sessionId={sourceSessionId} onOpen={openFile}>
             {children}
-          </ReplyFileLink>
+          </MarkdownReplyFile>
         );
       }
       return (
@@ -208,17 +209,10 @@ const MarkdownRenderer = memo(function MarkdownRenderer({ children, className, i
         let path = "";
         try { path = decodeURIComponent(src.slice(FILE_REFERENCE_HREF.length)); } catch { /* Invalid reference stays inert. */ }
         if (parseFileReference(path) && isImagePath(path)) {
-          const resolved = resolveFileReferenceTarget(path, cwd)?.filePath;
-          const target = resolved ?? path;
-          return <>
-            {resolved && !resolved.startsWith("//") && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={getFileApiUrl(resolved, "read", sourceSessionId)} alt={alt ?? ""} loading="lazy" {...props} />
-            )}
-            <ReplyFileLink path={target} hasLocation={false} href={src} title={target} onClick={createLocalFileLinkClickHandler(target, onOpenFile)}>
-              {alt || getFileName(target)}
-            </ReplyFileLink>
-          </>;
+          return <MarkdownReplyFile reference={{ path }} image={{ ...props, alt }} href={src} cwd={cwd}
+            sessionId={sourceSessionId} onOpen={file => onOpenFile(file, sourceSessionId ? { sourceSessionId } : undefined)}>
+            {alt}
+          </MarkdownReplyFile>;
         }
       }
       const filePath = typeof src === "string" ? resolveLocalFileHref(src, cwd) : null;
@@ -236,7 +230,7 @@ const MarkdownRenderer = memo(function MarkdownRenderer({ children, className, i
         </div>
       );
     },
-  }), [cwd, onOpenFile, isAssistantMessage, answerLinks, sourceId, htmlArtifactSourceId, sourceSessionId]);
+  }), [cwd, onOpenFile, isAssistantMessage, fileReferences, answerLinks, sourceId, htmlArtifactSourceId, sourceSessionId]);
 
   return (
     <MarkdownStreamingContext.Provider value={Boolean(isStreaming)}>

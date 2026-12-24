@@ -86,3 +86,20 @@ test("activity merges older local days across years and regroups at midnight", (
   assert.deepEqual(keys(new Date(2027, 0, 4)), ["heading:bucket:yesterday", "0",
     "heading:bucket:week", "1", "2", "heading:bucket:older", "6", "7", "365"]);
 });
+
+test("foreground-idle sessions with running background tasks stay prioritized as backgroundTasks", () => {
+  const result = buildActivityRows({
+    sessions: [session("bg-only"), session("truly-idle")],
+    flags: {},
+    snapshots: [
+      runtime("bg-only", { runtime: "idle", runningBackgroundTaskCount: 2, backgroundTaskStartedAt: 5_000 }),
+    ],
+    running: new Set(),
+    unread: new Set(),
+    options: activityDefaults,
+  });
+  assert.equal(result.hasPriority, true);
+  assert.equal(result.rows[0].key, "bg-only");
+  assert.equal(result.rows[0].status.state, "backgroundTasks");
+  assert.equal(result.rows[0].status.tier, 1);
+});

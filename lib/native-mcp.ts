@@ -37,18 +37,38 @@ class NativeMcpAuthorizationError extends Error {
 function expandHome(value: string): string {
   return value === "~" ? homedir() : value.startsWith("~/") || process.platform === "win32" && value.startsWith("~\\") ? join(homedir(), value.slice(2)) : value;
 }
-function environmentValue(value: string): string {
+function lookupEnv(name: string, extraEnv?: Record<string, string>): string | undefined {
+  if (extraEnv) {
+    if (Object.prototype.hasOwnProperty.call(extraEnv, name)) return extraEnv[name];
+    if (process.platform === "win32") {
+      const upper = name.toUpperCase();
+      for (const [key, value] of Object.entries(extraEnv)) {
+        if (key.toUpperCase() === upper) return value;
+      }
+    }
+  }
+  return process.env[name];
+}
+function environmentValue(value: string, extraEnv?: Record<string, string>): string {
   // Do not introduce config-command execution to the host. Existing env
   // references work; !cmd must be replaced explicitly with an env reference.
   if (value.startsWith("!")) throw new Error("Native Piora MCP accepts environment references, not config commands");
   return value.replace(/\$\$|\$!|\$\{([A-Za-z_][A-Za-z_0-9]*)\}|\$([A-Za-z_][A-Za-z_0-9]*)/g, (match, braced: string | undefined, plain: string | undefined) => {
     if (match === "$$") return "$";
     if (match === "$!") return "!";
-    const resolved = process.env[braced ?? plain!];
+    const resolved = lookupEnv(braced ?? plain!, extraEnv);
     if (!resolved) throw new Error("MCP references an unavailable environment variable");
     return resolved;
   });
 }
+
+export interface NativeMcpSessionEnvSnapshot {
+  overrides: Record<string, string>;
+  secrets: readonly string[];
+}
+export type NativeMcpControllerOptions = NativeMcpOptions & {
+  sessionEnv?: () => NativeMcpSessionEnvSnapshot;
+};
 
 // The SDK owns MCP connections, tool conversion, OAuth, refresh, cancellation
 // and reconnect semantics. This bridge uses only public factories/transports.
@@ -74,8 +94,10 @@ export class NativeMcpController {
   private initialActive = new Set<string>();
   private secrets = new Set<string>();
   private notificationQueued = false;
+  private readonly sessionEnv?: () => NativeMcpSessionEnvSnapshot;
 
-  constructor(readonly cwd: string, readonly agentDir: string, options: NativeMcpOptions = {}) {
+  constructor(readonly cwd: string, readonly agentDir: string, options: NativeMcpControllerOptions = {}) {
+    this.sessionEnv = options.sessionEnv;
     const mcp = createMcpExtension({
       ...options,
       logPath: options.logPath ?? join(agentDir, "mcp.log"),
@@ -259,9 +281,13 @@ export class NativeMcpController {
       if (url.search) this.rememberSecret(url.search);
       for (const [key, value] of url.searchParams) if (/token|key|secret|credential|auth|signature|password/i.test(key)) this.rememberSecret(value);
     }
+    const sessionEnv = this.sessionEnv?.();
+    if (sessionEnv) {
+      for (const secret of sessionEnv.secrets) this.rememberSecret(secret);
+    }
     for (const value of values) {
       this.rememberSecret(value);
-      try { this.rememberSecret(environmentValue(value)); } catch { /* no command evaluation */ }
+      try { this.rememberSecret(environmentValue(value, sessionEnv?.overrides)); } catch { /* no command evaluation */ }
     }
   }
   private rememberSecret(value: string): void {
@@ -409,15 +435,45 @@ export class NativeMcpController {
 
   private transport(entry: NativeMcpEntry, cwd: string, auth: Parameters<NonNullable<NativeMcpOptions["createTransport"]>>[2]): McpTransport {
     const config = entry.config;
+    const sessionEnv = this.sessionEnv?.();
+    if (sessionEnv) {
+      for (const secret of sessionEnv.secrets) this.rememberSecret(secret);
+    }
+    const extraEnv = sessionEnv?.overrides;
     if ("url" in config) return new StreamableHttpTransport({ url: config.url,
-      headers: Object.fromEntries(Object.entries(config.headers ?? {}).map(([key, value]) => [key, environmentValue(value)])), authProvider: auth,
+      headers: Object.fromEntries(Object.entries(config.headers ?? {}).map(([key, value]) => [key, environmentValue(value, extraEnv)])), authProvider: auth,
       fetch: (input, init) => {
         const cancellation = init?.method === "POST" && typeof init.body === "string" && (() => { try { return JSON.parse(init.body).method === "notifications/cancelled"; } catch { return false; } })();
         if (init?.method !== "DELETE" && !cancellation) this.assertServerAuthorized(entry.name);
         return globalThis.fetch(input, init);
       } });
+    const configEnv = Object.fromEntries(Object.entries(config.env ?? {}).map(([key, value]) => [key, environmentValue(value, extraEnv)]));
+    const hasExtra = Boolean(extraEnv && Object.keys(extraEnv).length > 0);
+    let stdioEnv: Record<string, string> = configEnv;
+    let inheritEnv: boolean | undefined;
+    if (hasExtra && extraEnv) {
+      if (process.platform === "win32") {
+        const merged: Record<string, string> = {};
+        const keyByUpper = new Map<string, string>();
+        for (const [k, v] of Object.entries(process.env)) {
+          if (v === undefined) continue;
+          merged[k] = v;
+          keyByUpper.set(k.toUpperCase(), k);
+        }
+        for (const [k, v] of Object.entries({ ...extraEnv, ...configEnv })) {
+          const prev = keyByUpper.get(k.toUpperCase());
+          if (prev && prev !== k) delete merged[prev];
+          merged[k] = v;
+          keyByUpper.set(k.toUpperCase(), k);
+        }
+        stdioEnv = merged;
+        inheritEnv = false;
+      } else {
+        stdioEnv = { ...extraEnv, ...configEnv };
+      }
+    }
     return new ManagedMcpStdioTransport({ command: expandHome(config.command), args: config.args?.map(expandHome),
-      cwd: resolve(cwd, expandHome(config.cwd ?? ".")), env: Object.fromEntries(Object.entries(config.env ?? {}).map(([key, value]) => [key, environmentValue(value)])), stderr: "pipe" });
+      cwd: resolve(cwd, expandHome(config.cwd ?? ".")), env: stdioEnv, ...(inheritEnv === false ? { inheritEnv: false } : {}), stderr: "pipe" });
   }
   private observeTransport(entry: NativeMcpEntry, transport: McpTransport): McpTransport {
     this.transports.add(transport);

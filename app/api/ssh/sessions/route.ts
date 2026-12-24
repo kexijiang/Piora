@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { closeSSHSession, createSSHSession, listSSHSessions, listSSHSessionsForOwner } from "@/lib/ssh/session-manager";
+import { closeSSHSession, createSSHSession, listSSHSessionsForOwner } from "@/lib/ssh/session-manager";
 import { parseSSHConnection, testSSHConnection, sshErrorCode, SSHValidationError } from "@/lib/ssh/connection";
 import { connectionForSSHHost, getSSHHost, rememberSSHHostFingerprint } from "@/lib/ssh/host-store";
 import { changeSSHBinding } from "@/lib/ssh/binding";
@@ -43,6 +43,7 @@ export async function POST(request: Request) {
 export async function GET(request: Request) {
   if (!isApiRequestAllowed(request)) return NextResponse.json({ error: "Untrusted API request" }, { status: 403 });
   const scope = new URL(request.url).searchParams.get("scope");
-  const sessions = scope === null ? listSSHSessions() : listSSHSessionsForOwner(scope === "manual" ? undefined : scope);
+  if (!scope) return NextResponse.json({ error: "Scope is required" }, { status: 400 });
+  const sessions = listSSHSessionsForOwner(scope === "manual" ? undefined : scope);
   return NextResponse.json({ sessions: sessions.map(({ output: _output, ...snapshot }) => { void _output; return snapshot; }) }, { headers: { "Cache-Control": "no-store" } });
 }

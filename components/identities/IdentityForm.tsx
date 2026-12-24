@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { fetchModelCatalog, type ModelCatalogEntry } from "@/lib/model-catalog-client";
+import { fetchModelCatalog, MODEL_PROVIDER_NAMES_CHANGED, modelProviderDisplayName, type ModelCatalogEntry } from "@/lib/model-catalog-client";
 import { identityTones, type Identity, type IdentityDraft, type IdentityModel } from "@/lib/identities/types";
 import type { RoomMember } from "@/lib/room-types";
 import { useIdentityText } from "./labels";
@@ -17,13 +17,19 @@ function ModelField({ cwd, model, local, sessionModel, change }: {
   const t = useIdentityText();
   const [list, setList] = useState<ModelCatalogEntry[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+  useEffect(() => {
+    const onProviderNamesChanged = () => setReloadKey((value) => value + 1);
+    window.addEventListener(MODEL_PROVIDER_NAMES_CHANGED, onProviderNamesChanged);
+    return () => window.removeEventListener(MODEL_PROVIDER_NAMES_CHANGED, onProviderNamesChanged);
+  }, []);
   useEffect(() => {
     const controller = new AbortController();
-    fetchModelCatalog({ cwd: cwd || undefined, signal: controller.signal }).then(res => {
+    fetchModelCatalog({ cwd: cwd || undefined, forceRefresh: reloadKey > 0, signal: controller.signal }).then(res => {
       if (!controller.signal.aborted) setList(res.modelList ?? []);
     }).catch(() => {}).finally(() => { if (!controller.signal.aborted) setLoaded(true); });
     return () => controller.abort();
-  }, [cwd]);
+  }, [cwd, reloadKey]);
   const key = sessionModel ? "session" : model ? JSON.stringify([model.provider, model.modelId]) : "";
   return <label className={styles.field}>{t("model")}
     <select value={key} onChange={e => {
@@ -33,7 +39,7 @@ function ModelField({ cwd, model, local, sessionModel, change }: {
       <option value="">{t(local ? "follow" : "auto")}</option>
       {local && <option value="session">{t("auto")}</option>}
       {model && !list.some(m => m.provider === model.provider && m.id === model.modelId) && <option value={key}>
-        {model.provider} / {model.modelId} {loaded ? "(" + t("unavailable") + ")" : ""}
+        {modelProviderDisplayName({ provider: model.provider }, list)} / {model.modelId} {loaded ? "(" + t("unavailable") + ")" : ""}
       </option>}
       {list.map(m => <option key={JSON.stringify([m.provider, m.id])} value={JSON.stringify([m.provider, m.id])}>
         {m.providerName ?? m.provider} / {m.name || m.id}

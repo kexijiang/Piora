@@ -7,7 +7,7 @@ export const ACTIVITY_MODE_KEY = "piora-sidebar-activity";
 export const activityDefaults = { priority: true, pinned: true, scheduled: false };
 export type ActivityOptions = typeof activityDefaults;
 
-export type ActivityState = "approval" | "input" | "interaction" | "running" | "retry" | "compacting" | "stopping" | "subagents" | "unread";
+export type ActivityState = "approval" | "input" | "interaction" | "running" | "retry" | "compacting" | "stopping" | "subagents" | "backgroundTasks" | "unread";
 type ActivityStatus = { state: ActivityState; tier: 0 | 1 | 2; at?: number; sideId?: string };
 export type ActivityRow =
   | { kind: "heading"; key: string; label: "pinned" }
@@ -30,6 +30,9 @@ function getStatus(snapshot: TaskRuntimeSnapshot | undefined, running: boolean, 
     const side = snapshot.sideChatActivity?.find(item => item.runtime !== "idle");
     if (side && side.runtime !== "idle") return { state: side.runtime, tier: 1, at: side.startedAt, sideId: side.id };
     if (snapshot.runningSideChatIds?.length) return { state: "running", tier: 1, sideId: snapshot.runningSideChatIds[0] };
+    if ((snapshot.runningBackgroundTaskCount ?? 0) > 0) {
+      return { state: "backgroundTasks", tier: 1, at: snapshot.backgroundTaskStartedAt };
+    }
   }
   if (running) return { state: "running", tier: 1 };
   if (unread) return { state: "unread", tier: 2 };

@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useI18n } from "@/hooks/useI18n";
-import type { SessionProjectGroup as SessionProjectGroupData } from "@/lib/session-project-groups";
+import { getProjectLabel, projectCheckouts, type SessionProjectGroup as SessionProjectGroupData } from "@/lib/session-project-groups";
 import type { SessionFlags } from "@/lib/session-flags";
 import type { SessionInfo } from "@/lib/types";
 import { AliIcon } from "../AliIcon";
@@ -89,13 +89,7 @@ export function ProjectSessionGroup({
   // Collapsing is purely presentational. Background agents keep running and
   // report their state on the project row without forcing the folder open.
   const projectOpen = !isCollapsed;
-  const orderedRoots = applySessionOrder(
-    group.tree,
-    sessionOrder,
-    (node) => node.session.id,
-    (node) => Boolean(sessionFlags[node.session.id]?.pinned),
-  );
-  const visibleRoots = orderedRoots;
+  const checkouts = useMemo(() => projectOpen ? projectCheckouts(group) : [], [projectOpen, group]);
   const runningCount = group.sessions.filter((session) => runningSessionIds.has(session.id)).length;
   const unreadCount = group.sessions.filter((session) => unreadSessionIds.has(session.id)).length;
 
@@ -133,6 +127,12 @@ export function ProjectSessionGroup({
           {runningCount === 0 && unreadCount > 0 && <UnreadSessionIndicator />}
         </button>
         <div className={styles.projectActions} data-project-drag-ignore>
+          {isPinned && (
+            <button type="button" className={`${styles.rowAction} ${styles.pinnedUnpin}`}
+              onClick={onTogglePinned} title={t("sidebar.unpinProject")} aria-label={t("sidebar.unpinProject")}>
+              <AliIcon name="pushpin" size={13} />
+            </button>
+          )}
           <button
             type="button"
             className={`${styles.rowAction} ${styles.projectMenuAction}`}
@@ -165,27 +165,41 @@ export function ProjectSessionGroup({
             {t("sidebar.noSessionsInProject")}
           </div>
         )}
-        <TaskList
-          nodes={visibleRoots}
-          groupByDay={today}
-          pageSize={5}
-          reorderable={projectOpen}
-          selectedSessionId={selectedSessionId}
-          runningSessionIds={runningSessionIds}
-          unreadSessionIds={unreadSessionIds}
-          moveTargets={moveTargets}
-          flags={sessionFlags}
-          onSelectSession={onSelectSession}
-          onRenamed={onRenamed}
-          onSessionDeleted={onSessionDeleted}
-          onFlagChange={onFlagChange}
-          onDuplicate={onDuplicateSession}
-          onMarkUnread={onMarkUnread}
-          onMoveSession={onMoveSession}
-          scope={`project:${group.projectRoot}`}
-          sessionOrder={sessionOrder}
-          onReorderSessions={onReorderSessions}
-        />
+        {checkouts.map(checkout => {
+          const grouped = checkouts.length > 1;
+          const list = <TaskList
+            key={checkout.key}
+            nodes={applySessionOrder(
+              checkout.tree, sessionOrder, node => node.session.id, node => Boolean(sessionFlags[node.session.id]?.pinned),
+            )}
+            groupByDay={today}
+            pageSize={5}
+            reorderable={projectOpen}
+            selectedSessionId={selectedSessionId}
+            runningSessionIds={runningSessionIds}
+            unreadSessionIds={unreadSessionIds}
+            moveTargets={moveTargets}
+            flags={sessionFlags}
+            onSelectSession={onSelectSession}
+            onRenamed={onRenamed}
+            onSessionDeleted={onSessionDeleted}
+            onFlagChange={onFlagChange}
+            onDuplicate={onDuplicateSession}
+            onMarkUnread={onMarkUnread}
+            onMoveSession={onMoveSession}
+            scope={grouped ? `worktree:${checkout.key}` : `project:${group.projectRoot}`}
+            sessionOrder={sessionOrder}
+            onReorderSessions={onReorderSessions}
+          />;
+          if (!grouped) return list;
+          const branch = checkout.sessions.find(s => s.worktreeBranch || s.mainBranch);
+          return <CheckoutSection key={checkout.key} cwd={checkout.sessions[0].cwd}
+            storageKey={`piora:sidebar-checkout-collapsed:v1:${checkout.key}`}
+            active={checkout.sessions.some(s => s.id === selectedSessionId)}
+            branch={branch?.worktreeBranch ?? branch?.mainBranch}>
+            {list}
+          </CheckoutSection>;
+        })}
       </div> : null}
       {menuAnchor && createPortal(
         <ProjectContextMenu
@@ -207,6 +221,30 @@ export function ProjectSessionGroup({
       {modelDialog ? <ProjectModelDialog projectRoot={group.projectRoot} name={displayLabel} onClose={() => setModelDialog(false)} /> : null}
     </section>
   );
+}
+
+function CheckoutSection({ cwd, storageKey, active, branch, children }: {
+  cwd: string; storageKey: string; active: boolean; branch?: string; children: ReactNode;
+}) {
+  const [collapsed, setCollapsed] = useState(() => {
+    try { return localStorage.getItem(storageKey) === "1"; } catch { return false; }
+  });
+  return <div>
+    <button type="button" className={styles.checkoutHeading} title={cwd}
+      aria-current={active ? "true" : undefined} aria-expanded={!collapsed}
+      onClick={() => {
+        setCollapsed(!collapsed);
+        try {
+          if (collapsed) localStorage.removeItem(storageKey);
+          else localStorage.setItem(storageKey, "1");
+        } catch { /* Optional preference. */ }
+      }}>
+      <AliIcon name={collapsed ? "chevron-right" : "chevron-down"} size={13} />
+      <span>{getProjectLabel(cwd)}</span>
+      {branch && <><AliIcon name="branches" size={13} /><span title={branch}>{branch}</span></>}
+    </button>
+    {!collapsed && children}
+  </div>;
 }
 
 function ProjectContextMenu({

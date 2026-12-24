@@ -4,6 +4,8 @@ import test from "node:test";
 import ts from "typescript";
 import { createJiti } from "jiti";
 
+const { attachmentsFit } = await createJiti(import.meta.url).import("../lib/prompt-input-policy.ts");
+const { AgentCommandError } = await createJiti(import.meta.url).import("../lib/agent-client.ts");
 const { createChatCommandCatalog, parseChatInput } = await createJiti(import.meta.url).import("../lib/chat-command-input.ts");
 
 const source = readFileSync(new URL("./ChatInput.tsx", import.meta.url), "utf8");
@@ -19,7 +21,7 @@ function composer(onSend) {
     attachedImages: [{ data: "YWJj", mimeType: "image/png", previewUrl: "blob:preview" }],
     attachedFiles: [{ name: "notes.txt", text: "full attachment", size: 15 }],
     sendDisabled: false, permissionSaving: false, isStreaming: false, isProcessingImages: false, isAutoModelSelection: false, runningSendMode: "steer",
-    pendingFileCountRef: { current: 0 },
+    isPending: () => false, attachmentsFit, AgentCommandError,
     onBuiltinCommand: undefined, onQueueInput: undefined, contextUsage: null,
     commandInputOptions: {},
     workflow: undefined, workflowEnabled: true, DEFAULT_WORKFLOW_TURN_BUDGET: 10,

@@ -48,6 +48,7 @@ return <I18nProvider><AnswerLinkProvider openLink={navigation.openLink}><main><A
       await context.route("**/*", async route => {
         const url = new URL(route.request().url());
         if (url.hostname !== "answer-links.test") return route.fulfill({ contentType: "text/html", body: "External destination fixture" });
+        if (url.pathname.startsWith("/api/files/")) return route.fulfill({ json: { size: 321 } });
         if (url.pathname === "/api/browser") {
           const input = route.request().postDataJSON(); requests.push({ method: route.request().method(), url: url.href, input });
           if (input?.action === "new_tab") {
@@ -56,7 +57,10 @@ return <I18nProvider><AnswerLinkProvider openLink={navigation.openLink}><main><A
           }
           return route.fulfill({ json: webState });
         }
-        if (url.pathname === "/api/browser/screenshot") return route.fulfill({ contentType: "image/png", body: png });
+        if (url.pathname === "/api/browser/screenshot") {
+          if (url.searchParams.has("sessionId")) requests.push({ method: route.request().method(), url: url.href });
+          return route.fulfill({ contentType: "image/png", body: png });
+        }
         if (url.pathname.endsWith(".js")) return route.fulfill({ contentType: "text/javascript", body: await readFile(path.join(root, path.basename(url.pathname))) });
         return route.fulfill({ contentType: "text/html; charset=utf-8", body: html });
       });
@@ -71,7 +75,7 @@ return <I18nProvider><AnswerLinkProvider openLink={navigation.openLink}><main><A
         window.nativeStates = { first: makeState("first"), second: makeState("second") };
         window.piDesktop = { browser: {
           getAgentBackend: async () => mode === "desktop" ? "desktop" : "playwright",
-          onAgentBackend: () => () => {},
+          onAgentBackend: listener => { window.setBackend = listener; return () => { delete window.setBackend; }; },
           setViewport: async () => {},
           action: async input => {
             window.nativeActions.push({ ...input, displayedSession: currentSession });
@@ -129,6 +133,21 @@ return <I18nProvider><AnswerLinkProvider openLink={navigation.openLink}><main><A
       assert.equal(await page.getByRole("switch").count(), 0);
       assert.equal(await page.evaluate(() => localStorage.getItem("piora-browser-follow-agent-v1")), null);
       if (mode !== "web") assert.equal(await page.locator('[data-native-browser="true"]').count(), 1);
+      if (mode === "desktop-playwright") {
+        const notice = page.locator("[data-background-browser]");
+        await notice.getByRole("button").click();
+        const frame = page.locator("#browser img[alt]").filter({ visible: true }).first();
+        await frame.waitFor();
+        await frame.evaluate(image => image.decode());
+        assert.deepEqual(requests.map(r => [r.method, new URL(r.url).pathname, new URL(r.url).searchParams.get("sessionId")]),
+          [["GET", "/api/browser", "first"], ["GET", "/api/browser/screenshot", "first"]]);
+        await notice.getByRole("button").click();
+        await page.getByRole("tab", { name: /Keep original/ }).waitFor();
+        await page.evaluate(() => window.setBackend("desktop"));
+        await notice.waitFor({ state: "detached" });
+        await page.evaluate(() => window.setBackend("playwright"));
+        await notice.waitFor();
+      }
       if (mode === "desktop") {
         const publishAgentActivity = () => page.evaluate(() => window.agentActivityListener({ sessionId: "first", tabId: "original", status: "running" }));
         const switches = () => page.evaluate(() => window.nativeActions.filter(action => action.action === "switch_tab").length);
@@ -153,6 +172,7 @@ return <I18nProvider><AnswerLinkProvider openLink={navigation.openLink}><main><A
       for (const modifier of ["Control", "Meta", "Shift"]) { t.diagnostic(`external ${modifier}`); await external(linkA, { modifiers: [modifier] }); }
       assert.equal((await opens()).length, 4);
       await page.getByRole("link", { name: "Local file" }).click();
+      await page.waitForFunction(() => window.openedFiles.length > 0);
       assert.deepEqual(await page.evaluate(() => window.openedFiles), ["C:/fixture/README.md"]);
       assert.equal(await page.getByRole("link", { name: "Email" }).getAttribute("href"), "mailto:team@example.test");
       await external(page.getByRole("link", { name: "Other link" }));

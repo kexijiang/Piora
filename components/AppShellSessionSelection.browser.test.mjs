@@ -78,7 +78,7 @@ function App(){
   const translate=React.useCallback(key=>key,[]);
   const requestConfirmation=()=>new Promise(resolve=>{window.confirmations.push(resolve)});
   const handleCwdChange=React.useCallback(${callbacks.get("handleCwdChange")},[activeFileTabId,fileTabs,rightPanelTab,selectedRoom,selectedSession,translate]);
-  const handleSelectSession=React.useCallback(${callbacks.get("handleSelectSession")},[isMobile]);
+  const handleSelectSession=React.useCallback(${callbacks.get("handleSelectSession")},[isMobile,selectedSession]);
   const handleNewSession=React.useCallback(${callbacks.get("handleNewSession")},[isMobile]);
   const handleRequestNewSession=React.useCallback(${callbacks.get("handleRequestNewSession")},[isMobile]);
   const handleNewSessionLaunch=React.useCallback(${callbacks.get("handleNewSessionLaunch")},[activeCwd,fileTabs,handleNewSession]);

@@ -1,8 +1,8 @@
 import { resolveLocalFileHref, resolveWorkspaceFilePath } from "./file-links";
-import { AUDIO_EXT_TO_MIME, DOCUMENT_EXT_TO_MIME, IMAGE_EXT_TO_MIME, isImagePath } from "./file-types";
+import { AUDIO_EXT_TO_MIME, VIDEO_EXT_TO_MIME, DOCUMENT_EXT_TO_MIME, IMAGE_EXT_TO_MIME, isImagePath } from "./file-types";
 
 export interface FileReference { path: string; line?: number; column?: number }
-export type OpenFileReference = (filePath: string, options?: { preferBuiltIn?: boolean; modeHint?: "diff" | "preview" }) => void;
+export type OpenFileReference = (filePath: string, options?: { sourceSessionId?: string | null; preferBuiltIn?: boolean; modeHint?: "diff" | "preview" }) => void;
 export const FILE_REFERENCE_HREF = "#piora-file=";
 export const FILE_REFERENCE_INSTRUCTIONS = "When linking local files in replies, put the full workspace-relative path (or absolute path for files outside the workspace) and optional :line:column in the Markdown link target, and keep the visible link label concise (for example `[name.ts](path/to/name.ts:12)`).";
 
@@ -39,10 +39,10 @@ export function resolveFileReferenceTarget(value: string, cwd?: string): { fileP
 }
 
 const deliverableExtensions = new Set([
-  ...Object.keys(DOCUMENT_EXT_TO_MIME), ...Object.keys(IMAGE_EXT_TO_MIME), ...Object.keys(AUDIO_EXT_TO_MIME),
+  ...Object.keys(DOCUMENT_EXT_TO_MIME), ...Object.keys(IMAGE_EXT_TO_MIME), ...Object.keys(AUDIO_EXT_TO_MIME), ...Object.keys(VIDEO_EXT_TO_MIME),
   "md", "mdx", "markdown", "htm", "html", "txt", "rtf", "csv", "tsv", "epub",
-  "doc", "xls", "xlsx", "odt", "ods", "odp", "pages", "numbers", "key",
-  "psd", "ai", "mp4", "mov", "mkv", "avi", "wmv", "flv",
+  "doc", "xls", "xlsm", "xlsb", "odt", "ods", "odp", "pages", "numbers", "key",
+  "psd", "ai", "mov", "mkv", "avi", "wmv", "flv",
   "zip", "7z", "rar", "tar", "gz", "bz2", "xz",
 ]);
 
@@ -60,12 +60,15 @@ export function looksLikeFileReference(value: string): boolean {
   return Boolean(reference.line || /[\\/]/.test(reference.path) || bareSourceFile.test(reference.path) || isDeliverableFilePath(reference.path));
 }
 
-type Node = { type: string; value?: string; url?: string; title?: string; lang?: string | null; children?: Node[] };
+type Node = { type: string; value?: string; url?: string; title?: string; lang?: string | null; children?: Node[]; data?: { hProperties: Record<string, string> } };
 // Windows absolute paths can contain spaces. Keep a parenthesized filename
 // suffix such as " (2)" but leave punctuation around a whole reference out.
 // A dot followed by another filename segment is not sentence punctuation.
 const token = /(?:[a-z]:[\\/][^\r\n<>\[\]{}()"'`，。！？；：、“”‘’（）【】《》「」]+?|[^\s<>\[\]{}()"'`，。！？；：、“”‘’（）【】《》「」,;]+?)(?:\([^()\r\n]+\)|（[^（）\r\n]+）)?\.(?:[a-z][\w+-]{0,12}|7z)(?::[1-9]\d*(?::[1-9]\d*)?|#L[1-9]\d*(?:C[1-9]\d*)?)?(?!\.[\w+-])(?=$|[\s<>\[\]{}()"'`，。！？；：、“”‘’（）【】《》「」,.!;])/gi;
-const link = (value: string, child: Node): Node => ({ type: "link", url: FILE_REFERENCE_HREF + encodeURIComponent(value), title: value, children: [child] });
+const link = (value: string, child: Node): Node => ({
+  type: "link", url: FILE_REFERENCE_HREF + encodeURIComponent(value), title: value, children: [child],
+  data: { hProperties: { dataPioraMention: "true" } },
+});
 
 /** Link prose and inline-code references, preserving code examples and existing links. */
 export function remarkFileReferences() {
@@ -76,7 +79,12 @@ export function remarkFileReferences() {
         const value = node.value ?? "";
         if ((node.type === "link" || node.type === "image") && node.url) {
           let target = node.url;
-          try { target = decodeURIComponent(target); } catch { /* Keep malformed escapes literal. */ }
+          try {
+            // Keep URL delimiters and literal percent escapes intact until the
+            // href resolver has separated the filename from any fragment.
+            const decoded = decodeURIComponent(target);
+            if (!/^file:\/\//i.test(target) && !/[%?#]/.test(decoded)) target = decoded;
+          } catch { /* Keep malformed escapes literal. */ }
           if (parseFileReference(target) && (node.type === "link" || isImagePath(target))) {
             node.url = FILE_REFERENCE_HREF + encodeURIComponent(target);
             node.title ??= target;

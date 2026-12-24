@@ -6,9 +6,11 @@ import { teamApiError } from "@/lib/team-api";
 import { createManagedRoom } from "@/lib/room-creation";
 import { requireRoomCoordinatorBySession } from "@/lib/team-agent-api";
 import { directNotesContext, identityWorkspace, openDirect } from "@/lib/identities/direct";
-import { archiveIdentity, IdentityError, identityText, parseOverrides, readDirectory, requireIdentity, saveIdentity, selectIdentities } from "@/lib/identities/store";
+import { deleteIdentityEnv } from "@/lib/identities/env-store";
+import { archiveIdentity, deleteIdentity, IdentityError, identityText, parseOverrides, previewDeleteIdentity, readDirectory, requireIdentity, saveIdentity, selectIdentities } from "@/lib/identities/store";
 import { changeNote, projectKey, visibleNotes, type NoteContext } from "@/lib/identities/memory";
-import { inviteIdentities, reconcileIdentities, refreshIdentity } from "@/lib/identities/rooms";
+import { countRoomsForIdentity, detachDeletedIdentity, inviteIdentities, reconcileIdentities, refreshIdentity } from "@/lib/identities/rooms";
+import { listAllSessions } from "@/lib/session-reader";
 import type { NoteScope } from "@/lib/identities/types";
 
 export const dynamic = "force-dynamic";
@@ -69,6 +71,28 @@ export async function POST(request: Request) {
       case "archive": {
         if (typeof data.archived !== "boolean") throw new IdentityError("请指定归档或恢复。");
         return json({ identity: archiveIdentity(str(data, "id"), Number(data.revision), data.archived) });
+      }
+      case "deletionPreview": {
+        const id = str(data, "id");
+        let liveSessionIds = new Set<string>();
+        try {
+          liveSessionIds = new Set((await listAllSessions()).map((session) => session.id));
+        } catch {
+          // Session index unavailable; still return accurate room count and revision.
+        }
+        const roomCount = countRoomsForIdentity(id);
+        return json({ preview: previewDeleteIdentity(id, liveSessionIds, roomCount) });
+      }
+      case "delete": {
+        const id = str(data, "id");
+        const { deleted, directSessionIds } = deleteIdentity(id, Number(data.revision));
+        try {
+          deleteIdentityEnv(id);
+        } catch {
+          // Do not abort identity deletion if env file cleanup hits a transient error.
+        }
+        const { roomCount } = detachDeletedIdentity(id, directSessionIds);
+        return json({ deletedId: deleted.id, directSessionIds, roomCount });
       }
       case "direct": {
         const workspace = await identityWorkspace(data.cwd);

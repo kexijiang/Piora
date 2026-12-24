@@ -287,7 +287,17 @@ export const TaskRow = memo(function TaskRow({
         {taskStatusPresentationKey !== "none" ? (
           <TaskStatusIndicator status={taskStatus} />
         ) : null}
-        {taskStatusPresentationKey === "none" && session.worktreeBranch ? (
+        {taskStatusPresentationKey === "none" && (taskStatus.runningBackgroundTaskCount ?? 0) > 0 ? (
+          <span
+            title={t("backgroundTask.sidebarRunning", { count: taskStatus.runningBackgroundTaskCount ?? 1 })}
+            aria-label={t("backgroundTask.sidebarRunning", { count: taskStatus.runningBackgroundTaskCount ?? 1 })}
+            data-testid="sidebar-bg-task-badge"
+            style={{ color: "var(--status-running)", display: "inline-flex", flexShrink: 0 }}
+          >
+            <AliIcon name="terminal" size={12} />
+          </span>
+        ) : null}
+        {taskStatusPresentationKey === "none" && !(taskStatus.runningBackgroundTaskCount ?? 0) && session.worktreeBranch ? (
           <span title={`Worktree: ${session.worktreeBranch}`} style={{ color: "var(--text-dim)", display: "inline-flex" }}>
             <AliIcon name="branches" size={11} />
           </span>
@@ -302,11 +312,11 @@ export const TaskRow = memo(function TaskRow({
             style={{
               display: "flex", alignItems: "center", justifyContent: "center",
               width: 20, height: 20, padding: 0, flexShrink: 0, background: "none",
-              border: "none", color: "var(--text-dim)", cursor: "pointer",
+              border: "none", color: "var(--text-muted)", cursor: "pointer",
               transform: collapsed ? "rotate(-90deg)" : "none", transition: "transform 0.15s",
             }}
           >
-            <AliIcon name="arrowdown" size={10} />
+            <AliIcon name="arrowdown" size={14} />
           </button>
         ) : null}
 

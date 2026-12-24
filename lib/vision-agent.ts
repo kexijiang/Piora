@@ -11,7 +11,7 @@ import { writePrivateFileAtomicSync } from "./atomic-file";
 import { isBase64ImageWithinLimits } from "./image-attachments";
 import { modelSupportsImages } from "./model-capabilities";
 import type { ModelProviderDisplay } from "./model-catalog-client";
-import { readProviderNamesForDisplay } from "./models/provider-names";
+import { readProviderNamesForDisplay, resolveProviderDisplayName } from "./models/provider-names";
 import { completeVisionRequest, VISION_REQUEST_TIMEOUT_MS } from "./vision-request";
 export { modelSupportsImages } from "./model-capabilities";
 
@@ -120,10 +120,14 @@ export function writeVisionAgentConfig(config: VisionAgentConfig, baseDir?: stri
 export async function listVisionAgentModels(cwd = process.cwd()): Promise<{ models: VisionAgentModelOption[]; error?: string }> {
   const registry = await createVisionModelRegistry(cwd);
   const providerNames = readProviderNamesForDisplay();
+  const runtimeWithProvider = registry as { getProvider?: (id: string) => { name?: string } | undefined };
   const models = registry.getAll()
     .filter((model) => modelSupportsImages(model) && registry.hasConfiguredAuth(model))
     .map((model) => ({
-      provider: model.provider, modelId: model.id, name: model.name, providerName: providerNames.get(model.provider),
+      provider: model.provider,
+      modelId: model.id,
+      name: model.name,
+      providerName: resolveProviderDisplayName(model.provider, providerNames, runtimeWithProvider.getProvider?.(model.provider)?.name),
     }))
     .sort((left, right) => `${left.provider}/${left.name}`.localeCompare(`${right.provider}/${right.name}`));
   return { models, ...(registry.getError() ? { error: registry.getError() } : {}) };

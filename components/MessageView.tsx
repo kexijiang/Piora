@@ -52,6 +52,8 @@ import {
 } from "./message-view/shared";
 import { ThinkingBlock } from "./message-view/ThinkingBlock";
 import { ToolCallBlock } from "./message-view/ToolCallBlock";
+import { ToolResultImages } from "./message-view/ToolResultImages";
+import { toolResultImages } from "@/lib/message-images";
 import { UserMessageView } from "./message-view/UserMessageView";
 import { DeferredEntryContent } from "./message-view/DeferredEntryContent";
 import { InterruptionNotice } from "./message-view/InterruptionNotice";
@@ -222,8 +224,7 @@ const MessageContent = memo(function MessageContent({
     );
   }
   if (message.role === "toolResult") {
-    // Rendered inline under its toolCall — skip standalone rendering if paired
-    return null;
+    return <ToolResultImages images={toolResultImages(message)} />;
   }
   if (message.role === "custom") {
     if ((message as CustomMessage).customType === WORKFLOW_INCOMPLETE_RESUME_CUSTOM_TYPE) return null;
@@ -498,7 +499,7 @@ function AssistantMessageView({
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
-      <ReplyFiles sessionId={sessionId} onOpenFile={hideFooter || providerError || stopped || assistantInterruption ? undefined : onOpenFile}>
+      <ReplyFiles cwd={cwd} sessionId={sessionId} onOpenFile={hideFooter || providerError || stopped || assistantInterruption ? undefined : onOpenFile}>
         {blockGroups.map((group) => {
           const key = `${entryId ?? "stream"}-${group.items[0].originalIndex}`;
           const content = group.items.map(({ block, originalIndex, htmlArtifactSourceId }) => (
@@ -554,14 +555,14 @@ function AssistantMessageView({
             overflowWrap: "anywhere",
           }}
         >
-          {stopped ? t("chat.generationStopped") : t("chat.providerError", { reason: providerErrorSummary })}
-          {!stopped && (providerErrorDetail?.structured || timeout) && (
+          {stopped ? t("chat.generationStopped") : message.rpmCount ? t("chat.rpmCount", { count: message.rpmCount }) : t("chat.providerError", { reason: providerErrorSummary })}
+          {!stopped && (providerErrorDetail?.structured || timeout || message.rpmCount) && (
             <details>
               <summary>{t("chat.providerErrorDetails")}{providerErrorDetail?.code ? ` · ${providerErrorDetail.code}` : ""}</summary>
               <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", margin: "8px 0 0" }}>{providerError}</pre>
             </details>
           )}
-          {!stopped && (onRetry && retryPrompt || (hasToolProgress && onContinueInterrupted)) && (
+          {!stopped && !(message.rpmCount && intermediate) && (onRetry && retryPrompt || (hasToolProgress && onContinueInterrupted)) && (
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 8 }}>
               {hasToolProgress && onContinueInterrupted && (
                 <button
@@ -720,21 +721,19 @@ function BlockView({
     const tc = block as ToolCallContent;
     const result = toolResults?.get(tc.toolCallId);
     const duration = toolCallDurations?.get(tc.toolCallId);
-    if (isSubagentTool(tc.toolName)) {
-      return (
-        <SubagentTaskCard
-          sessionId={sessionId}
-          toolCallId={tc.toolCallId}
-          toolName={tc.toolName}
-          input={tc.input}
-          seed={(result?.details as { subagent?: SubagentDetail } | undefined)?.subagent}
-          toolResult={result}
-          cwd={cwd}
-          onOpenFile={onOpenFile}
-        />
-      );
-    }
-    return (
+    const images = toolResultImages(result);
+    const card = isSubagentTool(tc.toolName) ? (
+      <SubagentTaskCard
+        sessionId={sessionId}
+        toolCallId={tc.toolCallId}
+        toolName={tc.toolName}
+        input={tc.input}
+        seed={(result?.details as { subagent?: SubagentDetail } | undefined)?.subagent}
+        toolResult={result}
+        cwd={cwd}
+        onOpenFile={onOpenFile}
+      />
+    ) : (
       <ToolCallBlock
         block={tc}
         preparing={isStreaming}
@@ -747,6 +746,7 @@ function BlockView({
         onOpenCommandExecution={onOpenCommandExecution}
       />
     );
+    return images.length ? <>{card}<ToolResultImages images={images} /></> : card;
   }
   return null;
 }

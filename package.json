@@ -52,7 +52,7 @@
       "brace-expansion": "$brace-expansion"
     },
     "katex": "$katex",
-    "axios": "1.20.0"
+    "axios": "1.23.0"
   },
   "workspaces": [
     "desktop"

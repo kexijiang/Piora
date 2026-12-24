@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import { getRelativeFilePath } from "@/lib/file-paths";
-import { getFileExt, PPT_PREVIEW_MAX_BYTES } from "@/lib/file-types";
+import { previewFailure } from "@/lib/file-preview/open-linked-file";
+import { PreviewActions } from "./PreviewShell";
+import { getFileExt, PPT_PREVIEW_MAX_BYTES, type FileAccess } from "@/lib/file-types";
 import type { PptPresentationPreview } from "@/lib/file-preview/pptx-types";
 import { AliIcon } from "../AliIcon";
 import { PptxSlideCanvas } from "./PptxSlideCanvas";
 import styles from "./PptxViewer.module.css";
 import {
-  DownloadLink,
   formatSize,
   getFileApiUrl,
   ReadOnlyNotice,
@@ -26,6 +27,7 @@ const EMBEDDED_IMAGE = /^data:image\/(?:png|jpeg|gif|webp|bmp|svg\+xml);base64,[
 
 export function PptxViewer({ filePath, cwd, sourceSessionId, active = true }: FileViewerProps) {
   const { t } = useI18n();
+  const [access, setAccess] = useState<FileAccess>("denied");
   const [watching, setWatching] = useState(false);
   const [bust, setBust] = useState(0);
   const [size, setSize] = useState<number | null>(null);
@@ -59,11 +61,13 @@ export function PptxViewer({ filePath, cwd, sourceSessionId, active = true }: Fi
         const metaResp = await fetch(getFileApiUrl(filePath, "meta", sourceSessionId), {
           signal,
         });
-        const metaData = (await metaResp.json().catch(() => ({}))) as { size?: number; error?: string };
+        const metaData = (await metaResp.json().catch(() => ({}))) as { size?: number; error?: string; code?: string; access?: FileAccess };
         if (signal.aborted) return;
         if (!metaResp.ok || metaData.error) {
-          throw new Error(metaData.error ?? `HTTP ${metaResp.status}`);
+          setAccess("denied");
+          throw new Error(t(previewFailure(metaResp.status, metaData.code)));
         }
+        setAccess(metaData.access ?? "reference");
         if (typeof metaData.size === "number") {
           setSize(metaData.size);
           if (metaData.size > PPT_PREVIEW_MAX_BYTES) {
@@ -83,10 +87,15 @@ export function PptxViewer({ filePath, cwd, sourceSessionId, active = true }: Fi
         }
         const data = (await previewResp.json().catch(() => ({}))) as Partial<PptPresentationPreview> & {
           error?: string;
+          code?: string;
         };
         if (signal.aborted) return;
         if (!previewResp.ok || data.error || !Array.isArray(data.slides) || !Array.isArray(data.warnings) ||
             !Number.isFinite(data.slideWidth) || !Number.isFinite(data.slideHeight)) {
+          if (previewResp.status === 403 || previewResp.status === 404) {
+            setAccess("denied");
+            throw new Error(t(previewFailure(previewResp.status, data.code)));
+          }
           throw new Error(data.error ?? `HTTP ${previewResp.status}`);
         }
 
@@ -235,7 +244,7 @@ export function PptxViewer({ filePath, cwd, sourceSessionId, active = true }: Fi
           </span>
         ) : null}
         {size != null ? <span className={styles.metaItem}>{formatSize(size)}</span> : null}
-        <DownloadLink filePath={filePath} sourceSessionId={sourceSessionId} />
+        <PreviewActions filePath={filePath} sourceSessionId={sourceSessionId} access={access} active={active} />
         <span
           className={styles.liveBadge}
           title={watching ? t("i18n.liveSync") : t("i18n.notWatching")}

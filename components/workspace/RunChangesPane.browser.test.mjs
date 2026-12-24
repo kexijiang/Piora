@@ -156,6 +156,16 @@ test("run file changes settle after Stop, keep their scope distinct from Git, an
       if (pathname === "/api/worktrees") return route.fulfill({ json: {
         projectRoot: workspace, isGit: true, isTopLevel: true, worktrees: [{ path: workspace, branch: "main", isMain: true }],
       } });
+      const child = workspace + "/child";
+      if (pathname === "/api/cwd/browse") return route.fulfill({ json: {
+        path: searchParams.get("path"), directories: [{ name: "child", path: child }, { name: "src", path: workspace + "/src" }],
+      } });
+      if (searchParams.get("cwd") === child) {
+        if (pathname === "/api/git/status") return route.fulfill({ json: {
+          ...gitStatus, repositoryRoot: child, branch: "nested", files: [{ ...gitStatus.files[0], filePath: child + "/inner.txt" }],
+        } });
+        if (pathname === "/api/git/branches") return route.fulfill({ json: { currentBranch: "nested", branches: ["nested"] } });
+      }
       if (pathname === "/api/git/status") return route.fulfill({ json: gitStatus });
       if (pathname === "/api/git/branches") return route.fulfill({ json: { currentBranch: "main", branches: ["main"] } });
       if (pathname === "/api/git/identity") return route.fulfill({ json: { name: "Example", email: "example@example.test", configured: true } });
@@ -226,6 +236,12 @@ test("run file changes settle after Stop, keep their scope distinct from Git, an
     const review = page.locator("#workspace-review-fixture");
     const workspaceCount = review.getByText("工作区 3 个变更", { exact: true });
     await workspaceCount.waitFor();
+    const commitPanel = review.getByRole("region", { name: "提交或推送" });
+    assert.equal(await commitPanel.count(), 0, "opening review leaves the diff unobstructed");
+    await review.getByRole("button", { name: "提交或推送", exact: true }).first().click();
+    await commitPanel.waitFor();
+    await commitPanel.getByRole("button", { name: "收起提交区", exact: true }).click();
+    await commitPanel.waitFor({ state: "detached" });
     assert.ok(await workspaceCount.evaluate(count => count.getBoundingClientRect().top >= count.previousElementSibling.getBoundingClientRect().bottom),
       "the workspace count has its own line under the branch name");
     assert.equal(await summaryButton.isVisible(), true, "the run and workspace counts use separate labels and sources");
@@ -236,10 +252,25 @@ test("run file changes settle after Stop, keep their scope distinct from Git, an
     assert.equal(await folderLabel.evaluate(element => getComputedStyle(element).direction), "ltr");
     assert.ok(await folderLabel.evaluate(element => element.getBoundingClientRect().top >= element.previousElementSibling.getBoundingClientRect().bottom));
     if (capture) {
-      await review.getByRole("button", { name: "收起提交区", exact: true }).click();
       await nestedFile.screenshot({ path: path.join(capture, "633-review-path.png"), animations: "disabled" });
       await page.locator("#change-scope-evidence").screenshot({ path: path.join(capture, "595-workspace-and-run.png"), animations: "disabled" });
     }
+    await review.getByRole("button", { name: "切换审阅目录" }).click();
+    const picker = page.locator(".directory-picker-panel");
+    const choose = picker.getByRole("button", { name: "选择此文件夹" });
+    await picker.getByText("src", { exact: true }).click();
+    await page.waitForFunction(() => document.querySelector("#directory-path")?.value.endsWith("/src"));
+    await choose.click();
+    await picker.getByText("请选择当前工作区或工作区内的 Git 子仓库根目录。").waitFor();
+    await picker.getByText("child", { exact: true }).click();
+    await page.waitForFunction(() => document.querySelector("#directory-path")?.value.endsWith("/child"));
+    await choose.click();
+    await review.getByText("nested", { exact: true }).first().waitFor();
+    await review.getByRole("treeitem").filter({ hasText: "inner.txt" }).waitFor();
+    assert.equal(await nestedFile.count(), 0);
+    await review.getByRole("button", { name: "返回工作区" }).click();
+    await workspaceCount.waitFor();
+    await nestedFile.waitFor();
     await summaryButton.click();
     await review.waitFor({ state: "hidden" });
     await detail.getByText("new line", { exact: true }).waitFor();
@@ -304,9 +335,15 @@ test("run file changes settle after Stop, keep their scope distinct from Git, an
     await englishGitPopover.getByRole("button", { name: /^Workspace changes/ }).click();
     await review.getByText("3 workspace changes", { exact: true }).waitFor();
 
-    snapshot = { ...identity, runId: "run-mixed", startedAt: 5, status: "complete", files: [changedFile, pendingFile, binaryFile] };
+    snapshot = { ...identity, runId: "run-unchecked", startedAt: 5, status: "complete", partial: true, uncheckedCount: 2, files: [] };
     await page.reload();
-    const mixedSummary = summary.getByRole("button", { name: /Changed 3 files this run · 1 viewable · 1 on demand · 1 unavailable/ });
+    const unchecked = summary.getByRole("button", { name: /2 unchecked/ });
+    await unchecked.waitFor();
+    assert.doesNotMatch(await unchecked.innerText(), /Changed/);
+    await page.getByText("No file changes could be confirmed.", { exact: true }).waitFor();
+    snapshot = { ...identity, runId: "run-mixed", startedAt: 6, status: "complete", partial: true, uncheckedCount: 2, files: [changedFile, pendingFile, binaryFile] };
+    await page.reload();
+    const mixedSummary = summary.getByRole("button", { name: /Changed 3 files this run · 1 viewable · 1 on demand · 1 unavailable · 2 unchecked/ });
     await mixedSummary.waitFor();
     const filePanel = page.locator("#file-panel");
     const pending = filePanel.getByRole("button", { name: /later\.txt.*On demand/ });

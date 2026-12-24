@@ -21,6 +21,7 @@ import {
   type RunPatchUnavailableReason,
 } from "./file-changes/run-patch";
 import { RunPatchCache } from "./file-changes/run-patch-cache";
+import { selectSnapshotPaths } from "./file-changes/snapshot-paths";
 import { captureGitArgs, findGitCaptureRoot } from "./file-changes/git-workspace";
 import {
   pinWorkspaceRoot,
@@ -58,6 +59,7 @@ export interface PromptFileChanges {
   finishedAt?: number;
   status: "running" | "complete" | "aborted" | "error" | "unavailable";
   partial: boolean;
+  uncheckedCount?: number;
   files: PromptFileChange[];
 }
 
@@ -79,6 +81,7 @@ interface Snapshot {
   git: boolean;
   gitHash?: "sha1" | "sha256";
   gitStatusComplete?: boolean;
+  pathsTruncated?: boolean;
   versions: Map<string, string>;
   paths: Map<string, string>;
   texts: Map<string, DecodedRunText>;
@@ -191,12 +194,21 @@ function deferOrMarkBudgetExceeded(
   change.gitHash = after.gitHash ?? before.gitHash;
 }
 
-async function diffSnapshots(before: Snapshot, after: Snapshot, capture: PromptFileCapture): Promise<RecordedPromptFileChange[]> {
+async function diffSnapshots(before: Snapshot, after: Snapshot, capture: PromptFileCapture) {
   const pending: PendingDiffEntry[] = [];
+  let uncheckedCount = 0;
   const allKeys = new Set([...before.versions.keys(), ...after.versions.keys(), ...capture.touchedPaths]);
   for (const key of allKeys) {
     const oldVersion = before.versions.get(key) ?? capture.touchedBaselines.get(key);
     const newVersion = after.versions.get(key);
+    // A skipped read cannot establish a content change, even if the timestamps
+    // differ. A path outside a truncated scan is not evidence of an add/delete.
+    if (oldVersion === "unchecked" || newVersion === "unchecked"
+      || (before.pathsTruncated && oldVersion === undefined)
+      || (after.pathsTruncated && newVersion === undefined)) {
+      uncheckedCount++;
+      continue;
+    }
     const beforePath = before.paths.get(key);
     const afterPath = after.paths.get(key);
     const caseOnlyRename = Boolean(
@@ -315,9 +327,10 @@ async function diffSnapshots(before: Snapshot, after: Snapshot, capture: PromptF
     }
   }
 
-  return pending
+  const files = pending
     .map((item) => item.change)
     .sort((a, b) => a.path.localeCompare(b.path));
+  return { files, ...(uncheckedCount ? { uncheckedCount } : {}) };
 }
 
 function runScope(record: RecordedPromptFileChanges): PromptFileChangesScope {
@@ -336,11 +349,11 @@ async function readActivePromptFileChanges(running: RecordedPromptFileChanges): 
   if (!capture.liveInflight) {
     capture.liveInflight = (async () => {
       const after = await snapshot(capture.cwd, before, capture.touchedDisplayPaths.values());
-      const files = await diffSnapshots(before, after, capture);
+      const diff = await diffSnapshots(before, after, capture);
       const record: RecordedPromptFileChanges = {
         ...running,
         partial: before.partial || after.partial || capture.touchedBudget.partial,
-        files,
+        ...diff,
       };
       if (getActive().get(sessionId) === running) capture.liveCache = { at: Date.now(), record };
       return record;
@@ -473,13 +486,13 @@ async function fingerprint(
 ): Promise<string> {
   try {
     const stat = await fs.lstat(file);
-    if (!stat.isFile()) { budget.partial = true; return "missing"; }
+    if (!stat.isFile()) { budget.partial = true; return "unchecked"; }
     const maxBytes = Math.min(MAX_SINGLE_FILE_BYTES, budget.remaining);
     const verified = await readVerifiedWorkspaceFile(root, file, { maxBytes });
     if (!verified.ok) {
       budget.partial = true;
       if (verified.reason === "too_large" && verified.size > MAX_RUN_TEXT_FILE_BYTES) budget.nonTextReasons.set(key, "too_large");
-      return verified.reason === "too_large" ? ["metadata", verified.size, verified.revision].join(":") : "missing";
+      return "unchecked";
     }
     const { data } = verified;
     budget.remaining -= data.length;
@@ -497,18 +510,15 @@ async function fingerprint(
     }
     return version;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") budget.partial = true;
-    return "missing";
+    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return "missing";
+    budget.partial = true;
+    return "unchecked";
   }
 }
 
 async function gitPaths(root: string): Promise<{ paths: string[]; partial: boolean }> {
   const { stdout } = await execFileAsync("git", [...captureGitArgs(root), "-c", "status.relativePaths=false", "status", "--porcelain=v1", "-z", "--untracked-files=all"], { timeout: 15000, maxBuffer: 32 * 1024 * 1024, encoding: "utf8", windowsHide: true });
-  const entries = parseGitPorcelainV1(stdout);
-  // A staged-only entry already has the correct baseline in the index.
-  const paths = [...new Set(entries.filter((entry) => entry.worktreeStatus !== " ")
-    .flatMap((entry) => entry.worktreeStatus === "R" && entry.originalPath ? [entry.path, entry.originalPath] : [entry.path]))];
-  return { paths: paths.slice(0, MAX_FILES), partial: paths.length > MAX_FILES };
+  return selectSnapshotPaths(parseGitPorcelainV1(stdout), MAX_FILES, SKIP);
 }
 
 async function gitTrackedVersions(root: string): Promise<{ versions: Map<string, string>; paths: Map<string, string>; partial: boolean }> {
@@ -580,7 +590,8 @@ async function gitSnapshot(
     if (versions.has(key) && !dirtyPaths.has(key)) continue;
     if (hashed >= MAX_FILES) {
       budget.partial = true;
-      break;
+      versions.set(key, "unchecked");
+      continue;
     }
     hashed += 1;
     versions.set(
@@ -593,6 +604,7 @@ async function gitSnapshot(
     dirtyDisplayPaths.add(paths.get(key) ?? key);
   }
   return { root, git: true, gitHash, gitStatusComplete: !listing.partial, versions, paths, texts, dirtyPaths: dirtyDisplayPaths,
+    pathsTruncated: listing.partial || tracked.partial,
     dirtyKeys: dirtyPaths, nonTextReasons: budget.nonTextReasons, partial: budget.partial };
 }
 
@@ -630,7 +642,7 @@ async function plainSnapshot(
         );
       }
     }
-    if (versions.size >= MAX_FILES) break;
+    if (versions.size >= MAX_FILES) { budget.partial = true; break; }
   }
   for (const raw of extraPaths) {
     const absolute = safeAbsolute(root.path, raw);
@@ -644,7 +656,8 @@ async function plainSnapshot(
       );
     }
   }
-  return { root, git: false, versions, paths, texts, nonTextReasons: budget.nonTextReasons, partial: budget.partial };
+  return { root, git: false, versions, paths, texts, nonTextReasons: budget.nonTextReasons,
+    pathsTruncated: versions.size >= MAX_FILES, partial: budget.partial };
 }
 
 async function snapshot(
@@ -766,7 +779,7 @@ export async function finishPromptFileChanges(capture: PromptFileCapture, status
   try {
     const before = await capture.initial;
     const after = await snapshot(cwd, before, capture.touchedDisplayPaths.values());
-    const files = await diffSnapshots(before, after, capture);
+    const diff = await diffSnapshots(before, after, capture);
     result = {
       sessionId: identity.sessionId,
       runId: identity.runId,
@@ -777,7 +790,7 @@ export async function finishPromptFileChanges(capture: PromptFileCapture, status
       finishedAt: Date.now(),
       status,
       partial: before.partial || after.partial || capture.touchedBudget.partial,
-      files,
+      ...diff,
     };
   } catch {
     result = { sessionId: identity.sessionId, runId: identity.runId, cwd, startedAt, finishedAt: Date.now(), status: "unavailable", partial: true, files: [] };

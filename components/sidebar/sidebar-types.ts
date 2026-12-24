@@ -35,6 +35,7 @@ declare global {
       getAgentDataDirectory?: () => Promise<{
         currentDirectory: string;
         defaultDirectory: string;
+        desktopDirectory?: string;
         configuredBy: "default" | "settings" | "environment";
         environmentOverride: boolean;
         portableRuntimeDirectory?: string;
@@ -87,7 +88,7 @@ declare global {
       setCompanionMovementArea?: (area: "screen" | "bottom-right") => Promise<boolean>;
       resizeCompanion?: (kind: "start" | "move" | "end", corner?: string) => Promise<boolean>;
       setCompanionHitTest?: (region: { x: number; y: number; width: number; height: number } | null) => Promise<boolean>;
-      companionAction?: (action: "focus-main" | "open-settings" | "open-panel" | "hide") => Promise<boolean>;
+      companionAction?: (action: "focus-main" | "open-settings" | "open-panel" | "hide" | "open-session", sessionId?: string) => Promise<boolean>;
       getAutoLaunchState?: () => Promise<{
         supported: boolean;
         enabled: boolean;
@@ -163,6 +164,7 @@ export interface DesktopBrowserState {
   url: string;
   agentTabId?: string | null;
   agentOperating?: boolean;
+  agentRecovering?: boolean;
   agentWaiting?: boolean;
   agentWaitReason?: string;
   agentWaitPurpose?: "login" | "confirmation";
@@ -172,6 +174,7 @@ export interface DesktopBrowserAgentActivity {
   sessionId: string;
   tabId: string | null;
   operating: boolean;
+  recovering?: boolean;
   waiting?: boolean;
   reason?: string;
   purpose?: "login" | "confirmation";

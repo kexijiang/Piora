@@ -341,7 +341,7 @@ export function isChatScrollRailTarget(container: HTMLElement, target: Element |
   return Boolean(rail && container.parentElement?.contains(rail));
 }
 
-function getActiveLiveTailScrollLimit(container: HTMLElement, pinnedScrollTop: number | null): number | null {
+export function getActiveLiveTailScrollLimit(container: HTMLElement, pinnedScrollTop = getLiveTailPinnedScrollTop(container)): number | null {
   const spacer = container.querySelector<HTMLElement>("[data-chat-tail-spacer]");
   if (!container.clientHeight || !spacer?.offsetHeight) return null;
   const realBottom = Math.max(0, measureChatContentScrollHeight(container) - container.clientHeight);

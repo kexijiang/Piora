@@ -77,9 +77,16 @@ createRoot(document.getElementById("root")).render(<App/>);
   await page.getByText("计划调整记录", { exact: true }).click();
   await page.getByText("增加一项浏览器验证", { exact: true }).waitFor();
   const card = board.getByRole("button", { name: "审查导出", exact: true });
+  await page.evaluate(() => { window.piDesktop = {}; });
   await card.click();
   const drawer = page.getByRole("dialog", { name: "审查导出", exact: true });
   await drawer.waitFor();
+  const closeDrawer = drawer.getByRole("button", { name: "关闭", exact: true });
+  assert.ok((await closeDrawer.boundingBox()).y >= 36, "close must not overlap the native window controls");
+  await closeDrawer.click();
+  await drawer.waitFor({ state: "detached" });
+  assert.ok(await card.isVisible());
+  await card.click();
   for (const content of ["交付内容", "导出接口", "写入 UTF-8", "需确认文件名", "依赖已通过验证", "尝试历史", "缺少导出样本", "增加空输入用例", "第 2 轮审查", "空输入分支", "运行时证据 · 样本测试通过", "导出结果.txt"]) {
     await drawer.getByText(content, { exact: content !== "空输入分支" }).waitFor();
   }

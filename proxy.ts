@@ -5,6 +5,6 @@ export function proxy(request: NextRequest) {
   return guardAppRequest(request, request.nextUrl.pathname) ?? NextResponse.next();
 }
 
-// Manual speech imports use the same guard in the route and consume the upload
-// stream directly. Proxy would clone the body and truncate large models.
-export const config = { matcher: ["/", "/api", "/api/((?!speech/manual$).*)"] };
+// These upload handlers run guardAppRequest themselves before reading a
+// bounded stream. Proxy would clone and truncate it before multipart parsing.
+export const config = { matcher: ["/", "/api", "/api/((?!speech/manual$|prompt-files$).*)"] };

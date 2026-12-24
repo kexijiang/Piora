@@ -94,7 +94,7 @@ export function projectChatHistoryTail(base: ReturnType<typeof prepareChatHistor
   }
   const tail = buildCompactChatHistoryRows(messages, base.ids, busy, base.choices,
     live ? base.saved.length : -1, base.compact, base.direct,
-    { start: base.start, end: messages.length, results: toolResults });
+    { start: base.start, end: messages.length, results: toolResults, prefixToolCalls: base.prefixToolCalls });
   const extras = base.tailExtras.map(row => {
     // An unanchored command can precede the first live message after the saved
     // tail; preserve the old timestamp fallback without scanning old messages.

@@ -6,12 +6,14 @@ import { useI18n } from "@/hooks/useI18n";
 import type { CollaborationRoom, RoomMember } from "@/lib/room-types";
 import type { SessionInfo } from "@/lib/types";
 import { isProjectlessChatCwd } from "@/lib/projectless-chat-path";
-import { announceProfileChange } from "./profileChanges";
+import { announceProfileChange, announceProfileDelete } from "./profileChanges";
 import { announceDirectModelChanges } from "@/hooks/useDirectModelChanges";
 import { identityKey, identityTones, starterIdentities, type Identity, type IdentityDraft } from "@/lib/identities/types";
 import { AliIcon } from "../AliIcon";
+import { requestConfirmation } from "../ConfirmDialog";
 import { DirectoryPicker } from "../DirectoryPicker";
 import { actorOf, directory, identityAction } from "./client";
+import { IdentityEnvVars } from "./IdentityEnvVars";
 import { IdentityForm } from "./IdentityForm";
 import { IdentitySchedule } from "./IdentitySchedule";
 import { IdentityNotes } from "./IdentityNotes";
@@ -78,8 +80,9 @@ export function IdentityPanel({ mode, cwd: initial, room, member, directSession,
   const [group, setGroup] = useState(mode !== "directory");
   const [draft, setDraft] = useState<ProfileDraft | null>(() => member ? draftOf(undefined, member) : null);
   const [editorId, setEditorId] = useState<string | undefined>(member?.identity?.id ?? directId);
-  const [tab, setTab] = useState<"profile" | "memory" | "scheduled">(showMemory ? "memory" : "profile");
+  const [tab, setTab] = useState<"profile" | "memory" | "env" | "scheduled">(showMemory ? "memory" : "profile");
   const [archiveConfirm, setArchiveConfirm] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const dialog = useRef<HTMLElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const inFlight = useRef(false);
@@ -126,7 +129,7 @@ export function IdentityPanel({ mode, cwd: initial, room, member, directSession,
     else return close();
     requestAnimationFrame(() => search.current?.focus());
   }
-  useFocusTrap(dialog, !picker, { initialFocus: search, onEscape: () => {
+  useFocusTrap(dialog, !picker && !confirming, { initialFocus: search, onEscape: () => {
     if (query && !draft) { setQuery(""); search.current?.focus(); }
     else back();
   } });
@@ -231,6 +234,42 @@ export function IdentityPanel({ mode, cwd: initial, room, member, directSession,
       setEditorId(undefined); setDraft(null); setArchiveConfirm(false); setArchived(false); setQuery("");
     });
   }
+  function permanentlyDelete(target: Identity) {
+    if (target.starter) return;
+    void perform(async () => {
+      const { preview } = await identityAction("deletionPreview", { id: target.id });
+      const lines = [t("deleteBodyBase", { name: preview.name })];
+      if (preview.directCount > 0) lines.push(t("deleteBodyDirect", { count: preview.directCount }));
+      if (preview.roomCount > 0) lines.push(t("deleteBodyRoom", { count: preview.roomCount }));
+      if (preview.directCount === 0 && preview.roomCount === 0) lines.push(t("deleteBodyNoRefs"));
+      setConfirming(true);
+      let approved = false;
+      try {
+        approved = await requestConfirmation({
+          title: t("deleteTitle"),
+          message: lines.join("\n"),
+          confirmLabel: t("deleteConfirm"),
+          cancelLabel: t("cancel"),
+          focusCancel: true,
+          tone: "danger",
+        });
+      } finally {
+        setConfirming(false);
+      }
+      if (!approved) return;
+      await identityAction("delete", { id: target.id, revision: preview.revision });
+      announceProfileDelete(target.id);
+      if (directId) return close();
+      const remaining = people.filter(p => p.id !== target.id);
+      setPeople(remaining);
+      setSelected(current => current.filter(k => k !== target.id));
+      setEditorId(undefined);
+      setDraft(null);
+      setArchiveConfirm(false);
+      if (archived && !remaining.some(p => p.archived)) setArchived(false);
+      setQuery("");
+    });
+  }
 
   function rows(items: Pickable[], label: string, hint?: string) {
     return items.length > 0 ? <section className={styles.block} aria-label={label}>
@@ -255,6 +294,9 @@ export function IdentityPanel({ mode, cwd: initial, room, member, directSession,
           {saved && !choose && !archived && <button type="button" disabled={busy} className={styles.icon}
             aria-label={t("details") + " " + item.name} title={t("details")} onClick={() => openProfile(saved)}>
             <AliIcon name="ellipsis" size={19}/></button>}
+          {saved && archived && !saved.starter && <button type="button" disabled={busy} className={`${styles.icon} ${styles.dangerIcon}`}
+            aria-label={t("delete") + " " + item.name} title={t("delete")} onClick={() => permanentlyDelete(saved)}>
+            <AliIcon name="delete" size={16}/></button>}
         </div>;
       })}
     </section> : null;
@@ -266,7 +308,7 @@ export function IdentityPanel({ mode, cwd: initial, room, member, directSession,
     return item ? [{ item, key }] : [];
   }) : [];
   return createPortal(<>
-    <div className={styles.shade} onMouseDown={e => { if (e.target === e.currentTarget && !busy) back(); }}>
+    <div className={styles.shade} onMouseDown={e => { if (e.target === e.currentTarget && !busy && !confirming) back(); }}>
       <section ref={dialog} className={styles.panel} data-group={group && list}
         data-short-list={active.length + suggested.length <= 4 || undefined} role="dialog" aria-modal="true" aria-label={title}>
         <header className={styles.head}>
@@ -295,6 +337,7 @@ export function IdentityPanel({ mode, cwd: initial, room, member, directSession,
         {person && draft && <div className={styles.tabs}>
           <button type="button" aria-pressed={tab === "profile"} onClick={() => setTab("profile")}>{t("personal")}</button>
           <button type="button" aria-pressed={tab === "memory"} onClick={() => setTab("memory")}>{t("memory")}</button>
+          {!member && <button type="button" aria-pressed={tab === "env"} onClick={() => setTab("env")}>{t("env")}</button>}
           {directSession && onAutomation && <button type="button" aria-pressed={tab === "scheduled"} onClick={() => setTab("scheduled")}>{t("scheduled")}</button>}
         </div>}
         <div className={styles.body} key={draft ? "form" : "people"}>
@@ -305,11 +348,16 @@ export function IdentityPanel({ mode, cwd: initial, room, member, directSession,
               ? <IdentitySchedule session={directSession} open={id => { close(); onAutomation(id); }}/>
             : draft ? tab === "memory" && person
               ? <IdentityNotes id={person.id} cwd={cwd} roomId={room?.id} actor={actor} sessionId={directSession?.id}/>
+              : tab === "env" && person && !member
+                ? <IdentityEnvVars identityId={person.id} cwd={cwd}/>
               : <form id="identity-profile" className={styles.form} onSubmit={e => { e.preventDefault(); save(); }}>
                 <IdentityForm disabledGlobally={disabledGlobally} draft={draft} set={setDraft} person={person} member={member} cwd={cwd}/>
-                {person && !member && !person.archived && <div className={styles.utility}>
-                  {onDirect && <button type="button" className={styles.link} disabled={busy} onClick={() => void direct(person.id, true)}>{t("fresh")}</button>}
-                  <button type="button" disabled={busy} className={styles.muted} onClick={() => setArchiveConfirm(v => !v)}>{t("archive")}</button>
+                {person && !member && <div className={styles.utility}>
+                  {onDirect && !person.archived && <button type="button" className={styles.link} disabled={busy} onClick={() => void direct(person.id, true)}>{t("fresh")}</button>}
+                  <div className={styles.utilityActions}>
+                    {!person.archived && <button type="button" disabled={busy} className={styles.muted} onClick={() => setArchiveConfirm(v => !v)}>{t("archive")}</button>}
+                    {!person.starter && <button type="button" disabled={busy} className={styles.danger} onClick={() => permanentlyDelete(person)}>{t("delete")}</button>}
+                  </div>
                 </div>}
                 {archiveConfirm && person && <div className={styles.warning}>{t("archiveHint")}
                   <button className={styles.danger} type="button" disabled={busy} onClick={() => archive(person)}>{t("archive")}</button>

@@ -30,9 +30,18 @@ function hasReferenceBoundaryAfter(text: string, index: number): boolean {
 }
 
 function containsExactPathReference(text: string, filePath: string): boolean {
-  const target = normalizeSlashes(filePath);
-  const targets = target.startsWith("/") ? [target, `file://${target}`] : [target];
-  const haystacks = new Set([normalizeSlashes(text), normalizeSlashes(safeDecode(text))]);
+  // A tool command may contain escaped backslashes while Markdown uses forward
+  // slashes. Match the same drive path, still requiring exact token boundaries.
+  const drivePath = /^[a-z]:[\\/]/i.test(filePath);
+  const comparable = (value: string) => drivePath
+    ? normalizeSlashes(value).replace(/\/{2,}/g, "/").toLowerCase()
+    : normalizeSlashes(value);
+  const target = comparable(filePath);
+  const targets = [target];
+  if (drivePath) targets.push(`file:/${target}`, `/${target}`);
+  else if (target.startsWith("//")) targets.push(`file:${target}`);
+  else if (target.startsWith("/")) targets.push(`file://${target}`);
+  const haystacks = new Set([comparable(text), comparable(safeDecode(text))]);
 
   for (const haystack of haystacks) {
     for (const t of targets) {

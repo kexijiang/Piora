@@ -12,7 +12,7 @@
 
 ## 浏览器预览与接管
 
-`npm run test:desktop:e2e -- --scenario browser-activity-card --step-timeout-ms 120000` 使用独立配置、本地模型响应和陶艺课程测试页。它先确认「设置 → 实验室 → 在聊天中预览浏览器」默认关闭，再手动开启并通过聊天发起任务。测试检查小窗与只读大图的像素、Esc 退出大图、原生标签身份、人工筛选、旧点击被拦截、交还后重读以及刷新后的文字摘要。报告中 `navigations` 应为 1，`resets` 应为 0。聊天窗口截图不含原生子视图，另看 `preview-native.png` 核对人工操作后的原页。用 `browser-settings` 验证预览开关及刷新恢复。
+`npm run test:desktop:e2e -- --scenario browser-activity-card --step-timeout-ms 120000` 使用独立配置、本地模型响应和陶艺课程测试页。它先确认「设置 → 实验室 → 在聊天中预览浏览器」默认开启，保持默认设置直接通过聊天发起任务。测试检查小窗与只读大图的像素、Esc 退出大图、原生标签身份、人工筛选、旧点击被拦截、交还后重读以及刷新后的文字摘要。报告中 `navigations` 应为 1，`resets` 应为 0。聊天窗口截图不含原生子视图，另看 `preview-native.png` 核对人工操作后的原页。用 `browser-settings` 验证首次默认开启、手动关闭后刷新仍关闭、重新开启后刷新仍开启。
 
 后台浏览器的取图、跨域验证码与导航失效由 `node --test lib/browser/preview-playwright.test.mjs` 在本机无头浏览器中验证。外部模型、第三方网站和安装包仍需单独验收。
 

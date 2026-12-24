@@ -49,7 +49,7 @@ export function openFileTab(
   const modeRequested = Boolean(line)
     || requestedMode === "preview"
     || requestedMode !== undefined && requestedMode !== existing.initialDisplayMode;
-  const sourceChanged = sourceSessionId && sourceSessionId !== existing.sourceSessionId;
+  const sourceChanged = sourceSessionId !== undefined && sourceSessionId !== existing.sourceSessionId;
   const builtInChanged = preferBuiltIn !== undefined && preferBuiltIn !== existing.preferBuiltIn;
   if (!modeRequested && !sourceChanged && !builtInChanged && !line) return tabs;
 

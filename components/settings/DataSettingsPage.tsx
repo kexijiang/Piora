@@ -19,6 +19,7 @@ import styles from "../SettingsDialog.module.css";
 interface AgentDataDirectoryInfo {
   currentDirectory: string;
   defaultDirectory: string;
+  desktopDirectory?: string;
   configuredBy: "default" | "settings" | "environment";
   environmentOverride: boolean;
   portableRuntimeDirectory?: string;
@@ -187,7 +188,9 @@ export function DataSettingsPage({ open, desktopAvailable }: Props) {
             </span>
           </label>
           {agentDataInfo ? <div className={styles.agentDataMeta}>{t("settings.agentDataDirectoryCurrent", { path: agentDataInfo.currentDirectory })}</div> : null}
-          {agentDataInfo ? <div className={styles.agentDataMeta}>{t("settings.agentDataDirectoryDefault", { path: agentDataInfo.defaultDirectory })}</div> : null}
+          {agentDataInfo && agentDataInfo.currentDirectory !== agentDataInfo.defaultDirectory ?
+            <div className={styles.agentDataMeta}>{t("settings.agentDataDirectoryDefault", { path: agentDataInfo.defaultDirectory })}</div> : null}
+          {agentDataInfo?.desktopDirectory && <div className={styles.agentDataMeta}>{t("settings.desktopDataDirectory", { path: agentDataInfo.desktopDirectory })}</div>}
           <SettingsRow
             title={t("settings.agentDataMigrate")}
             description={t("settings.agentDataMigrateDescription")}

@@ -195,6 +195,8 @@
 .risk { color: var(--status-warning, #b26b13); }
 
 .drawerLayer { position: fixed; inset: 0; z-index: 1700; display: flex; justify-content: flex-end; }
+/* The body portal lives outside the shell's titlebar padding. */
+.drawerLayer[data-desktop] { top: max(36px, env(titlebar-area-height, 0px)); }
 .drawerScrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--text) 25%, transparent); }
 .taskDrawer {
   position: relative;

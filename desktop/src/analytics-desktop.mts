@@ -224,10 +224,12 @@ export class DesktopAnalytics {
 export async function startDesktopAnalytics(
   window: () => BrowserWindow | null,
   warn: (code: string) => void = () => {},
+  agentDirectory?: string,
 ): Promise<DesktopAnalytics | undefined> {
-  initializeAnalyticsConfig(warn);
-  const config = readAnalyticsConfig(),
-    directory = analyticsDirectory();
+  const directory = analyticsDirectory(agentDirectory);
+  initializeAnalyticsConfig(warn, directory);
+  const reloadConfig = () => readAnalyticsConfig(directory);
+  const config = reloadConfig();
   if (!config || !directory) return undefined;
   let store: AnalyticsStore | undefined;
   try {
@@ -235,7 +237,7 @@ export async function startDesktopAnalytics(
     store.set("app_version", app.getVersion());
     return new DesktopAnalytics(
       store,
-      await AnalyticsUploader.create(store, config, safeStorage, undefined, undefined, readAnalyticsConfig,
+      await AnalyticsUploader.create(store, config, safeStorage, undefined, undefined, reloadConfig,
         (url, init) => session.defaultSession.fetch(url, { ...init, credentials: "omit" })),
       window,
     );

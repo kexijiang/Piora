@@ -50,6 +50,7 @@ async function withUnpersistedSessions(sessions: SessionInfo[]): Promise<Session
           ...(!projectless ? { projectRoot: project?.projectRoot ?? info.cwd } : {}),
           ...(projectless ? { projectless: true } : {}),
           ...(project?.isWorktree && project.branch ? { worktreeBranch: project.branch } : {}),
+          ...(project?.isTopLevel && !project.isWorktree && project.branch ? { mainBranch: project.branch } : {}),
         };
       }),
   );

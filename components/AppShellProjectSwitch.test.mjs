@@ -59,6 +59,7 @@ function createSelectionHarness(selectedId, {
   };
   const context = {
     isMobile,
+    selectedSession: selectedId ? { id: selectedId, cwd: "F:\\Piora" } : null,
     selectedSessionIdRef: { current: selectedId },
     suppressCwdBumpRef: { current: false },
     workspaceNavigationVersionRef: { current: 0 },
@@ -123,7 +124,7 @@ test("the file panel and new file tabs use the selected worktree before sidebar 
   const worktree = "F:\\Piora-worktrees\\feature";
   const mirroredRoom = "F:\\room-workspace";
   const getCwd = ts.transpileModule(`
-    ${["chatWorkspaceCwd", "isProjectlessConversation", "workspaceCwd"].filter(name => declarations.has(name)).map(name => `const ${name} = ${declarations.get(name)};`).join("\n")}
+    ${["chatWorkspaceCwd", "isProjectlessConversation", "launcherCwd", "workspaceCwd"].map(name => `const ${name} = ${declarations.get(name)};`).join("\n")}
     const activateFileTab = ${declarations.get("activateFileTab")};
     (${declarations.get("handleOpenFile")})(file, "readme.md");
     ${panelCwd};
@@ -133,6 +134,10 @@ test("the file panel and new file tabs use the selected worktree before sidebar 
     [{ newSessionCwd: worktree }, worktree],
     [{ selectedRoom: { workspace: { path: mirroredRoom } }, selectedSession: { cwd: worktree } }, mirroredRoom],
     [{ selectedSession: { cwd: "F:\\scratch", projectless: true } }, null],
+    [{ onboardingProjectCwd: worktree }, worktree],
+    [{ onboardingProjectCwd: null }, null],
+    [{ onboardingProjectCwd: worktree, selectedSession: { cwd: "F:\\scratch", projectless: true } }, null],
+    [{ onboardingProjectCwd: worktree, selectedSession: { cwd: activeCwd } }, activeCwd],
     [{}, activeCwd],
   ]) {
     let tabs = [];
@@ -142,7 +147,7 @@ test("the file panel and new file tabs use the selected worktree before sidebar 
     const noop = () => {};
     const file = `${expected ?? "F:\\scratch"}\\readme.md`;
     assert.equal(vm.runInNewContext(getCwd, {
-      activeCwd, isMobile: false, newSessionCwd: null, effectiveNewSessionCwd: selection.newSessionCwd ?? null,
+      activeCwd, onboardingProjectCwd: undefined, isMobile: false, newSessionCwd: null, effectiveNewSessionCwd: selection.newSessionCwd ?? null,
       selectedRoom: null, selectedSession: null, isProjectlessChatCwd: () => false, ...selection,
       file, useCallback: callback => callback,
       openFileTab,
@@ -197,6 +202,16 @@ test("clicking the selected session restores its URL without remounting the chat
     assert.equal(harness.calls.has(setter), false, `${setter} must not disturb the current chat`);
   }
   assert.equal(harness.pendingFrames(), 0);
+});
+
+test("moving the current projectless chat updates its workspace even with the same id", async () => {
+  const harness = createSelectionHarness("moving");
+  harness.context.selectedSession = { id: "moving", cwd: "F:\\scratch", projectless: true };
+  const moved = { id: "moving", cwd: "F:\\Harmony", projectRoot: "F:\\Harmony" };
+  await harness.select(moved);
+  assert.deepEqual(harness.calls.get("setSelectedSession"), [moved]);
+  assert.equal(harness.values.get("setSessionKey"), 1);
+  assert.equal(new URL(harness.location.href).searchParams.get("session"), "moving");
 });
 
 test("clicking another session immediately selects it, updates the URL and closes the mobile drawer", () => {

@@ -431,8 +431,10 @@ export async function DELETE(
       ];
       purgeExpiredTrash();
       const root = subtree.find((session) => session.id === id);
+      const { listSSHSessionsForOwner, closeSSHSession } = await import("@/lib/ssh/session-manager");
       trashSession(id, subtreePaths, { title: root?.name || root?.firstMessage?.slice(0, 120), cwd: root?.cwd });
       for (const sessionId of ids) {
+        for (const terminal of listSSHSessionsForOwner(sessionId)) closeSSHSession(terminal.id);
         invalidateSessionPathCache(sessionId);
         invalidateSideChatCache(sessionId);
         notifyDesktopAgentSessionClosed(sessionId);

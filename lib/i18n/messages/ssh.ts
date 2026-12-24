@@ -1,4 +1,8 @@
 export const sshZh = {
+  "ssh.lab": "新版 SSH 工作台",
+  "ssh.confirmOverwrite": "远程文件已存在，确认覆盖 {path}？",
+  "ssh.labDescription": "在 SSH 面板中使用多终端分屏、后台命令、远程编辑、端口映射和会话日志。关闭后恢复原面板，停止映射与日志采集，保留连接和运行中的命令。",
+  "ssh.shellReset": "已重新打开终端。请核对远端任务、当前目录和环境变量。",
   "ssh.closeTab": "关闭标签并断开连接",
   "ssh.hostTabs": "SSH 主机", "ssh.addHost": "添加主机", "ssh.savedHosts": "已保存主机", "ssh.hostName": "主机名称", "ssh.hostNamePlaceholder": "例如：生产服务器",
   "ssh.saveHost": "保存主机", "ssh.updateHost": "保存修改", "ssh.saved": "主机已保存", "ssh.editHost": "编辑", "ssh.deleteHost": "删除", "ssh.cancelEdit": "取消编辑",
@@ -20,6 +24,7 @@ export const sshZh = {
   "ssh.uploading": "上传中…", "ssh.uploadSuccess": "上传成功", "ssh.uploadFailed": "上传失败", "ssh.downloadSuccess": "已下载", "ssh.downloading": "正在下载…", "ssh.fileTooLarge": "文件超过 100 MB 限制",
   "ssh.manual": "当前为手动操作", "ssh.manualHint": "关联后，当前任务可在此远程终端执行命令。", "ssh.link": "用于当前 AI 任务",
   "ssh.linked": "已关联当前任务", "ssh.linkedOther": "已关联其他任务", "ssh.linkedHint": "当前任务可在此远程终端执行命令", "ssh.unlink": "解除关联", "ssh.linking": "正在更新…",
+  "ssh.otherTaskHint": "请切换到所属任务查看或管理此终端。", "ssh.confirmUnlink": "解除关联后，当前任务将不能再使用此终端。确认解除关联？", "ssh.confirmCloseLinked": "关闭终端会断开当前任务的 SSH 连接。确认关闭？",
   "ssh.noTask": "打开一个 AI 任务后即可关联", "ssh.interactive": "交互式终端", "ssh.agentOwnsTerminal": "AI 已接管终端；解除关联后可手动输入", "ssh.executing": "AI 正在执行命令", "ssh.cwdUnknown": "目录见远程提示符", "ssh.syncing": "正在同步连接状态…", "ssh.split": "调整终端与文件面板大小",
   "ssh.error.invalid": "请检查主机、用户名和端口（1–65535）。", "ssh.error.auth": "身份验证失败，请检查用户名和凭据。",
   "ssh.error.timeout": "连接超时，请检查主机地址、端口和网络。", "ssh.error.network": "无法访问主机，请检查地址、端口和网络。",
@@ -29,6 +34,10 @@ export const sshZh = {
 };
 
 export const sshEn: Record<keyof typeof sshZh, string> = {
+  "ssh.lab": "SSH Workbench V2",
+  "ssh.confirmOverwrite": "Replace the existing remote file {path}?",
+  "ssh.labDescription": "Use split terminals, background commands, remote editing, port forwarding and logs in the SSH panel. Switching back stops forwarding and logging but keeps connections and commands running.",
+  "ssh.shellReset": "Shell reopened. Check remote tasks, working directory and environment variables.",
   "ssh.closeTab": "Close tab and disconnect",
   "ssh.hostTabs": "SSH hosts", "ssh.addHost": "Add host", "ssh.savedHosts": "Saved hosts", "ssh.hostName": "Host name", "ssh.hostNamePlaceholder": "e.g. Production server",
   "ssh.saveHost": "Save host", "ssh.updateHost": "Save changes", "ssh.saved": "Host saved", "ssh.editHost": "Edit", "ssh.deleteHost": "Delete", "ssh.cancelEdit": "Cancel edit",
@@ -50,6 +59,7 @@ export const sshEn: Record<keyof typeof sshZh, string> = {
   "ssh.uploading": "Uploading…", "ssh.uploadSuccess": "Upload complete", "ssh.uploadFailed": "Upload failed", "ssh.downloadSuccess": "Downloaded", "ssh.downloading": "Downloading…", "ssh.fileTooLarge": "File exceeds the 100 MB limit",
   "ssh.manual": "Manual control", "ssh.manualHint": "Once linked, this task can run commands in the remote terminal.", "ssh.link": "Use for current AI task",
   "ssh.linked": "Linked to current task", "ssh.linkedOther": "Linked to another task", "ssh.linkedHint": "This task can run commands in the remote terminal", "ssh.unlink": "Unlink", "ssh.linking": "Updating…",
+  "ssh.otherTaskHint": "Switch to its task to view or manage this terminal.", "ssh.confirmUnlink": "Unlink this terminal? The current task will lose access.", "ssh.confirmCloseLinked": "Close this terminal and disconnect SSH for the current task?",
   "ssh.noTask": "Open an AI task to link this terminal", "ssh.interactive": "Interactive terminal", "ssh.agentOwnsTerminal": "AI controls this terminal; unlink for manual input", "ssh.executing": "AI command running", "ssh.cwdUnknown": "Directory shown in remote prompt", "ssh.syncing": "Synchronizing connection status…", "ssh.split": "Resize terminal and file panels",
   "ssh.error.invalid": "Check the host, username, and port (1–65535).", "ssh.error.auth": "Authentication failed. Check your username and credentials.",
   "ssh.error.timeout": "Connection timed out. Check the host, port, and network.", "ssh.error.network": "Host unreachable. Check the address, port, and network.",

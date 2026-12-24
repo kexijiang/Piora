@@ -176,3 +176,24 @@ export function getProjectLabel(projectRoot: string): string {
   const parts = withoutTrailingSeparators.split(/[\\/]/);
   return parts.at(-1) || projectRoot;
 }
+
+function checkoutKey(path: string) {
+  const normalized = path.replace(/[\\/]+$/, "");
+  return /^(?:[a-z]:[\\/]|\\\\)/i.test(path) ? normalized.replaceAll("\\", "/").toLowerCase() : normalized;
+}
+
+/** The catalog already resolves linked checkouts. Keep forks within their own cwd,
+ * even when a parent was moved to another checkout. */
+export function projectCheckouts(group: SessionProjectGroup) {
+  const byPath = new Map<string, SessionInfo[]>();
+  for (const session of group.sessions) {
+    const key = checkoutKey(session.cwd);
+    const bucket = byPath.get(key);
+    if (bucket) bucket.push(session);
+    else byPath.set(key, [session]);
+  }
+  if (byPath.size < 2) return [group];
+  const main = checkoutKey(group.projectRoot);
+  return [...byPath].sort(([a], [b]) => Number(b === main) - Number(a === main))
+    .map(([key, sessions]) => ({ key, sessions, tree: buildSessionTree(sessions) }));
+}

@@ -252,8 +252,11 @@ export function useResizablePanel(options: UseResizablePanelOptions) {
       applyResponsiveDefault();
       return;
     }
-    commitWidth(dragRef.current ? widthRef.current : (proportional && ratioRef.current !== null ? ratioRef.current * effectiveMaxWidth() : preferredWidth ?? widthRef.current), { persist: false });
-  }, [applyResponsiveDefault, commitWidth, followDefaultWidth, panelRef, storageKey, widthRef, proportional, effectiveMaxWidth]);
+    const preferred = proportional && ratioRef.current !== null
+      ? ratioRef.current * effectiveMaxWidth()
+      : preferredWidth ?? getDefaultWidth?.() ?? defaultWidth;
+    commitWidth(dragRef.current ? widthRef.current : preferred, { persist: false });
+  }, [applyResponsiveDefault, commitWidth, defaultWidth, followDefaultWidth, getDefaultWidth, panelRef, storageKey, widthRef, proportional, effectiveMaxWidth]);
 
   const onKeyDown = useCallback((event: KeyboardEvent<HTMLDivElement>) => {
     const step = event.shiftKey ? 32 : 12;
@@ -318,20 +321,42 @@ export function useResizablePanel(options: UseResizablePanelOptions) {
       // once more after those transitions finish.
       settleTimer = setTimeout(reclampWidth, 260);
     };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") onResize();
+    };
     window.addEventListener("resize", onResize);
+    window.addEventListener("pageshow", onResize);
+    document.addEventListener("visibilitychange", onVisible);
+    // A hidden panel misses viewport changes. Reapply the preference when
+    // it has a box again, without feeding normal drag/transition sizes back.
+    const panel = panelRef.current;
+    let hidden = !panel?.clientWidth;
+    let viewportWidth = document.documentElement.clientWidth;
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(entries => {
+      let refresh = false;
+      for (const entry of entries) {
+        if (entry.target === panel) {
+          const visible = entry.contentRect.width > 0;
+          if (visible && (hidden || followDefaultWidth)) refresh = true;
+          hidden = !visible;
+        } else {
+          const nextWidth = document.documentElement.clientWidth;
+          if (viewportWidth !== nextWidth) refresh = true;
+          viewportWidth = nextWidth;
+        }
+      }
+      if (refresh && !dragRef.current) onResize();
+    });
+    if (panel) observer?.observe(panel);
+    observer?.observe(document.documentElement);
     return () => {
       window.removeEventListener("resize", onResize);
+      window.removeEventListener("pageshow", onResize);
+      document.removeEventListener("visibilitychange", onVisible);
+      observer?.disconnect();
       if (frame !== 0) cancelAnimationFrame(frame);
       if (settleTimer) clearTimeout(settleTimer);
     };
-  }, [reclampWidth]);
-
-  useEffect(() => {
-    const panel = panelRef.current;
-    if (!followDefaultWidth || !panel || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => reclampWidth());
-    observer.observe(panel);
-    return () => observer.disconnect();
   }, [followDefaultWidth, panelRef, reclampWidth]);
 
   useEffect(() => {

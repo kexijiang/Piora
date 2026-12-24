@@ -1,0 +1,346 @@
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { chromium } from "playwright-core";
+
+const require = createRequire(import.meta.url);
+const { webpack } = require("next/dist/compiled/webpack/webpack.js");
+const repo = path.resolve(import.meta.dirname, "../..");
+
+test("background tasks floating pill and drawer show live status, streaming logs, full log, detached hint, stop and dismiss", { timeout: 120_000 }, async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "piora-bg-ui-"));
+  let browser;
+  try {
+    await writeFile(
+      path.join(directory, "ts.cjs"),
+      `const ts=require(${JSON.stringify(require.resolve("typescript"))});module.exports=s=>ts.transpileModule(s,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText`,
+    );
+    await writeFile(
+      path.join(directory, "css.cjs"),
+      `module.exports=function(s){
+        const prefix=require('node:path').basename(this.resourcePath,'.module.css')+'_';
+        const cleaned=s.replace(/:global\\(([^)]+)\\)/g,'$1');
+        const names=Object.fromEntries([...cleaned.matchAll(/\\.([a-zA-Z][\\w-]*)/g)].filter(m=>!m[1].startsWith('command-log')&&!m[1].startsWith('cm-')).map(m=>[m[1],prefix+m[1]]));
+        const css=cleaned.replace(/\\.([a-zA-Z][\\w-]*)/g,(full,n)=>names[n]?'.'+names[n]:full);
+        return 'const style=document.createElement("style");style.textContent='+JSON.stringify(css)+';document.head.appendChild(style);export default '+JSON.stringify(names);
+      }`,
+    );
+
+    await writeFile(
+      path.join(directory, "entry.tsx"),
+      `
+      import React from "react";
+      import { createRoot } from "react-dom/client";
+      import { I18nProvider } from "@/hooks/useI18n";
+      import { BackgroundTasksPill, openBackgroundTasksDrawer } from "@/components/background-tasks/BackgroundTasksPill";
+
+      (window as unknown as { openBgDrawer?: () => void }).openBgDrawer = () => openBackgroundTasksDrawer("session-bg-1");
+      createRoot(document.getElementById("root")!).render(
+        <I18nProvider>
+          <div style={{ padding: 20 }}>
+            <BackgroundTasksPill sessionId="session-bg-1" foregroundBusy={false} />
+          </div>
+        </I18nProvider>
+      );
+      `,
+    );
+
+    const compiler = webpack({
+      mode: "development",
+      target: "web",
+      devtool: false,
+      entry: path.join(directory, "entry.tsx"),
+      output: { path: directory, filename: "bundle.js" },
+      resolve: {
+        extensions: [".tsx", ".ts", ".js"],
+        modules: [path.join(repo, "node_modules")],
+        alias: { "@": repo },
+      },
+      module: {
+        rules: [
+          { test: /\.tsx?$/, exclude: /node_modules/, use: path.join(directory, "ts.cjs") },
+          { test: /\.module\.css$/, use: path.join(directory, "css.cjs") },
+        ],
+      },
+    });
+    await new Promise((resolve, reject) =>
+      compiler.run((error, stats) =>
+        compiler.close(() =>
+          error || stats.hasErrors()
+            ? reject(error || new Error(stats.toString({ all: false, errors: true })))
+            : resolve(),
+        ),
+      ),
+    );
+
+    const css = (await readFile(path.join(repo, "app/globals.css"), "utf8")).replace(/^@import.*$/gm, "");
+    browser = await chromium.launch({
+      channel: process.platform === "win32" ? "msedge" : "chromium",
+      headless: true,
+    });
+    const page = await browser.newPage({ viewport: { width: 1280, height: 840 } });
+    await page.addInitScript(() => localStorage.setItem("pi-locale", "zh-CN"));
+
+    const startedAt = Date.now() - 12_000;
+    let tasks = [
+      {
+        id: "bg_managed_1",
+        sessionId: "session-bg-1",
+        source: "managed",
+        shell: "bash",
+        command: "npm run dev -- --port 3000",
+        description: "启动开发服务器",
+        cwd: "/workspace/demo",
+        pid: 41234,
+        status: "running",
+        startedAt,
+        logPath: "/tmp/bg_managed_1.log",
+        logMode: "managed",
+        revision: 1,
+        tailPreview: "server booting...\n",
+        canStop: true,
+        canViewFullLog: true,
+      },
+      {
+        id: "bg_detached_2",
+        sessionId: "session-bg-1",
+        source: "detected",
+        shell: "bash",
+        command: "nohup node background-worker.js &",
+        cwd: "/workspace/demo",
+        pid: 49999,
+        status: "running",
+        startedAt: startedAt + 1_000,
+        logMode: "unavailable",
+        revision: 1,
+        canStop: true,
+        canViewFullLog: false,
+      },
+      {
+        id: "bg_redirect_3", sessionId: "session-bg-1", source: "managed", shell: "bash",
+        command: "node build > build.log 2>&1", description: "重定向编译",
+        cwd: "/workspace/demo", pid: 50001, startedAt, endedAt: startedAt + 3000,
+        status: "failed", exitCodeKnown: true, exitCode: -3, revision: 2, logMode: "managed",
+        redirects: [{ stream: "both", path: "/workspace/demo/build.log" }],
+        canStop: false, canViewFullLog: true,
+      },
+    ];
+
+    let fullLogRequested = false;
+    let outputPollCount = 0;
+    const stopCalls = [];
+    const attempts = [];
+    const dismissCalls = [];
+
+    await page.route("http://bg-ui.test/**", async (route) => {
+      const req = route.request();
+      const url = new URL(req.url());
+
+      if (url.pathname === "/bundle.js") {
+        return route.fulfill({
+          body: await readFile(path.join(directory, "bundle.js")),
+          contentType: "text/javascript",
+        });
+      }
+      if (url.pathname === "/api/agent/running") {
+        const runningCount = tasks.filter((item) => item.status === "running").length;
+        return route.fulfill({
+          json: {
+            runningSessionIds: [],
+            runningSessions: runningCount > 0
+              ? [{
+                  id: "session-bg-1",
+                  runtime: "idle",
+                  runningBackgroundTaskCount: runningCount,
+                  backgroundTaskStartedAt: startedAt,
+                  pendingApproval: false,
+                  lastPromptFailed: false,
+                }]
+              : [],
+            bgTasksRefreshEpoch: "epoch-1",
+            bgTasksRefreshCursor: stopCalls.length + dismissCalls.length,
+            bgTaskChanges: [],
+          },
+        });
+      }
+      if (url.pathname === "/api/agent/session-bg-1/background-tasks") {
+        return route.fulfill({
+          json: {
+            tasks,
+            runningCount: tasks.filter((item) => item.status === "running").length,
+          },
+        });
+      }
+      if (url.pathname === "/api/agent/session-bg-1/background-tasks/bg_redirect_3/output") {
+        const redirect = url.searchParams.get("redirect");
+        assert.ok(!redirect || redirect === "both");
+        assert.equal(url.searchParams.has("path"), false);
+        const content = redirect ? "BUILD LOG CONTENT" : "";
+        return route.fulfill({ json: {
+          taskId: "bg_redirect_3", status: "failed", exitCodeKnown: true, exitCode: -3, content,
+          offset: 0, nextOffset: content.length, size: content.length, truncated: false,
+          logMode: redirect ? "redirected" : "managed",
+        } });
+      }
+      if (url.pathname === "/api/agent/session-bg-1/background-tasks/bg_managed_1/output") {
+        if (url.searchParams.get("full") === "1") {
+          fullLogRequested = true;
+          const full = "HEADER_FULL_START\nserver booting...\nREADY ON :3000\n";
+          return route.fulfill({
+            json: {
+              taskId: "bg_managed_1",
+              status: tasks[0]?.status ?? "stopped",
+              logMode: "managed",
+              content: full,
+              offset: 0,
+              nextOffset: full.length,
+              size: full.length,
+              truncated: false,
+            },
+          });
+        }
+        outputPollCount += 1;
+        const offset = Number(url.searchParams.get("offset") ?? "-1");
+        if (offset < 0) {
+          const tail = "server booting...\n";
+          return route.fulfill({
+            json: {
+              taskId: "bg_managed_1",
+              status: tasks[0]?.status ?? "running",
+              logMode: "managed",
+              content: tail,
+              offset: 18,
+              nextOffset: 18 + tail.length,
+              size: 18 + tail.length,
+              truncated: true,
+            },
+          });
+        }
+        const chunk = outputPollCount === 2 ? "READY ON :3000\n" : "";
+        return route.fulfill({
+          json: {
+            taskId: "bg_managed_1",
+            status: tasks[0]?.status ?? "running",
+            logMode: "managed",
+            content: chunk,
+            offset,
+            nextOffset: offset + chunk.length,
+            size: offset + chunk.length,
+            truncated: false,
+          },
+        });
+      }
+      if (url.pathname === "/api/agent/session-bg-1/background-tasks/bg_managed_1/stop" && req.method() === "POST") {
+        attempts.push(req.postDataJSON().force);
+        if (!attempts.at(-1)) return route.fulfill({ status: 500, json: { error: "PID 1234" } });
+        stopCalls.push("bg_managed_1");
+        tasks = tasks.map((item) =>
+          item.id === "bg_managed_1"
+            ? {
+                ...item,
+                status: "stopped",
+                endedAt: Date.now(),
+                exitCode: 0,
+                exitCodeKnown: true,
+                canStop: false,
+                revision: item.revision + 1,
+              }
+            : item,
+        );
+        return route.fulfill({ json: { task: tasks.find((item) => item.id === "bg_managed_1") } });
+      }
+      if (url.pathname === "/api/agent/session-bg-1/background-tasks/bg_managed_1" && req.method() === "DELETE") {
+        dismissCalls.push("bg_managed_1");
+        tasks = tasks.filter((item) => item.id !== "bg_managed_1");
+        return route.fulfill({ json: { task: { id: "bg_managed_1", dismissed: true } } });
+      }
+      return route.fulfill({
+        body: `<html><meta charset="utf-8"><style>${css}</style><div id="root"></div><script src="/bundle.js"></script></html>`,
+        contentType: "text/html",
+      });
+    });
+
+    const pageErrors = [];
+    page.on("pageerror", (err) => pageErrors.push(err));
+
+    await page.goto("http://bg-ui.test");
+
+    // 1. Floating pill renders while foreground chat is idle and distinguishes background activity.
+    const pill = page.getByTestId("background-tasks-pill");
+    await pill.waitFor();
+    assert.match(await pill.innerText(), /2 个后台任务运行中/);
+    assert.match(await pill.innerText(), /对话已空闲 · 后台仍在运行/);
+
+    // 2. Clicking the managed task chip opens the drawer with command, PID, status, and live logs.
+    await page.getByTestId("bg-task-chip-bg_managed_1").click();
+    const drawer = page.getByTestId("background-tasks-drawer");
+    await drawer.waitFor();
+    assert.equal((await page.getByTestId("bg-task-pid").innerText()).trim(), "41234");
+    assert.match(await page.getByTestId("bg-task-command").innerText(), /npm run dev/);
+    assert.match(await page.getByTestId("bg-task-source").innerText(), /托管后台/);
+
+    // Live incremental log poll appends READY ON :3000 into CodeMirror viewer.
+    await drawer.getByText("READY ON :3000").waitFor({ timeout: 5_000 });
+
+    // 3. Clicking View Full Log loads full log content.
+    await page.getByTestId("bg-task-full-log").click();
+    await drawer.getByText("HEADER_FULL_START").waitFor({ timeout: 5_000 });
+    assert.equal(fullLogRequested, true);
+
+    // 4. Switching to detached task tab shows honest log-unavailable banner.
+    await drawer.getByRole("tab", { name: /nohup node background-worker/ }).click();
+    await page.getByTestId("bg-task-log-unavailable").waitFor();
+    assert.match(await page.getByTestId("bg-task-source").innerText(), /已脱离托管/);
+
+    await drawer.getByRole("tab", { name: /重定向编译/ }).click();
+    await drawer.getByText(/暂未捕获到实时输出/).waitFor();
+    assert.match(await page.getByTestId("bg-task-redirect").innerText(), /标准输出和标准错误已重定向到 .*build\.log/);
+    assert.match(await page.getByTestId("bg-task-status").innerText(), /已失败/);
+    assert.match(await page.getByTestId("bg-task-exit-code").innerText(), /异常退出（-3）/);
+    assert.equal(await page.getByTestId("bg-task-stop").count(), 0);
+    await drawer.getByRole("button", { name: "打开日志文件" }).click();
+    await drawer.getByText("BUILD LOG CONTENT").waitFor();
+    await drawer.getByRole("button", { name: "返回任务输出" }).click();
+    await drawer.getByText(/暂未捕获到实时输出/).waitFor();
+    assert.equal(await drawer.getByText("BUILD LOG CONTENT").count(), 0);
+
+    // 5. Switch back to managed task, click Stop Task -> status becomes Stopped -> Dismiss removes it.
+    await drawer.getByRole("tab", { name: /启动开发服务器/ }).click();
+    assert.equal(await page.getByTestId("bg-task-force-stop").count(), 0);
+    await page.getByTestId("bg-task-stop").click();
+    await drawer.getByRole("alert").filter({ hasText: "PID 1234" }).waitFor();
+    await page.getByRole("button", { name: "强制停止" }).click();
+    await page.waitForFunction(() =>
+      document.querySelector('[data-testid="bg-task-status"]')?.textContent?.includes("已停止"),
+    );
+    assert.deepEqual(attempts, [false, true]);
+    assert.deepEqual(stopCalls, ["bg_managed_1"]);
+
+    await page.getByTestId("bg-task-dismiss").click();
+    await page.waitForFunction(() =>
+      !document.querySelector('[data-testid="bg-task-chip-bg_managed_1"]'),
+    );
+    assert.deepEqual(dismissCalls, ["bg_managed_1"]);
+
+    // 6. Close drawer via Escape, then reopen via custom event (TaskHeader bridge).
+    await page.keyboard.press("Escape");
+    await drawer.waitFor({ state: "detached" });
+    await page.evaluate(() => window.openBgDrawer?.());
+    await drawer.waitFor();
+
+    // Simulate a missed event on a detached process with no output poll.
+    await drawer.getByRole("tab", { name: /nohup node background-worker/ }).click();
+    tasks = tasks.map(task => task.id !== "bg_detached_2" ? task : {
+      ...task, status: "completed", exitCode: 0, exitCodeKnown: true, endedAt: Date.now(), canStop: false, revision: 2,
+    });
+    await page.waitForFunction(() => document.querySelector('[data-testid="bg-task-exit-code"]')?.textContent === "0", undefined, { timeout: 8_000 });
+    assert.doesNotMatch(await page.getByTestId("bg-task-status").innerText(), /运行中/);
+    assert.deepEqual(pageErrors, []);
+  } finally {
+    await browser?.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
