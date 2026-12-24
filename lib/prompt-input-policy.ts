@@ -2,6 +2,20 @@ export const LARGE_PASTE_CHARACTER_THRESHOLD = 10_000;
 export const MAX_PROMPT_MATERIAL_COUNT = 8;
 export const MAX_ATTACHED_FILE_BYTES = 100 * 1024 * 1024;
 export const MAX_PROMPT_MATERIAL_BYTES = 100 * 1024 * 1024;
+export const ATTACHMENT_LIMIT_MESSAGE = "Attach at most 8 files per message. Each file and the total must be 100 MiB or less.";
+
+/** Images use their own decoded-byte and count limits. Pasted materials count as files. */
+export function attachmentsFit(files: readonly { size: number }[]): boolean {
+  if (files.length > MAX_PROMPT_MATERIAL_COUNT) return false;
+  let total = 0;
+  for (const { size } of files) {
+    if (!Number.isSafeInteger(size) || size < 0 || size > MAX_ATTACHED_FILE_BYTES) return false;
+    total += size;
+    if (total > MAX_PROMPT_MATERIAL_BYTES) return false;
+  }
+  return true;
+}
+
 export const DIRECT_PROMPT_TRANSPORT_BYTES = 240 * 1024;
 
 export interface PromptContextBudget {

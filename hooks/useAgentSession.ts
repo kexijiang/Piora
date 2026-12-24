@@ -417,7 +417,7 @@ export interface AttachedImage {
 }
 
 export type { AttachedFile } from "@/lib/file-attachments";
-import { buildLocalFilePrompt, type AttachedFile } from "@/lib/file-attachments";
+import { type AttachedFile } from "@/lib/file-attachments";
 
 function userMessageHasPromptMaterialMarker(message: AgentMessage): boolean {
   if (message.role !== "user") return false;
@@ -2342,7 +2342,6 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     const pasteFiles = materialFiles.filter((file) => file.kind === "paste");
     const attachedTextFiles = materialFiles.filter((file) => file.kind !== "paste");
     const localFiles = (files ?? []).filter((file) => file.path);
-    const effectiveMessage = buildLocalFilePrompt(message, localFiles);
     const displayMessage = [
       message.trim(),
       ...localFiles.map((file) => `附件: ${file.name}（${file.size} 字节）\n${file.path}`),
@@ -2407,7 +2406,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           ...(inputOptions?.inputMode === "text" ? { type: "submit_input", inputMode: "text" } : {}),
           uiLocale: locale,
           idempotencyKey: clientPromptId,
-          message: effectiveMessage,
+          message,
+          ...(localFiles.length ? { localFiles: localFiles.map(({ name, size, path }) => ({ name, size, path })) } : {}),
           ...(inputOptions?.replyInputs ? { replyInputs: inputOptions.replyInputs } : {}),
           ...(inputOptions?.workflow ? { workflow: inputOptions.workflow } : {}),
           ...(promptMaterials.length ? { materials: promptMaterials } : {}),

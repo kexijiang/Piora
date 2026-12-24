@@ -9,7 +9,7 @@ import { resolveSessionAgentRuntimeProfile } from "@/lib/agent-profile-store";
 import { getSessionMessageRouter, SessionMessageRouterError } from "@/lib/session-message-router";
 import type { SessionCommandStatus } from "@/lib/session-message-types";
 import { randomUUID } from "node:crypto";
-import { dispatchChatInput, ChatInputDispatchError } from "@/lib/chat-input-dispatch";
+import { dispatchChatInput, ChatInputDispatchError, prepareChatAttachments } from "@/lib/chat-input-dispatch";
 import { parseUiLocale } from "@/lib/i18n/locale";
 import { parseWorkflowPromptOptions, WorkflowInputError } from "@/lib/workflow-input";
 import { isWorkflowError } from "@/lib/workflow-runtime";
@@ -108,9 +108,14 @@ export async function POST(
 
     if (body.type === "prompt" || body.type === "steer" || body.type === "follow_up") {
       const router = getSessionMessageRouter();
+      const hasFiles = body.localFiles !== undefined || body.materials !== undefined;
+      if (hasFiles) await resolveSessionAgentRuntimeProfile(id, runtimeProfile);
+      const attachments = hasFiles ? await prepareChatAttachments(body) : undefined;
+      const message = typeof body.message === "string" ? body.message : "";
       const input = {
         targetSessionId: id,
-        content: typeof body.message === "string" ? body.message : "",
+        content: attachments?.filePrompt ? [message, attachments.filePrompt].filter(Boolean).join("\n\n") : message,
+        ...(attachments?.localFiles.length ? { localFiles: attachments.localFiles } : {}),
         ...(replyContext ? { promptSuffix: replyContext } : {}),
         source: "ui" as const,
         uiLocale: parseUiLocale(body.uiLocale),
