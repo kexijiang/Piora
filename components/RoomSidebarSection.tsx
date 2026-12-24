@@ -25,8 +25,9 @@ type RoomTemplate = "project" | "custom";
 type ManagedRoomForm = { name: string; description: string; cwd: string; template: RoomTemplate; agents: AgentDraft[] };
 type ManagedRoomSubmission = ManagedRoomForm & { clientCreationId: string };
 type RoomDraft = ManagedRoomForm & { clientCreationId?: string; reuse?: boolean; selectedIds?: string[] };
-const initialAgents: AgentDraft[] = [{ name: "成员 1" }, { name: "成员 2" }];
-const projectAgents: AgentDraft[] = [{ name: "阿策", role: "coordinator" }, { name: "小研", role: "worker" }, { name: "小审", role: "reviewer" }];
+type Translate = ReturnType<typeof useI18n>["t"];
+const defaultAgents = (t: Translate): AgentDraft[] => [1, 2].map(number => ({ name: t("roomUx.defaultMember", { number }) }));
+const projectAgents = (t: Translate): AgentDraft[] => [{ name: t("roomUx.defaultCoordinator"), role: "coordinator" }, { name: t("roomUx.defaultWorker"), role: "worker" }, { name: t("roomUx.defaultReviewer"), role: "reviewer" }];
 const projectRoleOptions: readonly TeamAgentRole[] = ["coordinator", "planner", "worker", "reviewer", "participant"];
 const basename = (path: string) => path.replace(/[\\/]+$/u, "").split(/[\\/]/u).at(-1) ?? path;
 const submissionKey = "piora-room-creation-draft";
@@ -62,12 +63,12 @@ function submissionMatches(previous: ManagedRoomSubmission, form: ManagedRoomFor
     && JSON.stringify(previous.agents) === JSON.stringify(form.agents);
 }
 
-function editableRoomDraft(saved: RoomDraft | undefined, project: string, selectedSessionId?: string) {
+function editableRoomDraft(t: Translate, saved: RoomDraft | undefined, project: string, selectedSessionId?: string) {
   const defaultIds = selectedSessionId ? [selectedSessionId] : [];
   if (!saved) {
     return {
-      cwd: project, name: project ? `${basename(project)} 协作群` : "", description: "",
-      template: "custom" as const, agents: initialAgents.map((agent) => ({ ...agent })), selectedIds: defaultIds, reuse: false,
+      cwd: project, name: project ? t("roomUx.projectGroup", { project: basename(project) }) : "", description: "",
+      template: "custom" as const, agents: defaultAgents(t), selectedIds: defaultIds, reuse: false,
     };
   }
   return {
@@ -100,7 +101,7 @@ export function RoomSidebarSection({ sessions, selectedSessionId, selectedRoomId
   const [cwd, setCwd] = useState("");
   const [template, setTemplate] = useState<RoomTemplate>("custom");
   const [blueprintId, setBlueprintId] = useState<RoomBlueprintId>("blank");
-  const [agents, setAgents] = useState<AgentDraft[]>(initialAgents);
+  const [agents, setAgents] = useState<AgentDraft[]>(() => defaultAgents(t));
   const [reuse, setReuse] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -208,7 +209,7 @@ export function RoomSidebarSection({ sessions, selectedSessionId, selectedRoomId
     if (previous && typeof previous.clientCreationId === "string" && /^[\w-]{8,160}$/u.test(previous.clientCreationId)) {
       submittedRoom.current = { ...previous, clientCreationId: previous.clientCreationId };
     }
-    const draft = editableRoomDraft(readRoomDraft(draftKey) ?? previous, project, selected?.id);
+    const draft = editableRoomDraft(t, readRoomDraft(draftKey) ?? previous, project, selected?.id);
     setCwd(draft.cwd); setName(draft.name); setDescription(draft.description);
     setTemplate(draft.template); setBlueprintId("blank"); setAgents(draft.agents);
     setSelectedIds(draft.selectedIds); setReuse(draft.reuse);
@@ -221,14 +222,14 @@ export function RoomSidebarSection({ sessions, selectedSessionId, selectedRoomId
     setTemplate(value);
     setBlueprintId("blank");
     setReuse(false);
-    setAgents((value === "project" ? projectAgents : initialAgents).map((agent) => ({ ...agent })));
+    setAgents(value === "project" ? projectAgents(t) : defaultAgents(t));
   };
   const applyBlueprint = (id: RoomBlueprintId) => {
     edit();
     setBlueprintId(id);
     setReuse(false);
     const nextMembers = id === "blank"
-      ? initialAgents.map((agent) => ({ ...agent }))
+      ? defaultAgents(t)
       : getRoomBlueprintMembers(id, locale).map((member) => ({
         name: member.name,
         roleDescription: member.roleDescription,
@@ -256,7 +257,7 @@ export function RoomSidebarSection({ sessions, selectedSessionId, selectedRoomId
         if (!response.ok || !result.cwd) throw new Error(result.error ?? t("roomUx.invalidProject"));
         project = result.cwd; setCwd(project);
       }
-      const title = name.trim() || `${basename(project)} 协作群`;
+      const title = name.trim() || t("roomUx.projectGroup", { project: basename(project) });
       const selected = sessions.filter((session) => selectedIds.includes(session.id));
       const creator = selected.find((session) => session.id === selectedSessionId) ?? selected[0];
       let body: object;
@@ -374,7 +375,7 @@ export function RoomSidebarSection({ sessions, selectedSessionId, selectedRoomId
             <div className={styles.createFields}>
               <label className={styles.field}>
                 <span>{t("roomUx.name")}</span>
-                <input ref={nameRef} value={name} disabled={busy} maxLength={120} placeholder="Piora 协作群" onChange={(event) => { edit(); setName(event.target.value); }} />
+                <input ref={nameRef} value={name} disabled={busy} maxLength={120} placeholder={t("roomUx.projectGroup", { project: "Piora" })} onChange={(event) => { edit(); setName(event.target.value); }} />
               </label>
               <div className={styles.field}>
                 <span>{t("roomUx.project")}</span>
@@ -500,7 +501,7 @@ export function RoomSidebarSection({ sessions, selectedSessionId, selectedRoomId
       {renderListStatus()}
     </div>}
     {open && renderAdvancedDialog()}
-    {picker ? <DirectoryPicker onCancel={() => setPicker(false)} onSelect={(path) => { edit(); setCwd(path); if (!name.trim()) setName(`${basename(path)} 协作群`); setPicker(false); }} /> : null}
+    {picker ? <DirectoryPicker onCancel={() => setPicker(false)} onSelect={(path) => { edit(); setCwd(path); if (!name.trim()) setName(t("roomUx.projectGroup", { project: basename(path) })); setPicker(false); }} /> : null}
     </section>
   </>;
 }

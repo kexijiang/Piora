@@ -89,7 +89,7 @@ export function RoomWorkspace({ initialRoom, onRoomChange, onRoomDeleted, onOpen
   const columnWidth = useRef(defaultColumnWidth);
   const getMaxWidth = useCallback(() => Math.max(260, (conversationRef.current?.clientWidth ?? 880) - 48), []);
   const getDefaultWidth = useCallback(() => Math.min(defaultColumnWidth, getMaxWidth()), [getMaxWidth]);
-  const resizer = useResizablePanel({ ariaLabel: "调整群聊正文宽度", cssVariable: "--room-column-width", defaultWidth: defaultColumnWidth,
+  const resizer = useResizablePanel({ ariaLabel: t("roomUx.resizeColumn"), cssVariable: "--room-column-width", defaultWidth: defaultColumnWidth,
     getDefaultWidth, getMaxWidth, growthDirection: "left", dragScale: 2, followDefaultWidth: true,
     proportional: true, maxWidth: Number.MAX_SAFE_INTEGER, minWidth: 260, panelRef: conversationRef, storageKey: "pi-room-column-width", widthRef: columnWidth });
   const detailsWidth = useRef(324);

@@ -39,9 +39,10 @@ function ModelNoticeBanner({ tone, title, body }: { tone: "error" | "warning"; t
   );
 }
 
-export function ModelErrorBanner({ error, title = "模型错误" }: { error?: string | null; title?: string }) {
+export function ModelErrorBanner({ error, title }: { error?: string | null; title?: string }) {
+  const { t } = useI18n();
   if (!error) return null;
-  return <ModelNoticeBanner tone="error" title={title} body={error} />;
+  return <ModelNoticeBanner tone="error" title={title ?? t("chat.modelError")} body={error} />;
 }
 
 function RetryStatus({ info }: { info: RetryInfo }) {

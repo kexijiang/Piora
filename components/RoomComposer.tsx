@@ -76,17 +76,17 @@ function isRecoveryDraft(draft: ChatDraft, record: PendingPrompt, actor: string)
     && JSON.stringify(draft.images) === JSON.stringify(record.draft.images);
 }
 
-function readImageFile(file: File): Promise<ChatDraftImage> {
+function readImageFile(file: File, t: (key: string) => string): Promise<ChatDraftImage> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
       const result = typeof reader.result === "string" ? reader.result : "";
       const comma = result.indexOf(",");
-      if (comma < 0) { reject(new Error("无法读取图片内容")); return; }
+      if (comma < 0) { reject(new Error(t("roomUx.readImageError"))); return; }
       const mimeType = file.type || /^data:([^;]+);/u.exec(result)?.[1] || "image/png";
       resolve({ data: result.slice(comma + 1), mimeType });
     };
-    reader.onerror = () => reject(new Error("读取图片失败"));
+    reader.onerror = () => reject(new Error(t("roomUx.imageFailed")));
     reader.readAsDataURL(file);
   });
 }
@@ -394,7 +394,7 @@ export function RoomComposer({ room, actorSessionId, submissions, checkingSubmis
     const key = scope;
     setImageBatches(count => count + 1);
     try {
-      const encoded = await Promise.all(accepted.map(readImageFile));
+      const encoded = await Promise.all(accepted.map(file => readImageFile(file, t)));
       if (currentScope.current !== key) return;
       const latest = current.current;
       commit({ ...latest, images: [...(latest.images ?? []), ...encoded].slice(0, MAX_ATTACHED_IMAGES) });

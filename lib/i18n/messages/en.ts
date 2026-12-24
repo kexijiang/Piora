@@ -1,3 +1,12 @@
+import { transferStationEn } from "./transfer-station";
+import { transferFrameEn } from "./transfer-frame";
+import { transferTreeEn } from "./transfer-tree";
+import { pocketTodoEn } from "./pocket-todo";
+import { pocketStorageEn } from "./pocket-storage";
+import { pocketLauncherEn } from "./pocket-launcher";
+import { pocketPanelEn } from "./pocket-panel";
+import { markdownEditorEn } from "./markdown-editor";
+import { roomSettingsEn } from "./room-settings";
 import { memesEn } from "./memes";
 import { browserPreviewEn } from "./browser-preview";
 import { workflowsEn } from "./workflows";
@@ -25,6 +34,53 @@ export const enLocale: LocalePlugin = {
   id: "en",
   label: "English",
   messages: {
+    "companion.openPocket": "Open Pocket",
+    "companion.pocketPrivacy": "Manage interaction models and privacy in Pocket",
+    "companion.pocketOptions": "You can also configure personality, autonomy, quiet hours and movement permissions.",
+    "companion.configureMind": "Set up behavior",
+    "companion.pocketMoved": "Tasks, files and memories have moved to Pocket",
+    "companion.pocketWindow": "Keep the separate window beside your workspace. It leaves your pet’s clickable area unchanged.",
+    "companion.resizePet": "Drag the border to resize your pet",
+    "companion.json.draftReadError": "Could not read JSON drafts.",
+    "companion.json.draftConflict": "Unsaved browser edits restored. The file on disk also changed. Export a backup before reopening it.",
+    "companion.json.fallback": "Could not read local drafts. Restored the browser backup. {reason}",
+    "companion.json.draftSaveError": "Could not save JSON drafts.",
+    "companion.json.draftLoading": "Loading JSON drafts…",
+    "companion.json.draftSaving": "Saving…",
+    "companion.json.draftUnsaved": "File out of sync",
+    "companion.json.draftSaved": "Saved locally",
+    "roomUx.teamWorkspace": "Team workspace",
+    "roomUx.memberWorkspace": "View a member’s workspace",
+    "roomUx.resizeColumn": "Resize group chat column",
+    "roomUx.history": "Group chat history",
+    "roomUx.historyCount": "Messages: {count}",
+    "roomUx.jumpMessage": "Jump to message {number}: {preview}",
+    "roomUx.readImageError": "Cannot read image data",
+    "roomUx.imageFailed": "Failed to read image",
+    "roomUx.loadContent": "Loading…",
+    "roomUx.collapse": "Collapse",
+    "roomUx.expand": "Show full text",
+    "roomUx.copyFull": "Copy full text",
+    "roomUx.contentSize": "Lines: {lines} · Bytes: {bytes}",
+    "roomUx.resend": "Resend this group message",
+    "roomUx.retrying": "Retrying…",
+    "roomUx.projectGroup": "{project} group",
+    "roomUx.defaultMember": "Member {number}",
+    "roomUx.defaultCoordinator": "Alex",
+    "roomUx.defaultWorker": "Sam",
+    "roomUx.defaultReviewer": "Casey",
+    "chat.extensionStatus": "Tool status",
+    "models.expandProvider": "Expand models",
+    "models.collapseProvider": "Collapse models",
+    ...transferStationEn,
+    ...transferFrameEn,
+    ...transferTreeEn,
+    ...pocketTodoEn,
+    ...pocketStorageEn,
+    ...pocketLauncherEn,
+    ...pocketPanelEn,
+    ...markdownEditorEn,
+    ...roomSettingsEn,
     ...workflowsEn,
     ...browserPreviewEn,
     ...intelligentUiEn,

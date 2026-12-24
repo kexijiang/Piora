@@ -3396,7 +3396,7 @@ export function AppShell() {
           onMentionLines={handleFileLineMention}
           selectedAutomationId={selectedAutomationId}
           contextHeader={selectedRoom ? <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", borderBottom: "1px solid var(--border)", fontSize: "var(--text-sm)" }}>
-            <span>团队工作区</span><select aria-label="查看成员的工作区" value={roomPanelMember?.binding.sessionId ?? ""}
+            <span>{translate("roomUx.teamWorkspace")}</span><select aria-label={translate("roomUx.memberWorkspace")} value={roomPanelMember?.binding.sessionId ?? ""}
               onChange={(event) => setRoomBrowser({ roomId: selectedRoom.id, sessionId: event.target.value, manual: true })}
               style={{ minWidth: 0, flex: 1, color: "var(--text)", background: "var(--bg-panel)", padding: 4 }}>
               {selectedRoom.members.map((member) => <option key={member.memberId} value={member.binding.sessionId}>{member.profile.name}</option>)}

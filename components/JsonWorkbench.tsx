@@ -167,6 +167,8 @@ function restoreDrafts(value: unknown, temporaryTitle?: unknown): JsonDraft[] {
 
 export function JsonWorkbench({ busy = false, compact = false, library = EMPTY_LIBRARY, onSaveResult }: Props) {
   const { t } = useI18n();
+  const translate = useRef(t);
+  translate.current = t;
   const [drafts, setDrafts] = useState<JsonDraft[]>([TEMP_DRAFT]);
   const [activeId, setActiveId] = useState(TEMP_DRAFT_ID);
   const [autoExtract, setAutoExtract] = useState(true);
@@ -221,17 +223,17 @@ export function JsonWorkbench({ busy = false, compact = false, library = EMPTY_L
     try { local = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null"); } catch { /* The file is authoritative when a browser backup is corrupt. */ }
     void fetch("/api/companion/json-workspace", { cache: "no-store", signal: controller.signal }).then(async (response) => {
       const payload = await response.json();
-      if (!response.ok || typeof payload.revision !== "number") throw new Error(payload.error || "JSON 草稿读取失败。");
+      if (!response.ok || typeof payload.revision !== "number") throw new Error(payload.error || translate.current("companion.json.draftReadError"));
       if (disposed) return;
       savedFingerprintRef.current = workbenchFingerprint(payload.workbench);
       const matchesFile = workbenchFingerprint(local) === savedFingerprintRef.current;
       const recover = local?.pending === true && !matchesFile;
       applyStored(recover || !payload.workbench ? local : payload.workbench);
       if (recover && local?.fileRevision !== payload.revision) {
-        setStorageError(true); setStorageMessage("已恢复浏览器中未保存的内容；磁盘文件也有更新，请先导出备份再重新打开。");
+        setStorageError(true); setStorageMessage(translate.current("companion.json.draftConflict"));
       } else { revisionRef.current = payload.revision; setStorageError(false); }
     }).catch((cause: unknown) => {
-      if (!disposed) { applyStored(local); setStorageError(true); setStorageMessage(`本地草稿读取失败，已使用浏览器备份：${String(cause)}`); }
+      if (!disposed) { applyStored(local); setStorageError(true); setStorageMessage(translate.current("companion.json.fallback", { reason: String(cause) })); }
     }).finally(() => { clearTimeout(timeout); if (!disposed) setRestored(true); });
     return () => { disposed = true; controller.abort(); clearTimeout(timeout); };
   }, []);
@@ -262,7 +264,7 @@ export function JsonWorkbench({ busy = false, compact = false, library = EMPTY_L
         try {
           const response = await fetch("/api/companion/json-workspace", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ workbench, revision: revisionRef.current }), signal: AbortSignal.timeout(12_000) });
           const payload = await response.json();
-          if (!response.ok) { if (response.status === 409) revisionRef.current = null; throw new Error(payload.error || "JSON 草稿保存失败。"); }
+          if (!response.ok) { if (response.status === 409) revisionRef.current = null; throw new Error(payload.error || translate.current("companion.json.draftSaveError")); }
           revisionRef.current = payload.revision;
           savedFingerprintRef.current = fingerprint;
           if (generation === saveGenerationRef.current) {
@@ -507,7 +509,7 @@ export function JsonWorkbench({ busy = false, compact = false, library = EMPTY_L
     anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  if (!restored) return <div role="status">正在读取 JSON 草稿…</div>;
+  if (!restored) return <div role="status">{t("companion.json.draftLoading")}</div>;
   return (
     <section className={styles.workbench} data-compact={compact ? "true" : "false"} aria-label={t("companion.json.title")}>
       <div className={styles.workbenchHeading}><div><span className={styles.fileBadge}><AliIcon name="code" size={19} /></span><h1>JSON<span>{t("companion.json.workspaceSubtitle")}</span></h1></div></div>
@@ -598,7 +600,7 @@ export function JsonWorkbench({ busy = false, compact = false, library = EMPTY_L
         <button type="button" aria-pressed={wrap} onClick={() => setWrap(!wrap)}>{t("companion.json.wrap")}</button>
         <span className={styles.validation} data-state={validation}>{t(`companion.json.state.${validation}`)}</span>
         <span>{t("companion.json.characters", { count: activeDraft.content.length })}</span>
-        <span className={styles.autosave}>{saving ? "保存中…" : storageError ? "未同步到文件" : "已保存本地"}</span>
+        <span className={styles.autosave}>{saving ? t("companion.json.draftSaving") : storageError ? t("companion.json.draftUnsaved") : t("companion.json.draftSaved")}</span>
         <span className={styles.feedback} data-error={Boolean(error || storageError)} role={error || storageError ? "alert" : "status"} title={error || storageMessage || notice}><span>{error || (storageError ? storageMessage || t("companion.json.storageError") : notice)}</span>{error && <button type="button" onClick={() => setError("")} aria-label={t("i18n.close")}><AliIcon name="close" size={11} /></button>}</span>
       </footer>
     </section>

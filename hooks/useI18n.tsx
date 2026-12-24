@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { translateMessage } from "@/lib/i18n/format";
+import { readInitialLocale } from "@/lib/i18n/locale";
 import type { Locale, LocalePlugin, TranslationParams } from "@/lib/i18n/types";
 import { zhCNLocale } from "@/lib/i18n/messages/zh-CN";
 
@@ -31,25 +32,6 @@ function loadEnglishLocale(): Promise<LocalePlugin> {
     });
   }
   return englishLocalePromise;
-}
-
-function resolveBrowserLocale(languages: readonly string[]): Locale {
-  for (const language of languages) {
-    const normalized = language.toLowerCase();
-    if (normalized === "en" || normalized.startsWith("en-")) return "en";
-    if (normalized === "zh" || normalized.startsWith("zh-")) return "zh-CN";
-  }
-  return "en";
-}
-
-function readInitialLocale(): Locale {
-  try {
-    const stored = window.localStorage.getItem(LOCALE_STORAGE_KEY);
-    if (stored === "en" || stored === "zh-CN") return stored;
-  } catch {
-    // 隐私模式或存储不可用时继续使用浏览器语言。
-  }
-  return resolveBrowserLocale(window.navigator.languages.length ? window.navigator.languages : [window.navigator.language]);
 }
 
 /**

@@ -1,3 +1,12 @@
+import { transferStationZh } from "./transfer-station";
+import { transferFrameZh } from "./transfer-frame";
+import { transferTreeZh } from "./transfer-tree";
+import { pocketTodoZh } from "./pocket-todo";
+import { pocketStorageZh } from "./pocket-storage";
+import { pocketLauncherZh } from "./pocket-launcher";
+import { pocketPanelZh } from "./pocket-panel";
+import { markdownEditorZh } from "./markdown-editor";
+import { roomSettingsZh } from "./room-settings";
 import { memesZh } from "./memes";
 import { browserPreviewZh } from "./browser-preview";
 import { workflowsZh } from "./workflows";
@@ -25,6 +34,53 @@ export const zhCNLocale: LocalePlugin = {
   id: "zh-CN",
   label: "简体中文",
   messages: {
+    "companion.openPocket": "打开随身舱",
+    "companion.pocketPrivacy": "互动模型与隐私策略由随身舱统一管理",
+    "companion.pocketOptions": "在那里还可以设置性格、自主程度、安静时段和移动权限。",
+    "companion.configureMind": "配置心智",
+    "companion.pocketMoved": "任务、资料与记忆已移到随身舱",
+    "companion.pocketWindow": "独立窗口不会扩大桌宠命中区域，也可以一直放在工作区旁边。",
+    "companion.resizePet": "拖动边框缩放宠物",
+    "companion.json.draftReadError": "JSON 草稿读取失败。",
+    "companion.json.draftConflict": "已恢复浏览器中未保存的内容。磁盘文件也有更新，请先导出备份再重新打开。",
+    "companion.json.fallback": "本地草稿读取失败，已使用浏览器备份：{reason}",
+    "companion.json.draftSaveError": "JSON 草稿保存失败。",
+    "companion.json.draftLoading": "正在读取 JSON 草稿…",
+    "companion.json.draftSaving": "保存中…",
+    "companion.json.draftUnsaved": "未同步到文件",
+    "companion.json.draftSaved": "已保存本地",
+    "roomUx.teamWorkspace": "团队工作区",
+    "roomUx.memberWorkspace": "查看成员的工作区",
+    "roomUx.resizeColumn": "调整群聊正文宽度",
+    "roomUx.history": "群聊记录",
+    "roomUx.historyCount": "{count} 条消息",
+    "roomUx.jumpMessage": "跳转到第 {number} 条消息：{preview}",
+    "roomUx.readImageError": "无法读取图片内容",
+    "roomUx.imageFailed": "读取图片失败",
+    "roomUx.loadContent": "加载中…",
+    "roomUx.collapse": "收起",
+    "roomUx.expand": "展开全文",
+    "roomUx.copyFull": "复制全文",
+    "roomUx.contentSize": "{lines} 行 · {bytes} 字节",
+    "roomUx.resend": "重新发送这条群聊消息",
+    "roomUx.retrying": "正在重试…",
+    "roomUx.projectGroup": "{project} 协作群",
+    "roomUx.defaultMember": "成员 {number}",
+    "roomUx.defaultCoordinator": "阿策",
+    "roomUx.defaultWorker": "小研",
+    "roomUx.defaultReviewer": "小审",
+    "chat.extensionStatus": "工具状态",
+    "models.expandProvider": "展开模型",
+    "models.collapseProvider": "折叠模型",
+    ...transferStationZh,
+    ...transferFrameZh,
+    ...transferTreeZh,
+    ...pocketTodoZh,
+    ...pocketStorageZh,
+    ...pocketLauncherZh,
+    ...pocketPanelZh,
+    ...markdownEditorZh,
+    ...roomSettingsZh,
     ...workflowsZh,
     ...browserPreviewZh,
     ...intelligentUiZh,

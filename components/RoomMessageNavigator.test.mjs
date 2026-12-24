@@ -14,12 +14,18 @@ test("room message navigation lists only user prompts and exposes clickable jump
   assert.doesNotMatch(source, /MarkdownBody|dangerouslySetInnerHTML/);
   assert.match(source, /author\.kind === "user"/);
   assert.match(source, /userMessages\.map\(\(message, index\)/);
-  assert.match(source, /群聊记录/);
+  const { zhCNLocale } = await jiti.import("../lib/i18n/messages/zh-CN.ts");
+  const { enLocale } = await jiti.import("../lib/i18n/messages/en.ts");
+  assert.match(source, /t\("roomUx\.history"\)/);
+  assert.equal(zhCNLocale.messages["roomUx.history"], "群聊记录");
+  assert.equal(enLocale.messages["roomUx.history"], "Group chat history");
   assert.match(source, /piora:chat-timeline-pinned:v1/);
   assert.match(source, /aria-pressed=\{previewPinned\}/);
   assert.match(source, /previewOpen \|\| previewPinned/);
   assert.match(source, /chat\.timelineUnpin/);
-  assert.match(source, /跳转到第 \$\{node\.index \+ 1\} 条消息/);
+  assert.match(source, /t\("roomUx\.jumpMessage", \{ number: node\.index \+ 1, preview: node\.preview \}\)/);
+  assert.equal(zhCNLocale.messages["roomUx.jumpMessage"], "跳转到第 {number} 条消息：{preview}");
+  assert.equal(enLocale.messages["roomUx.jumpMessage"], "Jump to message {number}: {preview}");
   assert.match(source, /scrollEl\.scrollTo/);
 });
 

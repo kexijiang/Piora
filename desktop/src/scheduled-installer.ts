@@ -28,7 +28,17 @@ export async function prepareScheduledInstaller(pkg: ScheduledPackage | undefine
   }
   const ready = join(options.userData, "installer-" + randomUUID() + ".ready");
   const helper = join(options.userData, "scheduled-installer.exe");
-  copyFileSync(options.helper, helper);
+  // An earlier observer can report a verification error or acknowledge a
+  // cancellation just before Windows releases the executable image.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      copyFileSync(options.helper, helper);
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EBUSY" || attempt >= 30) throw error;
+      await delay(100);
+    }
+  }
   const worker = spawn(helper, [
     pkg.file, pkg.sha512, options.executable, pkg.version, ready, String(options.parentPid), options.chinese ? "zh" : "en",
   ], { detached: true, windowsHide: true, cwd: options.userData, stdio: "ignore" });

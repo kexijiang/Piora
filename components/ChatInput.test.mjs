@@ -68,9 +68,9 @@ test("image-only guidance displays its attachment count while waiting in the run
 
 test("renders the upstream model error", () => {
   const html = renderToStaticMarkup(
-    React.createElement(ModelErrorBanner, {
+    React.createElement(I18nProvider, null, React.createElement(ModelErrorBanner, {
       error: "Invalid models.json schema:\nproviders.custom.models.0.id must not be empty",
-    }),
+    })),
   );
 
   assert.match(html, /role="alert"/);
@@ -79,7 +79,8 @@ test("renders the upstream model error", () => {
 });
 
 test("does not render an empty model error", () => {
-  assert.equal(renderToStaticMarkup(React.createElement(ModelErrorBanner, { error: null })), "");
+  assert.equal(renderToStaticMarkup(React.createElement(I18nProvider, null,
+    React.createElement(ModelErrorBanner, { error: null }))), "");
 });
 
 test("does not render enabledModels scope warnings in the main chat composer", () => {

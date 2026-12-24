@@ -194,7 +194,7 @@ export function ProviderSidebarTree({
                 <span style={{ fontSize: "var(--text-sm)", fontWeight: isProviderSelected ? 600 : 400, color: "var(--text)", fontFamily: "var(--font-mono)", flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {pName}
                 </span>
-                <button type="button" aria-label={collapsedProviders.has(pName) ? "展开模型" : "折叠模型"} title={collapsedProviders.has(pName) ? "展开模型" : "折叠模型"} onClick={(e) => { e.stopPropagation(); setCollapsedProviders((current) => { const next = new Set(current); if (next.has(pName)) next.delete(pName); else next.add(pName); return next; }); }} style={{ flexShrink: 0, border: 0, background: "transparent", color: "var(--text-dim)", cursor: "pointer", padding: 2, lineHeight: 1 }}>
+                <button type="button" aria-label={collapsedProviders.has(pName) ? t("models.expandProvider") : t("models.collapseProvider")} title={collapsedProviders.has(pName) ? t("models.expandProvider") : t("models.collapseProvider")} onClick={(e) => { e.stopPropagation(); setCollapsedProviders((current) => { const next = new Set(current); if (next.has(pName)) next.delete(pName); else next.add(pName); return next; }); }} style={{ flexShrink: 0, border: 0, background: "transparent", color: "var(--text-dim)", cursor: "pointer", padding: 2, lineHeight: 1 }}>
                   <AliIcon name="chevron-right" size={14} strokeWidth={1.8} aria-hidden="true" style={{ color: "var(--text-dim)", transform: collapsedProviders.has(pName) ? "none" : "rotate(90deg)", transition: "transform 0.15s" }} />
                 </button>
                 <button
