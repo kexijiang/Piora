@@ -147,7 +147,7 @@ export async function destroyAllRpcSessions(timeoutMs = 2_500): Promise<void> {
 
 export function evictIdleRpcSessions(excludeSessionId?: string, maxIdle = maxIdleRpcSessions()): Promise<void> {
   const idle = Array.from(getRegistry().values())
-    .filter((session) => session.isAlive() && !session.isRunning() && session.sessionId !== excludeSessionId)
+    .filter((session) => session.isAlive() && !session.isRunning() && !session.hasPendingBackgroundCompletion?.() && session.sessionId !== excludeSessionId)
     .sort((left, right) => left.lastActivityAt - right.lastActivityAt);
   const overflow = idle.length - maxIdle;
   if (overflow <= 0) return Promise.resolve();
@@ -158,7 +158,7 @@ export function evictIdleRpcSessions(excludeSessionId?: string, maxIdle = maxIdl
 
 export async function evictOldestIdleMcpSession(): Promise<boolean> {
   const candidates = Array.from(getRegistry().values())
-    .filter((session) => session.isAlive() && !session.isRunning() && (session.nativeMcp?.activeTransportCount ?? 0) > 0)
+    .filter((session) => session.isAlive() && !session.isRunning() && !session.hasPendingBackgroundCompletion?.() && (session.nativeMcp?.activeTransportCount ?? 0) > 0)
     .sort((left, right) => left.lastActivityAt - right.lastActivityAt);
   const victim = candidates[0];
   if (!victim) return false;

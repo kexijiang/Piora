@@ -46,6 +46,7 @@ interface LiveManagedEntry {
   logStream: WriteStream;
   ring: string;
   stopping: boolean;
+  stoppedExit?: { exitCode: number | null; signal?: string };
 }
 
 export interface StartManagedBackgroundTaskOptions {
@@ -95,14 +96,14 @@ function appendRing(current: string, chunk: string): string {
   return combined.slice(-Math.floor(MAX_RING_BYTES / 2));
 }
 
-function emitSessionBackgroundEvent(record: BackgroundTaskRecord): void {
+function emitSessionBackgroundEvent(record: BackgroundTaskRecord, redactedOutput?: string): void {
   try {
     const sessions = (globalThis as {
-      __piSessions?: Map<string, { isAlive?: () => boolean; notifyBackgroundTaskChanged?: (taskId: string, status: string) => void }>;
+      __piSessions?: Map<string, { isAlive?: () => boolean; notifyBackgroundTaskChanged?: (taskId: string, status: string, result: BackgroundTaskRecord, output?: string) => void }>;
     }).__piSessions;
     const wrapper = sessions?.get(record.sessionId);
     if (wrapper?.isAlive?.() && typeof wrapper.notifyBackgroundTaskChanged === "function") {
-      wrapper.notifyBackgroundTaskChanged(record.id, record.status);
+      wrapper.notifyBackgroundTaskChanged(record.id, record.status, record, redactedOutput);
     }
   } catch {
     // Non-fatal; polling cursor still delivers updates.
@@ -111,6 +112,7 @@ function emitSessionBackgroundEvent(record: BackgroundTaskRecord): void {
 
 export class BackgroundTaskManager {
   private readonly managed = new Map<string, LiveManagedEntry>();
+  private readonly stops = new Set<string>();
   private readonly trackers = new Map<string, { sessionId: string; taskId: string; tracker: ProcessHandleTracker }>();
   private monitorTimer: ReturnType<typeof setInterval> | null = null;
   private rehydration?: Promise<void>;
@@ -149,7 +151,7 @@ export class BackgroundTaskManager {
       if (record.status !== "running") continue;
       const key = this.taskKey(record.sessionId, record.id);
       if (this.managed.has(key) || this.trackers.has(key)) continue;
-      const tracker = await createProcessTracker(record.pid, record.processStartTime);
+      const tracker = await this.trackRecord(record);
       // A stop, dismissal or managed exit may have won during the probe.
       const current = readTaskRecord(record.sessionId, record.id);
       if (!current || current.status !== "running" || current.revision !== record.revision
@@ -158,10 +160,11 @@ export class BackgroundTaskManager {
         continue;
       }
       const fallback = current.source === "managed" ? "interrupted" : "exited";
-      const exit = probeExit(tracker?.check() ?? { alive: false }, fallback);
-      if (!tracker || exit) {
-        tracker?.close();
-        this.transitionRecord(current, exit ?? taskExit(null, undefined, fallback));
+      if (!tracker) continue; // Failed identity verification cannot prove exit.
+      const exit = probeExit(tracker.check(), current.stopTargets?.length ? "stopped" : fallback);
+      if (exit) {
+        tracker.close();
+        this.transitionRecord(current, exit);
         continue;
       }
       this.trackers.set(key, { sessionId: record.sessionId, taskId: record.id, tracker });
@@ -169,9 +172,20 @@ export class BackgroundTaskManager {
     this.ensureMonitor();
   }
 
+  private async trackRecord(record: BackgroundTaskRecord): Promise<ProcessHandleTracker | null> {
+    if (!record.stopTargets?.length) return createProcessTracker(record.pid, record.processStartTime);
+    const members = await Promise.all(record.stopTargets.map(item => createProcessTracker(item.pid, item.processStartTime)));
+    return {
+      pid: record.pid,
+      check: () => ({ alive: members.some(member => member?.check().alive !== false) }),
+      close: () => members.forEach(member => member?.close()),
+    };
+  }
+
   private transitionRecord(
     record: BackgroundTaskRecord,
     patch: Partial<BackgroundTaskRecord>,
+    redactedOutput?: string,
   ): BackgroundTaskRecord {
     const next: BackgroundTaskRecord = {
       ...record,
@@ -179,20 +193,21 @@ export class BackgroundTaskManager {
       revision: record.revision + 1,
     };
     writeTaskRecord(next);
-    emitSessionBackgroundEvent(next);
+    emitSessionBackgroundEvent(next, redactedOutput);
     notifyRunningChange();
     return next;
   }
 
   private async pollTrackedProcesses(): Promise<void> {
     for (const [key, entry] of [...this.trackers.entries()]) {
+      if (this.stops.has(key)) continue;
       const record = readTaskRecord(entry.sessionId, entry.taskId);
       if (!record || record.status !== "running") {
         entry.tracker.close();
         this.trackers.delete(key);
         continue;
       }
-      const exit = probeExit(entry.tracker.check());
+      const exit = probeExit(entry.tracker.check(), record.stopTargets?.length ? "stopped" : "exited");
       if (!exit) continue;
       entry.tracker.close();
       this.trackers.delete(key);
@@ -270,11 +285,18 @@ export class BackgroundTaskManager {
       this.managed.delete(key);
       exitState.result = { exitCode, ...(signal ? { signal } : {}) };
       resolveFastExit?.();
+      // A shell can exit before its workers. The stop operation owns the
+      // terminal transition until it has checked every captured process.
+      if (entry.stopping) {
+        entry.stoppedExit = exitState.result;
+        return;
+      }
 
       if (persistedRecord) {
         const current = readTaskRecord(options.sessionId, taskId) ?? persistedRecord;
+        if (current.stopTargets?.length) return;
         if (current.status === "running" || (!current.exitCodeKnown && (current.status === "exited" || current.status === "stopped"))) {
-          this.transitionRecord(current, taskExit(exitCode, signal ?? undefined, "exited", entry.stopping, current.endedAt));
+          this.transitionRecord(current, taskExit(exitCode, signal ?? undefined, "exited", entry.stopping, current.endedAt), entry.ring);
         }
       }
     };
@@ -360,7 +382,7 @@ export class BackgroundTaskManager {
       const tracker = await createProcessTracker(candidate.pid, candidate.processStartTime);
       if (!tracker) continue;
       const probe = tracker.check();
-      if (probeExit(probe)) {
+      if (probe.alive !== true || probeExit(probe)) {
         tracker.close();
         continue;
       }
@@ -482,12 +504,35 @@ export class BackgroundTaskManager {
     }
 
     const key = this.taskKey(sessionId, taskId);
+    if (this.stops.has(key)) return { error: "A stop is already in progress.", status: 409 };
+    this.stops.add(key);
+    try {
+      return await this.stopVerified(record, key, options);
+    } finally {
+      this.stops.delete(key);
+    }
+  }
+
+  private async stopVerified(record: BackgroundTaskRecord, key: string, options: { force?: boolean }) {
+    const { sessionId, id: taskId } = record;
     const live = this.managed.get(key);
     if (live) live.stopping = true;
 
     const stopped = await stopProcessTree(record, options);
     if (!stopped.ok) {
       if (live) live.stopping = false;
+      if (stopped.remaining?.length) {
+        const next = this.transitionRecord(record, { stopTargets: stopped.remaining });
+        const tracker = await this.trackRecord(next);
+        this.trackers.get(key)?.tracker.close();
+        if (tracker) {
+          this.trackers.set(key, { sessionId, taskId, tracker });
+          this.ensureMonitor();
+        }
+      } else if (live?.stoppedExit && !record.stopTargets?.length) {
+        const { exitCode, signal } = live.stoppedExit;
+        this.transitionRecord(record, taskExit(exitCode, signal), live.ring);
+      }
       return { error: stopped.error ?? "Failed to stop background task", status: 500 };
     }
 
@@ -502,7 +547,7 @@ export class BackgroundTaskManager {
     const next = latest.status === "running"
       ? this.transitionRecord(latest, stopped.alreadyExited
         ? (stopped.observed && probeExit(stopped.observed)) ?? taskExit(null)
-        : taskExit(null, undefined, "stopped"))
+        : taskExit(live?.stoppedExit?.exitCode ?? null, live?.stoppedExit?.signal, "stopped", true), live?.ring)
       : latest;
     return { task: this.summarize(next), alreadyExited: stopped.alreadyExited };
   }

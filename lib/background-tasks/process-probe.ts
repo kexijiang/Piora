@@ -1,12 +1,10 @@
-import { execFile, execFileSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { promisify } from "node:util";
+import { stopWindowsTree, taskkill, windowsChildren, type StopResult } from "./windows-tree";
 import type { BackgroundTaskRecord } from "./types";
 
-const execFileAsync = promisify(execFile);
-
 export interface ProcessProbeResult {
-  alive: boolean;
+  alive: boolean | "unknown";
   exitCode?: number | null;
   exitCodeKnown?: boolean;
   processStartTime?: string;
@@ -81,15 +79,19 @@ export function isHostProtectedPid(pid: number): boolean {
   return protectedPids.has(pid);
 }
 
-export function isPidAliveBasic(pid: number): boolean {
-  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+function probeSignal(pid: number): ProcessProbeResult["alive"] {
+  if (!Number.isSafeInteger(pid) || !pid) return "unknown";
   try {
     process.kill(pid, 0);
     return true;
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
-    return code === "EPERM";
+    return code === "ESRCH" ? false : "unknown";
   }
+}
+
+export function isPidAliveBasic(pid: number): boolean {
+  return pid > 0 && probeSignal(pid) === true;
 }
 
 export function readPosixProcessStartTime(pid: number): string | undefined {
@@ -143,17 +145,18 @@ export async function createProcessTracker(
         const codeBuf = Buffer.alloc(4);
         return {
           pid,
-          processStartTime: creation ?? expectedStartTime,
+          processStartTime: creation,
           check(): ProcessProbeResult {
             if (closed) return { alive: false, exitCode: null, exitCodeKnown: false };
             if (!api.getExitCodeProcess(handle, codeBuf)) {
-              return { alive: isPidAliveBasic(pid), exitCode: null, exitCodeKnown: false, processStartTime: creation };
+              return { alive: "unknown", exitCode: null, exitCodeKnown: false, processStartTime: creation };
             }
             let rawCode = codeBuf.readUInt32LE(0);
             if (rawCode === STILL_ACTIVE) {
               // A process may actually return 259. If it became signalled
               // between the two calls, fetch the final DWORD again.
-              if (api.waitForSingleObject(handle, 0) !== 0) return { alive: true, processStartTime: creation };
+              const wait = api.waitForSingleObject(handle, 0);
+              if (wait !== 0) return { alive: wait === 258 ? true : "unknown", processStartTime: creation };
               if (!api.getExitCodeProcess(handle, codeBuf)) return { alive: false, exitCodeKnown: false, processStartTime: creation };
               rawCode = codeBuf.readUInt32LE(0);
             }
@@ -171,16 +174,17 @@ export async function createProcessTracker(
     }
   }
 
-  const startTime = process.platform === "win32" ? expectedStartTime : readPosixProcessStartTime(pid);
+  const startTime = readPosixProcessStartTime(pid);
   if (expectedStartTime && startTime && startTime !== expectedStartTime) {
     return null;
   }
   return {
     pid,
-    processStartTime: startTime ?? expectedStartTime,
+    processStartTime: startTime,
     check(): ProcessProbeResult {
-      if (!isPidAliveBasic(pid)) {
-        return { alive: false, exitCode: null, exitCodeKnown: false, processStartTime: startTime };
+      const alive = probeSignal(pid);
+      if (alive !== true || !startTime) {
+        return { alive: alive === false ? false : "unknown", exitCode: null, exitCodeKnown: false, processStartTime: startTime };
       }
       if (process.platform !== "win32" && startTime) {
         const currentStart = readPosixProcessStartTime(pid);
@@ -199,7 +203,7 @@ export async function probeProcessSnapshot(
   expectedStartTime?: string,
 ): Promise<ProcessProbeResult> {
   const tracker = await createProcessTracker(pid, expectedStartTime);
-  if (!tracker) return { alive: false, exitCode: null, exitCodeKnown: false };
+  if (!tracker) return { alive: "unknown", exitCode: null, exitCodeKnown: false };
   try {
     return tracker.check();
   } finally {
@@ -208,71 +212,48 @@ export async function probeProcessSnapshot(
 }
 
 export async function stopProcessTree(
-  record: Pick<BackgroundTaskRecord, "pid" | "pgid" | "source" | "processStartTime">,
+  record: Pick<BackgroundTaskRecord, "pid" | "pgid" | "source" | "processStartTime" | "stopTargets">,
   options: { force?: boolean } = {},
-): Promise<{ ok: boolean; alreadyExited?: boolean; observed?: ProcessProbeResult; error?: string }> {
+): Promise<StopResult> {
   const { pid, pgid, source, processStartTime } = record;
-  if (isHostProtectedPid(pid)) {
-    return { ok: false, error: "Refused to stop a Piora host process." };
+  if (isHostProtectedPid(pid)) return { ok: false, error: "Refused to stop a Piora host process." };
+  if (process.platform === "win32") {
+    return stopWindowsTree(record.stopTargets?.length ? record.stopTargets : [record], options.force === true, {
+      open: createProcessTracker, protectedPid: isHostProtectedPid, children: windowsChildren, stop: taskkill,
+    });
   }
 
-  // Re-verify liveness and creation identity before sending any kill signal
-  // so a reused PID can never be killed accidentally.
   const current = await probeProcessSnapshot(pid, processStartTime);
-  if (!current.alive) {
+  const target = source === "managed" && pgid === pid ? -pid : pid;
+  if (current.alive === false && probeSignal(target) === false) {
     return { ok: true, alreadyExited: true, observed: current };
   }
-
-  if (process.platform === "win32") {
-    const args = options.force
-      ? ["/F", "/T", "/PID", String(pid)]
-      : ["/T", "/PID", String(pid)];
-    try {
-      await execFileAsync("taskkill", args, { windowsHide: true, timeout: 8_000 });
-    } catch {
-      if (!options.force) {
-        try {
-          await execFileAsync("taskkill", ["/F", "/T", "/PID", String(pid)], { windowsHide: true, timeout: 8_000 });
-        } catch {
-          // Verify whether process already exited.
-        }
-      }
-    }
-    const after = await probeProcessSnapshot(pid, processStartTime);
-    if (!after.alive) return { ok: true };
-    if (!options.force) {
-      try {
-        await execFileAsync("taskkill", ["/F", "/T", "/PID", String(pid)], { windowsHide: true, timeout: 8_000 });
-      } catch {
-        // Check again below.
-      }
-      const afterForce = await probeProcessSnapshot(pid, processStartTime);
-      if (!afterForce.alive) return { ok: true };
-    }
-    return { ok: false, error: "Unable to stop process; it may require elevated permissions." };
+  if (current.alive !== true || !processStartTime || current.processStartTime !== processStartTime) {
+    return { ok: false, error: "Could not verify the background process identity." };
   }
-
-  // POSIX termination: signal process group only for managed processes with dedicated pgid.
-  const target = source === "managed" && pgid && pgid === pid && pgid !== process.pid ? -pgid : pid;
+  const waitForExit = async () => {
+    const deadline = Date.now() + 2000;
+    while (probeSignal(target) !== false) {
+      if (Date.now() >= deadline) return false;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return true;
+  };
   try {
-    process.kill(target, options.force ? "SIGKILL" : "SIGTERM");
+    if (!options.force) {
+      process.kill(target, "SIGTERM");
+      if (await waitForExit()) return { ok: true };
+      if (readPosixProcessStartTime(pid) !== processStartTime) {
+        return { ok: false, error: "Could not verify the process group after termination." };
+      }
+    }
+    process.kill(target, "SIGKILL");
+    if (await waitForExit()) return { ok: true };
+    return { ok: false, error: "Could not confirm process tree exit." };
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code === "ESRCH") return { ok: true, alreadyExited: true };
+    if ((error as NodeJS.ErrnoException).code === "ESRCH" && probeSignal(target) === false) {
+      return { ok: true, alreadyExited: true };
+    }
     return { ok: false, error: error instanceof Error ? error.message : String(error) };
   }
-
-  if (!options.force) {
-    const deadline = Date.now() + 2_000;
-    while (Date.now() < deadline) {
-      if (!isPidAliveBasic(pid)) return { ok: true };
-      await new Promise((resolveDelay) => setTimeout(resolveDelay, 120));
-    }
-    try {
-      process.kill(target, "SIGKILL");
-    } catch {
-      // Ignore ESRCH race.
-    }
-  }
-  return { ok: true };
 }

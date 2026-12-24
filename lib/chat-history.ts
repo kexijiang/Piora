@@ -15,6 +15,7 @@ export function isChatTurnAnchor(message: AgentMessage): boolean {
 }
 
 export interface ChatHistoryRow {
+  groupedEntryIds?: string[];
   modelChange?: import("./model-change-notices").ModelChangeNotice;
   operation?: ChatCommandView;
   key: string;

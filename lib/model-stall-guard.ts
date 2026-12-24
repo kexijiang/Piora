@@ -21,6 +21,7 @@ import {
   type AssistantMessageEventStream,
 } from "@earendil-works/pi-ai";
 import { formatTelemetryModel, logRunEvent } from "./rpc/run-telemetry.ts";
+import { createRpmCooldown, isRpmLimit, type RpmCooldown } from "./rpc/rpm-limit.ts";
 
 export const DEFAULT_MODEL_STALL_FIRST_EVENT_TIMEOUT_MS = 180_000;
 export const DEFAULT_MODEL_STALL_IDLE_TIMEOUT_MS = 120_000;
@@ -184,6 +185,7 @@ function errorCodeOf(error: unknown): string | undefined {
 }
 
 export interface StallGuardOptions {
+  cooldown?: RpmCooldown;
   model?: unknown;
   controller: AbortController;
   userSignal?: AbortSignal;
@@ -197,7 +199,7 @@ export interface StallGuardOptions {
  * the abort error the provider layer would otherwise surface.
  */
 export function guardAssistantStream(
-  source: AssistantMessageEventStream,
+  source: AssistantMessageEventStream | (() => AssistantMessageEventStream),
   options: StallGuardOptions,
 ): AssistantMessageEventStream {
   const guarded = createAssistantMessageEventStream();
@@ -219,6 +221,13 @@ export function guardAssistantStream(
     settled = true;
     clear();
     userSignal?.removeEventListener("abort", onAbort);
+    if (event.type === "error" && event.reason === "error" && isRpmLimit(event.error.errorMessage)) {
+      options.cooldown?.record();
+      // A bare proxy code isn't recognized by the SDK's transient error classifier.
+      if (!/rate.?limit|too many requests|\b429\b/i.test(event.error.errorMessage)) {
+        event = { ...event, error: { ...event.error, errorMessage: "Rate limit: " + event.error.errorMessage } };
+      }
+    }
     guarded.push(event);
     guarded.end();
     stopReading?.();
@@ -267,17 +276,19 @@ export function guardAssistantStream(
 
   userSignal?.addEventListener("abort", onAbort, { once: true });
   if (userSignal?.aborted) { onAbort(); return guarded; }
-  arm("first-event", firstEventTimeoutMs);
-
-  void (async () => {
-    const iterator = source[Symbol.asyncIterator]();
+  const forward = async () => {
+    let iterator: AsyncIterator<AssistantMessageEvent> | undefined;
     try {
+      const stream = typeof source === "function" ? source() : source;
+      arm("first-event", firstEventTimeoutMs);
+      iterator = stream[Symbol.asyncIterator]();
+      const reader = iterator;
       while (!settled) {
         // Keep only the current read's resolver. Racing every event against one
         // shared pending promise would retain a reaction for every stream delta.
         const next = await new Promise<IteratorResult<AssistantMessageEvent>>((resolve, reject) => {
           stopReading = () => resolve({ done: true, value: undefined });
-          Promise.resolve(iterator.next()).then(resolve, reject);
+          Promise.resolve(reader.next()).then(resolve, reject);
         });
         stopReading = undefined;
         if (settled) return;
@@ -347,9 +358,17 @@ export function guardAssistantStream(
     } finally {
       // A provider may ignore abort and leave next() pending. Do not keep our
       // forwarding task waiting on that provider's cleanup.
-      try { void iterator.return?.().catch(() => undefined); } catch { /* Best-effort cleanup. */ }
+      try { void iterator?.return?.().catch(() => undefined); } catch { /* Best-effort cleanup. */ }
     }
-  })();
+  };
+  const start = () => {
+    if (settled) return;
+    // A concurrent request could have renewed the window since the last timer.
+    const wait = options.cooldown?.remaining() ?? 0;
+    if (wait > 0) timer = setTimeout(start, wait);
+    else void forward();
+  };
+  start();
 
   return guarded;
 }
@@ -372,6 +391,7 @@ export function installModelStallGuard(
   if (typeof original !== "function") return false;
   installed.add(runtime);
   const bound = (original as StreamSimpleFn).bind(runtime) as StreamSimpleFn;
+  const cooldownFor = createRpmCooldown();
   holder.streamSimple = ((model: unknown, context: unknown, options?: StreamOptionsLike) => {
     const config = readModelStallConfig(env, settings, options?.timeoutMs);
     const userSignal = options?.signal;
@@ -383,8 +403,8 @@ export function installModelStallGuard(
     }
     const controller = new AbortController();
     const signal = userSignal ? AbortSignal.any([userSignal, controller.signal]) : controller.signal;
-    const source = bound(model, context, { ...options, signal });
-    return guardAssistantStream(source, {
+    return guardAssistantStream(() => bound(model, context, { ...options, signal }), {
+      cooldown: cooldownFor(model),
       model,
       controller,
       userSignal,

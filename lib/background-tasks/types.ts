@@ -26,6 +26,8 @@ export interface BackgroundTaskRecord {
   pgid?: number;
   /** OS-level creation token (Win32 FILETIME string or POSIX start token) to prevent PID reuse mismatches. */
   processStartTime?: string;
+  /** Verified tree members still outstanding after a partial Windows stop. */
+  stopTargets?: { pid: number; processStartTime: string }[];
   status: BackgroundTaskStatus;
   startedAt: number;
   endedAt?: number;

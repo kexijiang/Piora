@@ -56,6 +56,7 @@ export function BackgroundTasksDrawer({ sessionId, open, initialTaskKey, onClose
   const [endRequest, setEndRequest] = useState(0);
   const [copied, setCopied] = useState(false);
   const [stoppingId, setStoppingId] = useState<string | null>(null);
+  const [failedStop, setFailedStop] = useState<string | null>(null);
   const [dismissingId, setDismissingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -123,13 +124,15 @@ export function BackgroundTasksDrawer({ sessionId, open, initialTaskKey, onClose
     }
   };
 
-  const handleStop = async (task: BackgroundTaskSummary) => {
+  const handleStop = async (task: BackgroundTaskSummary, force = false) => {
     setStoppingId(task.id);
     setActionError(null);
     try {
-      await stopBackgroundTask(task.sessionId, task.id);
+      await stopBackgroundTask(task.sessionId, task.id, force);
+      setFailedStop(null);
       refresh();
     } catch (err) {
+      setFailedStop(`${task.sessionId}:${task.id}`);
       setActionError(t("backgroundTask.action.stopFailed", {
         error: err instanceof Error ? err.message : String(err),
       }));
@@ -285,6 +288,12 @@ export function BackgroundTasksDrawer({ sessionId, open, initialTaskKey, onClose
                         {stoppingId === selectedTask.id
                           ? t("backgroundTask.action.stopping")
                           : t("backgroundTask.action.stop")}
+                      </button>
+                    )}
+                    {selectedTask.canStop && failedStop === selectedId && (
+                      <button type="button" className={styles.dangerBtn} data-testid="bg-task-force-stop"
+                        disabled={stoppingId === selectedTask.id} onClick={() => void handleStop(selectedTask, true)}>
+                        {t("backgroundTask.action.forceStop")}
                       </button>
                     )}
                     {selectedTask.status !== "running" && (

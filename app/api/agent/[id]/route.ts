@@ -4,6 +4,7 @@ import { getRpcSession } from "@/lib/rpc-manager";
 import { resolveOrStartRpcSession, SessionRuntimeResolverError } from "@/lib/session-runtime-resolver";
 import { readColdSessionCommands } from "@/lib/rpc/cold-commands";
 import { resolveSessionPath } from "@/lib/session-reader";
+import { hasDetachedSessionCleanup } from "@/lib/session-mutation";
 import { getAgentRuntimeProfile } from "@/lib/agent-runtime-profile";
 import { resolveSessionAgentRuntimeProfile } from "@/lib/agent-profile-store";
 import { getSessionMessageRouter, SessionMessageRouterError } from "@/lib/session-message-router";
@@ -199,7 +200,10 @@ export async function GET(
     return NextResponse.json({ error: "Invalid promptCommandId.", code: "INVALID_PROMPT_COMMAND_ID" }, { status: 400 });
   }
   const commandId = commandIds[0];
-  const commandState = async () => commandId ? { promptCommand: await readPromptCommandState(id, commandId) } : {};
+  const commandState = async () => ({
+    ...(hasDetachedSessionCleanup(id) ? { backgroundCleanup: true } : {}),
+    ...(commandId ? { promptCommand: await readPromptCommandState(id, commandId) } : {}),
+  });
   const responseOptions = commandId ? { headers: { "Cache-Control": "no-store" } } : undefined;
 
   try {

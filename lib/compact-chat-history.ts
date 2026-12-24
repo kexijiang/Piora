@@ -2,6 +2,7 @@ import type { AssistantMessage, AssistantContentBlock, ImageContent, ToolResultM
 import { toolResultImages } from "./message-images";
 import { startsChatTurn, type ChatHistoryRow } from "./chat-history";
 import { isEmptyThinkingBlock, hasAssistantNotice } from "./message-display";
+import { isRpmLimit } from "./rpc/rpm-limit";
 import { isCommandToolName, toolResultText } from "./command-execution";
 import { toolActivityKind, type ToolActivityKind } from "./tool-activity";
 import { browserWaitPurpose } from "./browser-wait-policy";
@@ -129,6 +130,7 @@ export function prepareCompactChatHistoryRows(
     let browser: BrowserPreviewRow | undefined;
     let browserAnchor = -1;
     let browserIndex = -1;
+    let firstLimit = -1;
     const browserLive = start === browserTurn;
     for (let i = start; i < end; i++) {
       const message = messages[i];
@@ -139,8 +141,24 @@ export function prepareCompactChatHistoryRows(
         turnRows.push({ key: rowKey, index: i, message });
         continue;
       }
-      unresolved ||= i !== streamingIndex && hasAssistantNotice(message);
       const content = Array.isArray(message.content) ? message.content : [];
+      if (message.stopReason === "error" && isRpmLimit(message.errorMessage)
+        && !content.length && !message.deferredContent && !message.deferredAssistantBlocks) {
+        if (firstLimit < 0) firstLimit = i;
+        const next = i + 1 < end ? messages[i + 1] : undefined;
+        if (next?.role === "assistant" && next.stopReason === "error" && isRpmLimit(next.errorMessage)
+          && next.provider === message.provider && next.model === message.model
+          && !next.content?.length && !next.deferredContent && !next.deferredAssistantBlocks) continue;
+        // While backing off, the composer shows the countdown instead of a retry button.
+        if (!active || i !== lastAssistant) {
+          turnRows.push({ key: rowKey, index: i, groupedEntryIds: entryIds.slice(firstLimit, i),
+            message: { ...message, rpmCount: i - firstLimit + 1 } });
+          unresolved ||= i === lastAssistant;
+        }
+        firstLimit = -1;
+        continue;
+      }
+      unresolved ||= i !== streamingIndex && hasAssistantNotice(message);
       const progressText = compact && (i !== lastAssistant || content.some(block => block.type === "toolCall"));
       const segments: Array<{ offset: number; process: boolean; activity?: ToolActivityKind | "browser"; blocks: AssistantContentBlock[] }> = [];
       for (const [b, original] of content.entries()) {
@@ -247,6 +265,7 @@ export function materializeCompactChatHistoryRows(
         headingAdded = true;
       }
       const id = entryIds[row.index];
+      for (const groupedId of row.groupedEntryIds ?? []) if (groupedId) entryRows.set(groupedId, row.key);
       if (id && (!entryRows.has(id) || entryRows.get(id) === key)) entryRows.set(id, row.secondary && !open ? key : row.key);
       if (!row.secondary || open) rows.push(row);
     }

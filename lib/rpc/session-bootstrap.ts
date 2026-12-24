@@ -138,7 +138,7 @@ export async function startRpcSession(
     // destroy() removes the live wrapper before its async writers and extension
     // shutdown settle. Fence a replacement so those callbacks cannot touch its
     // newly attached workflow or overwrite the session it is about to restore.
-    await drainSessionFileOperations([sessionId]);
+    await drainSessionFileOperations([sessionId], "startup");
     assertSessionNotMutating(sessionId);
     // Some extensions access the SDK's global theme even outside the terminal UI.
     initTheme();

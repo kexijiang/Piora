@@ -1,5 +1,6 @@
 "use client";
 import { PromptErrorNotices } from "@/lib/prompt-error-notices";
+import { retryInfoFromEvent, type RetryInfo } from "@/lib/rpc/rpm-limit";
 import { refreshBrowserPreview } from "@/lib/browser/preview-signals";
 import { getAssistantErrorMessage } from "@/lib/message-display";
 import { DEFAULT_TOOL_PERMISSION_CHANGED, notifyDefaultToolPermissionChanged, saveDefaultToolPermission } from "./useDefaultToolPermission";
@@ -526,7 +527,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const [newSessionModel, setNewSessionModel] = useState<SelectedModel | null>(() => newSessionInitialModel ?? null);
   const [newSessionDefaultModel, setNewSessionDefaultModel] = useState<SelectedModel | null>(null);
   const [thinkingLevel, setThinkingLevel] = useState<ThinkingLevelOption>("auto");
-  const [retryInfo, setRetryInfo] = useState<{ attempt: number; maxAttempts: number; errorMessage?: string } | null>(null);
+  const [retryInfo, setRetryInfo] = useState<RetryInfo | null>(null);
   const [contextUsage, setContextUsage] = useState<ContextUsage | null>(null);
   const [systemPrompt, setSystemPrompt] = useState<string | null>(null);
   const [systemPromptBinding, setSystemPromptBinding] = useState<SessionSystemPromptBinding | null>(initialSessionData?.systemPromptBinding ?? null);
@@ -1282,6 +1283,25 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     });
   }, []);
 
+  // Stop acknowledgement closes the stream before a stalled runtime's
+  // deadline. Check once afterwards, scoped to the original conversation.
+  useEffect(() => {
+    const sid = session?.id;
+    if (!sid || (agentPhase?.kind !== "stopping" && cancelledPromptRunIdRef.current !== promptRunIdRef.current)) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch(`/api/agent/${encodeURIComponent(sid)}?view=progress`, {
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
+        });
+        if (response.ok && (await response.json()).backgroundCleanup && !controller.signal.aborted && sessionIdRef.current === sid) {
+          addNotice({ id: "stop-background-cleanup", type: "info", message: translateRef.current("chat.stopBackgroundCleanup") });
+        }
+      } catch { /* A missed status check cannot invalidate the stop receipt. */ }
+    }, 16_000);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [agentPhase?.kind, session?.id, addNotice]);
+
   const handleSystemPromptSelection = useCallback(async (selection: SystemPromptSelection): Promise<void> => {
     if (agentRunningRef.current || bashRunningRef.current || systemPromptSavingRef.current) return;
     const previousSelection = systemPromptSelectionRef.current;
@@ -2000,7 +2020,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         if (typeof event.systemPrompt === "string") setSystemPrompt(event.systemPrompt);
         break;
       case "auto_retry_start":
-        setRetryInfo({ attempt: event.attempt as number, maxAttempts: event.maxAttempts as number, errorMessage: event.errorMessage as string | undefined });
+        setRetryInfo(retryInfoFromEvent(event));
         break;
       case "auto_retry_end":
         setRetryInfo(null);

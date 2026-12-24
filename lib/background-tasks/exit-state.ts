@@ -13,6 +13,7 @@ export function taskExit(
 }
 
 export function probeExit(probe: ProcessProbeResult, fallback: BackgroundTaskStatus = "exited") {
+  if (probe.alive === "unknown") return null;
   const code = probe.exitCodeKnown ? probe.exitCode ?? null : null;
   return probe.alive && (code === null || code === 259) ? null : taskExit(code, undefined, fallback);
 }

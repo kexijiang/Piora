@@ -17,7 +17,8 @@ test("sidebar preserves disclosure, separates project clicks and drags, and scro
     await writeFile(path.join(directory, "loader.cjs"), `const ts=require(${JSON.stringify(require.resolve("typescript"))});module.exports=s=>ts.transpileModule(s,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText`);
     await writeFile(path.join(directory, "css.cjs"), `module.exports=function(s){const prefix=require('node:path').basename(this.resourcePath).replace(/\\W/g,'_');const names=Object.fromEntries([...s.matchAll(/\\.([a-zA-Z][\\w-]*)/g)].map(m=>[m[1],prefix+'_'+m[1]]));const css=s.replace(/\\.([a-zA-Z][\\w-]*)/g,(_,n)=>'.'+names[n]);return 'const style=document.createElement("style");style.textContent='+JSON.stringify(css)+';document.head.append(style);export default '+JSON.stringify(names)}`);
     await writeFile(path.join(directory, "entry.tsx"), `
-import {useState} from 'react';import{createRoot}from'react-dom/client';
+import {useRef,useState} from 'react';import{createRoot}from'react-dom/client';
+import{useResizablePanel}from'@/hooks/useResizablePanel';
 import{I18nProvider}from'@/hooks/useI18n';
 import{SidebarProjectArea}from'@/components/sidebar/SidebarProjectArea';
 import{SidebarActivityArea}from'@/components/sidebar/activity-view/SidebarActivityArea';
@@ -37,6 +38,17 @@ const groups=location.search==='?checkouts'?buildSessionProjectGroups([
   {...make('linked task',3,'C:/wt-test'),projectRoot:'C:/repo',worktreeBranch:'feature/topic'},
 ]):buildSessionProjectGroups(sessions,null,[{cwd:'C:/empty'}]);
 const activities=Array.from({length:50},(_,i)=>({...make('item-'+String(i).padStart(2,'0'),i<4?8:7),name:'Activity title '+i+' '+ 'long '.repeat(20)}));
+function PanelFixture({side}){
+  const widthRef=useRef(260);
+  const resize=useResizablePanel({
+    ariaLabel:side, cssVariable:"--panel-width", defaultWidth:260, getMaxWidth:()=>window.innerWidth-600,
+    getDefaultWidth:()=>window.innerWidth/3, growthDirection:side==="left"?"right":"left",
+    minWidth:180, maxWidth:1200, widthRef, storageKey:"panel-"+side,
+  });
+  return <div id={side} ref={resize.panelRef} style={{width:"var(--panel-width)",height:40}}>
+    <div {...resize.separatorProps}/>
+  </div>;
+}
 function ActivityFixture(){
   const[selected,setSelected]=useState(null);
   const[catalog,setCatalog]=useState(activities);
@@ -61,7 +73,7 @@ return <I18nProvider><main style={{width:320,height:'100vh'}}><SidebarShell>
 <div id='chats' style={{display:'contents'}}><SidebarChatArea {...common} sessions={Array.from({length:chatCount},(_,i)=>({...make(i?'Personal chat '+i:'Personal chat',1),projectless:true}))} onNewChat={()=>window.events.newChat++} onSelectSession={session=>setSelected(session.id)} onRenamed={noop} onSessionDeleted={noop} onFlagChange={noop} onDuplicate={noop} onMarkUnread={noop} onMoveSession={asyncNoop}/></div>
 <footer id='account-fixture' style={{flex:'0 0 40px'}}/>
 </SidebarShell></main></I18nProvider>}
-createRoot(document.getElementById('root')).render(location.search==='?activity'?<ActivityFixture/>:<App/>);`);
+createRoot(document.getElementById('root')).render(location.search==='?panels'?<main><PanelFixture side="left"/><PanelFixture side="right"/></main>:location.search==='?activity'?<ActivityFixture/>:<App/>);`);
     const compiler = webpack({ mode: "development", target: "web", devtool: false, entry: path.join(directory, "entry.tsx"), output: { path: directory, filename: "bundle.js" }, resolve: { extensions: [".tsx", ".ts", ".js"], modules: [path.join(repo, "node_modules")], alias: { "@": repo } }, module: { rules: [{ test: /\.tsx?$/, exclude: /node_modules/, use: path.join(directory, "loader.cjs") }, { test: /\.css$/, use: path.join(directory, "css.cjs") }] } });
     await new Promise((resolve, reject) => compiler.run((error, stats) => compiler.close(() => error || stats.hasErrors() ? reject(error || new Error(stats.toString({ all: false, errors: true }))) : resolve())));
     const css = (await readFile(path.join(repo, "app/globals.css"), "utf8")).replace(/^@import.*$/gm, "");
@@ -83,6 +95,26 @@ createRoot(document.getElementById('root')).render(location.search==='?activity'
         if (name.endsWith(".js")) return route.fulfill({ contentType: "text/javascript", body: await readFile(path.join(directory, name)) });
         return route.fulfill({ contentType: "text/html", body: `<!doctype html><meta charset="utf-8"><style>${css}body{margin:0}</style><div id="root"></div><script src="/bundle.js"></script>` });
       });
+      if (locale === "en") {
+        await page.goto("https://sidebar.test/?panels");
+        const left = page.getByRole("separator", { name: "left" });
+        await left.press("End");
+        const expectWidths = async (leftWidth, rightWidth) => {
+          await page.waitForFunction(([l, r]) => document.querySelector("#left").clientWidth === l
+            && document.querySelector("#right").clientWidth === r, [leftWidth, rightWidth]);
+          assert.equal(await left.getAttribute("aria-valuenow"), String(leftWidth));
+          assert.equal(await page.evaluate(() => localStorage.getItem("panel-left")), "300");
+        };
+        await expectWidths(300, 300);
+        await page.locator("main").evaluate(node => { node.style.display = "none"; });
+        await page.setViewportSize({ width: 820, height: 1000 });
+        await page.clock.runFor(400);
+        await page.locator("main").evaluate(node => { node.style.display = ""; });
+        await expectWidths(220, 220);
+        await page.setViewportSize({ width: 1200, height: 1000 });
+        await expectWidths(300, 400);
+        await page.setViewportSize({ width: 900, height: 1000 });
+      }
       await checkNavigationAlignment(page, locale);
       await page.goto("https://sidebar.test/?checkouts");
       const linked = page.locator('button[title="C:/wt-test"]');

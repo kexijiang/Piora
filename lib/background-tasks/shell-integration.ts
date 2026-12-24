@@ -31,6 +31,10 @@ function withBackgroundParameter(tool: Tool): Tool {
           description:
             "Set to true to run a long-lived or background command asynchronously under Piora's background task monitor (tracks live output, exit status, and stop controls). Prefer this over raw `&` or `nohup` for dev servers, watchers, transcoding, or long builds.",
         },
+        notify_on_exit: {
+          type: "boolean",
+          description: "With run_in_background, set true for a finite job whose result needs follow-up. End your turn without polling. Piora resumes this live chat with the exit status and output tail. Omit for servers and watchers.",
+        },
       },
     },
   };
@@ -86,7 +90,8 @@ export function installSessionBackgroundShells(
           toolsAdded: msg.toolsAdded.map((tool) => (shells.has(tool.name) ? withBackgroundParameter(tool) : tool)),
         };
       });
-      return { ...prepared, context: { ...context, messages } };
+      const tools = context.tools.map(tool => shells.has(tool.name) ? withBackgroundParameter(tool) : tool);
+      return { ...prepared, context: { ...context, messages, tools } };
     };
   }
 
@@ -151,13 +156,17 @@ export function installSessionBackgroundShells(
             details: {},
           };
         }
+        const notify = params.notify_on_exit === true && result.task.status === "running"
+          && globalThis.__piSessions?.get(sessionId)?.watchBackgroundTask?.(inner, result.task.id);
         const preview = result.initialOutput.trim()
           ? `\n\nInitial output:\n${result.initialOutput.slice(-2_000)}`
           : "";
         return {
           content: [{
             type: "text",
-            text: `Started background task ${result.task.id} (PID ${result.task.pid}). Live status, logs, and Stop controls are now shown in Piora's background task monitor.\nLog file: ${result.task.logPath ?? "(unavailable)"}${preview}`,
+            text: `Background task ${result.task.id} (PID ${result.task.pid}): ${result.task.status}. Live status, logs, and Stop controls are shown in Piora's background task monitor.\n`
+              + (notify ? "This chat will resume on exit. End this turn without sleep or polling.\n" : "")
+              + `Log file: ${result.task.logPath ?? "(unavailable)"}${preview}`,
           }],
           details: {
             backgroundTaskId: result.task.id,

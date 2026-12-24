@@ -132,6 +132,7 @@ test("background tasks floating pill and drawer show live status, streaming logs
     let fullLogRequested = false;
     let outputPollCount = 0;
     const stopCalls = [];
+    const attempts = [];
     const dismissCalls = [];
 
     await page.route("http://bg-ui.test/**", async (route) => {
@@ -233,6 +234,8 @@ test("background tasks floating pill and drawer show live status, streaming logs
         });
       }
       if (url.pathname === "/api/agent/session-bg-1/background-tasks/bg_managed_1/stop" && req.method() === "POST") {
+        attempts.push(req.postDataJSON().force);
+        if (!attempts.at(-1)) return route.fulfill({ status: 500, json: { error: "PID 1234" } });
         stopCalls.push("bg_managed_1");
         tasks = tasks.map((item) =>
           item.id === "bg_managed_1"
@@ -306,10 +309,14 @@ test("background tasks floating pill and drawer show live status, streaming logs
 
     // 5. Switch back to managed task, click Stop Task -> status becomes Stopped -> Dismiss removes it.
     await drawer.getByRole("tab", { name: /启动开发服务器/ }).click();
+    assert.equal(await page.getByTestId("bg-task-force-stop").count(), 0);
     await page.getByTestId("bg-task-stop").click();
+    await drawer.getByRole("alert").filter({ hasText: "PID 1234" }).waitFor();
+    await page.getByRole("button", { name: "强制停止" }).click();
     await page.waitForFunction(() =>
       document.querySelector('[data-testid="bg-task-status"]')?.textContent?.includes("已停止"),
     );
+    assert.deepEqual(attempts, [false, true]);
     assert.deepEqual(stopCalls, ["bg_managed_1"]);
 
     await page.getByTestId("bg-task-dismiss").click();

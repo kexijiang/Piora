@@ -84,6 +84,8 @@ export interface UserMessage extends DeferredHistoryContent {
 
 export interface AssistantMessage extends DeferredHistoryContent {
   role: "assistant";
+  /** Display-only count for consecutive empty rate-limit responses. */
+  rpmCount?: number;
   deferredAssistantBlocks?: boolean;
   /** Live server estimate, independent of the currently mounted chat view. */
   streamingMetrics?: import("./streaming-metrics").StreamingMetrics;
