@@ -10,7 +10,10 @@ import {
   useMemo,
   useId,
 } from "react";
-import { canOpenWithSystemDefaultApp, getFileViewerKind, isHtmlPath, isMarkdownPath } from "@/lib/file-types";
+import { previewFailure } from "@/lib/file-preview/open-linked-file";
+import { PreviewActions } from "./file-viewer/PreviewShell";
+import { DelimitedViewer } from "./file-viewer/TableViewer";
+import { delimitedFormat, getFileViewerKind, isHtmlPath, isMarkdownPath } from "@/lib/file-types";
 import { getFileDirectory, getFileName, getRelativeFilePath } from "@/lib/file-paths";
 import { normalizeDisplayMath } from "@/lib/markdown";
 import { useMarkdownRehypePlugins } from "@/hooks/useMarkdownRehypePlugins";
@@ -38,11 +41,10 @@ import { FileReferenceRecovery } from "./FileReferenceRecovery";
 import { UnsupportedFileViewer } from "./file-viewer/UnsupportedFileViewer";
 import { FileConflictBanner, FileSaveErrorBanner } from "./file-viewer/FileConflictBanner";
 import { FilePreviewPane } from "./file-viewer/FilePreviewPane";
-import { AudioViewer, DocumentViewer, ImageViewer } from "./file-viewer/MediaViewers";
+import { MediaViewer, DocumentViewer, ImageViewer } from "./file-viewer/MediaViewers";
 import { FileSourceView, getSelectedSourceLineRange } from "./file-viewer/SourceCodeView";
 import {
   DISPLAY_MODE_LABEL_KEYS,
-  DownloadLink,
   formatSize,
   getFileApiUrl,
   getFileWriteApiUrl,
@@ -59,7 +61,7 @@ import {
 export type { DisplayMode } from "./file-viewer/shared";
 
 function initialDisplayModeForFile(filePath: string, modeHint?: DisplayMode, revealLine?: number): DisplayMode {
-  const defaultMode = isMarkdownPath(filePath) ? "preview" : "edit";
+  const defaultMode = isMarkdownPath(filePath) || delimitedFormat(filePath) ? "preview" : "edit";
   if (modeHint !== "preview") return modeHint ?? defaultMode;
   if (revealLine) return defaultMode;
   return isMarkdownPath(filePath) || isHtmlPath(filePath) ? "preview" : defaultMode;
@@ -94,28 +96,20 @@ function FileViewerContent({
   onSaved,
   onLocateFile,
 }: FileViewerProps & { onLocateFile: (path: string) => void }) {
-  const [forceTextPath, setForceTextPath] = useState<string | null>(null);
   const viewerKind = getFileViewerKind(filePath);
-  const forceBuiltInText = (preferBuiltIn || forceTextPath === filePath) && canOpenWithSystemDefaultApp(filePath);
-  if (viewerKind === "unsupported" && !forceBuiltInText) {
-    return (
-      <UnsupportedFileViewer
-        key={filePath}
-        filePath={filePath}
-        sourceSessionId={sourceSessionId}
-        active={active}
-        onTryBuiltIn={() => setForceTextPath(filePath)}
-      />
-    );
+  const identity = JSON.stringify([filePath, sourceSessionId]);
+  if (viewerKind === "unsupported") {
+    return <UnsupportedFileViewer key={identity} filePath={filePath} cwd={cwd} sourceSessionId={sourceSessionId}
+      active={active} preferBuiltIn={preferBuiltIn} />;
   }
   if (viewerKind === "image") {
-    return <ImageViewer filePath={filePath} cwd={cwd} sourceSessionId={sourceSessionId} active={active} />;
+    return <ImageViewer key={identity} filePath={filePath} cwd={cwd} sourceSessionId={sourceSessionId} active={active} />;
   }
-  if (viewerKind === "audio") {
-    return <AudioViewer filePath={filePath} cwd={cwd} sourceSessionId={sourceSessionId} active={active} />;
+  if (viewerKind === "audio" || viewerKind === "video") {
+    return <MediaViewer key={identity} video={viewerKind === "video"} filePath={filePath} cwd={cwd} sourceSessionId={sourceSessionId} active={active} />;
   }
   if (viewerKind === "document") {
-    return <DocumentViewer filePath={filePath} cwd={cwd} sourceSessionId={sourceSessionId} active={active} />;
+    return <DocumentViewer key={identity} filePath={filePath} cwd={cwd} sourceSessionId={sourceSessionId} active={active} />;
   }
   return (
     <TextFileViewer
@@ -130,7 +124,7 @@ function FileViewerContent({
       revealLine={revealLine}
       revealColumn={revealColumn}
       revealKey={revealKey}
-      builtInAttempted={forceBuiltInText}
+      preferBuiltIn={preferBuiltIn}
       active={active}
       onDirtyChange={onDirtyChange}
       onSaved={onSaved}
@@ -151,12 +145,12 @@ function TextFileViewer({
   revealLine,
   revealColumn,
   revealKey,
-  builtInAttempted = false,
+  preferBuiltIn,
   active = true,
   onDirtyChange,
   onSaved,
   onLocateFile,
-}: FileViewerProps & { onLocateFile: (path: string) => void; builtInAttempted?: boolean }) {
+}: FileViewerProps & { onLocateFile: (path: string) => void }) {
   const updateBlockerId = useId();
   const { t } = useI18n();
   const [data, setData] = useState<FileData | null>(null);
@@ -252,13 +246,15 @@ function TextFileViewer({
   draftContentRef.current = draftContent;
   expectedVersionRef.current = expectedVersion;
 
-  const fetchContent = useCallback((targetPath: string, replaceDraft = true) => {
-    return fetch(getFileApiUrl(targetPath, "read", sourceSessionId))
+  const fetchContent = useCallback((targetPath: string, replaceDraft = true, signal?: AbortSignal) => {
+    return fetch(getFileApiUrl(targetPath, "read", sourceSessionId), { signal })
       .then(async (response) => {
         const next = await response.json() as FileData & { error?: string; code?: string };
+        signal?.throwIfAborted();
         if (!response.ok || next.error) {
           if (replaceDraft) setUnsupported(response.status === 415 && next.code === "FILE_NOT_UTF8_TEXT");
           if (replaceDraft) setMissing(response.status === 404);
+          if (response.status === 403 || response.status === 413) throw new Error(t(previewFailure(response.status, next.code)));
           throw new Error(next.error ?? `HTTP ${response.status}`);
         }
         return next;
@@ -293,6 +289,7 @@ function TextFileViewer({
       })
       .catch((cause: unknown) => {
         const message = cause instanceof Error ? cause.message : String(cause);
+        if (signal?.aborted) return null;
         if (replaceDraft && !dirtyRef.current) {
           setError(message);
         } else {
@@ -305,7 +302,7 @@ function TextFileViewer({
         }
         return null;
       });
-  }, [sourceSessionId]);
+  }, [sourceSessionId, t]);
 
   const fetchGitDiff = useCallback(async (targetPath: string) => {
     const requestId = ++gitDiffRequestRef.current;
@@ -377,7 +374,10 @@ function TextFileViewer({
 
     const replaceDraft = !dirtyRef.current;
     if (!loadedRef.current) setLoading(true);
-    fetchContent(filePath, replaceDraft).finally(() => setLoading(false));
+    const controller = new AbortController();
+    fetchContent(filePath, replaceDraft, controller.signal).finally(() => {
+      if (!controller.signal.aborted) setLoading(false);
+    });
 
     const es = new EventSource(getFileApiUrl(filePath, "watch", sourceSessionId));
     esRef.current = es;
@@ -398,7 +398,7 @@ function TextFileViewer({
           setExternalChange(details);
         }
       } else {
-        void fetchContent(filePath, true);
+        void fetchContent(filePath, true, controller.signal);
       }
       void fetchGitDiff(filePath);
     });
@@ -406,6 +406,7 @@ function TextFileViewer({
     es.onerror = () => { setWatching(false); };
 
     return () => {
+      controller.abort();
       es.close();
       esRef.current = null;
     };
@@ -508,7 +509,7 @@ function TextFileViewer({
     setWatching(false);
   }, [isDeletedDiff]);
 
-  // Markdown starts in preview; other text files start in edit mode. Explicit
+  // Markdown and delimited files start in preview. Explicit
   // callers (the Changes list uses `diff`) may request another initial view
   // once it is available. Apply the hint only once so a user's later view
   // choice is not overwritten.
@@ -523,13 +524,13 @@ function TextFileViewer({
       return;
     }
     if (initialDisplayMode === "diff" && !hasGitDiff) return;
-    if (initialDisplayMode === "preview" && data?.language !== "markdown" && data?.language !== "html") return;
+    if (initialDisplayMode === "preview" && data?.language !== "markdown" && data?.language !== "html" && !delimitedFormat(filePath)) return;
     initialDisplayModeAppliedRef.current = true;
     setDisplayMode(initialDisplayMode);
-  }, [data?.language, displayModeKey, initialDisplayMode, hasGitDiff, revealLine]);
+  }, [data?.language, displayModeKey, initialDisplayMode, hasGitDiff, revealLine, filePath]);
 
   const saveFile = useCallback(async (force = false) => {
-    if (savingRef.current) return;
+    if (savingRef.current || data?.access === "reference") return;
 
     const contentToSave = preserveFileLineEndings(draftContentRef.current, savedContent);
     if (contentToSave !== draftContentRef.current) {
@@ -587,7 +588,7 @@ function TextFileViewer({
       savingRef.current = false;
       setSaving(false);
     }
-  }, [data?.language, fetchGitDiff, filePath, onSaved, savedContent, t]);
+  }, [data?.access, data?.language, fetchGitDiff, filePath, onSaved, savedContent, t]);
 
   const reloadFromDisk = useCallback(async () => {
     setConflictDecision(null);
@@ -699,7 +700,7 @@ function TextFileViewer({
           filePath={filePath}
           sourceSessionId={sourceSessionId}
           active={active}
-          builtInAttempted={builtInAttempted}
+          preferBuiltIn={preferBuiltIn}
         />
       );
     }
@@ -717,17 +718,20 @@ function TextFileViewer({
   const content = draftContent;
   const isHtml = language === "html";
   const isMarkdown = language === "markdown";
-  const hasPreview = isHtml || isMarkdown;
+  const format = delimitedFormat(filePath);
+  const hasPreview = isHtml || isMarkdown || !!format;
+  const readOnly = data?.access === "reference";
   const markdownDirectory = getFileDirectory(filePath);
   const lines = content.split("\n");
-  const effectiveDisplayMode = isDeletedDiff ? "diff" : displayMode;
+  const effectiveDisplayMode = isDeletedDiff ? "diff"
+    : readOnly && (displayMode === "edit" || displayMode === "split") ? "source" : displayMode;
   const displayModes: DisplayMode[] = isDeletedDiff
     ? ["diff"]
     : [
-        "edit",
+        ...(readOnly ? [] : ["edit" as const]),
         "source",
         ...(hasPreview ? ["preview" as const] : []),
-        ...(hasPreview ? ["split" as const] : []),
+        ...(hasPreview && !format && !readOnly ? ["split" as const] : []),
         ...(hasGitDiff ? ["diff" as const] : []),
       ];
   const metadata = isDeletedDiff
@@ -776,7 +780,7 @@ function TextFileViewer({
     </div>
   );
 
-  const renderPreview = (live = false) => (
+  const renderPreview = (live = false) => format ? <DelimitedViewer format={format} filePath={filePath} content={content} /> : (
     <FilePreviewPane
       isHtml={isHtml}
       live={live}
@@ -902,7 +906,7 @@ function TextFileViewer({
             )}
           </div>
 
-          {!isDeletedDiff && (
+          {!isDeletedDiff && !readOnly && (
             <button
               type="button"
               onClick={() => void saveFile(false)}
@@ -921,7 +925,8 @@ function TextFileViewer({
             </button>
           )}
 
-          {!isDeletedDiff && <DownloadLink filePath={filePath} sourceSessionId={sourceSessionId} />}
+          {!isDeletedDiff && <PreviewActions key={JSON.stringify([filePath, sourceSessionId])} filePath={filePath} active={active}
+            access={data?.access ?? "reference"} sourceSessionId={sourceSessionId} />}
         </div>
       </div>
 
@@ -973,7 +978,7 @@ function TextFileViewer({
           )
         ) : effectiveDisplayMode === "diff" && hasGitDiff ? (
           <DiffView patch={gitDiff.patch!} revealDiffLine={diffReveal} fileAppearance />
-        ) : (isHtml || isMarkdown) && effectiveDisplayMode === "preview" ? (
+        ) : hasPreview && effectiveDisplayMode === "preview" ? (
           renderPreview()
         ) : (
           <FileSourceView

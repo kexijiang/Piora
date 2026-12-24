@@ -128,7 +128,7 @@ window.show=(texts,props={})=>root.render(<I18nProvider>
     const link = page.getByRole("link", { name: "绩效自评.pptx" });
     assert.equal(await link.getAttribute("title"), target);
     await link.click();
-    assert.deepEqual(await page.evaluate(() => window.opened.at(-1)), { path: target, options: undefined });
+    assert.deepEqual(await page.evaluate(() => window.opened.at(-1)), { path: target, options: { sourceSessionId: "test-session" } });
     await page.getByRole("button", { name: "定位到文件卡片「绩效自评.pptx」", exact: true }).first().click();
     assert.equal(await ppt.evaluate(node => node === document.activeElement), true);
     await ppt.getByRole("button", { name: /返回正文/ }).click();
@@ -137,13 +137,13 @@ window.show=(texts,props={})=>root.render(<I18nProvider>
     await ppt.getByRole("button", { name: /返回正文/ }).click();
     assert.equal(await page.getByRole("link", { name: description }).evaluate(node => node === document.activeElement), true);
     await ppt.getByRole("button", { name: "预览", exact: true }).click();
-    assert.deepEqual(await page.evaluate(() => window.opened.at(-1)), { path: target, options: { modeHint: "preview" } });
+    assert.deepEqual(await page.evaluate(() => window.opened.at(-1)), { path: target, options: { sourceSessionId: "test-session", modeHint: "preview" } });
     await ppt.getByRole("button", { name: "文件操作" }).click();
     if (process.env.PIORA_CARD_SCREENSHOTS) {
       await page.locator("body").screenshot({ animations: "disabled", path: path.join(process.env.PIORA_CARD_SCREENSHOTS, "menu.png") });
     }
     await page.getByRole("menuitem", { name: "在 Piora 中预览" }).click();
-    assert.deepEqual(await page.evaluate(() => window.opened.at(-1)), { path: target, options: { preferBuiltIn: true, modeHint: "preview" } });
+    assert.deepEqual(await page.evaluate(() => window.opened.at(-1)), { path: target, options: { sourceSessionId: "test-session", preferBuiltIn: true, modeHint: "preview" } });
 
     await show(["[很长的输出文件名](reports/" + "annual-report-".repeat(8) + ".html) 和 lost.pdf、blocked.pdf。"]);
     await cards.getByText("引用的文件在此路径下不存在。").waitFor();
@@ -161,7 +161,7 @@ window.show=(texts,props={})=>root.render(<I18nProvider>
     assert.equal(await cards.count(), 0);
     await show(["[查看表格][result]\n\n[result]: docs/Annual%20Sales.xlsx"]);
     await cards.getByText("Annual Sales.xlsx").waitFor();
-    await cards.getByRole("button", { name: "打开", exact: true }).click();
+    await cards.getByRole("button", { name: "预览", exact: true }).click();
     assert.equal(await page.evaluate(() => window.opened.at(-1).path), "C:/My Project/docs/Annual Sales.xlsx");
     await show(["正文 ".repeat(12000) + "\n\n长回复 ![海报](C:/My%20Project/poster.png) 和 [成品](poster.png)"]);
     await cards.getByText("poster.png").waitFor();
@@ -213,7 +213,7 @@ window.show=(texts,props={})=>root.render(<I18nProvider>
     await preview.waitFor();
     await thumb.click();
     await preview.waitFor({ state: "hidden" });
-    assert.deepEqual(await page.evaluate(() => window.opened.at(-1)), { path: "C:/My Project/sunset.svg", options: { modeHint: "preview" } });
+    assert.deepEqual(await page.evaluate(() => window.opened.at(-1)), { path: "C:/My Project/sunset.svg", options: { sourceSessionId: "test-session", modeHint: "preview" } });
 
     const invalid = page.waitForResponse(response => response.url().includes("broken.png?type=read"));
     await show(["blocked.png、large.jpg、broken.png、[共享图片](file://server/share/remote.png)。"]);
@@ -230,12 +230,12 @@ window.show=(texts,props={})=>root.render(<I18nProvider>
     await show(["[表格](summary.xlsx) 和 [插图](moved.svg) 以及 partial.pdf"]);
     const oldCount = await page.evaluate(() => window.opened.length);
     const sheet = cards.filter({ hasText: "summary.xlsx" });
-    await sheet.getByRole("button", { name: "打开", exact: true }).click();
+    await sheet.getByRole("button", { name: "预览", exact: true }).click();
     assert.equal(await page.evaluate(() => window.opened.length), oldCount, "wait for the in-flight recovery before opening");
     releaseSearch.resolve();
     await page.waitForFunction(n => window.opened.length > n, oldCount);
     const actual = "C:/My Project/exports/summary.xlsx";
-    assert.deepEqual(await page.evaluate(() => window.opened.at(-1)), { path: actual, options: undefined });
+    assert.deepEqual(await page.evaluate(() => window.opened.at(-1)), { path: actual, options: { sourceSessionId: "test-session", modeHint: "preview" } });
     assert.equal(await sheet.getAttribute("data-chat-file-path"), actual);
     assert.equal(await sheet.getAttribute("title"), actual);
     assert.equal(searches.filter(([, name]) => name === "summary.xlsx").length, 1);
@@ -246,7 +246,7 @@ window.show=(texts,props={})=>root.render(<I18nProvider>
     await cards.filter({ hasText: "moved.svg" }).getByRole("button", { name: "文件操作" }).click();
     await page.getByRole("menuitem", { name: "在 Piora 中预览" }).click();
     assert.deepEqual(await page.evaluate(() => window.opened.at(-1)), {
-      path: "C:/My Project/exports/moved.svg", options: { preferBuiltIn: true, modeHint: "preview" },
+      path: "C:/My Project/exports/moved.svg", options: { sourceSessionId: "test-session", preferBuiltIn: true, modeHint: "preview" },
     });
     const partial = cards.filter({ hasText: "partial.pdf" });
     await partial.getByRole("button", { name: "预览", exact: true }).click();

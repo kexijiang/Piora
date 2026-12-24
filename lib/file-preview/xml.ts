@@ -63,12 +63,15 @@ function isNameChar(code: number): boolean {
   );
 }
 
-export function parseXml(source: string): XmlNode | null {
+export class XmlLimitError extends Error {}
+
+export function parseXml(source: string, reportLimit = false): XmlNode | null {
   const len = source.length;
   let pos = source.charCodeAt(0) === 0xfeff ? 1 : 0;
   const root: XmlNode = { name: "#root", localName: "#root", attrs: {}, children: [], text: "" };
   const stack: XmlNode[] = [root];
   let nodeCount = 0;
+  let attributeCount = 0;
 
   while (pos < len) {
     const lt = source.indexOf("<", pos);
@@ -122,7 +125,11 @@ export function parseXml(source: string): XmlNode | null {
     const nameStart = pos;
     while (pos < len && isNameChar(source.charCodeAt(pos))) pos++;
     const name = source.slice(nameStart, pos);
-    if (!name || stack.length > MAX_XML_DEPTH || ++nodeCount > MAX_XML_NODES) return null;
+    if (!name) return null;
+    if (stack.length > MAX_XML_DEPTH || ++nodeCount > MAX_XML_NODES) {
+      if (reportLimit) throw new XmlLimitError("XML exceeds the preview complexity limit");
+      return null;
+    }
     if (stack.length === 1 && root.children.length > 0) return null;
 
     const attrs: Record<string, string> = Object.create(null);
@@ -147,6 +154,10 @@ export function parseXml(source: string): XmlNode | null {
       while (pos < len && isNameChar(source.charCodeAt(pos))) pos++;
       const attrName = source.slice(attrStart, pos);
       if (!attrName || Object.hasOwn(attrs, attrName)) return null;
+      if (++attributeCount > 4 * MAX_XML_NODES) {
+        if (reportLimit) throw new XmlLimitError("XML exceeds the preview attribute limit");
+        return null;
+      }
       while (pos < len && isWhitespace(source.charCodeAt(pos))) pos++;
       if (source.charCodeAt(pos++) !== 61) return null; // =
       while (pos < len && isWhitespace(source.charCodeAt(pos))) pos++;
@@ -286,16 +297,13 @@ function readBoundedEntry(entry: JSZip.JSZipObject, limit: number): Promise<Buff
   });
 }
 
-export class PresentationArchive {
-  readonly warnings = new Set<string>();
-  readonly media: Record<string, string> = Object.create(null);
-  private readonly mediaIds = new Map<string, string | null>();
+export class OoxmlArchive {
   private remainingXmlBytes = MAX_TOTAL_XML_BYTES;
-  private remainingMediaBytes = MAX_TOTAL_MEDIA_BYTES;
 
-  constructor(private readonly zip: JSZip) {}
+  constructor(private readonly zip: JSZip, private readonly signal?: AbortSignal) {}
 
-  private entry(partPath: string): JSZip.JSZipObject | null {
+  protected entry(partPath: string): JSZip.JSZipObject | null {
+    this.signal?.throwIfAborted();
     const entry = this.zip.file(partPath);
     // JSZip rewrites dot segments in names. Only read entries with a canonical name.
     return entry?.unsafeOriginalName === partPath ? entry : null;
@@ -305,12 +313,13 @@ export class PresentationArchive {
     const entry = this.entry(partPath);
     if (!entry) return null;
     const buf = await readBoundedEntry(entry, Math.min(MAX_XML_BYTES, this.remainingXmlBytes));
-    if (!buf) throw new Error("Presentation XML exceeds the preview size limit");
+    this.signal?.throwIfAborted();
+    if (!buf) throw new XmlLimitError("Document XML exceeds the preview size limit");
     this.remainingXmlBytes -= buf.length;
     const encoding = buf[0] === 0xff && buf[1] === 0xfe ? "utf-16le"
       : buf[0] === 0xfe && buf[1] === 0xff ? "utf-16be" : "utf-8";
-    const root = parseXml(new TextDecoder(encoding, { fatal: true }).decode(buf));
-    if (root?.localName !== rootName) throw new Error("Invalid presentation XML part");
+    const root = parseXml(new TextDecoder(encoding, { fatal: true }).decode(buf), true);
+    if (root?.localName !== rootName) throw new Error("Invalid document XML part");
     return root;
   }
 
@@ -333,6 +342,13 @@ export class PresentationArchive {
     }
     return rels;
   }
+}
+
+export class PresentationArchive extends OoxmlArchive {
+  readonly warnings = new Set<string>();
+  readonly media: Record<string, string> = Object.create(null);
+  private readonly mediaIds = new Map<string, string | null>();
+  private remainingMediaBytes = MAX_TOTAL_MEDIA_BYTES;
 
   async readImages(rels: PartRelationships): Promise<Map<string, string>> {
     const images = new Map<string, string>();

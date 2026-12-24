@@ -26,6 +26,7 @@ export interface FileViewerProps {
 }
 
 export interface FileData {
+  access?: "workspace" | "reference";
   content: string;
   language: string;
   size: number;

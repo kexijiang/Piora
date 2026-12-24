@@ -67,7 +67,7 @@
 .replyName, .replySubtitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .replyName { font-size: var(--text-base); font-weight: 600; }
 .replySubtitle { font-size: var(--text-sm); color: var(--text-muted); }
-.replySubtitle[data-error] { color: var(--status-failed); }
+.replySubtitle[data-error] { color: var(--status-failed); white-space: normal; overflow-wrap: anywhere; }
 .replyCard .replyBack { flex: none; width: 26px; height: 28px; color: var(--text-dim); }
 .replyActions {
   display: flex;

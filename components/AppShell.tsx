@@ -1662,7 +1662,7 @@ export function AppShell() {
     }
     const modeHint = options?.modeHint ?? (shouldDefaultChatFileToPreview(reference.filePath, reference.line) ? "preview" : undefined);
     const openInBuiltIn = (preferBuiltIn = false) => handleOpenFile(reference.filePath, getFileName(reference.filePath), {
-      sourceSessionId: selectedSession?.id ?? null,
+      sourceSessionId: options?.sourceSessionId === undefined ? selectedSession?.id ?? null : options.sourceSessionId,
       ...(modeHint ? { modeHint } : {}),
       line: reference.line,
       column: reference.column,

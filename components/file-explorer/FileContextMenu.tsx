@@ -3,6 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { copyText } from "@/lib/clipboard";
+import { failureMessage, openFileWithSystemDefaultApp, revealFile } from "@/lib/file-preview/open-linked-file";
+import { fileCapabilities } from "@/lib/file-types";
+import { showPioraMessage } from "../PioraMessage";
 import { getRelativeFilePath } from "@/lib/file-paths";
 import { AliIcon } from "../AliIcon";
 import { FolderIcon, getFileIcon } from "../FileIcons";
@@ -32,6 +35,19 @@ export function FileContextMenu({
   const menuRef = useRef<HTMLDivElement>(null);
   const [openWithVisible, setOpenWithVisible] = useState(false);
   const desktopBridge = window.piDesktop;
+  const capabilities = fileCapabilities(menu.target.fullPath);
+  const runNative = async (reveal: boolean) => {
+    const result = await (reveal ? revealFile : openFileWithSystemDefaultApp)({
+      filePath: menu.target.fullPath, desktop: desktopBridge,
+    });
+    if (result.kind === "external-failed") {
+      void showPioraMessage({
+        title: t(reveal ? "files.revealInFileExplorer" : "files.openWithDefaultAppFailedTitle"),
+        message: t(failureMessage[result.reason]), tone: "error", presentation: "notice", durationMs: 8000,
+        actions: [{ id: "done", label: t("i18n.close") }],
+      });
+    }
+  };
   const left = Math.max(6, Math.min(menu.x, window.innerWidth - 250));
   const top = Math.max(6, Math.min(menu.y, window.innerHeight - 210));
   const openSubmenuLeft = left + 238 + 222 + 12 > window.innerWidth;
@@ -75,7 +91,7 @@ export function FileContextMenu({
         role="menuitem"
         className={styles.contextMenuItem}
         disabled={!desktopBridge?.revealPath}
-        onClick={() => runAndClose(() => desktopBridge?.revealPath?.(menu.target.fullPath))}
+        onClick={() => runAndClose(() => runNative(true))}
       >
         <span className={styles.contextMenuIcon}><FolderIcon size={15} /></span>
         <span className={styles.contextMenuLabel}>{t("files.revealInFileExplorer")}</span>
@@ -130,16 +146,16 @@ export function FileContextMenu({
                 }}
               >
                 <span className={styles.contextMenuIcon}><AliIcon name="file" size={15} /></span>
-                <span className={styles.contextMenuLabel}>{t("files.openInPiora")}</span>
+                <span className={styles.contextMenuLabel}>{t(capabilities.canPreview ? "files.openInPiora" : "files.fileOptions")}</span>
               </button>
               <button
                 type="button"
                 role="menuitem"
                 className={styles.contextMenuItem}
-                disabled={!desktopBridge?.openPath}
+                disabled={!capabilities.canSystemOpen || !desktopBridge?.openPath}
                 onClick={(event) => {
                   event.stopPropagation();
-                  runAndClose(() => desktopBridge?.openPath?.(menu.target.fullPath));
+                  runAndClose(() => runNative(false));
                 }}
               >
                 <span className={styles.contextMenuIcon}><AliIcon name="export" size={15} /></span>

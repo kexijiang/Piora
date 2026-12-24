@@ -2,7 +2,7 @@
 
 import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { encodeFilePathForApi, getRelativeFilePath, normalizeFilePathSlashes } from "@/lib/file-paths";
-import { getFileViewerKind, isMarkdownPath } from "@/lib/file-types";
+import { delimitedFormat, fileCapabilities, isMarkdownPath } from "@/lib/file-types";
 import type { GitFileStatus } from "@/lib/git-types";
 import { getNextTreeRenderCount, getTreeRenderWindow, TREE_INITIAL_RENDER_COUNT } from "@/lib/tree-progressive";
 import { AliIcon } from "../AliIcon";
@@ -74,9 +74,11 @@ export const TreeNode = memo(function TreeNode({
     : folderChangeKinds.length
       ? GIT_STATUS_COLORS.modified
       : undefined;
-  const openHint = !node.isDir && getFileViewerKind(node.fullPath) === "text" && !isMarkdownPath(node.fullPath)
-    ? t("files.openInEditor")
-    : t("files.openPreview");
+  const { viewer, canPreview, canSystemOpen } = fileCapabilities(node.fullPath);
+  const openHint = node.isDir ? t("files.expandInPiora")
+    : !canPreview ? t(canSystemOpen && typeof window !== "undefined" && window.piDesktop?.openPath ? "files.openWithDefaultApp" : "files.fileOptions")
+      : viewer === "text" && !isMarkdownPath(node.fullPath) && !delimitedFormat(node.fullPath)
+        ? t("files.openInEditor") : t("files.openPreview");
   const [children, setChildren] = useState<FileNode[]>(node.children ?? []);
   const [loaded, setLoaded] = useState(node.loaded ?? false);
   const [loading, setLoading] = useState(false);
