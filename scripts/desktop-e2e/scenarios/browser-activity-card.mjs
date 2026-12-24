@@ -114,18 +114,18 @@ async function prepareFixture({ paths, registerCleanup, report }) {
 }
 
 // A decoded but blank or unrelated native capture must not count as a preview.
-async function checkFrame(locator, waitUntil) {
+async function checkFrame(locator, waitUntil, minWidth = 1) {
   const frame = locator.locator('img[data-browser-preview-frame]');
   await frame.waitFor();
-  return waitUntil(() => frame.evaluateAll(([img]) => {
-    if (!img?.complete || !img.naturalWidth) return false;
+  return waitUntil(() => frame.evaluateAll(([img], width) => {
+    if (!img?.complete || img.naturalWidth < width) return false;
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('2d');
     context.drawImage(img, 0, 0, 32, 32);
     const [r, g, b] = context.getImageData(24, 1, 1, 1).data;
     return Math.abs(r - 101) < 24 && Math.abs(g - 62) < 24 && Math.abs(b - 193) < 24
       && { width: img.naturalWidth, height: img.naturalHeight };
-  }), 'decoded River Studio purple header');
+  }, minWidth), 'decoded River Studio purple header at least ' + minWidth + 'px wide');
 }
 
 let fixture;
@@ -133,7 +133,7 @@ export const browserActivityCard = {
   id: 'browser-activity-card',
   mode: 'local-model-fixture',
   scope: 'Windows Electron chat, native browser and SDK with a scripted loopback model and website',
-  coverage: ['enable browser preview in Laboratory', 'passive preview without opening the panel', 'read-only zoom and Escape', 'same-tab takeover and manual filtering',
+  coverage: ['browser preview enabled by default in Laboratory', 'passive preview without opening the panel', 'read-only zoom and Escape', 'same-tab takeover and manual filtering',
     'blocked stale click and new snapshot after return', 'one text-only summary after completion and reload'],
   limits: ['external providers and websites', 'background Playwright', 'login and approval flows', 'published installers', 'other platforms'],
   async prepare(context) { fixture = await prepareFixture(context); },
@@ -157,9 +157,8 @@ export const browserActivityCard = {
       assert.match(await card.innerText(), /浏览结束|Browsing ended|Finished browsing|Browsing complete/i);
     };
     let site;
-    await step('enable-browser-preview-in-laboratory', async () => {
-      const lab = await openBrowserPreviewLab(page, waitUntil, false);
-      await lab.togglePreview();
+    await step('verify-default-browser-preview-in-laboratory', async () => {
+      const lab = await openBrowserPreviewLab(page, waitUntil, true);
       await lab.settings.getByRole('button', { name: /^(返回 Piora|Back to Piora)$/ }).click();
       await lab.settings.waitFor({ state: 'hidden' });
     });
@@ -197,8 +196,18 @@ export const browserActivityCard = {
       await screenshot('preview-small.png');
     });
     await step('zoom-read-only-and-escape', async () => {
-      await card.locator('[data-browser-preview-expand]').click();
-      evidence.large = await checkFrame(dialog, waitUntil);
+      const thumbnail = card.locator('[data-browser-preview-expand]');
+      const smallBounds = await thumbnail.boundingBox();
+      await thumbnail.click();
+      // The initial zoom uses the decoded thumbnail until a larger capture arrives.
+      evidence.large = await checkFrame(dialog, waitUntil, evidence.small.width + 1);
+      await dialog.locator('img').evaluate(async img => {
+        await Promise.all(img.closest('button').getAnimations().map(animation => animation.finished));
+      });
+      const largeBounds = await dialog.locator('img').boundingBox();
+      assert.ok(largeBounds.width > smallBounds.width);
+      const center = await page.evaluate(() => innerWidth / 2);
+      assert.ok(Math.abs(largeBounds.x + largeBounds.width / 2 - center) < 2);
       await assertPassive();
       await screenshot('preview-large.png');
       await page.keyboard.press('Escape');

@@ -55,6 +55,9 @@ window.fetch=async (input,init)=>{
   }
   if(input.endsWith("/frame")){
     window.requests.push(init.headers["X-Preview-Size"]);
+    if(window.holdSize===init.headers["X-Preview-Size"]) await new Promise(resolve=>window.releaseFrame=()=>{
+      window.releaseFrame=window.holdSize=null;resolve();
+    });
     return new Response(await image,{headers:{"Content-Type":"image/jpeg","X-Preview-Page":"page","X-Preview-Id":"p"}});
   }
   const canShow=phase==="active" || phase==="idle";
@@ -73,6 +76,7 @@ for(const [id,action] of [["a","open"],["b","scroll"]]){
     {role:"toolResult",toolName:"browser",toolCallId:id,details:{browserPreview:{v:1,action}},content:[{type:"text",text:"PRIVATE_RESULT"}]});
 }
 const ids=messages.map((_,i)=>String(i));
+const firstStep=messages.slice(0,3),firstIds=ids.slice(0,3);
 function Fixture(){
   useGlobalKeyboardShortcuts();
   const [options,setOptions]=useState({phase:"active",allowed:true,visible:true,running:true,backend:"desktop",flow:false});
@@ -87,7 +91,7 @@ function Fixture(){
       <TurnFlow enabled open={options.flow} onChange={flow=>window.show({flow})} messages={messages} entryIds={ids}
         active={options.running} sessionId="fixture" phase="running">
         <div id="scroll" ref={scroll} style={{height:"100%",overflow:"auto"}}>
-          <ChatHistory messages={messages} sessionId="fixture" entryIds={ids} visible={options.visible} busy={options.running}
+          <ChatHistory messages={options.firstOnly?firstStep:messages} sessionId="fixture" entryIds={options.firstOnly?firstIds:ids} visible={options.visible} busy={options.running}
             streaming={false} lastUserMsgRef={user} pendingScrollToUserRef={pending} scrollContainer={scroll} handleRef={history}/>
           <div style={{height:options.space?1800:0}}/>
         </div>
@@ -115,11 +119,12 @@ createRoot(document.getElementById("root")).render(<Fixture/>);`);
   const browser = await chromium.launch({ channel: process.platform === "win32" ? "msedge" : "chromium", headless: true });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1120, height: 760 }, locale: "zh-CN" });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   page.setDefaultTimeout(8000);
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   const settings = { planGoalEnabled: false, intelligentUiEnabled: false, turnFlowEnabled: true,
-    designToHarmonyEnabled: false, browserPreviewEnabled: false };
+    designToHarmonyEnabled: false, browserPreviewEnabled: true };
   await page.route("http://preview.test/**", async route => {
     const url = new URL(route.request().url());
     if (url.pathname === "/api/settings/laboratory") {
@@ -161,26 +166,75 @@ createRoot(document.getElementById("root")).render(<Fixture/>);`);
   };
   await page.locator(".tool-call-card").first().waitFor();
   await page.waitForFunction(() => window.laboratory.ready);
+  assert.equal(await page.evaluate(() => window.laboratory.browserPreviewEnabled), true);
+  await image.waitFor();
+  assert.equal(await card.count(), 1, "a fresh profile shows the preview without a toggle");
+  await setPreview(false);
+  await idle();
+  assert.equal(await card.count(), 0, "turning the feature off hides the preview");
+  assert.equal(await page.evaluate(() => window.maxConsumers), 1);
+  await page.reload();
+  await page.waitForFunction(() => window.laboratory?.ready);
   assert.equal(await page.evaluate(() => window.laboratory.browserPreviewEnabled), false);
   await idle();
   assert.equal(await page.evaluate(() => window.requests.length), 0);
-  assert.equal(await card.count(), 0, "the laboratory feature is off by default");
+  assert.equal(await card.count(), 0, "a saved opt-out survives reload");
   await show({ allowed: false });
   await page.waitForFunction(() => !window.options.allowed);
   await setPreview(true);
   await idle();
   assert.equal(await card.count(), 0, "no preview from tool name alone");
-  await show({ allowed: true });
+  await show({ allowed: true, firstOnly: true });
   await image.waitFor();
   assert.equal(await card.count(), 1);
   assert.match(await card.innerText(), /正在滚动页面/);
   assert.doesNotMatch(await card.innerText(), /PRIVATE/);
   assert.equal(await page.evaluate(() => window.requests.at(-1)), "card");
   const expand = page.locator("[data-browser-preview-expand]");
+  const tools = page.locator(".tool-call-card");
+  assert.equal(await tools.count(), 1);
+  const origin = await expand.boundingBox();
+  await page.evaluate(() => {
+    window.holdSize = "expanded";
+    document.querySelector("[data-browser-preview-expand]").addEventListener("click", event => {
+      window.clickedFrame = event.currentTarget.querySelector("img");
+    }, {once:true});
+    // Sample the actual compositor animation at fixed progress, independent of
+    // CI frame rate. Keep it running normally after taking the measurements.
+    window.zooms = [];
+    const seen = new WeakSet();
+    new MutationObserver(() => {
+      const screen = document.querySelector("[data-browser-preview-dialog] img")?.closest("button");
+      for (const animation of screen?.getAnimations() ?? []) {
+        if (seen.has(animation)) continue;
+        seen.add(animation);
+        const previous = animation.currentTime;
+        window.zooms.push([0, .5, 1].map(progress => {
+          animation.currentTime = animation.effect.getTiming().duration * progress;
+          return screen.getBoundingClientRect().toJSON();
+        }));
+        animation.currentTime = previous;
+      }
+    }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-closing"] });
+  });
   await expand.click();
   await dialog.locator("img").waitFor();
   assert.equal(await image.count(), 1);
-  await page.waitForFunction(() => window.requests.at(-1) === "expanded");
+  await page.waitForFunction(() => !!window.releaseFrame);
+  const [small, middle, large] = await page.evaluate(() => window.zooms[0]);
+  assert.ok(Math.abs(small.y - origin.y) < 1 && Math.abs(small.height - origin.height) < 1);
+  assert.ok(Math.abs(small.x + small.width / 2 - origin.x - origin.width / 2) < 1);
+  assert.ok(small.width < middle.width && middle.width < large.width);
+  assert.ok(Math.abs(large.x + large.width / 2 - 560) < 1);
+  assert.ok(await image.evaluate(img => img === window.clickedFrame && img.naturalWidth > 0 && window.liveUrls.has(img.src)),
+    "keep the decoded thumbnail until the large frame arrives");
+  await page.evaluate(() => window.releaseFrame());
+  await show({ firstOnly: false });
+  await tools.nth(1).waitFor();
+  const moved = await expand.boundingBox();
+  const latest = await tools.last().boundingBox();
+  assert.ok(moved.y > origin.y && (await card.boundingBox()).y >= latest.y + latest.height);
+  assert.equal(await dialog.count(), 1, "moving the preview does not close it");
   await show({ phase: "starting" });
   await image.waitFor({state:"detached"});
   assert.equal(await dialog.count(), 1);
@@ -188,6 +242,9 @@ createRoot(document.getElementById("root")).render(<Fixture/>);`);
   await dialog.locator("img").waitFor();
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "detached" });
+  const [full, shrinking, returned] = await page.evaluate(() => window.zooms[1]);
+  assert.ok(full.width > shrinking.width && shrinking.width > returned.width);
+  assert.ok(Math.abs(returned.y - moved.y) < 1, "return to the new location of the thumbnail");
   assert.equal(await page.evaluate(() => window.aborts), 0);
   assert.equal(await expand.evaluate(node => node === document.activeElement), true);
   await page.locator("[data-browser-preview-toggle]").click();
@@ -257,13 +314,25 @@ createRoot(document.getElementById("root")).render(<Fixture/>);`);
   await image.waitFor();
   assert.equal(await card.locator("[data-browser-preview-take]").count(), 0);
   assert.ok(await card.evaluate(el => el.getBoundingClientRect().right <= innerWidth));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expand.click();
+  await dialog.locator("img").waitFor();
+  assert.ok(await dialog.evaluate(el => el.getBoundingClientRect().right <= innerWidth && !el.getAnimations({subtree:true}).length));
+  await dialog.getByRole("button", { name: "缩小浏览器预览" }).click();
+  await dialog.waitFor({state:"detached"});
+  await expand.click();
+  await show({ phase: "private" });
+  await dialog.waitFor({state:"detached"});
+  await idle();
+  await show({ phase: "active" });
+  await image.waitFor();
   await show({ running: false });
   await page.locator('[data-browser-preview="history"]').waitFor();
   await idle();
   assert.equal(await image.count(), 0);
   await page.locator("[data-browser-preview-steps]").click();
-  await page.locator(".tool-call-card").last().waitFor();
-  assert.equal(await page.locator(".tool-call-card").count(), 2);
+  await tools.nth(1).waitFor();
+  assert.equal(await tools.count(), 2);
   assert.equal(await page.evaluate(() => window.maxConsumers), 1);
   assert.deepEqual(errors, []);
 });

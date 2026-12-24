@@ -142,7 +142,7 @@ export function prepareCompactChatHistoryRows(
       unresolved ||= i !== streamingIndex && hasAssistantNotice(message);
       const content = Array.isArray(message.content) ? message.content : [];
       const progressText = compact && (i !== lastAssistant || content.some(block => block.type === "toolCall"));
-      const segments: Array<{ offset: number; process: boolean; activity?: ToolActivityKind; blocks: AssistantContentBlock[] }> = [];
+      const segments: Array<{ offset: number; process: boolean; activity?: ToolActivityKind | "browser"; blocks: AssistantContentBlock[] }> = [];
       for (const [b, original] of content.entries()) {
         if (original.type === "toolCall") seenCalls.add(original.toolCallId);
         if (Boolean(isEmptyThinkingBlock(original, { isStreaming: i === streamingIndex }))) continue;
@@ -154,7 +154,10 @@ export function prepareCompactChatHistoryRows(
           || block.toolName === "piora_request_user_input"
         );
         const process = block.type === "thinking" || (block.type === "toolCall" && !standaloneTool) || (progressText && block.type === "text");
-        const activity = block.type === "toolCall" ? toolActivityKind(block.toolName) : undefined;
+        // Browser steps need their own row boundary even beside other tools
+        // that share the generic "other" activity kind.
+        const activity = block.type !== "toolCall" ? undefined
+          : block.toolName === "browser" && block.input?.action !== "wait_for_user" ? "browser" : toolActivityKind(block.toolName);
         const previous = segments.at(-1);
         if (previous?.process === process && previous.activity === activity) previous.blocks.push(block);
         else segments.push({ offset: b, process, activity, blocks: [block] });
@@ -177,16 +180,18 @@ export function prepareCompactChatHistoryRows(
       if (!segments.length && hasAssistantNotice(message)) turnRows.push({ key: rowKey, index: i, message });
       for (const [s, segment] of segments.entries()) {
         const last = s === segments.length - 1;
-        if (segment.activity && i !== streamingIndex) {
+        if (segment.activity === "browser" && i !== streamingIndex) {
           for (const block of segment.blocks) {
-            if (block.type !== "toolCall" || block.toolName !== "browser" || !block.toolCallId || block.input?.action === "wait_for_user") continue;
+            if (block.type !== "toolCall" || !block.toolCallId) continue;
             const result = results.get(block.toolCallId);
             const recorded = recordedBrowserStep(result);
             const pending = !result || result.isStreaming === true;
-            if (!browser && (recorded || (pending && browserLive))) {
-              browserAnchor = turnRows.length;
+            if (recorded || (pending && browserLive)) {
+              // Follow the latest browser segment, but keep the first call for
+              // runtime membership and "View steps" throughout the turn.
+              browserAnchor = turnRows.length + 1;
               browserIndex = i;
-              browser = { toolCallId: block.toolCallId, active: browserLive, steps: 0, failed: false, incomplete: false,
+              browser ??= { toolCallId: block.toolCallId, active: browserLive, steps: 0, failed: false, incomplete: false,
                 groupKey: key, firstStepKey: `${rowKey}:${segment.offset}` };
             }
             if (browser) {
