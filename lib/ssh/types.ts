@@ -12,8 +12,11 @@ export interface SSHConnectionOptions {
   rows?: number;
 }
 
+export type SSHNotice = "interrupted" | "shellReset" | "connectionLost" | "shellUnavailable";
+
 export interface SSHSessionSnapshot {
   id: string;
+  connectionId?: string;
   hostId?: string;
   hostName?: string;
   ownerSessionId?: string;
@@ -23,6 +26,8 @@ export interface SSHSessionSnapshot {
   cwd: string;
   connected: boolean;
   busy: boolean;
+  transfers?: number;
+  notice?: SSHNotice;
   output: string;
   mode: "independent" | "agent-controlled";
   hostFingerprint?: string;
@@ -33,7 +38,8 @@ export type SSHSessionSummary = Omit<SSHSessionSnapshot, "output">;
 export type SSHSessionEvent =
   | { type: "snapshot"; snapshot: SSHSessionSnapshot }
   | { type: "output"; data: string }
-  | { type: "status"; connected: boolean; error?: string }
+  | { type: "status"; connected: boolean; error?: string; notice?: SSHNotice }
+  | { type: "transfers"; transfers: number }
   | { type: "busy"; busy: boolean }
   | { type: "clear" }
   | { type: "cwd"; cwd: string };

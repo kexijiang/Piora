@@ -9,7 +9,7 @@ import { AliIcon } from "../AliIcon";
 import styles from "./SSHPanel.module.css";
 
 export function SSHConnectionDialog({ onConnected, agentSessionId }: { onConnected: (snapshot: SSHSessionSnapshot) => void; agentSessionId?: string | null }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const id = useId();
   const [host, setHost] = useState("");
   const [port, setPort] = useState("22");
@@ -29,6 +29,10 @@ export function SSHConnectionDialog({ onConnected, agentSessionId }: { onConnect
   const active = useRef<AbortController | null>(null);
   const form = useRef<HTMLFormElement>(null);
   const keyFile = useRef<HTMLInputElement>(null);
+  const editing = saved.find(item => item.id === editingId);
+  const credential = authType === "password" ? password : privateKey.trim();
+  const needsCredential = editing && (editing.authType !== authType || (authType === "privateKey" && passphrase));
+  const endpointChanged = editing && (editing.host !== host.trim() || editing.port !== Number(port) || editing.username !== username.trim());
   const settingsError = (error: unknown) => error instanceof SSHRequestError ? error.message : sshErrorText(error, t);
   useEffect(() => () => active.current?.abort(), []);
   useEffect(() => {
@@ -64,28 +68,30 @@ export function SSHConnectionDialog({ onConnected, agentSessionId }: { onConnect
 
   const saveHost = async () => {
     if (busy || !form.current?.reportValidity()) return;
-    if (!hostName.trim() || (!editingId && !(authType === "password" ? password : privateKey))) { setResult({ ok: false, text: t("ssh.saveNeedsDetails") }); return; }
+    if (!hostName.trim() || ((!editingId || needsCredential) && !credential)) { setResult({ ok: false, text: t("ssh.saveNeedsDetails") }); return; }
     setBusy("save"); setResult(null);
     const auth = authType === "password" ? { type: "password" as const, password } : { type: "privateKey" as const, privateKey, ...(passphrase ? { passphrase } : {}) };
     try {
-      const payload = { name: hostName.trim(), host: host.trim(), port: Number(port), username: username.trim(), ...(!editingId || password || privateKey ? { auth } : {}) };
+      const payload = { name: hostName.trim(), host: host.trim(), port: Number(port), username: username.trim(), ...(credential ? { auth } : {}) };
       const response = await sshRequest<{ host: SSHSavedHost }>(editingId ? "/api/ssh/hosts/" + editingId : "/api/ssh/hosts", { method: editingId ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       setSaved(current => editingId ? current.map(item => item.id === editingId ? response.host : item) : [...current, response.host]);
-      setEditingId(null); setPassword(""); setPrivateKey(""); setPassphrase("");
+      setEditingId(response.host.id); setPassword(""); setPrivateKey(""); setPassphrase("");
       setResult({ ok: true, text: t("ssh.saved") });
     } catch (error) { setResult({ ok: false, text: settingsError(error) }); }
     finally { setBusy(null); }
   };
 
   const connectSaved = async (id: string, testOnly: boolean) => {
-    if (busy) return;
+    if (busy || active.current) return;
+    const controller = new AbortController(); active.current = controller;
     setBusy(testOnly ? "test" : "connect"); setResult(null);
     try {
-      const data = await sshRequest<{ snapshot: SSHSessionSnapshot }>("/api/ssh/sessions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hostId: id, testOnly, agentSessionId }) });
+      const data = await sshRequest<{ snapshot: SSHSessionSnapshot }>("/api/ssh/sessions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hostId: id, testOnly, agentSessionId }), signal: controller.signal });
+      if (controller.signal.aborted) return;
       if (testOnly) setResult({ ok: true, text: t("ssh.testSuccess") });
       else onConnected(data.snapshot);
-    } catch (error) { setResult({ ok: false, text: sshErrorText(error, t) }); }
-    finally { setBusy(null); }
+    } catch (error) { if (!controller.signal.aborted) setResult({ ok: false, text: sshErrorText(error, t) }); }
+    finally { if (active.current === controller) { active.current = null; setBusy(null); } }
   };
 
   const deleteHost = async (id: string) => {
@@ -100,8 +106,16 @@ export function SSHConnectionDialog({ onConnected, agentSessionId }: { onConnect
   };
 
   const submit = async (testOnly: boolean) => {
-    if (active.current || !form.current?.reportValidity()) return;
-    if (editingId && !(password || privateKey)) { await connectSaved(editingId, testOnly); return; }
+    if (busy || active.current || !form.current?.reportValidity()) return;
+    if (editingId && !credential) {
+      // A saved ID resolves to the persisted endpoint, never the current draft.
+      if (needsCredential) setResult({ ok: false, text: t("ssh.saveNeedsDetails") });
+      else if (endpointChanged) setResult({ ok: false, text: locale === "en"
+        ? "Save the new connection details first, or enter credentials to test or connect without saving."
+        : "连接信息已更改。请先保存修改，或输入凭据后直接测试或连接。" });
+      else await connectSaved(editingId, testOnly);
+      return;
+    }
     const controller = new AbortController(); active.current = controller;
     setBusy(testOnly ? "test" : "connect"); setResult(null);
     const value: SSHConnectionOptions = { host: host.trim(), port: Number(port), username: username.trim(), auth: authType === "password" ? { type: "password", password } : { type: "privateKey", privateKey, ...(passphrase ? { passphrase } : {}) } };

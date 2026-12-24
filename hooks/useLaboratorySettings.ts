@@ -14,7 +14,7 @@ const BACKGROUND_FRESHNESS_MS = 60_000;
 const BACKGROUND_POLL_MS = 5_000;
 const initial: LaboratoryState = {
   planGoalEnabled: false, intelligentUiEnabled: false, turnFlowEnabled: false, designToHarmonyEnabled: false,
-  browserPreviewEnabled: false, loading: true, ready: false, saving: false, error: null,
+  browserPreviewEnabled: false, sshWorkbenchEnabled: false, loading: true, ready: false, saving: false, error: null,
 };
 let state = initial;
 let revision = 0;
@@ -35,6 +35,7 @@ async function readPreferences(response: Response, expected?: { key: keyof Labor
     intelligentUiEnabled: data.intelligentUiEnabled === true,
     turnFlowEnabled: data.turnFlowEnabled === true,
     browserPreviewEnabled: data.browserPreviewEnabled === true,
+    sshWorkbenchEnabled: data.sshWorkbenchEnabled === true,
     designToHarmonyEnabled: data.designToHarmonyEnabled === true,
   };
 }
@@ -85,6 +86,7 @@ const setPlanGoalEnabled = (enabled: boolean) => setPreference("planGoalEnabled"
 const setIntelligentUiEnabled = (enabled: boolean) => setPreference("intelligentUiEnabled", enabled);
 const setTurnFlowEnabled = (enabled: boolean) => setPreference("turnFlowEnabled", enabled);
 const setBrowserPreviewEnabled = (enabled: boolean) => setPreference("browserPreviewEnabled", enabled);
+const setSSHWorkbenchEnabled = (enabled: boolean) => setPreference("sshWorkbenchEnabled", enabled);
 const setDesignToHarmonyEnabled = (enabled: boolean) => setPreference("designToHarmonyEnabled", enabled);
 
 function subscribe(listener: () => void) {
@@ -118,5 +120,5 @@ function subscribe(listener: () => void) {
 
 export function useLaboratorySettings() {
   const current = useSyncExternalStore(subscribe, () => state, () => initial);
-  return { ...current, refresh: forceRefresh, setPlanGoalEnabled, setIntelligentUiEnabled, setTurnFlowEnabled, setDesignToHarmonyEnabled, setBrowserPreviewEnabled };
+  return { ...current, refresh: forceRefresh, setPlanGoalEnabled, setIntelligentUiEnabled, setTurnFlowEnabled, setDesignToHarmonyEnabled, setBrowserPreviewEnabled, setSSHWorkbenchEnabled };
 }
