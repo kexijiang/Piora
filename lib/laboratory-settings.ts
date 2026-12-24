@@ -13,7 +13,7 @@ export interface LaboratorySettings {
 }
 const defaults: LaboratorySettings = {
   planGoalEnabled: true, intelligentUiEnabled: false, turnFlowEnabled: true,
-  browserPreviewEnabled: false, sshWorkbenchEnabled: false, designToHarmonyEnabled: false,
+  browserPreviewEnabled: true, sshWorkbenchEnabled: false, designToHarmonyEnabled: false,
 };
 export function getLaboratorySettingsPath(): string { return join(getAgentDir(), "piora", "laboratory.json"); }
 

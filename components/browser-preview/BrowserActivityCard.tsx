@@ -1,18 +1,14 @@
 "use client";
 
-/* The preview is an ephemeral object URL, never a Next Image cache entry. */
-/* eslint-disable @next/next/no-img-element */
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { useBrowserPreview } from "@/hooks/useBrowserPreview";
-import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { useI18n } from "@/hooks/useI18n";
 import { useLaboratorySettings } from "@/hooks/useLaboratorySettings";
-import type { BrowserPreviewState } from "@/lib/browser/preview-contract";
 import type { BrowserPreviewRow } from "@/lib/compact-chat-history";
 import { browserAction } from "@/lib/tool-summary";
 import { AliIcon } from "../AliIcon";
 import { useVirtualRowToggle } from "../VirtualRowState";
+import { PreviewDialog, PreviewFrame, type PreviewOrigin } from "./PreviewDialog";
 import css from "./BrowserActivityCard.module.css";
 
 type Scope = { surface: "chat" | "flow" | "history" | null; enabled: boolean; stop: () => void };
@@ -65,7 +61,7 @@ function LivePreview({ sessionId, toolCallId, currentOnly = false, stop }: {
   const [inView, setInView] = useState(false);
   const [folded, setFolded] = useVirtualRowToggle("browser-preview-folded");
   const [hadFrame, setHadFrame] = useVirtualRowToggle("browser-preview-measured");
-  const [dialog, setDialog] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<PreviewOrigin | null>(null);
   useEffect(() => {
     const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting));
     observer.observe(slot.current!);
@@ -73,10 +69,10 @@ function LivePreview({ sessionId, toolCallId, currentOnly = false, stop }: {
   }, []);
   const preview = useBrowserPreview({ sessionId, toolCallId, currentOnly, visible: true, busy: true,
     size: folded ? null : dialog ? "expanded" : inView ? "card" : null });
-  const { activity, enabled, frameUrl, pending, error, takeOver, returnControl, reopen, retry } = preview;
+  const { activity, enabled, frameImage, pending, error, takeOver, returnControl, reopen, retry } = preview;
   const bound = activity && activity.phase !== "private" && (!currentOnly || toolCallId === activity.toolCallId) ? activity : null;
   const ready = bound && enabled && !bound.showing && bound.canPreview;
-  const enlarged = !!(bound && enabled && dialog === bound.previewId && (ready || bound.phase === "starting"));
+  const enlarged = !!(bound && enabled && dialog?.id === bound.previewId && (ready || bound.phase === "starting"));
   if (dialog && !enlarged) setDialog(null);
   const age = usePreviewAge(bound?.previewId);
   // A one-pixel placeholder keeps virtual measurements valid before the
@@ -87,9 +83,8 @@ function LivePreview({ sessionId, toolCallId, currentOnly = false, stop }: {
   const canTake = enabled && bound.canTakeOver && !human;
   const title = human ? t("browserPreview.controlled") : bound.action === "failed" ? t("browserPreview.failed")
     : phase === "active" || (phase === "starting" && bound.action) ? t(`browserPreview.${browserAction(bound.action)}`) : t(`browserPreview.${phase}`);
-  const frame = ready && !folded && (inView || enlarged) ? frameUrl : null;
-  // Retain the measured area, not its pixels, while offscreen or switching
-  // frame sizes. Escape restores focus to the very same button.
+  const frame = ready && !folded && (inView || enlarged) ? frameImage : null;
+  // Keep the thumbnail's geometry and focus target while its image is enlarged.
   const showImage = !folded && enabled && (ready || phase === "starting") &&
     (enlarged || (age > 0 && (frame || (hadFrame && !error))));
   const subtitle = showing ? t("browserPreview.showing")
@@ -109,8 +104,8 @@ function LivePreview({ sessionId, toolCallId, currentOnly = false, stop }: {
             {bound.backend === "playwright" && phase !== "starting" && enabled && <span>{t("browserPreview.background")}</span>}
           </div>
         </div>
-        <div className={css.controls}>
-          {canTake && !enlarged && <button type="button" data-browser-preview-take className={css.action} disabled={pending} onClick={take}>{t("browserPreview.take")}</button>}
+        <div className={css.controls} inert={enlarged}>
+          {canTake && <button type="button" data-browser-preview-take={enlarged ? undefined : true} className={css.action} disabled={pending} onClick={take}>{t("browserPreview.take")}</button>}
           {human && !showing && <button type="button" data-browser-preview-reopen disabled={pending} onClick={reopen}>{t("browserPreview.reopen")}</button>}
           {human && <button type="button" data-browser-preview-return className={css.action} disabled={pending} onClick={returnControl}>{t("browserPreview.return")}</button>}
           {ready && <button type="button" data-browser-preview-toggle aria-expanded={!folded}
@@ -120,9 +115,12 @@ function LivePreview({ sessionId, toolCallId, currentOnly = false, stop }: {
         </div>
       </div>
       {showImage && <button type="button" className={css.thumbnail} data-browser-preview-expand
-        aria-label={t("browserPreview.expand")} aria-haspopup="dialog" onClick={() => setDialog(bound.previewId)}>
-        {enlarged ? t("browserPreview.enlarged") : !frame ? t("browserPreview.loading") : <>
-          <img data-browser-preview-frame src={frame} draggable={false} alt="" onLoad={hadFrame ? undefined : () => setHadFrame(true)} />
+        aria-label={t("browserPreview.expand")} aria-haspopup="dialog" aria-expanded={enlarged}
+        onClick={event => {
+          if (frame) setDialog({ id: bound.previewId, button: event.currentTarget, aspect: frame.naturalWidth / frame.naturalHeight });
+        }}>
+        {enlarged ? null : !frame ? t("browserPreview.loading") : <>
+          <PreviewFrame image={frame} onShown={hadFrame ? undefined : setHadFrame} />
           <span className={css.expand}><AliIcon name="expand" size={16} /></span>
         </>}
       </button>}
@@ -131,7 +129,7 @@ function LivePreview({ sessionId, toolCallId, currentOnly = false, stop }: {
       </div> : (ready || (enabled && phase === "starting")) && !folded && !frame && age === 2 && inView && !enlarged &&
         <div className={css.notice} role="status">{t("browserPreview.slow")}</div>}
     </section>
-    {enlarged && <PreviewDialog activity={bound} frame={frame} onClose={() => setDialog(null)}
+    {enlarged && dialog && <PreviewDialog origin={dialog} host={bound.host} frame={frame} onClose={() => setDialog(null)}
       issue={issue} onStop={stop} onTake={canTake && !pending ? take : undefined} />}
   </div>;
 }
@@ -145,34 +143,4 @@ function usePreviewAge(id?: string) {
     return () => { clearTimeout(settle); clearTimeout(slow); };
   }, [id]);
   return age.id === id ? age.level : 0;
-}
-
-function PreviewDialog({ activity, frame, onClose, onTake, onStop, issue }: {
-  activity: BrowserPreviewState; frame: string | null; onClose: () => void; onTake?: () => void; onStop: () => void; issue: string | null;
-}) {
-  const { t } = useI18n();
-  const modal = useRef<HTMLDivElement>(null);
-  const close = useRef<HTMLButtonElement>(null);
-  useFocusTrap(modal, true, { initialFocus: close, onEscape: onClose });
-  return createPortal(<div className={css.backdrop} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
-    <div ref={modal} className={css.dialog} data-browser-preview-dialog role="dialog" aria-modal="true" aria-label={t("browserPreview.dialog")}>
-      <div className={css.header}>
-        <AliIcon name="eye" size={18} />
-        <div className={css.text}><strong>{t("browserPreview.dialog")}</strong>
-          {activity.host && <bdi className={css.meta} dir="ltr">{activity.host}</bdi>}
-        </div>
-        <div className={css.controls}>
-          {onTake && <button type="button" className={css.action} data-browser-preview-take onClick={onTake}>{t("browserPreview.take")}</button>}
-          <button type="button" className={css.stop} onClick={() => { onClose(); onStop(); }} aria-label={t("chat.stopAgent")}>
-            <AliIcon name="stop" size={16} />{t("chat.stop")}
-          </button>
-          <button ref={close} type="button" onClick={onClose} aria-label={t("chat.close")}><AliIcon name="close" size={19} /></button>
-        </div>
-      </div>
-      <div className={css.screen}>
-        {frame ? <img data-browser-preview-frame src={frame} draggable={false} alt={t("browserPreview.dialog")} />
-          : <span role="status">{issue || t("browserPreview.loading")}</span>}
-      </div>
-    </div>
-  </div>, document.body);
 }

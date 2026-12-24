@@ -1,14 +1,13 @@
 .slot { min-height: 1px; display: flow-root; }
 .card, .summary, .dialog {
   box-sizing: border-box;
-  background: var(--bg-panel);
-  color: var(--text);
   line-height: 1.45;
   font-size: var(--text-sm);
-  border-radius: 12px;
-  border: 1px solid var(--border);
 }
 .card, .summary {
+  color: var(--text);
+  border-radius: 12px;
+  border: 1px solid var(--border);
   width: min(100%, 440px);
   margin-block: 8px;
   padding: 3px 8px;
@@ -86,6 +85,7 @@
   user-select: none;
 }
 .thumbnail img { position: absolute; inset: 0; }
+.thumbnail[aria-expanded="true"] { background: transparent; }
 .expand {
   position: absolute;
   right: 7px;
@@ -106,35 +106,49 @@
   inset: 0;
   z-index: 1090;
   display: flex;
-  justify-content: flex-end;
-  padding: 16px;
-  background: rgb(0 0 0 / .36);
+  align-items: center;
+  justify-content: center;
+  padding: clamp(8px, 2vw, 24px);
+  background: rgb(9 12 18 / .82);
   overscroll-behavior: contain;
 }
 .dialog {
   display: flex;
   flex-direction: column;
-  width: min(100%, 80vw, 1440px);
-  padding: 8px 12px 12px;
-  background: var(--bg);
-  box-shadow: var(--shadow-popover, 0 16px 48px rgb(0 0 0 / .2));
+  max-height: 100%;
+  color: white;
 }
-.dialog .header { margin-bottom: 6px; }
+.dialog .header { margin-bottom: 10px; }
+.dialog .meta, .dialog .meta bdi { color: rgb(255 255 255 / .78); }
+.dialog .controls button { color: white; }
+.dialog .controls .action { background: rgb(255 255 255 / .12); border-color: rgb(255 255 255 / .24); }
+.dialog .controls .stop { color: #ffb6b6; }
+.dialog .controls button:hover { background: rgb(255 255 255 / .2); }
 .screen {
-  flex: 1;
+  width: 100%;
   min-height: 0;
+  padding: 0;
+  border: 0;
   position: relative;
   display: grid;
   place-items: center;
   overflow: hidden;
-  border-radius: 8px;
-  color: var(--text-muted);
-  background: var(--surface-muted, var(--bg-panel));
+  border-radius: 12px;
+  color: inherit;
+  background: rgb(0 0 0 / .25);
+  box-shadow: 0 12px 44px rgb(0 0 0 / .24);
+  cursor: zoom-out;
 }
 .screen img { position: absolute; inset: 0; }
-@media (max-width: 720px) {
-  .backdrop { padding: 6px; }
-  .dialog { width: 100%; padding: 6px; }
+@media (prefers-reduced-motion: no-preference) {
+  .backdrop { transition: background-color 220ms ease; }
+  .dialog .header { transition: opacity 150ms ease 90ms; }
+  @starting-style {
+    .backdrop { background-color: transparent; }
+    .dialog .header { opacity: 0; }
+  }
+  .backdrop[data-closing] { background-color: transparent; }
+  .backdrop[data-closing] .header { opacity: 0; transition-delay: 0ms; }
 }
 @media (pointer: coarse), (max-width: 480px) {
   .controls button, .summary button, .notice button { min-width: 44px; min-height: 44px; }
