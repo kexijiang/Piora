@@ -556,6 +556,13 @@ export async function GET(
       stat = fs.statSync(filePath);
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
+      // Check a local drive only after authorization. An absent mount must
+      // not trigger recovery to an unrelated file on another volume.
+      if (code === "ENODEV" || code === "ENXIO" ||
+        (process.platform === "win32" && /^[a-z]:[\\/]/i.test(filePath) && (code === "ENOENT" || code === "UNKNOWN") &&
+          !fs.existsSync(path.win32.parse(filePath).root))) {
+        return NextResponse.json({ error: "Drive unavailable", code: "FILE_DRIVE_UNAVAILABLE" }, { status: 503 });
+      }
       if (code === "ENOENT" || code === "ENOTDIR") return NextResponse.json({ error: "File not found", code: "FILE_NOT_FOUND" }, { status: 404 });
       if (code === "EACCES" || code === "EPERM") return NextResponse.json({ error: "File access denied", code: "FILE_ACCESS_DENIED" }, { status: 403 });
       return NextResponse.json({ error: "Unable to inspect file", code: "FILE_STAT_FAILED" }, { status: 500 });

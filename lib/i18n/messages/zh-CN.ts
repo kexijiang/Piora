@@ -2640,6 +2640,8 @@ export const zhCNLocale: LocalePlugin = {
     "fileReference.readFailed": "文件读取失败：{error}",
     "fileReference.outsideWorkspace": "文件不在允许访问的工作区内。请选择文件所在的项目，或将文件移入工作区。",
     "fileReference.osDenied": "系统拒绝访问，请检查文件和所在文件夹的权限。",
+    "fileReference.driveUnavailable": "文件所在的磁盘不可用，请连接或挂载磁盘后重试。",
+    "fileReference.incomplete": "未能确认文件位置，请提供完整路径。",
     "files.referenceOnly": "当前会话仅可读取此文件。若要用系统应用打开或在文件夹中显示，请将文件移入工作区。",
     "files.fileOptions": "文件选项",
     "files.unsupportedPreview": "暂不支持预览此格式，请使用上方可用的文件操作。",

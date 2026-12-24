@@ -60,12 +60,15 @@ export function looksLikeFileReference(value: string): boolean {
   return Boolean(reference.line || /[\\/]/.test(reference.path) || bareSourceFile.test(reference.path) || isDeliverableFilePath(reference.path));
 }
 
-type Node = { type: string; value?: string; url?: string; title?: string; lang?: string | null; children?: Node[] };
+type Node = { type: string; value?: string; url?: string; title?: string; lang?: string | null; children?: Node[]; data?: { hProperties: Record<string, string> } };
 // Windows absolute paths can contain spaces. Keep a parenthesized filename
 // suffix such as " (2)" but leave punctuation around a whole reference out.
 // A dot followed by another filename segment is not sentence punctuation.
 const token = /(?:[a-z]:[\\/][^\r\n<>\[\]{}()"'`，。！？；：、“”‘’（）【】《》「」]+?|[^\s<>\[\]{}()"'`，。！？；：、“”‘’（）【】《》「」,;]+?)(?:\([^()\r\n]+\)|（[^（）\r\n]+）)?\.(?:[a-z][\w+-]{0,12}|7z)(?::[1-9]\d*(?::[1-9]\d*)?|#L[1-9]\d*(?:C[1-9]\d*)?)?(?!\.[\w+-])(?=$|[\s<>\[\]{}()"'`，。！？；：、“”‘’（）【】《》「」,.!;])/gi;
-const link = (value: string, child: Node): Node => ({ type: "link", url: FILE_REFERENCE_HREF + encodeURIComponent(value), title: value, children: [child] });
+const link = (value: string, child: Node): Node => ({
+  type: "link", url: FILE_REFERENCE_HREF + encodeURIComponent(value), title: value, children: [child],
+  data: { hProperties: { dataPioraMention: "true" } },
+});
 
 /** Link prose and inline-code references, preserving code examples and existing links. */
 export function remarkFileReferences() {

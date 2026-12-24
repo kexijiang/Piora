@@ -10,6 +10,7 @@ export type OpenLinkedFileFailureReason =
   | "denied"
   | "outside-workspace"
   | "os-denied"
+  | "drive-unavailable"
   | "reveal-failed"
   | "missing"
   | "executable"
@@ -43,6 +44,7 @@ export const failureMessage = {
   denied: "fileReference.denied",
   "outside-workspace": "fileReference.outsideWorkspace",
   "os-denied": "fileReference.osDenied",
+  "drive-unavailable": "fileReference.driveUnavailable",
   missing: "fileReference.missing",
   executable: "files.executableRevealOnly",
   "desktop-only": "files.desktopOpenOnly",
@@ -54,6 +56,7 @@ export const failureMessage = {
 export function fileFailure(status: number, code?: unknown) {
   if (code === "FILE_OUTSIDE_WORKSPACE") return "outside-workspace";
   if (code === "FILE_ACCESS_DENIED") return "os-denied";
+  if (code === "FILE_DRIVE_UNAVAILABLE") return "drive-unavailable";
   if (status === 404) return "missing";
   return status === 403 ? "denied" : "meta-error";
 }

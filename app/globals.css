@@ -4382,6 +4382,17 @@ pre, code {
   line-height: 1.5;
 }
 .reply-file-chip[data-error] { flex-wrap: wrap; color: var(--text-muted); }
+.reply-file-chip:has(.reply-file-choices) { flex-wrap: wrap; }
+.reply-file-choices { flex: 1 0 100%; max-height: 12rem; overflow: auto; }
+.reply-file-chip .reply-file-choices button {
+  display: block;
+  width: 100%;
+  height: auto;
+  padding: 4px 6px;
+  overflow-wrap: anywhere;
+  text-align: left;
+  font-size: var(--text-sm);
+}
 .reply-file-chip[data-error] a { text-decoration: underline dashed; color: inherit; }
 .reply-file-chip[data-error] [role="status"] { padding-inline: 5px; font-size: var(--text-xs); }
 .reply-file-chip a {

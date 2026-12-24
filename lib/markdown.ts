@@ -9,6 +9,7 @@ const markdownSanitizeSchema = {
   tagNames: [...(defaultSchema.tagNames || []), "mark"],
   attributes: {
     ...defaultSchema.attributes,
+    a: [...(defaultSchema.attributes?.a ?? []), ["dataPioraMention", "true"]],
     code: [["className", /^language-./, "math-inline", "math-display"]],
   },
   strip: [...(defaultSchema.strip || []), "iframe", "object", "style", "form"],
