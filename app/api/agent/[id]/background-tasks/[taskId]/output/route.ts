@@ -8,6 +8,7 @@ import {
   readTaskLogSlice,
   readTaskRecord,
   resolveReadableTaskLogPath,
+  selectRedirectedLog,
 } from "@/lib/background-tasks/store";
 import { openRegularFileNoFollow } from "@/lib/bash-output";
 
@@ -28,12 +29,17 @@ export async function GET(
   }
 
   await getBackgroundTaskManager().ensureRehydrated();
-  const record = readTaskRecord(id, taskId);
+  let record = readTaskRecord(id, taskId);
   if (!record) {
     return NextResponse.json({ error: "Background task not found" }, { status: 404, headers });
   }
 
   const query = new URL(request.url).searchParams;
+  const redirect = query.get("redirect");
+  if (redirect !== null) {
+    record = selectRedirectedLog(record, redirect);
+    if (!record) return NextResponse.json({ error: "Log file unavailable" }, { status: 404, headers });
+  }
   const download = query.get("download") === "1";
 
   try {

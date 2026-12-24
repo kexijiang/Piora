@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { normalizeTaskRecord } from "./exit-state";
 import { getRuntimeAgentDataDirectory } from "../runtime-home";
 import type {
   BackgroundTaskChangesPayload,
@@ -107,10 +108,12 @@ export function readTaskRecord(sessionId: string, taskId: string): BackgroundTas
   if (!existsSync(file)) return null;
   try {
     const parsed = JSON.parse(readFileSync(file, "utf8")) as Partial<BackgroundTaskRecord>;
-    if (!parsed || typeof parsed.id !== "string" || typeof parsed.sessionId !== "string" || typeof parsed.pid !== "number") {
+    if (!parsed || parsed.id !== taskId || parsed.sessionId !== sessionId || typeof parsed.pid !== "number") {
       return null;
     }
-    return parsed as BackgroundTaskRecord;
+    const record = parsed as BackgroundTaskRecord;
+    if (record.status !== "running") return record;
+    return normalizeTaskRecord(record, (record.exitCode != null || record.exitSignal) ? statSync(file).mtimeMs : undefined);
   } catch {
     return null;
   }

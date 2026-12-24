@@ -508,6 +508,22 @@
   font-size: var(--text-xs);
 }
 
+.redirectBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.redirectBanner button {
+  flex-shrink: 0;
+}
+
 .logFrame {
   position: relative;
   flex: 1;
