@@ -1,4 +1,8 @@
 export const sshZh = {
+  "ssh.lab": "新版 SSH 工作台",
+  "ssh.confirmOverwrite": "远程文件已存在，确认覆盖 {path}？",
+  "ssh.labDescription": "在 SSH 面板中使用多终端分屏、后台命令、远程编辑、端口映射和会话日志。关闭后恢复原面板，停止映射与日志采集，保留连接和运行中的命令。",
+  "ssh.shellReset": "已重新打开终端。请核对远端任务、当前目录和环境变量。",
   "ssh.closeTab": "关闭标签并断开连接",
   "ssh.hostTabs": "SSH 主机", "ssh.addHost": "添加主机", "ssh.savedHosts": "已保存主机", "ssh.hostName": "主机名称", "ssh.hostNamePlaceholder": "例如：生产服务器",
   "ssh.saveHost": "保存主机", "ssh.updateHost": "保存修改", "ssh.saved": "主机已保存", "ssh.editHost": "编辑", "ssh.deleteHost": "删除", "ssh.cancelEdit": "取消编辑",
@@ -30,6 +34,10 @@ export const sshZh = {
 };
 
 export const sshEn: Record<keyof typeof sshZh, string> = {
+  "ssh.lab": "SSH Workbench V2",
+  "ssh.confirmOverwrite": "Replace the existing remote file {path}?",
+  "ssh.labDescription": "Use split terminals, background commands, remote editing, port forwarding and logs in the SSH panel. Switching back stops forwarding and logging but keeps connections and commands running.",
+  "ssh.shellReset": "Shell reopened. Check remote tasks, working directory and environment variables.",
   "ssh.closeTab": "Close tab and disconnect",
   "ssh.hostTabs": "SSH hosts", "ssh.addHost": "Add host", "ssh.savedHosts": "Saved hosts", "ssh.hostName": "Host name", "ssh.hostNamePlaceholder": "e.g. Production server",
   "ssh.saveHost": "Save host", "ssh.updateHost": "Save changes", "ssh.saved": "Host saved", "ssh.editHost": "Edit", "ssh.deleteHost": "Delete", "ssh.cancelEdit": "Cancel edit",

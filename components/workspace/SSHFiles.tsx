@@ -3,14 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import type { SSHFileEntry } from "@/lib/ssh/types";
-import { sshRequest, sshErrorText } from "@/lib/ssh/client";
+import { sshRequest, sshErrorText, SSHRequestError } from "@/lib/ssh/client";
 import { AliIcon } from "../AliIcon";
 import styles from "./SSHPanel.module.css";
 
 const fileSize = (size: number) => size < 1024 ? `${size} B` : size < 1024 ** 2 ? `${(size / 1024).toFixed(1)} KB` : `${(size / 1024 ** 2).toFixed(1)} MB`;
 const parentPath = (path: string) => path.replace(/\/$/, "").split("/").slice(0, -1).join("/") || "/";
 
-export function SSHFiles({ sessionId, connected }: { sessionId: string; connected: boolean }) {
+export function SSHFiles({ sessionId, connected, scope }: { sessionId: string; connected: boolean; scope: string }) {
   const { t, locale } = useI18n();
   const [path, setPath] = useState(".");
   const [inputPath, setInputPath] = useState(".");
@@ -24,19 +24,20 @@ export function SSHFiles({ sessionId, connected }: { sessionId: string; connecte
   const retryFile = useRef<{ file: File; path: string } | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const base = `/api/ssh/sessions/${encodeURIComponent(sessionId)}/files`;
+  const query = `?scope=${encodeURIComponent(scope)}&path=`;
 
   const load = useCallback(async (next: string) => {
     browse.current?.abort();
     const abort = new AbortController(); browse.current = abort;
     setLoading(true); setError(null);
     try {
-      const result = await sshRequest<{ path: string; entries: SSHFileEntry[] }>(`${base}?path=${encodeURIComponent(next)}`, { signal: abort.signal });
+      const result = await sshRequest<{ path: string; entries: SSHFileEntry[] }>(`${base}${query}${encodeURIComponent(next)}`, { signal: abort.signal });
       if (abort.signal.aborted) return;
       pathRef.current = result.path; setPath(result.path); setInputPath(result.path);
       setEntries(result.entries.sort((a, b) => Number(b.type === "directory") - Number(a.type === "directory") || a.name.localeCompare(b.name)));
     } catch (cause) { if (!abort.signal.aborted) setError(sshErrorText(cause, t)); }
     finally { if (!abort.signal.aborted) setLoading(false); }
-  }, [base, t]);
+  }, [base, query, t]);
   useEffect(() => {
     if (connected) void load(pathRef.current);
     return () => browse.current?.abort();
@@ -50,7 +51,14 @@ export function SSHFiles({ sessionId, connected }: { sessionId: string; connecte
     const abort = new AbortController(); transferring.current = abort;
     setTransfer({ name: file.name, status: "uploading" });
     try {
-      await sshRequest(`${base}/upload?path=${encodeURIComponent(target)}`, { method: "POST", body: file, signal: abort.signal });
+      const url = `${base}/upload${query}${encodeURIComponent(target)}`;
+      const init = { method: "POST", body: file, signal: abort.signal };
+      try { await sshRequest(url, init); }
+      catch (cause) {
+        if (abort.signal.aborted || !(cause instanceof SSHRequestError) || cause.status !== 409 || cause.code === "alreadyBound"
+          || !window.confirm(t("ssh.confirmOverwrite", { path: target }))) throw cause;
+        await sshRequest(url + "&overwrite=1", init);
+      }
       if (abort.signal.aborted) return;
       setTransfer({ name: file.name, status: "uploadSuccess" }); retryFile.current = null;
       void load(pathRef.current);
@@ -62,7 +70,7 @@ export function SSHFiles({ sessionId, connected }: { sessionId: string; connecte
     const abort = new AbortController(); transferring.current = abort;
     setTransfer({ name: entry.name, status: "downloading" });
     try {
-      const response = await fetch(`${base}/download?path=${encodeURIComponent(entry.path)}`, { signal: abort.signal });
+      const response = await fetch(`${base}/download${query}${encodeURIComponent(entry.path)}`, { signal: abort.signal });
       if (!response.ok) throw new Error((await response.json()).error || `HTTP ${response.status}`);
       const blob = await response.blob();
       if (abort.signal.aborted) return;

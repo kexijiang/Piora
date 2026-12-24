@@ -10,7 +10,20 @@ export async function GET() {
 }
 
 export async function PUT(request: Request) {
-  try { return NextResponse.json(writeLaboratorySettings(await parseJsonWithinLimit(request, 1_024)), { headers }); }
+  try {
+    const input = await parseJsonWithinLimit(request, 1_024);
+    const settings = writeLaboratorySettings(input);
+    if ((input as { sshWorkbenchEnabled?: boolean }).sshWorkbenchEnabled === false) {
+      const [{ listSSHSessions, getSSHSession }, { stopSSHExtras }] = await Promise.all([
+        import("@/lib/ssh/session-manager"), import("@/lib/ssh/operations"),
+      ]);
+      for (const { id } of listSSHSessions()) {
+        const session = getSSHSession(id);
+        if (session) stopSSHExtras(session);
+      }
+    }
+    return NextResponse.json(settings, { headers });
+  }
   catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : String(error) }, {
       status: error instanceof JsonBodyTooLargeError ? 413 : error instanceof TypeError || error instanceof InvalidJsonBodyError ? 400 : 500, headers,

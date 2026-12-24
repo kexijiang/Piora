@@ -1,14 +1,16 @@
-import { NextResponse } from "next/server";
-import { getSSHSession } from "@/lib/ssh/session-manager";
 import { isApiRequestAllowed } from "@/lib/request-security";
-import { readSSHUpload, SSHUploadTooLargeError } from "@/lib/ssh/upload";
+import { requireSSHSession } from "@/lib/ssh/access";
+import { fileError, filePath } from "@/lib/ssh/remote-files";
+import { uploadFile } from "@/lib/ssh/upload";
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
-  if (!isApiRequestAllowed(request)) return NextResponse.json({ error: "Untrusted API request" }, { status: 403 });
-  const session = getSSHSession((await context.params).id);
-  if (!session) return NextResponse.json({ error: "SSH session not found" }, { status: 404 });
-  const path = new URL(request.url).searchParams.get("path");
-  if (!path) return NextResponse.json({ error: "path is required" }, { status: 400 });
-  try { const data = await readSSHUpload(request); const sftp = await session.sftp(); await new Promise<void>((resolve, reject) => { const stream = sftp.createWriteStream(path, { flags: "w", mode: 0o644 }); stream.once("error", reject); stream.once("close", resolve); stream.end(data); }); return NextResponse.json({ ok: true, path, bytes: data.byteLength }); }
-  catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : String(error) }, { status: error instanceof SSHUploadTooLargeError ? 413 : 502 }); }
+  if (!isApiRequestAllowed(request)) return Response.json({ error: "Untrusted API request" }, { status: 403 });
+  try {
+    const session = requireSSHSession(request, (await context.params).id);
+    const path = filePath(request);
+    const overwrite = new URL(request.url).searchParams.get("overwrite") === "1";
+    const result = await session.withTransfer((sftp, signal) =>
+      uploadFile(sftp, path, request, AbortSignal.any([signal, request.signal]), { overwrite }));
+    return Response.json(result);
+  } catch (error) { return fileError(error); }
 }
