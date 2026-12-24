@@ -16,7 +16,8 @@ type Target = { access?: FileAccess; text: string; path?: string; filePath?: str
 type MenuState = { point?: { x: number; y: number }; target: Target; selection: string; source: HTMLElement };
 
 function contextTarget(element: Element, cwd?: string): Target {
-  if (element.closest("[data-file-mention], [data-file-unresolved]")) return { text: element.textContent?.trim() ?? "" };
+  const unresolved = element.closest("[data-file-mention], [data-file-unresolved]");
+  if (unresolved) return { text: unresolved.textContent?.trim() ?? "" };
   const control = element.closest<HTMLElement>("[data-chat-file-path], a[href]")
     ?? element.closest<HTMLElement>("button, [role=button], code");
   if (!control) return { text: "" };
