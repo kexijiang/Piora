@@ -391,7 +391,6 @@ export function entryToUiMessage(
   // bashExecution messages enter the case "message" branch (entry.type === "message").
   // The early return at line below ("!options.deferThinking || message.role !== "assistant"")
   // passes non-assistant messages — including bashExecution — through unchanged.
-  // normalizeToolCalls is a secondary guard (returns non-assistant messages as-is).
   switch (entry.type) {
     case "message": {
       // Pi 1.0 persists structured prompt/tool loadout messages in the raw

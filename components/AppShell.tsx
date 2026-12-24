@@ -1938,6 +1938,9 @@ export function AppShell() {
     };
   }, [currentProjectCwd, selectedRoom, taskControls?.disabled, explorerRefreshKey]);
   const [commitRequest, setCommitRequest] = useState<{ cwd: string; id: number } | null>(null);
+  useEffect(() => {
+    if (!rightPanelOpen || rightPanelTab !== "review" || commitRequest?.cwd !== workspaceCwd) setCommitRequest(null);
+  }, [commitRequest, rightPanelOpen, rightPanelTab, workspaceCwd]);
   // While restoring initial session from URL, don't show the placeholder
   const showPlaceholder = initialSessionRestored && !showConversation;
   const onboardingProjectPath = onboardingProjectCwd ?? currentProjectCwd;

@@ -281,7 +281,8 @@ function normalizeInlineLatexMath(line: string): string {
   );
 }
 
-export const markdownRemarkPlugins: NonNullable<ReactMarkdownOptions["remarkPlugins"]> = [remarkGfm, remarkMath, remarkShellCommands];
+// A pair of ranges like 1~3 and 5~8 can otherwise consume the emphasis between them.
+export const markdownRemarkPlugins: NonNullable<ReactMarkdownOptions["remarkPlugins"]> = [[remarkGfm, { singleTilde: false }], remarkMath, remarkShellCommands];
 export const markdownPreviewRemarkPlugins: NonNullable<ReactMarkdownOptions["remarkPlugins"]> = [remarkGfm, remarkMath];
 
 // Raw HTML parsing and KaTeX are inserted on demand by useMarkdownRehypePlugins.

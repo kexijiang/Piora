@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
+import { skillDisplayText } from "./read-runtime/skill-display.mjs";
 
 import {
   MAX_PROMPT_MATERIAL_BYTES,
@@ -172,7 +173,7 @@ export function buildPromptWithMaterials(message: string, materials: ResolvedPro
 
 export function restorePromptMaterialDisplay(content: string, root = promptMaterialsRoot()): string {
   const payload = decodeMarkerPayload(content);
-  if (!payload) return content;
+  if (!payload) return skillDisplayText(content);
   let resolvedRoot: string;
   try {
     resolvedRoot = realpathSync(root);
@@ -199,7 +200,7 @@ export function restorePromptMaterialDisplayPreview(
   root = promptMaterialsRoot(),
 ): string {
   const payload = decodeMarkerPayload(content);
-  if (!payload) return content.slice(0, maxCharacters);
+  if (!payload) return skillDisplayText(content).slice(0, maxCharacters);
   let preview = payload.message.trim();
   let resolvedRoot: string;
   try {

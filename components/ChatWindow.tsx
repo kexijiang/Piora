@@ -880,6 +880,7 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
       commandCatalog={commandCatalog}
       slashCommandsError={slashCommandsError}
       onAbort={handleAbort}
+      isStopping={agentPhase?.kind === "stopping"}
       onSteer={agentRunning ? handleSteer : undefined}
       onFollowUp={agentRunning ? handleFollowUp : undefined}
       onPromptWithStreamingBehavior={agentRunning ? handlePromptWithStreamingBehavior : undefined}

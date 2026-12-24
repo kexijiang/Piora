@@ -127,56 +127,8 @@
   margin-left: auto;
 }
 
-.pinnedList {
-  padding: 0 7px 4px;
-}
-
-.pinnedRow {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  height: 30px;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--text);
-  font-size: var(--text-sm);
-}
-
-.pinnedRow:hover,
-.pinnedRow:focus-within {
-  background: var(--bg-hover);
-}
-
-.pinnedMain {
-  display: flex;
-  min-width: 0;
-  height: 100%;
-  flex: 1;
-  align-items: center;
-  gap: 8px;
-  padding: 0 8px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.pinnedMain:focus-visible {
-  outline: none;
-}
-
-.pinnedUnpin {
-  margin-right: 4px;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.pinnedRow:hover .pinnedUnpin,
-.pinnedRow:focus-within .pinnedUnpin {
-  opacity: 1;
-  pointer-events: auto;
+.rowAction.pinnedUnpin {
+  color: var(--accent);
 }
 
 .projectArea {
@@ -394,6 +346,11 @@
   flex: 1 1 auto;
 }
 
+.chatSectionExpanded[data-multiple-chats] {
+  /* Reserve the heading and two rows when a long project list competes for space. */
+  min-height: clamp(68px, 30vh, 148px);
+}
+
 .chatSectionExpanded:has(.sessionShowMore) {
   flex: 1 1 min(220px, 30vh);
 }
@@ -526,13 +483,6 @@
 
 .sessionDropAfter::after {
   bottom: 0;
-}
-
-.ellipsis {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -12,6 +12,7 @@ import type { ReplySource } from "@/lib/reply-suggestions";
 import type { AttachedFile, BuiltinSlashCommandResult, CompactResultInfo, SlashCommandInfo } from "@/hooks/useAgentSession";
 import type { ChatCommandCatalog, ChatInputOptions } from "@/lib/chat-command-types";
 import { parseChatInput } from "@/lib/chat-command-input";
+import { AgentCommandError } from "@/lib/agent-client";
 import commandStyles from "./ChatCommandComposer.module.css";
 import { AttachmentLimitError, prepareSelectedFiles } from "@/lib/file-attachments";
 import { useFileReservations } from "./chat-input/useFileReservations";
@@ -117,6 +118,7 @@ interface Props {
   onFollowUp?: (message: string, images?: AttachedImage[]) => boolean | void | Promise<boolean | void>;
   onPromptWithStreamingBehavior?: (message: string, behavior: "steer" | "followUp", images?: AttachedImage[]) => boolean | void | Promise<boolean | void>;
   isStreaming: boolean;
+  isStopping?: boolean;
   /** Block submissions while the launch workspace is unavailable, without hiding model selection. */
   sendDisabled?: boolean;
   model?: { provider: string; modelId: string } | null;
@@ -198,7 +200,7 @@ export interface ChatInputHandle {
 }
 
 export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function ChatInput({
-  onSend, onAbort, onSteer, onFollowUp, isStreaming, sendDisabled = false, model, isAutoModelSelection, modelNames, modelList, modelError, onModelChange, onOpenModels,
+  onSend, onAbort, onSteer, onFollowUp, isStreaming, isStopping = false, sendDisabled: disabled = false, model, isAutoModelSelection, modelNames, modelList, modelError, onModelChange, onOpenModels,
   onCompact, onAbortCompaction, isCompacting, compactionStartedAt = null, compactError, onDismissCompactError, compactResult, onDismissCompactResult,
   thinkingLevel, onThinkingLevelChange, availableThinkingLevels, thinkingLevelMap,
   retryInfo, inputHistory = [],
@@ -222,6 +224,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
   replySource = null,
   predictionActive = true,
 }: Props, ref) {
+  const sendDisabled = disabled || isStopping;
   const { t, locale } = useI18n();
   const { mode: defaultSendMode } = useRunningSendMode();
   const runningSendMode = defaultSendMode;
@@ -871,8 +874,8 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
       attachedImagesRef.current = [];
       attachedFilesRef.current = [];
     };
-    const restoreSubmittedDraft = () => {
-      if (!cleared || submittedPromptId) return;
+    const restoreSubmittedDraft = (rejectedSteer = false) => {
+      if (!cleared || (submittedPromptId && !rejectedSteer)) return;
       const retryOfPromptIds = [...new Set([...(submittedPromptId ? [submittedPromptId] : []), ...sentRetryOfPromptIds])];
       if (draftKeyRef.current !== sentDraftKey) {
         if (sentDraftKey && !getDraft(sentDraftKey)) setDraft(sentDraftKey, { ...sentDraft, retryOfPromptIds });
@@ -912,7 +915,13 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
       sentCommandOptions,
     );
     if (accepted === false) { restoreSubmittedDraft(); return; }
-    } catch (error) { restoreSubmittedDraft(); throw error; }
+    } catch (error) {
+      // Stop can win after IndexedDB acknowledges the draft but before the server admits it.
+      const rejectedSteer = error instanceof AgentCommandError && error.code === "STEER_REQUIRES_RUNNING_SESSION";
+      restoreSubmittedDraft(rejectedSteer);
+      if (rejectedSteer) throw new Error(t("chatCommands.error.STEER_REQUIRES_RUNNING_SESSION"));
+      throw error;
+    }
     finally { resumeDraftPersistence(); }
     } catch (error) {
       setAttachmentError(error instanceof Error ? error.message : String(error));
@@ -1112,6 +1121,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
   }, [setValue, commandCatalog?.revision, t]);
 
   const sendQueued = useCallback(async (mode: "steer" | "followup") => {
+    if (sendDisabled) return;
     if (onQueueInput) {
       try { await handleSend({ delivery: mode === "steer" ? "steer" : "next_turn" }); }
       catch (error) { setAttachmentError(error instanceof Error ? error.message : String(error)); }
@@ -1166,7 +1176,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
       resumeDraftPersistence();
       sendingRef.current = false;
     }
-  }, [attachedImages, attachedFiles, onPromptWithStreamingBehavior, onSteer, onFollowUp, clearInput, replyDraftRef, resetReplyDraft, onQueueInput, handleSend]);
+  }, [attachedImages, attachedFiles, sendDisabled, onPromptWithStreamingBehavior, onSteer, onFollowUp, clearInput, replyDraftRef, resetReplyDraft, onQueueInput, handleSend]);
 
   const selectSlashCommand = useCallback((command: SlashCommandPaletteItem) => {
     if (composerWorkflow.handleSlashWorkflowSelect(command)) {
@@ -1629,6 +1639,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
           });
         }} />
         {draftStorageError && <div role="status" style={{ color: "var(--text-muted)", fontSize: "var(--text-xs)", padding: "8px 0" }}>{t("reply.storageFailed")}</div>}
+        {isStopping && <div role="status" className={commandStyles.hint}>{t("chat.waitForStop")}</div>}
         {attachmentError && (
           <div role="alert" style={{ marginBottom: 6, color: "#ef4444", fontSize: "var(--text-xs)" }}>
             {attachmentError}

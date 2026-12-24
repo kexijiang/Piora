@@ -1804,7 +1804,7 @@ select:focus:enabled {
   max-width: 100%;
 }
 
-[data-composer-variant="launcher"] .chat-composer-topbar {
+[data-composer-variant="launcher"] .chat-composer-topbar:has([data-new-session-project-bar]) {
   --launcher-project-overlap: 6px;
   margin-bottom: calc(-1 * var(--launcher-project-overlap));
   padding: 0;

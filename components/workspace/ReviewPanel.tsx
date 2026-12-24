@@ -68,7 +68,7 @@ function ProjectReviewPanel({ cwd, workspace, changeRoot, refreshKey, onRefresh,
   const [branchState, setBranchState] = useState<GitBranchesState>({ currentBranch: null, branches: [] });
   const [switchingBranch, setSwitchingBranch] = useState<string | null>(null);
   const [activeKey, setActiveKey] = useState<string | null>(null);
-  const [showCommit, setShowCommit] = useState(true);
+  const [showCommit, setShowCommit] = useState(false);
   const [showPush, setShowPush] = useState(false);
   const [integration, setIntegration] = useState<"merge" | "rebase" | null>(null);
   const [showDivergenceActions, setShowDivergenceActions] = useState(false);
