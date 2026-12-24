@@ -7,6 +7,8 @@ import { notifyRunningChange } from "../rpc-running-status";
 import { discoverWindowsBash } from "../windows-bash";
 import type { DetectedProcessCandidate } from "./detector";
 import { parseRedirectLogPaths } from "./detector";
+import { probeExit, taskExit } from "./exit-state";
+import { taskLogTargets } from "./redirects";
 import {
   createProcessTracker,
   isHostProtectedPid,
@@ -23,13 +25,13 @@ import {
   readTaskRecord,
   recordBackgroundTaskChange,
   resolveReadableTaskLogPath,
+  safeTaskLogPath,
   writeTaskRecord,
 } from "./store";
 import {
   isBackgroundTaskTerminal,
   type BackgroundTaskRecord,
   type BackgroundTaskShell,
-  type BackgroundTaskStatus,
   type BackgroundTaskSummary,
   type SessionBackgroundTasksSummary,
 } from "./types";
@@ -111,7 +113,9 @@ export class BackgroundTaskManager {
   private readonly managed = new Map<string, LiveManagedEntry>();
   private readonly trackers = new Map<string, { sessionId: string; taskId: string; tracker: ProcessHandleTracker }>();
   private monitorTimer: ReturnType<typeof setInterval> | null = null;
-  private rehydrated = false;
+  private rehydration?: Promise<void>;
+
+  constructor(private readonly probeManaged = probeProcessSnapshot) {}
 
   private taskKey(sessionId: string, taskId: string): string {
     return `${sessionId}\0${taskId}`;
@@ -132,36 +136,32 @@ export class BackgroundTaskManager {
     }
   }
 
-  async ensureRehydrated(): Promise<void> {
-    if (this.rehydrated) return;
-    this.rehydrated = true;
+  ensureRehydrated(): Promise<void> {
+    return this.rehydration ??= this.restoreTrackers().catch(error => {
+      this.rehydration = undefined;
+      throw error;
+    });
+  }
+
+  private async restoreTrackers(): Promise<void> {
     const records = listAllTaskRecords();
     for (const record of records) {
       if (record.status !== "running") continue;
       const key = this.taskKey(record.sessionId, record.id);
       if (this.managed.has(key) || this.trackers.has(key)) continue;
       const tracker = await createProcessTracker(record.pid, record.processStartTime);
-      if (!tracker) {
-        this.transitionRecord(record, {
-          status: record.source === "managed" ? "interrupted" : "exited",
-          endedAt: Date.now(),
-          exitCode: null,
-          exitCodeKnown: false,
-        });
+      // A stop, dismissal or managed exit may have won during the probe.
+      const current = readTaskRecord(record.sessionId, record.id);
+      if (!current || current.status !== "running" || current.revision !== record.revision
+        || this.managed.has(key) || this.trackers.has(key)) {
+        tracker?.close();
         continue;
       }
-      const probe = tracker.check();
-      if (!probe.alive) {
-        tracker.close();
-        const status: BackgroundTaskStatus = probe.exitCodeKnown
-          ? (probe.exitCode === 0 ? "completed" : "failed")
-          : (record.source === "managed" ? "interrupted" : "exited");
-        this.transitionRecord(record, {
-          status,
-          endedAt: Date.now(),
-          exitCode: probe.exitCode ?? null,
-          exitCodeKnown: Boolean(probe.exitCodeKnown),
-        });
+      const fallback = current.source === "managed" ? "interrupted" : "exited";
+      const exit = probeExit(tracker?.check() ?? { alive: false }, fallback);
+      if (!tracker || exit) {
+        tracker?.close();
+        this.transitionRecord(current, exit ?? taskExit(null, undefined, fallback));
         continue;
       }
       this.trackers.set(key, { sessionId: record.sessionId, taskId: record.id, tracker });
@@ -192,19 +192,11 @@ export class BackgroundTaskManager {
         this.trackers.delete(key);
         continue;
       }
-      const probe = entry.tracker.check();
-      if (probe.alive) continue;
+      const exit = probeExit(entry.tracker.check());
+      if (!exit) continue;
       entry.tracker.close();
       this.trackers.delete(key);
-      const status: BackgroundTaskStatus = probe.exitCodeKnown
-        ? (probe.exitCode === 0 ? "completed" : "failed")
-        : "exited";
-      this.transitionRecord(record, {
-        status,
-        endedAt: Date.now(),
-        exitCode: probe.exitCode ?? null,
-        exitCodeKnown: Boolean(probe.exitCodeKnown),
-      });
+      this.transitionRecord(record, exit);
     }
     this.stopMonitorIfIdle();
   }
@@ -281,19 +273,8 @@ export class BackgroundTaskManager {
 
       if (persistedRecord) {
         const current = readTaskRecord(options.sessionId, taskId) ?? persistedRecord;
-        if (current.status === "running") {
-          const status: BackgroundTaskStatus = entry.stopping
-            ? "stopped"
-            : exitCode === 0
-              ? "completed"
-              : "failed";
-          this.transitionRecord(current, {
-            status,
-            endedAt: Date.now(),
-            exitCode,
-            exitCodeKnown: exitCode !== null,
-            ...(signal ? { exitSignal: signal } : {}),
-          });
+        if (current.status === "running" || (!current.exitCodeKnown && (current.status === "exited" || current.status === "stopped"))) {
+          this.transitionRecord(current, taskExit(exitCode, signal ?? undefined, "exited", entry.stopping, current.endedAt));
         }
       }
     };
@@ -326,7 +307,11 @@ export class BackgroundTaskManager {
       };
     }
 
-    const probe = await probeProcessSnapshot(pid);
+    const probe = await this.probeManaged(pid);
+    // Publish exactly one initial state. The child exit event can arrive
+    // while loading the Windows bindings or after the snapshot sees exit.
+    const lateExit = readExitResult();
+    const exit = lateExit ? taskExit(lateExit.exitCode, lateExit.signal, "exited", entry.stopping) : probeExit(probe);
     persistedRecord = {
       id: taskId,
       sessionId: options.sessionId,
@@ -339,7 +324,7 @@ export class BackgroundTaskManager {
       pid,
       ...(process.platform !== "win32" ? { pgid: pid } : {}),
       ...(probe.processStartTime ? { processStartTime: probe.processStartTime } : {}),
-      status: "running",
+      ...(exit ?? { status: "running" as const }),
       startedAt,
       logPath,
       logMode: "managed",
@@ -348,23 +333,6 @@ export class BackgroundTaskManager {
     writeTaskRecord(persistedRecord);
     emitSessionBackgroundEvent(persistedRecord);
     notifyRunningChange();
-
-    // Handle exit that occurred while awaiting probeProcessSnapshot.
-    const lateExit = readExitResult();
-    if (settled && lateExit) {
-      const status: BackgroundTaskStatus = entry.stopping
-        ? "stopped"
-        : lateExit.exitCode === 0
-          ? "completed"
-          : "failed";
-      persistedRecord = this.transitionRecord(persistedRecord, {
-        status,
-        endedAt: Date.now(),
-        exitCode: lateExit.exitCode,
-        exitCodeKnown: lateExit.exitCode !== null,
-        ...(lateExit.signal ? { exitSignal: lateExit.signal } : {}),
-      });
-    }
 
     return {
       completedFast: false,
@@ -384,7 +352,7 @@ export class BackgroundTaskManager {
   }): Promise<BackgroundTaskSummary[]> {
     const existing = listSessionTaskRecords(options.sessionId);
     const activePids = new Set(existing.filter((item) => item.status === "running").map((item) => item.pid));
-    const redirects = parseRedirectLogPaths(options.command, options.cwd);
+    const redirects = parseRedirectLogPaths(options.command, options.cwd, options.shell);
     const created: BackgroundTaskSummary[] = [];
 
     for (const candidate of options.candidates) {
@@ -392,7 +360,7 @@ export class BackgroundTaskManager {
       const tracker = await createProcessTracker(candidate.pid, candidate.processStartTime);
       if (!tracker) continue;
       const probe = tracker.check();
-      if (!probe.alive) {
+      if (probeExit(probe)) {
         tracker.close();
         continue;
       }
@@ -439,13 +407,15 @@ export class BackgroundTaskManager {
   private summarize(record: BackgroundTaskRecord): BackgroundTaskSummary {
     const key = this.taskKey(record.sessionId, record.id);
     const live = this.managed.get(key);
+    const safePath = safeTaskLogPath(record);
+    const redirects = taskLogTargets(record.command, record.cwd, record.shell);
     let tailPreview: string | undefined;
     let logSize: number | undefined;
     if (live) {
       tailPreview = live.ring.slice(-4_096);
       logSize = Buffer.byteLength(live.ring, "utf8");
-    } else if (record.logPath && record.logMode !== "unavailable") {
-      const tail = readTailPreviewSync(record.logPath);
+    } else if (safePath) {
+      const tail = readTailPreviewSync(safePath);
       if (tail) {
         tailPreview = tail.preview;
         logSize = tail.size;
@@ -453,10 +423,11 @@ export class BackgroundTaskManager {
     }
     return {
       ...record,
+      ...(redirects.length ? { redirects } : {}),
       ...(tailPreview !== undefined ? { tailPreview } : {}),
       ...(logSize !== undefined ? { logSize } : {}),
       canStop: record.status === "running" && !isHostProtectedPid(record.pid),
-      canViewFullLog: record.logMode !== "unavailable" && Boolean(record.logPath && existsSync(record.logPath)),
+      canViewFullLog: Boolean(safePath),
     };
   }
 
@@ -529,11 +500,9 @@ export class BackgroundTaskManager {
 
     const latest = readTaskRecord(sessionId, taskId) ?? record;
     const next = latest.status === "running"
-      ? this.transitionRecord(latest, {
-        status: stopped.alreadyExited ? (latest.source === "managed" ? "completed" : "exited") : "stopped",
-        endedAt: Date.now(),
-        ...(latest.exitCode === undefined ? { exitCode: null, exitCodeKnown: false } : {}),
-      })
+      ? this.transitionRecord(latest, stopped.alreadyExited
+        ? (stopped.observed && probeExit(stopped.observed)) ?? taskExit(null)
+        : taskExit(null, undefined, "stopped"))
       : latest;
     return { task: this.summarize(next), alreadyExited: stopped.alreadyExited };
   }

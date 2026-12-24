@@ -39,7 +39,14 @@ export interface BackgroundTaskRecord {
   revision: number;
 }
 
+export interface TaskLogTarget {
+  stream: "stdout" | "stderr" | "both" | "tee";
+  path: string;
+  partial?: boolean;
+}
+
 export interface BackgroundTaskSummary extends BackgroundTaskRecord {
+  redirects?: TaskLogTarget[];
   tailPreview?: string;
   logSize?: number;
   canStop: boolean;

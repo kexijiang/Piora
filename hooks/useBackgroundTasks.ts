@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   BackgroundTaskOutputSlice,
   BackgroundTaskSummary,
+  TaskLogTarget,
 } from "@/lib/background-tasks/types";
 import { pollVisibleDocument } from "@/lib/visible-poller";
 import {
@@ -65,7 +66,10 @@ export function useSessionBackgroundTasks(
         setError(err instanceof Error ? err.message : String(err));
       }
     } finally {
-      if (requestId === requestIdRef.current) setLoading(false);
+      if (requestId === requestIdRef.current) {
+        controllerRef.current = null;
+        setLoading(false);
+      }
     }
   }, [enabled, scope, sessionId]);
 
@@ -95,6 +99,15 @@ export function useSessionBackgroundTasks(
   }, [enabled, fetchTasks, scope, sessionId]);
 
   const runningCount = tasks.filter((item) => item.status === "running").length;
+  // A missed SSE notification must not strand a running badge, including
+  // detached tasks for which there is no output request to observe an exit.
+  useEffect(() => {
+    if (!enabled || !sessionId || !runningCount) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible" && !controllerRef.current) void fetchTasks(true);
+    }, 2_500);
+    return () => clearInterval(timer);
+  }, [enabled, fetchTasks, runningCount, sessionId]);
   const refresh = useCallback(() => {
     void fetchTasks(false);
   }, [fetchTasks]);
@@ -124,6 +137,7 @@ export function useBackgroundTaskOutput(
   task: BackgroundTaskSummary | null,
   open: boolean,
   fullMode: boolean,
+  redirect?: TaskLogTarget["stream"],
 ): BackgroundTaskOutputState {
   const [state, setState] = useState<BackgroundTaskOutputState>(EMPTY_OUTPUT);
   const nextOffsetRef = useRef<number | null>(null);
@@ -138,7 +152,7 @@ export function useBackgroundTaskOutput(
   useEffect(() => {
     nextOffsetRef.current = null;
     loadedFullRef.current = false;
-    if (!open || !taskId || !taskSessionId || taskLogMode === "unavailable") {
+    if (!open || !taskId || !taskSessionId || (!redirect && taskLogMode === "unavailable")) {
       setState(EMPTY_OUTPUT);
       return;
     }
@@ -146,6 +160,7 @@ export function useBackgroundTaskOutput(
     let cancelled = false;
     const fetchSlice = async (signal: AbortSignal, isInitial: boolean) => {
       const params = new URLSearchParams();
+      if (redirect) params.set("redirect", redirect);
       if (fullMode && !loadedFullRef.current) {
         params.set("full", "1");
       } else if (nextOffsetRef.current !== null) {
@@ -154,7 +169,7 @@ export function useBackgroundTaskOutput(
       const qs = params.toString();
       const url = `/api/agent/${encodeURIComponent(taskSessionId)}/background-tasks/${encodeURIComponent(taskId)}/output${qs ? "?" + qs : ""}`;
       if (isInitial) {
-        setState((prev) => ({ ...prev, loading: true, error: null }));
+        setState({ ...EMPTY_OUTPUT, loading: true });
       }
       const response = await fetch(url, { cache: "no-store", signal });
       if (!response.ok) {
@@ -163,6 +178,7 @@ export function useBackgroundTaskOutput(
       const slice = await response.json() as BackgroundTaskOutputSlice;
       if (cancelled || signal.aborted) return;
 
+      if (taskStatus === "running" && slice.status !== "running") markBackgroundTaskChanged(taskSessionId);
       const requestedOffset = nextOffsetRef.current;
       if (fullMode && !loadedFullRef.current) {
         loadedFullRef.current = true;
@@ -236,7 +252,7 @@ export function useBackgroundTaskOutput(
       cancelled = true;
       controller.abort();
     };
-  }, [fullMode, open, taskId, taskLogMode, taskRevision, taskSessionId, taskStatus]);
+  }, [fullMode, open, redirect, taskId, taskLogMode, taskRevision, taskSessionId, taskStatus]);
 
   return state;
 }
@@ -287,8 +303,10 @@ export async function dismissBackgroundTask(
   return payload.task;
 }
 
-export async function downloadBackgroundTaskLog(sessionId: string, taskId: string): Promise<void> {
-  const url = `/api/agent/${encodeURIComponent(sessionId)}/background-tasks/${encodeURIComponent(taskId)}/output?download=1`;
+export async function downloadBackgroundTaskLog(sessionId: string, taskId: string, redirect?: TaskLogTarget["stream"]): Promise<void> {
+  const params = new URLSearchParams({ download: "1" });
+  if (redirect) params.set("redirect", redirect);
+  const url = `/api/agent/${encodeURIComponent(sessionId)}/background-tasks/${encodeURIComponent(taskId)}/output?${params}`;
   const response = await fetch(url, { cache: "no-store" });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const blob = await response.blob();

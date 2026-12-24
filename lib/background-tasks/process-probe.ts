@@ -26,6 +26,7 @@ const STILL_ACTIVE = 259;
 interface Win32ProcessBindings {
   openProcess: (access: number, inherit: number, pid: number) => number | bigint;
   closeHandle: (handle: number | bigint) => number;
+  waitForSingleObject: (handle: number | bigint, milliseconds: number) => number;
   getExitCodeProcess: (handle: number | bigint, codeBuf: Buffer) => number;
   getProcessTimes: (handle: number | bigint, creation: Buffer, exit: Buffer, kernel: Buffer, user: Buffer) => number;
 }
@@ -43,6 +44,7 @@ async function loadWin32Bindings(): Promise<Win32ProcessBindings | null> {
         const bindings: Win32ProcessBindings = {
           openProcess: kernel.func("intptr_t __stdcall OpenProcess(uint32_t access, int inherit, uint32_t pid)"),
           closeHandle: kernel.func("int __stdcall CloseHandle(intptr_t handle)"),
+          waitForSingleObject: kernel.func("uint32_t __stdcall WaitForSingleObject(intptr_t handle, uint32_t milliseconds)"),
           getExitCodeProcess: kernel.func("int __stdcall GetExitCodeProcess(intptr_t handle, void *exitCode)"),
           getProcessTimes: kernel.func("int __stdcall GetProcessTimes(intptr_t handle, void *creation, void *exit, void *kernel, void *user)"),
         };
@@ -147,9 +149,13 @@ export async function createProcessTracker(
             if (!api.getExitCodeProcess(handle, codeBuf)) {
               return { alive: isPidAliveBasic(pid), exitCode: null, exitCodeKnown: false, processStartTime: creation };
             }
-            const rawCode = codeBuf.readUInt32LE(0);
+            let rawCode = codeBuf.readUInt32LE(0);
             if (rawCode === STILL_ACTIVE) {
-              return { alive: true, processStartTime: creation };
+              // A process may actually return 259. If it became signalled
+              // between the two calls, fetch the final DWORD again.
+              if (api.waitForSingleObject(handle, 0) !== 0) return { alive: true, processStartTime: creation };
+              if (!api.getExitCodeProcess(handle, codeBuf)) return { alive: false, exitCodeKnown: false, processStartTime: creation };
+              rawCode = codeBuf.readUInt32LE(0);
             }
             // Convert unsigned Win32 DWORD exit code back to signed int32 when appropriate (e.g. 0..255 or negative).
             const exitCode = rawCode > 0x7fff_ffff ? rawCode - 0x1_0000_0000 : rawCode;
@@ -204,7 +210,7 @@ export async function probeProcessSnapshot(
 export async function stopProcessTree(
   record: Pick<BackgroundTaskRecord, "pid" | "pgid" | "source" | "processStartTime">,
   options: { force?: boolean } = {},
-): Promise<{ ok: boolean; alreadyExited?: boolean; error?: string }> {
+): Promise<{ ok: boolean; alreadyExited?: boolean; observed?: ProcessProbeResult; error?: string }> {
   const { pid, pgid, source, processStartTime } = record;
   if (isHostProtectedPid(pid)) {
     return { ok: false, error: "Refused to stop a Piora host process." };
@@ -214,7 +220,7 @@ export async function stopProcessTree(
   // so a reused PID can never be killed accidentally.
   const current = await probeProcessSnapshot(pid, processStartTime);
   if (!current.alive) {
-    return { ok: true, alreadyExited: true };
+    return { ok: true, alreadyExited: true, observed: current };
   }
 
   if (process.platform === "win32") {

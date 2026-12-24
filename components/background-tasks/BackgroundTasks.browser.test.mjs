@@ -119,6 +119,14 @@ test("background tasks floating pill and drawer show live status, streaming logs
         canStop: true,
         canViewFullLog: false,
       },
+      {
+        id: "bg_redirect_3", sessionId: "session-bg-1", source: "managed", shell: "bash",
+        command: "node build > build.log 2>&1", description: "重定向编译",
+        cwd: "/workspace/demo", pid: 50001, startedAt, endedAt: startedAt + 3000,
+        status: "failed", exitCodeKnown: true, exitCode: -3, revision: 2, logMode: "managed",
+        redirects: [{ stream: "both", path: "/workspace/demo/build.log" }],
+        canStop: false, canViewFullLog: true,
+      },
     ];
 
     let fullLogRequested = false;
@@ -164,6 +172,17 @@ test("background tasks floating pill and drawer show live status, streaming logs
             runningCount: tasks.filter((item) => item.status === "running").length,
           },
         });
+      }
+      if (url.pathname === "/api/agent/session-bg-1/background-tasks/bg_redirect_3/output") {
+        const redirect = url.searchParams.get("redirect");
+        assert.ok(!redirect || redirect === "both");
+        assert.equal(url.searchParams.has("path"), false);
+        const content = redirect ? "BUILD LOG CONTENT" : "";
+        return route.fulfill({ json: {
+          taskId: "bg_redirect_3", status: "failed", exitCodeKnown: true, exitCode: -3, content,
+          offset: 0, nextOffset: content.length, size: content.length, truncated: false,
+          logMode: redirect ? "redirected" : "managed",
+        } });
       }
       if (url.pathname === "/api/agent/session-bg-1/background-tasks/bg_managed_1/output") {
         if (url.searchParams.get("full") === "1") {
@@ -273,6 +292,18 @@ test("background tasks floating pill and drawer show live status, streaming logs
     await page.getByTestId("bg-task-log-unavailable").waitFor();
     assert.match(await page.getByTestId("bg-task-source").innerText(), /已脱离托管/);
 
+    await drawer.getByRole("tab", { name: /重定向编译/ }).click();
+    await drawer.getByText(/暂未捕获到实时输出/).waitFor();
+    assert.match(await page.getByTestId("bg-task-redirect").innerText(), /标准输出和标准错误已重定向到 .*build\.log/);
+    assert.match(await page.getByTestId("bg-task-status").innerText(), /已失败/);
+    assert.match(await page.getByTestId("bg-task-exit-code").innerText(), /异常退出（-3）/);
+    assert.equal(await page.getByTestId("bg-task-stop").count(), 0);
+    await drawer.getByRole("button", { name: "打开日志文件" }).click();
+    await drawer.getByText("BUILD LOG CONTENT").waitFor();
+    await drawer.getByRole("button", { name: "返回任务输出" }).click();
+    await drawer.getByText(/暂未捕获到实时输出/).waitFor();
+    assert.equal(await drawer.getByText("BUILD LOG CONTENT").count(), 0);
+
     // 5. Switch back to managed task, click Stop Task -> status becomes Stopped -> Dismiss removes it.
     await drawer.getByRole("tab", { name: /启动开发服务器/ }).click();
     await page.getByTestId("bg-task-stop").click();
@@ -293,6 +324,13 @@ test("background tasks floating pill and drawer show live status, streaming logs
     await page.evaluate(() => window.openBgDrawer?.());
     await drawer.waitFor();
 
+    // Simulate a missed event on a detached process with no output poll.
+    await drawer.getByRole("tab", { name: /nohup node background-worker/ }).click();
+    tasks = tasks.map(task => task.id !== "bg_detached_2" ? task : {
+      ...task, status: "completed", exitCode: 0, exitCodeKnown: true, endedAt: Date.now(), canStop: false, revision: 2,
+    });
+    await page.waitForFunction(() => document.querySelector('[data-testid="bg-task-exit-code"]')?.textContent === "0", undefined, { timeout: 8_000 });
+    assert.doesNotMatch(await page.getByTestId("bg-task-status").innerText(), /运行中/);
     assert.deepEqual(pageErrors, []);
   } finally {
     await browser?.close();

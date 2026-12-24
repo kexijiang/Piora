@@ -1,4 +1,5 @@
-import { isAbsolute, resolve } from "node:path";
+import { taskLogTargets } from "./redirects";
+import type { BackgroundTaskShell } from "./types";
 
 export interface DetectedProcessCandidate {
   pid: number;
@@ -11,8 +12,6 @@ export interface RedirectLogTargets {
   stdoutPath?: string;
   stderrPath?: string;
 }
-
-const NULL_DEVICE_PATTERN = /^(?:\/dev\/null|nul|null|\$null)$/i;
 
 /**
  * Conservative static detector for ad-hoc background launch patterns in shell
@@ -60,71 +59,16 @@ export function detectBackgroundIntent(command: string): boolean {
   return false;
 }
 
-function unquoteToken(raw: string): string {
-  const trimmed = raw.trim();
-  if ((trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith("'") && trimmed.endsWith("'"))) {
-    return trimmed.slice(1, -1);
+/** A detached job may use a redirected file as its primary log only when
+ * the command unambiguously identifies the owner of that output. */
+export function parseRedirectLogPaths(command: string, cwd: string, shell: BackgroundTaskShell = "bash"): RedirectLogTargets {
+  const paths: RedirectLogTargets = {};
+  for (const target of taskLogTargets(command, cwd, shell)) {
+    if (target.partial) return {};
+    if (target.stream === "stderr") paths.stderrPath = target.path;
+    else paths.stdoutPath = target.path;
   }
-  return trimmed;
-}
-
-function resolveCandidateLogPath(rawTarget: string, cwd: string): string | undefined {
-  const target = unquoteToken(rawTarget).trim();
-  if (!target || NULL_DEVICE_PATTERN.test(target)) return undefined;
-  if (target.startsWith("&") || target.includes("$") || target.includes("`") || /[\r\n\0<>|*]/.test(target)) {
-    return undefined;
-  }
-  // Convert MSYS /tmp/... paths on Windows if needed; leave POSIX paths intact on POSIX.
-  if (process.platform === "win32" && /^\/([a-zA-Z])\/(.*)$/.test(target)) {
-    const match = /^\/([a-zA-Z])\/(.*)$/.exec(target)!;
-    return resolve(`${match[1]!.toUpperCase()}:\\${match[2]!.replaceAll("/", "\\")}`);
-  }
-  return isAbsolute(target) ? resolve(target) : resolve(cwd, target);
-}
-
-/**
- * Extracts explicit stdout/stderr file redirection targets from a background
- * shell command so the floating drawer can tail redirected log files (e.g.
- * `nohup ffmpeg ... > encode.log 2>&1 &` or `Start-Process ... -RedirectStandardOutput out.log`).
- */
-export function parseRedirectLogPaths(command: string, cwd: string): RedirectLogTargets {
-  let stdoutPath: string | undefined;
-  let stderrPath: string | undefined;
-
-  // PowerShell Start-Process explicit redirections
-  const psStdout = /-RedirectStandardOutput\s+(?:"([^"]+)"|'([^']+)'|([^\s;&|]+))/i.exec(command);
-  if (psStdout) {
-    stdoutPath = resolveCandidateLogPath(psStdout[1] ?? psStdout[2] ?? psStdout[3] ?? "", cwd);
-  }
-  const psStderr = /-RedirectStandardError\s+(?:"([^"]+)"|'([^']+)'|([^\s;&|]+))/i.exec(command);
-  if (psStderr) {
-    stderrPath = resolveCandidateLogPath(psStderr[1] ?? psStderr[2] ?? psStderr[3] ?? "", cwd);
-  }
-
-  // POSIX / bash / PowerShell redirections: `>`, `>>`, `1>`, `2>`, `&>`
-  const redirectPattern = /(?:^|[\s;(])(&|1|2)?>>?\s*(?:"([^"]+)"|'([^']+)'|([^\s;&|)]+))/g;
-  for (const match of command.matchAll(redirectPattern)) {
-    const fd = match[1] ?? "1";
-    const raw = match[2] ?? match[3] ?? match[4] ?? "";
-    const resolved = resolveCandidateLogPath(raw, cwd);
-    if (!resolved) continue;
-    if (fd === "2") {
-      stderrPath = resolved;
-    } else if (fd === "&") {
-      stdoutPath = resolved;
-      stderrPath = resolved;
-    } else {
-      stdoutPath = resolved;
-    }
-  }
-
-  if (stdoutPath && stderrPath && stdoutPath === stderrPath) {
-    stderrPath = undefined;
-  }
-  return {
-    ...(stdoutPath ? { stdoutPath } : {}),
-    ...(stderrPath ? { stderrPath } : {}),
-  };
+  return paths;
 }
 
 /**
