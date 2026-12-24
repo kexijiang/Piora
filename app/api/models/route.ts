@@ -5,7 +5,7 @@ import { resolveVisibleModels, selectInitialModelScope } from "@/lib/model-scope
 import { modelSupportsImages } from "@/lib/model-capabilities";
 import { resolveDefaultModelPreference } from "@/lib/model-policy";
 import { readDefaultModel } from "@/lib/default-model-store";
-import { readProviderNamesForDisplay } from "@/lib/models/provider-names";
+import { readProviderNamesForDisplay, resolveProviderDisplayName } from "@/lib/models/provider-names";
 import {
   createCoreModelServices,
   createTrustedModelServices,
@@ -64,8 +64,13 @@ async function loadModels(cwd: string): Promise<ModelsData> {
   const { visible, thinkingLevelPins, warnings } = scope;
   const orderedVisible = visible;
   const providerNames = readProviderNamesForDisplay();
+  const runtimeWithProvider = services.modelRuntime as { getProvider?: (id: string) => { name?: string } | undefined };
   modelList = orderedVisible.map((m) => {
-    const providerName = providerNames.get(m.provider);
+    const providerName = resolveProviderDisplayName(
+      m.provider,
+      providerNames,
+      runtimeWithProvider.getProvider?.(m.provider)?.name,
+    );
     return {
       id: m.id,
       name: m.name,

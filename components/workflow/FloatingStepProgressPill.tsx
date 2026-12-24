@@ -4,6 +4,11 @@ import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 
 import { useI18n } from "@/hooks/useI18n";
 import type { PromptFileChanges } from "@/lib/prompt-file-changes";
 import { pollVisibleDocument } from "@/lib/visible-poller";
+import {
+  buildStepsSignature,
+  getDismissedStepsSignature,
+  setDismissedStepsSignature,
+} from "@/lib/workflow/step-pill-state";
 import type { WorkflowTodoStep } from "@/lib/workflow-types";
 import { AliIcon } from "../AliIcon";
 import styles from "./Workflow.module.css";
@@ -33,13 +38,18 @@ export function FloatingStepProgressPill({
   const [pinnedOpen, setPinnedOpen] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [changedFileCount, setChangedFileCount] = useState(0);
-  const [dismissedSignature, setDismissedSignature] = useState<string | null>(null);
+  const [, setDismissTick] = useState(0);
+  const [localDismissedSignature, setLocalDismissedSignature] = useState<string | null>(null);
 
   const stepsSignature = useMemo(
-    () => `${sessionId ?? ""}:${steps.map((step) => `${step.id}:${step.status}:${step.label}`).join("|")}`,
+    () => buildStepsSignature(sessionId, steps),
     [sessionId, steps],
   );
-  const dismissed = dismissedSignature === stepsSignature;
+  const dismissed = steps.length > 0 && (
+    sessionId
+      ? getDismissedStepsSignature(sessionId) === stepsSignature
+      : localDismissedSignature === stepsSignature
+  );
   const visible = steps.length > 0 && !dismissed;
   const allDone = steps.length > 0 && steps.every((step) => step.status === "completed");
   const open = pinnedOpen || hovered;
@@ -47,8 +57,13 @@ export function FloatingStepProgressPill({
   const handleDismiss = useCallback(() => {
     setPinnedOpen(false);
     setHovered(false);
-    setDismissedSignature(stepsSignature);
-  }, [stepsSignature]);
+    if (sessionId) {
+      setDismissedStepsSignature(sessionId, stepsSignature);
+      setDismissTick((value) => value + 1);
+    } else {
+      setLocalDismissedSignature(stepsSignature);
+    }
+  }, [sessionId, stepsSignature]);
 
   useEffect(() => {
     if (!visible) {
@@ -60,12 +75,10 @@ export function FloatingStepProgressPill({
   useEffect(() => {
     if (!visible || !allDone || running || open || autoDismissMs <= 0) return;
     const timer = window.setTimeout(() => {
-      setPinnedOpen(false);
-      setHovered(false);
-      setDismissedSignature(stepsSignature);
+      handleDismiss();
     }, autoDismissMs);
     return () => window.clearTimeout(timer);
-  }, [visible, allDone, running, open, autoDismissMs, stepsSignature]);
+  }, [visible, allDone, running, open, autoDismissMs, handleDismiss]);
 
   useEffect(() => {
     if (!sessionId || !visible) {

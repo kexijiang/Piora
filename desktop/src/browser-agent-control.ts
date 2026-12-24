@@ -1,4 +1,5 @@
 import { isAbsolute } from "node:path";
+import { BrowserCdpRecovery } from "./browser-cdp-recovery.js";
 import { BrowserInteractionWaits } from "./browser-interaction-wait.js";
 import { BROWSER_LOGIN_STATE_SCRIPT, browserLoginCompleted, LOGIN_VERIFICATION_DELAY_MS, readBrowserLoginState, type BrowserLoginState } from "./browser-login.js";
 import {
@@ -64,6 +65,7 @@ import {
   type FrameSnapshotSection,
 } from "./browser/frame-logic.js";
 import { BrowserFrameRegistry, type CdpEventPayload } from "./browser/frame-registry.js";
+import { BrowserPreview, isPreviewRequest } from "./browser/preview.js";
 
 export interface BrowserAgentTabState extends OwnedTabCandidate {
   vaultProtected?: boolean;
@@ -76,6 +78,7 @@ export interface BrowserAgentActivity {
   sessionId: string;
   tabId: string | null;
   operating: boolean;
+  recovering?: boolean;
   waiting?: boolean;
   reason?: string;
   purpose?: "login" | "confirmation";
@@ -110,6 +113,9 @@ export interface BrowserAgentHost {
   detach(tabId: string): void;
   setBackgroundThrottling(tabId: string, allowed: boolean): void;
   capturePage(tabId: string, options: { stayHidden: boolean; stayAwake: boolean }): Promise<{ byteLength: number; base64: string }>;
+  capturePreview?(tabId: string, size: "card" | "expanded"): Promise<string | null>;
+  previewReady?(tabId: string): boolean;
+  previewVisibilityChanged?(tabId: string): void;
   executeIsolated(tabId: string, worldId: number, code: string, userGesture?: boolean): Promise<unknown>;
   executeMain?(tabId: string, code: string): Promise<unknown>;
   /** Tab id, main-frame navigation epoch, and URL. Different for each tab, including same-URL navigations. */
@@ -162,6 +168,7 @@ export interface BrowserAgentResponse {
 }
 
 export interface BrowserAgentControlOptions {
+  recoveryDelayMs?: number;
   cdpTimeoutMs?: number;
   requestTimeoutMs?: number;
   navigationTimeoutMs?: number;
@@ -172,6 +179,8 @@ export interface BrowserAgentControlOptions {
   setIntervalTimer?: (fn: () => void, ms: number) => unknown;
   clearIntervalTimer?: (handle: unknown) => void;
 }
+
+const MAX_ACTIVE_BROWSER_REQUESTS = 4;
 
 interface CommandEntry {
   tabId: string;
@@ -207,6 +216,10 @@ function limited(value: unknown, max: number): string | undefined {
 }
 
 export class BrowserAgentControl {
+  readonly preview: BrowserPreview;
+  // A cancelled RPC can settle before its underlying CDP or navigation promise.
+  private readonly outstanding = new Map<string, number>();
+  private readonly deferredIdle = new Set<string>();
   private readonly uploadingTabs = new Set<string>();
   private readonly host: BrowserAgentHost;
   private readonly cdpTimeoutMs: number;
@@ -229,6 +242,7 @@ export class BrowserAgentControl {
   private readonly lastRequestAt = new Map<string, number>();
   private readonly requestDepth = new Map<string, number>();
   private readonly surfaceUpdates = new Map<string, Promise<void>>();
+  private readonly recovery: BrowserCdpRecovery;
   private readonly metrics = new Set<string>();
   private readonly presented = new Set<string>();
   private readonly selfChecked = new Set<string>();
@@ -241,6 +255,32 @@ export class BrowserAgentControl {
 
   constructor(host: BrowserAgentHost, options: BrowserAgentControlOptions = {}) {
     this.host = host;
+    this.recovery = new BrowserCdpRecovery(async tabId => {
+      const tab = this.tab(tabId);
+      if (!tab || tab.closed || tab.unloaded || this.stopped) return;
+      if (tab.vaultProtected || this.preview.owns(tab.sessionId) || this.waiting.has(tab.sessionId)) {
+        throw new Error("Browser tab is under user control.");
+      }
+      // Reconnect only this debugger. A reload could lose unsaved forms or repeat a POST.
+      this.detachQuiet(tabId);
+      this.ensureDebugger(tabId);
+      await this.runTabOp(tabId, () => this.host.debuggerSend(tabId, "Runtime.getHeapUsage", {}),
+        this.cdpTimeoutMs, "Browser health check timed out");
+    }, tabId => {
+      const tab = this.tab(tabId);
+      if (!tab || tab.closed || this.stopped || this.agentTabs.get(tab.sessionId) !== tabId) return;
+      this.publish(tab.sessionId);
+      if (!this.recovery.active(tabId)) this.afterVisibilityChange();
+    }, options.recoveryDelayMs);
+    this.preview = new BrowserPreview(host, {
+      target: id => this.currentTab(id),
+      waiting: id => this.waiting.has(id),
+      busy: id => this.outstanding.has(id) || this.requestDepth.has(id),
+      invalidate: tabId => {
+        this.metaOf(tabId).refsInvalid = true;
+        this.frames.invalidateSnapshot(tabId);
+      },
+    });
     this.interactionWaits = new BrowserInteractionWaits((tabId, script) => this.runTabOp(tabId,
       () => this.host.executeIsolated(tabId, ISOLATED_WORLD_ID, script), 500, "Browser interaction observation timed out"), () => this.host.now());
     this.frames = new BrowserFrameRegistry({
@@ -286,10 +326,11 @@ export class BrowserAgentControl {
     return this.agentTabs.get(sessionId) ?? null;
   }
 
-  status(sessionId: string): { tabId: string | null; operating: boolean; waiting: boolean; reason?: string; purpose?: "login" | "confirmation" } {
+  status(sessionId: string): Omit<BrowserAgentActivity, "sessionId"> & { waiting: boolean } {
     const waiting = this.waiting.has(sessionId);
     return {
       tabId: this.agentTabId(sessionId),
+      ...(this.recovery.active(this.agentTabId(sessionId) ?? "") ? { recovering: true } : {}),
       operating: this.sessionActive.get(sessionId) === true,
       waiting,
       ...(waiting ? { reason: this.waiting.get(sessionId) ?? "" } : {}),
@@ -331,14 +372,32 @@ export class BrowserAgentControl {
   }
 
   afterVisibilityChange(): void {
-    void this.syncHolds().catch((error) => this.host.log.warn("Browser agent visibility sync failed", error));
+    if (this.stopped) return;
+    for (const [sessionId, tabId] of this.agentTabs) {
+      if (!this.waiting.has(sessionId) && this.sessionActive.get(sessionId) !== true) continue;
+      const tab = this.tab(tabId);
+      if (!tab || tab.closed || tab.unloaded || tab.vaultProtected || this.recovery.active(tabId)) continue;
+      // prepareSurface already reconciles visibility after each await. Avoid
+      // adding one rejection handler per resize event to the same operation.
+      if (this.surfaceUpdates.has(tabId)) continue;
+      void this.prepareSurface(tabId).catch(error => {
+        if (this.stopped || this.agentTabs.get(sessionId) !== tabId || this.recovery.active(tabId)) return;
+        const current = this.tab(tabId);
+        if (!current || current.closed || current.unloaded || /Browser tab is closed/i.test(String(error))) return;
+        this.host.log.warn("Browser agent visibility sync failed", error);
+      });
+    }
   }
 
   cancel(requestId: string): void {
+    this.preview.cancel(requestId);
     this.pending.cancel(requestId, new Error("Browser action aborted"));
   }
 
   failAll(message: string): void {
+    this.recovery.dispose();
+    this.deferredIdle.clear();
+    this.preview.reset();
     this.pending.failAll(new Error(message));
     for (const [id, entry] of this.commands) {
       this.clearTimer(entry.timer);
@@ -389,6 +448,7 @@ export class BrowserAgentControl {
     return this.host.listTabs().filter(tab => !tab.closed && !tab.vaultProtected
       && tab.sessionId !== MANUAL_BROWSER_SESSION_ID && this.meta.get(tab.id)?.agentOpened
       && !this.host.isShowing(tab.id) && !this.waiting.has(tab.sessionId)
+      && !this.preview.owns(tab.sessionId)
       && this.sessionActive.get(tab.sessionId) !== true && !(this.requestDepth.get(tab.sessionId) ?? 0))
       .map(tab => tab.id);
   }
@@ -433,6 +493,7 @@ export class BrowserAgentControl {
       if (now - seen < this.idleUnloadMs) continue;
       if (this.host.isShowing(tab.id)) continue;
       const sessionId = tab.sessionId;
+      if (this.preview.owns(sessionId)) continue;
       if (this.waiting.has(sessionId) && this.agentTabs.get(sessionId) === tab.id) continue;
       if (this.sessionActive.get(sessionId) === true && this.agentTabs.get(sessionId) === tab.id) continue;
       this.detachQuiet(tab.id);
@@ -450,7 +511,7 @@ export class BrowserAgentControl {
     const idled: string[] = [];
     for (const sessionId of [...this.sessionActive.keys()]) {
       if (this.sessionActive.get(sessionId) !== true) continue;
-      if (this.waiting.has(sessionId)) continue;
+      if (this.waiting.has(sessionId) || this.preview.owns(sessionId)) continue;
       if ((this.requestDepth.get(sessionId) ?? 0) > 0) continue;
       const last = this.lastRequestAt.get(sessionId);
       if (last === undefined || now - last < this.autoIdleMs) continue;
@@ -471,6 +532,12 @@ export class BrowserAgentControl {
       ? (message as { requestId: string }).requestId
       : "";
     try {
+      if (!this.stopped && isPreviewRequest(message)) {
+        const value = await this.preview.handle(message);
+        if (message.action === "preview_cancel" && !this.preview.owns(message.sessionId)
+          && this.deferredIdle.delete(message.sessionId)) await this.idle(message.sessionId);
+        return { type: "pi-desktop:browser-agent-response", requestId, ok: true, value };
+      }
       const request = normalizeRequest(message);
       if (!request) return { type: "pi-desktop:browser-agent-response", requestId, ok: false, error: "Invalid browser agent request" };
       const value = await this.execute(request);
@@ -487,6 +554,13 @@ export class BrowserAgentControl {
 
   private async execute(request: BrowserAgentRequest): Promise<unknown> {
     if (this.stopped) throw new Error(BRIDGE_UNAVAILABLE_ERROR);
+    if (request.action === "idle" && this.preview.owns(request.sessionId)) {
+      this.deferredIdle.add(request.sessionId);
+      return { action: "idle", deferred: true };
+    }
+    if (request.action === "session_closed") this.preview.clear(request.sessionId);
+    else this.preview.assertAvailable(request.sessionId, request.action);
+    this.deferredIdle.delete(request.sessionId);
     const controller = new AbortController();
     this.pending.track(request.requestId, controller, request.action === "recover_login" ? 75_000 : undefined);
     const signal = controller.signal;
@@ -494,7 +568,7 @@ export class BrowserAgentControl {
     try {
       if (request.action === "upload") {
         try {
-          const value = await this.dispatch(request, signal);
+          const value = await this.trackOperation(request.sessionId, () => this.dispatch(request, signal));
           this.throwIfAborted(signal);
           return value;
         } catch (error) {
@@ -509,7 +583,7 @@ export class BrowserAgentControl {
           return;
         }
         signal.addEventListener("abort", onAbort, { once: true });
-        this.dispatch(request, signal).then((value) => {
+        this.trackOperation(request.sessionId, () => this.dispatch(request, signal)).then((value) => {
           signal.removeEventListener("abort", onAbort);
           resolve(value);
         }, (error: unknown) => {
@@ -541,6 +615,9 @@ export class BrowserAgentControl {
     if (request.action === "wait_check") return this.checkWait(request, signal);
     if (this.waiting.has(request.sessionId)) throw new Error(WAITING_FOR_USER_ERROR);
     if (request.action === "idle") return this.idle(request.sessionId);
+    if ((this.requestDepth.get(request.sessionId) ?? 0) > MAX_ACTIVE_BROWSER_REQUESTS && request.action !== "close_tab" && request.action !== "tabs") {
+      throw new Error("Browser is busy. Wait for pending actions before retrying.");
+    }
     this.sweepIdle();
     switch (request.action) {
       case "open":
@@ -556,7 +633,7 @@ export class BrowserAgentControl {
       case "frames":
         return this.listFrames(request, signal);
       case "snapshot":
-        return this.snapshot(request, signal);
+        return this.preview.snapshot(request, () => this.snapshot(request, signal));
       case "screenshot":
         return this.screenshot(request, signal);
       case "evaluate_check":
@@ -671,7 +748,7 @@ export class BrowserAgentControl {
     this.agentOpenedDelete(closingId);
     if (this.agentTabs.get(request.sessionId) === closingId) {
       const remaining = this.sessionTabs(request.sessionId).find((candidate) => candidate.id !== closingId && !candidate.closed);
-      if (remaining) this.agentTabs.set(request.sessionId, remaining.id);
+      if (remaining) this.rememberAgentTab(request.sessionId, remaining.id);
       else this.agentTabs.delete(request.sessionId);
     }
     this.publish(request.sessionId);
@@ -1415,6 +1492,7 @@ export class BrowserAgentControl {
 
   private async prepare(tabId: string, sessionId: string, signal: AbortSignal): Promise<string | undefined> {
     this.throwIfAborted(signal);
+    if (this.recovery.active(tabId)) throw new Error("Browser tab is unresponsive. Recovery in progress.");
     this.sessionActive.set(sessionId, true);
     this.noteUsed(tabId);
     this.watch(tabId);
@@ -1476,7 +1554,7 @@ export class BrowserAgentControl {
     if (this.metrics.has(tabId) || !this.presented.has(tabId)) {
       await this.command(tabId, "Emulation.clearDeviceMetricsOverride", {});
       this.metrics.delete(tabId);
-      const inner = await this.isolated(tabId, "innerWidth");
+      const inner = this.preview.owns(this.tab(tabId)?.sessionId ?? "") ? undefined : await this.isolated(tabId, "innerWidth");
       // Never restore the rectangle captured before the asynchronous CDP calls.
       const current = this.host.panelBounds();
       if (this.host.isShowing(tabId) && current) {
@@ -1506,7 +1584,7 @@ export class BrowserAgentControl {
       });
       this.metrics.add(tabId);
     }
-    if (!this.selfChecked.has(tabId)) {
+    if (!this.selfChecked.has(tabId) && !this.preview.owns(this.tab(tabId)?.sessionId ?? "")) {
       this.selfChecked.add(tabId);
       let visibilityState = "unknown";
       try {
@@ -1548,15 +1626,6 @@ export class BrowserAgentControl {
     }
   }
 
-  private async syncHolds(): Promise<void> {
-    for (const [sessionId, tabId] of this.agentTabs) {
-      if (!this.waiting.has(sessionId) && this.sessionActive.get(sessionId) !== true) continue;
-      const tab = this.tab(tabId);
-      if (!tab || tab.closed || tab.unloaded || tab.vaultProtected) continue;
-      await this.prepareSurface(tabId);
-    }
-  }
-
   private createAgentTab(sessionId: string, url: string): BrowserAgentTabState {
     this.assertSession(sessionId);
     const open = this.host.listTabs().filter((tab) => tab.sessionId === sessionId && !tab.closed && this.metaOf(tab.id).agentOpened).length;
@@ -1572,12 +1641,13 @@ export class BrowserAgentControl {
   replaceLoginTab(previous: string, replacement: string): void {
     for (const [sessionId, tabId] of this.agentTabs) {
       if (tabId !== previous) continue;
-      this.agentTabs.set(sessionId, replacement);
+      this.rememberAgentTab(sessionId, replacement);
       const observation = this.loginWaits.get(sessionId);
       if (observation?.tabId === previous) observation.tabId = replacement;
     }
   }
   private rememberAgentTab(sessionId: string, tabId: string): void {
+    if (this.agentTabs.get(sessionId) !== tabId) this.preview.targetChanged(sessionId);
     this.agentTabs.set(sessionId, tabId);
   }
 
@@ -1748,13 +1818,19 @@ export class BrowserAgentControl {
     }
   }
 
-  private command(tabId: string, method: string, params: Record<string, unknown>, sessionId?: string): Promise<unknown> {
-    return this.runTabOp(
-      tabId,
-      () => (sessionId ? this.host.debuggerSend(tabId, method, params, sessionId) : this.host.debuggerSend(tabId, method, params)),
-      this.cdpTimeoutMs,
-      `CDP command timed out: ${method}`,
-    );
+  private async command(tabId: string, method: string, params: Record<string, unknown>, sessionId?: string): Promise<unknown> {
+    if (this.recovery.active(tabId)) throw new Error("Browser tab is unresponsive. Recovery in progress.");
+    const timeout = `CDP command timed out: ${method}`;
+    try {
+      const value = await this.runTabOp(tabId,
+        () => (sessionId ? this.host.debuggerSend(tabId, method, params, sessionId) : this.host.debuggerSend(tabId, method, params)),
+        this.cdpTimeoutMs, timeout);
+      this.recovery.success(tabId);
+      return value;
+    } catch (error) {
+      if (!this.stopped && error instanceof Error && error.message === timeout && this.tab(tabId)) this.recovery.timeout(tabId);
+      throw error;
+    }
   }
 
   private async inspectEvaluateTarget(tabId: string): Promise<{ url: string }> {
@@ -1786,6 +1862,16 @@ export class BrowserAgentControl {
     }
   }
 
+  private async trackOperation<T>(sessionId: string, op: () => Promise<T>): Promise<T> {
+    this.outstanding.set(sessionId, (this.outstanding.get(sessionId) ?? 0) + 1);
+    try { return await op(); }
+    finally {
+      const remaining = (this.outstanding.get(sessionId) ?? 1) - 1;
+      if (remaining) this.outstanding.set(sessionId, remaining);
+      else this.outstanding.delete(sessionId);
+    }
+  }
+
   private runTabOp<T>(tabId: string, op: () => Promise<T>, timeoutMs: number, timeoutMessage: string): Promise<T> {
     const id = ++this.commandSeq;
     return new Promise((resolve, reject) => {
@@ -1798,7 +1884,11 @@ export class BrowserAgentControl {
       handle.unref?.();
       this.commands.set(id, { tabId, timer, reject });
       Promise.resolve()
-        .then(op)
+        .then(() => {
+          const tab = this.tab(tabId);
+          if (!this.commands.has(id) || !tab || tab.closed) throw new Error("Browser tab is closed.");
+          return this.trackOperation(tab.sessionId, op);
+        })
         .then((value) => {
           const entry = this.commands.get(id);
           if (!entry) return;
@@ -1831,12 +1921,16 @@ export class BrowserAgentControl {
     const unsubs = [
       this.host.onTabEvent(tabId, "render-process-gone", () => this.onRendererGone(tabId)),
       this.host.onTabEvent(tabId, "debugger-detach", () => this.onDebuggerDetach(tabId)),
-      this.host.onTabEvent(tabId, "destroyed", () => this.onDebuggerDetach(tabId)),
+      this.host.onTabEvent(tabId, "destroyed", () => {
+        this.recovery.forget(tabId);
+        this.onDebuggerDetach(tabId);
+      }),
     ];
     this.unsubscribers.set(tabId, unsubs);
   }
 
   private onRendererGone(tabId: string): void {
+    this.recovery.forget(tabId);
     this.rejectTabCommands(tabId, new Error(RENDERER_CRASHED_ERROR));
     this.frames.clearTab(tabId);
     this.metrics.delete(tabId);
@@ -1867,15 +1961,7 @@ export class BrowserAgentControl {
   }
 
   private publish(sessionId: string): void {
-    const waiting = this.waiting.has(sessionId);
-    this.host.pushActivity({
-      sessionId,
-      tabId: this.agentTabs.get(sessionId) ?? null,
-      operating: this.sessionActive.get(sessionId) === true,
-      waiting,
-      ...(waiting ? { reason: this.waiting.get(sessionId) ?? "" } : {}),
-      ...(waiting ? { purpose: this.loginWaits.has(sessionId) ? "login" as const : "confirmation" as const } : {}),
-    });
+    this.host.pushActivity({ sessionId, ...this.status(sessionId) });
   }
 
   private sessionTabs(sessionId: string): BrowserAgentTabState[] {
@@ -1895,6 +1981,7 @@ export class BrowserAgentControl {
   }
 
   private agentOpenedDelete(tabId: string): void {
+    this.recovery.forget(tabId);
     const meta = this.meta.get(tabId);
     if (meta) meta.agentOpened = false;
   }

@@ -114,7 +114,7 @@ export function useSideChatController({
   onJumpToParent,
   onOpenFile,
 }: UseSideChatControllerOptions) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const parentId = parentSession?.id ?? null;
   const [itemsState, setItemsState] = useState<{ parentSessionId: string | null; items: SideChatSummary[] }>({
     parentSessionId: null,
@@ -406,6 +406,7 @@ export function useSideChatController({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             type: "submit_input",
+            uiLocale: locale,
             message: trimmedPrompt,
             inputMode: "text",
             idempotencyKey: request.idempotencyKey ?? `side-launch:${created.id}`,
@@ -479,7 +480,7 @@ export function useSideChatController({
       if (!dismissed && parentIdRef.current === originParentId) setErrorBanner(message);
       return { ok: false, error: message };
     }
-  }, [effectiveItems, enabled, parentId, reportSideChatActivity, selectSideChat, setRightPanelOpen, setRightPanelTab, t, updateOpenIdsForParent]);
+  }, [effectiveItems, enabled, locale, parentId, reportSideChatActivity, selectSideChat, setRightPanelOpen, setRightPanelTab, t, updateOpenIdsForParent]);
 
   const closeTabImmediately = useCallback(async (sideId: string, deleteBackingFile: boolean, returnToMain = false): Promise<boolean> => {
     const originParentId = parentIdRef.current;

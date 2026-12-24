@@ -1,12 +1,15 @@
 "use client";
 import { memo, useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type Ref, type RefObject } from "react";
 import { CompactProcessSummary } from "./CompactProcessSummary";
+import { BrowserActivityCard } from "./browser-preview/BrowserActivityCard";
 import { applyChatHistoryExpansion, prepareChatHistoryStructure, projectChatHistoryTail } from "@/lib/chat-history-projection";
 import { CompactProcessContext, RevealProcessCommandContext } from "./CompactProcessContext";
 import { messageFingerprint } from "@/lib/chat-history";
 import type { AgentMessage } from "@/lib/types";
 import { useI18n } from "@/hooks/useI18n";
 import { MessageView } from "./MessageView";
+import { TurnFileProvider } from "./message-view/TurnFileContext";
+import { indexTurnFiles } from "@/lib/file-preview/turn-files";
 import { RenderErrorBoundary } from "./RenderErrorBoundary";
 import { AliIcon } from "./AliIcon";
 import { VirtualList, type VirtualListHandle } from "./VirtualList";
@@ -103,6 +106,7 @@ function ChatHistoryContent({ visible: _visible, messages: savedMessages, hasOld
   const structure = useMemo(() => prepareChatHistoryStructure(savedMessages, entryIds, compactProcess, directProcess, operations, modelChanges),
     [savedMessages, entryIds, compactProcess, directProcess, operations, modelChanges]);
   const base = useMemo(() => applyChatHistoryExpansion(structure, expanded), [structure, expanded]);
+  const turnFiles = useMemo(() => indexTurnFiles(savedMessages, messageProps.cwd), [savedMessages, messageProps.cwd]);
   const { messages, rows, liveRows, entryRows, entryGroups, toolResults, stableKeys } = useMemo(() => projectChatHistoryTail(base, streamingMessage, busy || streaming), [base, streamingMessage, busy, streaming]);
   const activeGroups = useRef<Set<string>>(new Set());
   const interruptedGroups = useRef<Set<string>>(new Set());
@@ -172,10 +176,19 @@ function ChatHistoryContent({ visible: _visible, messages: savedMessages, hasOld
 
   // Mount the newly sent prompt before the session hook's layout scroll runs.
   const pendingUserKey = pendingScrollToUserRef.current ? base.userRowKey : undefined;
+  const previewKey = liveRows.find(row => row.browserPreview?.active)?.key;
+  const pinned = [pendingUserKey, previewKey].filter((key): key is string => !!key);
+  // Keep the one active observer mounted even when its row scrolls offscreen
+  // behind the read-only dialog. Only the visible surface requests frames.
   // During live output the session owns following so a resize cannot override a reader's position.
-  return <VirtualList keys={keys} pinnedKeys={pendingUserKey ? [pendingUserKey] : []} estimate={160} initialTail keepBottomOnContentResize={!busy && !streaming} scrollContainer={scrollContainer} handleRef={list} renderItem={(_key, rowIndex) => {
+  return <VirtualList keys={keys} pinnedKeys={pinned} estimate={160} initialTail keepBottomOnContentResize={!busy && !streaming} scrollContainer={scrollContainer} handleRef={list} renderItem={(_key, rowIndex) => {
     const row = rows.get(rowIndex)!;
-    if (row.modelChange) return <ModelChangeNotice notice={row.modelChange} modelNames={messageProps.modelNames} />;
+    const preview = row.browserPreview;
+    if (preview) return <BrowserActivityCard sessionId={messageProps.sessionId} row={preview} onSteps={() => {
+      toggle(preview.groupKey, true);
+      requestAnimationFrame(() => list.current?.scrollToKey(preview.firstStepKey));
+    }} />;
+    if (row.modelChange) return <ModelChangeNotice notice={row.modelChange} modelNames={messageProps.modelNames} modelList={messageProps.modelList} />;
     if (row.operation) return commandActions ? <ChatCommandCard record={row.operation} actions={commandActions} /> : null;
     if (row.compactProcess) return <CompactProcessSummary group={row.compactProcess} groupKey={row.key}
       onToggle={() => { setInspectCommand(null); toggle(row.key, !row.compactProcess!.expanded); }}
@@ -197,6 +210,7 @@ function ChatHistoryContent({ visible: _visible, messages: savedMessages, hasOld
       }}
       ref={index === metadata.lastUser ? (element) => { lastUserMsgRef.current = element; if (element && pendingScrollToUserRef.current) list.current?.cancelNavigation(); } : undefined}>
       <RenderErrorBoundary resetKey={messageFingerprint(message, entryIds[index])} fallbackLabel={t("chat.messageRenderFailed")} errorTitle={t("chat.messageRenderError")}>
+        <TurnFileProvider files={turnFiles.get(index)} entryId={entryIds[index]}>
         <HistoryMessage {...messageProps} message={message} intermediate={row.intermediate} isStreaming={row.isStreaming} toolRunActive={(busy || streaming) && index >= base.start} toolResults={toolResults} entryId={entryIds[index]}
           retryPrompt={metadata.retryPrompts.get(index)} retryDisabled={messageProps.retryDisabled || busy || streaming}
           originalMessage={messages[index]} allowActions={row.attachRef !== false} onBranch={onBranch} onDeleteMessage={onDeleteMessage}
@@ -214,6 +228,7 @@ function ChatHistoryContent({ visible: _visible, messages: savedMessages, hasOld
           hasToolProgress={!busy && !streaming && index === lastAssistantIndex ? hasTurnToolProgress(messages, index) : false}
           runInterruption={!busy && !streaming && index === lastAssistantIndex && !row.intermediate ? runInterruption : null}
           onContinueInterrupted={busy || streaming ? undefined : onContinueInterrupted} />
+        </TurnFileProvider>
       </RenderErrorBoundary>
     </div></RevealProcessCommandContext.Provider></CompactProcessContext.Provider>;
   }} />;

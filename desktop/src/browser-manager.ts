@@ -23,6 +23,7 @@ import {
 import { BrowserPreferences, browserFontPreferences, browserOrigin } from "./browser-preferences.js";
 import { BrowserTools } from "./browser/tools.js";
 import type { BrowserTarget } from "./browser/contracts.js";
+import type { BrowserPreview } from "./browser/preview.js";
 import { BrowserStorageProfile, conversationProfileId, type BrowserProfilePreference } from "./browser/profiles.js";
 import { getCredentialVault } from "./credential-vault-ipc.js";
 import { BROWSER_LOGIN_STATE_SCRIPT, readBrowserLoginState } from "./browser-login.js";
@@ -72,6 +73,7 @@ export interface DesktopBrowserState {
   url: string;
   agentTabId?: string | null;
   agentOperating?: boolean;
+  agentRecovering?: boolean;
   agentWaiting?: boolean;
   agentWaitReason?: string;
   agentWaitPurpose?: "login" | "confirmation";
@@ -113,6 +115,7 @@ export interface DesktopBrowserAction {
 }
 
 interface BrowserAgentBinding {
+  readonly preview?: Pick<BrowserPreview, "owns" | "transitioning">;
   replaceLoginTab(previous: string, replacement: string): void;
   heldTabs(): Array<{ id: string; bounds: { x: number; y: number; width: number; height: number } }>;
   afterVisibilityChange(): void;
@@ -122,7 +125,7 @@ interface BrowserAgentBinding {
   cancel(requestId: string): void;
   handleRequest(message: unknown): Promise<unknown>;
   agentTabId(sessionId: string): string | null;
-  status(sessionId: string): { tabId: string | null; operating: boolean; waiting: boolean; reason?: string; purpose?: "login" | "confirmation" };
+  status(sessionId: string): { tabId: string | null; operating: boolean; recovering?: boolean; waiting: boolean; reason?: string; purpose?: "login" | "confirmation" };
   noteUsed(tabId: string): void;
   noteUserInteraction(sessionId: string, tabId: string): void;
   idleTabIds(): string[];
@@ -871,6 +874,7 @@ export class DesktopBrowserManager {
       ...(agent ? {
         agentTabId: agent.tabId,
         agentOperating: agent.operating,
+        agentRecovering: Boolean(agent.recovering),
         agentWaiting: agent.waiting,
         ...(agent.waiting && agent.reason ? { agentWaitReason: agent.reason } : {}),
         ...(agent.waiting && agent.purpose ? { agentWaitPurpose: agent.purpose } : {}),
@@ -934,7 +938,7 @@ export class DesktopBrowserManager {
           attachmentChanged = true;
         }
       }
-      tab.view.setVisible(visible || Boolean(hold));
+      tab.view.setVisible((visible && !this.agentControl?.preview?.transitioning(tab.sessionId, tab.id)) || Boolean(hold));
       if (!visible && !hold && tab.attached) {
         // Native Chromium surfaces (including cross-origin login frames) are
         // outside React/CSS clipping. Remove the entire view from the host,
@@ -1007,6 +1011,7 @@ export class DesktopBrowserManager {
       if (input.action === "new_tab" || input.action === "navigate") this.noteTabUsed(this.createTab(typeof input.url === "string" ? input.url : "about:blank", true, this.displayedSessionId));
       return;
     }
+    if (this.agentControl?.preview?.transitioning(active.sessionId, active.id)) return;
     if (active.unloaded) await this.restoreTab(active.id);
     if (input.action === "zoom_in" || input.action === "zoom_out" || input.action === "zoom_reset") { this.changeZoom(active, input.action); return; }
     if (input.action === "configure_login") { this.showLoginMenu(active); return; }
@@ -1363,7 +1368,7 @@ export class DesktopBrowserManager {
       return pending.finally(() => signal.removeEventListener("abort", abort));
     }
     const tab = this.findTab(tabId);
-    if (!tab || tab.profile.id || !this.liveContents(tab)) return Promise.resolve({ status: "needs-user", tabId });
+    if (!tab || tab.profile.id || !this.liveContents(tab) || this.agentControl?.preview?.owns(tab.sessionId)) return Promise.resolve({ status: "needs-user", tabId });
     const controller = new AbortController();
     const abort = () => controller.abort();
     if (signal.aborted) abort(); else signal.addEventListener("abort", abort, { once: true });
@@ -1419,10 +1424,10 @@ export class DesktopBrowserManager {
     return { status: result.status, tabId };
   }
   private async autoFillCredential(tab: BrowserTab): Promise<void> {
-    if (tab.profile.id || tab.vaultProtected || !this.liveContents(tab) || this.loginRecoveries.has(tab.id)) return;
+    if (tab.profile.id || tab.vaultProtected || !this.liveContents(tab) || this.loginRecoveries.has(tab.id) || this.agentControl?.preview?.owns(tab.sessionId)) return;
     const contents = tab.view.webContents;
     const state = readBrowserLoginState(await contents.executeJavaScriptInIsolatedWorld(7332, [{ code: BROWSER_LOGIN_STATE_SCRIPT }]).catch(() => null));
-    if (!state?.ready || !state.loginVisible || tab.vaultProtected || this.loginRecoveries.has(tab.id)) return;
+    if (!state?.ready || !state.loginVisible || tab.vaultProtected || this.loginRecoveries.has(tab.id) || this.agentControl?.preview?.owns(tab.sessionId)) return;
     const key = `${tab.documentEpoch ?? 0}:${state.url}:${state.loginStage ?? ""}:${Boolean(state.challenge)}`;
     if (tab.automaticLoginKey === key) return;
     tab.automaticLoginKey = key;
@@ -1442,7 +1447,7 @@ export class DesktopBrowserManager {
     const store = this.credentialVault();
     let credential = store.credential(id, contents.getURL());
     const eligible = await contents.executeJavaScriptInIsolatedWorld(7332, [{ code: credentialFillScript(credential.url, "", "", true, false, false, store.allowedOrigins()) }]);
-    if (eligible !== true || tab.vaultProtected) throw new Error("No eligible login form");
+    if (eligible !== true || tab.vaultProtected || this.agentControl?.preview?.owns(tab.sessionId)) throw new Error("No eligible login form");
     credential = store.credential(id, contents.getURL());
     // Block both new operations and results from operations already in flight.
     // Remain protected across redirects and SPA navigation: pages may copy field values.
@@ -1616,6 +1621,33 @@ export class DesktopBrowserManager {
         const png = image.toPNG();
         return { byteLength: png.length, base64: png.toString("base64") };
       },
+      previewReady: (tabId: string) => {
+        const tab = this.findTab(tabId);
+        const contents = tab && this.liveContents(tab);
+        return Boolean(tab && contents && !this.destroyed && !tab.loading && !tab.discarding && !tab.vaultProtected
+          && !this.loginRecoveries.has(tabId) && !contents.isCrashed() && !contents.isLoadingMainFrame());
+      },
+      capturePreview: async (tabId: string, size: "card" | "expanded") => {
+        const tab = this.requireLiveTab(tabId);
+        if (!tab.attached || this.destroyed) return null;
+        const image = await this.credentialGuardedRead(tabId, contents =>
+          contents.capturePage(undefined, { stayHidden: true, stayAwake: false }));
+        if (image.isEmpty()) return null;
+        const width = size === "card" ? 800 : 1440;
+        const scaled = image.getSize().width > width ? image.resize({ width, quality: "good" }) : image;
+        const bytes = scaled.toJPEG(size === "card" ? 65 : 82);
+        return bytes.length > 0 && bytes.length <= 2 * 1024 * 1024 ? bytes.toString("base64") : null;
+      },
+      previewVisibilityChanged: (tabId: string) => {
+        const tab = this.findTab(tabId);
+        if (!tab || this.destroyed || !this.liveContents(tab)) return;
+        if (this.agentControl?.preview?.transitioning(tab.sessionId, tab.id) && this.showingTab(tab.id)) {
+          // Native contents sit above the React surface. Hide them while draining
+          // either owner, without resizing the page or cancelling the pending action.
+          tab.view.setVisible(false);
+          if (tab.view.webContents.isFocused()) this.window.webContents.focus();
+        } else this.updateVisibility();
+      },
       finishLogin: (tabId: string, authenticated?: boolean) => this.finishProtectedLogin(tabId, authenticated),
       recoverLogin: (tabId: string, signal: AbortSignal) => this.recoverLogin(tabId, signal),
       executeIsolated: (tabId: string, worldId: number, code: string, userGesture?: boolean) => {
@@ -1713,7 +1745,7 @@ export class DesktopBrowserManager {
           try { contents.debugger.off("detach", listener); } catch { /* The tab is already gone. */ }
         };
       },
-      pushActivity: (activity: { sessionId: string; tabId: string | null; operating: boolean; waiting?: boolean; reason?: string; purpose?: "login" | "confirmation" }) => {
+      pushActivity: (activity: { sessionId: string; tabId: string | null; operating: boolean; recovering?: boolean; waiting?: boolean; reason?: string; purpose?: "login" | "confirmation" }) => {
         if (this.window.isDestroyed() || this.window.webContents.isDestroyed()) return;
         this.window.webContents.send(BROWSER_AGENT_ACTIVITY_CHANNEL, activity);
         this.sendState();

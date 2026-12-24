@@ -7,6 +7,8 @@ function safeDecode(value: string): string {
 }
 
 function normalizeFilePathSlashes(filePath: string): string {
+  // Markdown destinations may spell a Windows drive as /C:/... (as in a file URL).
+  if (/^\/[a-z]:[\\/]/i.test(filePath)) filePath = filePath.slice(1);
   if (/^[a-zA-Z]:[\\/]/.test(filePath) || filePath.startsWith("\\\\")) {
     return filePath.replace(/\\/g, "/");
   }
@@ -22,12 +24,14 @@ function normalizeLocalPath(filePath: string): string {
   const isWindowsDrive = /^[a-zA-Z]:\//.test(normalized);
   const isUnc = normalized.startsWith("//");
   const leadingSlash = normalized.startsWith("/") && !isWindowsDrive && !isUnc;
+  // A parent component cannot consume the drive letter or a UNC share.
+  const rootDepth = isWindowsDrive ? 1 : isUnc ? 2 : 0;
   const parts: string[] = [];
 
   for (const part of normalized.split("/")) {
     if (!part || part === ".") continue;
     if (part === "..") {
-      if (parts.length > 0 && parts[parts.length - 1] !== "..") {
+      if (parts.length > rootDepth && parts[parts.length - 1] !== "..") {
         parts.pop();
       } else if (!leadingSlash && !isWindowsDrive && !isUnc) {
         parts.push(part);
@@ -38,17 +42,20 @@ function normalizeLocalPath(filePath: string): string {
   }
 
   const joined = parts.join("/");
-  if (isWindowsDrive) return joined;
+  if (isWindowsDrive) return parts.length === 1 ? joined + "/" : joined;
   if (isUnc) return `//${joined}`;
   return leadingSlash ? `/${joined}` : joined;
 }
 
+/** Windows path spellings share one card and one candidate. Keep the original case for display. */
+export function fileReferenceKey(path: string): string {
+  const normalized = normalizeLocalPath(path);
+  return /^(?:[a-z]:\/|\/\/)/i.test(normalized) ? normalized.toLowerCase() : normalized;
+}
+
 function isPathInside(candidate: string, root: string): boolean {
-  const normalizedCandidate = normalizeLocalPath(candidate).replace(/\/+$/, "");
-  const normalizedRoot = normalizeLocalPath(root).replace(/\/+$/, "");
-  const useCaseInsensitive = /^[a-zA-Z]:\//.test(normalizedCandidate) || /^[a-zA-Z]:\//.test(normalizedRoot);
-  const filePath = useCaseInsensitive ? normalizedCandidate.toLowerCase() : normalizedCandidate;
-  const rootPath = useCaseInsensitive ? normalizedRoot.toLowerCase() : normalizedRoot;
+  const filePath = fileReferenceKey(candidate).replace(/\/+$/, "");
+  const rootPath = fileReferenceKey(root).replace(/\/+$/, "");
   return filePath === rootPath || filePath.startsWith(`${rootPath}/`);
 }
 
@@ -61,9 +68,9 @@ export function resolveWorkspaceFilePath(
   const usesWindowsPaths = /^[a-zA-Z]:[\\/]/.test(trimmedPath)
     || trimmedPath.startsWith("\\\\")
     || Boolean(workspaceDirectory && (/^[a-zA-Z]:[\\/]/.test(workspaceDirectory) || workspaceDirectory.startsWith("\\\\")));
-  const normalizedPath = usesWindowsPaths
+  const normalizedPath = normalizeFilePathSlashes(usesWindowsPaths
     ? trimmedPath.replace(/\\/g, "/")
-    : normalizeFilePathSlashes(trimmedPath);
+    : trimmedPath);
   const isAbsolute = /^[a-zA-Z]:\//.test(normalizedPath)
     || normalizedPath.startsWith("/")
     || normalizedPath.startsWith("//");
@@ -72,7 +79,7 @@ export function resolveWorkspaceFilePath(
 
   const normalizedWorkspace = normalizeLocalPath(workspaceDirectory).replace(/\/+$/, "");
   const resolvedPath = normalizeLocalPath(`${normalizedWorkspace}/${normalizedPath}`);
-  return isPathInside(resolvedPath, normalizedWorkspace) ? resolvedPath : null;
+  return isPathInside(resolvedPath, workspaceDirectory) ? resolvedPath : null;
 }
 
 function looksLikeRelativeFileHref(href: string): boolean {
@@ -109,7 +116,9 @@ export function resolveLocalFileHref(
 
   let candidate: string | null = null;
   let candidateKind: "absolute" | "relative" | null = null;
-  const decodedHref = safeDecode(cleanHref);
+  // URL.pathname is decoded by fileUrlToPath. Decoding it here too would
+  // turn an escaped # into a fragment and change literal percent escapes.
+  const decodedHref = /^file:\/\//i.test(cleanHref) ? cleanHref : safeDecode(cleanHref);
   const isBackslashUncPath = decodedHref.startsWith("\\\\");
   const normalizedHref = normalizeFilePathSlashes(decodedHref);
   const lowerHref = normalizedHref.toLowerCase();

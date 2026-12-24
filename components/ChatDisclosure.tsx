@@ -352,11 +352,11 @@ interface TriggerProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "ch
   label: ReactNode;
   icon?: AliIconName;
   description?: ReactNode;
-  wrapDescription?: boolean;
+  inlineDescription?: boolean;
   metadata?: ReactNode;
 }
 
-export function ChatDisclosureTrigger({ expanded, label, icon, description, wrapDescription, metadata, className = "", ...props }: TriggerProps) {
+export function ChatDisclosureTrigger({ expanded, label, icon, description, inlineDescription, metadata, className = "", ...props }: TriggerProps) {
   const caption = <>
     <span className="chat-disclosure-label" title={typeof label === "string" ? label : undefined}>{label}</span>
     <span className="chat-disclosure-description">
@@ -367,7 +367,7 @@ export function ChatDisclosureTrigger({ expanded, label, icon, description, wrap
     <button {...props} type="button" className={`chat-disclosure-trigger ${className}`.trim()} aria-expanded={expanded}>
       <DisclosureChevron />
       <span className="chat-disclosure-icon" aria-hidden="true">{icon ? <AliIcon name={icon} size={14} /> : null}</span>
-      {wrapDescription ? <span className="chat-disclosure-caption">{caption}</span> : caption}
+      {inlineDescription ? <span className="chat-disclosure-caption">{caption}</span> : caption}
       <span className="chat-disclosure-meta">{metadata}</span>
     </button>
   );
@@ -379,7 +379,7 @@ interface DisclosureProps extends Omit<HTMLAttributes<HTMLDivElement>, "children
   label: ReactNode;
   icon?: AliIconName;
   description?: ReactNode;
-  wrapDescription?: boolean;
+  inlineDescription?: boolean;
   metadata?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
@@ -390,13 +390,13 @@ interface DisclosureProps extends Omit<HTMLAttributes<HTMLDivElement>, "children
 }
 
 /** Presentation only: callers own state, loading, and the lifetime of their content. */
-export function ChatDisclosure({ expanded, onExpandedChange, label, icon, description, wrapDescription, metadata, actions, children,
+export function ChatDisclosure({ expanded, onExpandedChange, label, icon, description, inlineDescription, metadata, actions, children,
   variant = "surface", className = "", contentClassName = "", triggerClassName, revealOnExpand, ...props }: DisclosureProps) {
   const contentId = useId();
   return (
     <div {...props} className={`chat-disclosure chat-disclosure--${variant}${expanded ? " is-expanded" : ""} ${className}`.trim()}>
       <div className="chat-disclosure-header">
-        <ChatDisclosureTrigger label={label} icon={icon} description={description} wrapDescription={wrapDescription} metadata={metadata}
+        <ChatDisclosureTrigger label={label} icon={icon} description={description} inlineDescription={inlineDescription} metadata={metadata}
           className={triggerClassName} expanded={expanded} aria-controls={contentId}
           onClick={(event) => {
             const trigger = event.currentTarget;

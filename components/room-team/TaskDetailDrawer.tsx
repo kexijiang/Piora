@@ -87,7 +87,7 @@ export function TaskDetailDrawer({ task, run, room, artifacts, sessionId, onSele
   const evidence = Object.values(run.evidence).filter((item) => item.taskId === task.id);
   const files = artifacts.filter((artifact) => artifact.taskId === task.id);
   const timestamp = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" });
-  return createPortal(<div className={styles.drawerLayer}>
+  return createPortal(<div className={styles.drawerLayer} data-desktop={window.piDesktop ? "true" : undefined}>
     <div className={styles.drawerScrim} aria-hidden="true" onClick={onClose} />
     <aside className={styles.taskDrawer} role="dialog" aria-modal="true" aria-labelledby={titleId} ref={drawer}>
       <header className={styles.drawerHeader}>

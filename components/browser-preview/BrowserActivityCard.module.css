@@ -1,0 +1,155 @@
+.slot { min-height: 1px; display: flow-root; }
+.card, .summary, .dialog {
+  box-sizing: border-box;
+  line-height: 1.45;
+  font-size: var(--text-sm);
+}
+.card, .summary {
+  color: var(--text);
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  width: min(100%, 440px);
+  margin-block: 8px;
+  padding: 3px 8px;
+  background: color-mix(in srgb, var(--bg-panel) 88%, transparent);
+}
+.header, .summary, .controls, .meta, .notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.header { min-height: 48px; }
+.icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  color: var(--accent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+.text, .summary > span { flex: 1 1 100px; min-width: 0; overflow-wrap: anywhere; }
+.text strong { font-weight: 550; }
+.meta { gap: 0 10px; color: var(--text-muted); font-size: var(--text-xs); }
+.meta bdi { color: var(--text-dim); }
+.controls { gap: 4px; margin-inline-start: auto; }
+.controls button, .summary button, .notice button, .thumbnail {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: var(--radius-control, 7px);
+  background: transparent;
+  font: inherit;
+  font-weight: 500;
+  color: var(--text-dim);
+  cursor: pointer;
+  min-height: 32px;
+  min-width: 32px;
+}
+.card button:focus-visible, .summary button:focus-visible, .dialog button:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--accent));
+  outline-offset: 2px;
+}
+.controls button:hover, .summary button:hover, .notice button:hover {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+.controls .action {
+  color: var(--text);
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+.controls .stop { gap: 4px; color: var(--status-failed, #be5252); }
+.controls button:disabled { opacity: .55; cursor: wait; }
+.thumbnail {
+  position: relative;
+  display: flex;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  margin-block: 4px 5px;
+  padding: 0;
+  overflow: hidden;
+  background: var(--surface-muted, var(--bg));
+  cursor: zoom-in;
+  color: var(--text-muted);
+}
+.thumbnail img, .screen img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+}
+.thumbnail img { position: absolute; inset: 0; }
+.thumbnail[aria-expanded="true"] { background: transparent; }
+.expand {
+  position: absolute;
+  right: 7px;
+  bottom: 7px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  background: rgb(17 24 39 / .76);
+  color: white;
+  border-radius: 8px;
+}
+.summary { color: var(--text-muted); min-height: 48px; padding-inline-start: 14px; }
+.summary button, .notice button { color: var(--accent); }
+.notice { font-size: var(--text-xs); padding: 4px 4px 8px; color: var(--text-muted); }
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1090;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(8px, 2vw, 24px);
+  background: rgb(9 12 18 / .82);
+  overscroll-behavior: contain;
+}
+.dialog {
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
+  color: white;
+}
+.dialog .header { margin-bottom: 10px; }
+.dialog .meta, .dialog .meta bdi { color: rgb(255 255 255 / .78); }
+.dialog .controls button { color: white; }
+.dialog .controls .action { background: rgb(255 255 255 / .12); border-color: rgb(255 255 255 / .24); }
+.dialog .controls .stop { color: #ffb6b6; }
+.dialog .controls button:hover { background: rgb(255 255 255 / .2); }
+.screen {
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 12px;
+  color: inherit;
+  background: rgb(0 0 0 / .25);
+  box-shadow: 0 12px 44px rgb(0 0 0 / .24);
+  cursor: zoom-out;
+}
+.screen img { position: absolute; inset: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .backdrop { transition: background-color 220ms ease; }
+  .dialog .header { transition: opacity 150ms ease 90ms; }
+  @starting-style {
+    .backdrop { background-color: transparent; }
+    .dialog .header { opacity: 0; }
+  }
+  .backdrop[data-closing] { background-color: transparent; }
+  .backdrop[data-closing] .header { opacity: 0; transition-delay: 0ms; }
+}
+@media (pointer: coarse), (max-width: 480px) {
+  .controls button, .summary button, .notice button { min-width: 44px; min-height: 44px; }
+}

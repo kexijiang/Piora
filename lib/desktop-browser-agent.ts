@@ -86,6 +86,10 @@ function bridgeState(): BridgeState {
 }
 
 export interface DesktopAgentCall {
+  previewId?: string;
+  pageToken?: string;
+  leaseId?: string;
+  size?: "card" | "expanded";
   sessionId: string;
   action: string;
   signal?: AbortSignal;
@@ -161,7 +165,7 @@ export function callDesktopAgentBrowser(input: DesktopAgentCall): Promise<unknow
     sessionId: input.sessionId,
     action: input.action,
   };
-  for (const key of ["tabId", "frame", "url", "selector", "ref", "files", "text", "key", "submit", "deltaX", "deltaY", "x", "y", "tabIndex", "fullPage", "reason", "purpose", "waitId", "confirmed", "navigationToken"] as const) {
+  for (const key of ["tabId", "frame", "url", "selector", "ref", "files", "text", "key", "submit", "deltaX", "deltaY", "x", "y", "tabIndex", "fullPage", "reason", "purpose", "waitId", "confirmed", "navigationToken", "previewId", "pageToken", "leaseId", "size"] as const) {
     const value = input[key];
     if (value !== undefined) payload[key] = value;
   }
@@ -221,6 +225,7 @@ export function notifyDesktopAgentIdle(sessionId: string): void {
 }
 
 function notifyIdleAfterAbort(input: { sessionId: string; action: string }): void {
+  if (input.action.startsWith("preview_")) return;
   // wait_begin must finish wait_end before idle, or the main process rejects idle while still waiting.
   if (input.action === "idle" || input.action === "session_closed" || input.action === "wait_begin" || input.action === "wait_end") return;
   notifyDesktopAgentIdle(input.sessionId);

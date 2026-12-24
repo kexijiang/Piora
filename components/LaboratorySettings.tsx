@@ -7,6 +7,7 @@ import { useSideChatSettings } from "@/hooks/useSideChatSettings";
 import { SettingsPage, SettingsRow, SettingsSection, SettingsSwitch } from "./settings/SettingsPrimitives";
 import primitiveStyles from "./settings/SettingsPrimitives.module.css";
 import { SubagentSettings } from "./SubagentSettings";
+import { SSHPreferences } from "./workspace/ssh-v2/SSHPreferences";
 
 export function LaboratorySettings({ cwd }: { cwd?: string }) {
   const { t } = useI18n();
@@ -15,6 +16,8 @@ export function LaboratorySettings({ cwd }: { cwd?: string }) {
   const descriptionId = useId();
   const sideChatDescriptionId = useId();
   const turnFlowDescriptionId = useId();
+  const previewDescriptionId = useId();
+  const sshDescriptionId = useId();
   const designDescriptionId = useId();
   const intelligentUiDescriptionId = useId();
 
@@ -52,6 +55,38 @@ export function LaboratorySettings({ cwd }: { cwd?: string }) {
             testId="laboratory-turn-flow-toggle"
             disabled={settings.loading || settings.saving}
             onToggle={() => { void settings.setTurnFlowEnabled(!settings.turnFlowEnabled); }}
+          />
+        </SettingsRow>
+        <SettingsRow
+          title={t("browserPreview.setting")}
+          description={t("browserPreview.settingDescription")}
+          settingsId="laboratory.browserPreview"
+          descriptionId={previewDescriptionId}
+        >
+          <SettingsSwitch
+            checked={settings.browserPreviewEnabled}
+            label={t("browserPreview.setting")}
+            describedBy={previewDescriptionId}
+            busy={settings.saving}
+            testId="laboratory-browser-preview-toggle"
+            disabled={settings.loading || settings.saving}
+            onToggle={() => { void settings.setBrowserPreviewEnabled(!settings.browserPreviewEnabled); }}
+          />
+        </SettingsRow>
+        <SettingsRow
+          title={t("ssh.lab")}
+          description={t("ssh.labDescription")}
+          settingsId="laboratory.sshWorkbench"
+          descriptionId={sshDescriptionId}
+        >
+          <SettingsSwitch
+            checked={settings.sshWorkbenchEnabled}
+            label={t("ssh.lab")}
+            describedBy={sshDescriptionId}
+            busy={settings.saving}
+            testId="laboratory-ssh-workbench-toggle"
+            disabled={settings.loading || settings.saving}
+            onToggle={() => { void settings.setSSHWorkbenchEnabled(!settings.sshWorkbenchEnabled); }}
           />
         </SettingsRow>
         <SettingsRow
@@ -102,6 +137,10 @@ export function LaboratorySettings({ cwd }: { cwd?: string }) {
           />
         </SettingsRow>
       </SettingsSection>
+
+      {settings.sshWorkbenchEnabled && <SettingsSection title={t("ssh.lab")}>
+        <SSHPreferences />
+      </SettingsSection>}
 
       <SettingsSection title={t("settings.section.subagent")}>
         <SubagentSettings cwd={cwd} />

@@ -2,9 +2,9 @@
 import { APP_DISPLAY_NAME } from "@/lib/branding";
 import { APP_BRAND } from "@/lib/branding";
 
-import type { Dispatch, RefObject, SetStateAction } from "react";
+import { useId, type RefObject } from "react";
 import { useI18n } from "@/hooks/useI18n";
-import { getProjectLabel, type SessionProjectGroup } from "@/lib/session-project-groups";
+import type { SessionProjectGroup } from "@/lib/session-project-groups";
 import { AliIcon } from "../AliIcon";
 import styles from "../SessionSidebar.module.css";
 
@@ -18,21 +18,17 @@ interface Props {
   selectedCwd: string | null;
   selectedCwdProp?: string | null;
   projectGroups: SessionProjectGroup[];
-  pinnedProjectGroups: SessionProjectGroup[];
-  projectAliases: Record<string, string>;
-  setSelectedCwd: Dispatch<SetStateAction<string | null>>;
-  setCollapsedProjectKeys: Dispatch<SetStateAction<Set<string>>>;
   handleNewSessionInProject: (cwd: string) => void;
   onRequestNewSession?: () => void;
   handleDefaultCwd: () => Promise<void>;
-  togglePinnedProject: (root: string) => void;
 }
 
 export function SidebarNavigation(props: Props) {
   const { t } = useI18n();
+  const activityDescriptionId = useId();
   const activityLabel = t("commands.activityView");
   const activityActionLabel = props.activityView ? t("activity.returnToChats") : activityLabel;
-  const { onOpenConversationSearch, primaryActionRef, onOpenSettings, selectedCwd, selectedCwdProp, projectGroups, pinnedProjectGroups, projectAliases, setSelectedCwd, setCollapsedProjectKeys, handleNewSessionInProject, onRequestNewSession, handleDefaultCwd, togglePinnedProject } = props;
+  const { onOpenConversationSearch, primaryActionRef, onOpenSettings, selectedCwd, selectedCwdProp, projectGroups, handleNewSessionInProject, onRequestNewSession, handleDefaultCwd } = props;
   return <>
       <div className={styles.brandRow}>
         <button type="button" className={styles.brandButton} aria-label={t("sidebar.appMenu")}>
@@ -53,13 +49,14 @@ export function SidebarNavigation(props: Props) {
             type="button"
             className={`${styles.iconButton} ${styles.activityButton}`}
             aria-label={activityLabel}
-            aria-description={props.activityView ? activityActionLabel : undefined}
+            aria-describedby={props.activityView ? activityDescriptionId : undefined}
             aria-pressed={props.activityView}
             title={props.activityShortcut ? `${activityActionLabel} (${props.activityShortcut})` : activityActionLabel}
             onClick={() => props.onToggleActivity()}
           >
             <AliIcon name="list-filter" size={17} />
           </button>
+          {props.activityView && <span id={activityDescriptionId} className="sr-only">{activityActionLabel}</span>}
           {onOpenConversationSearch && (
             <button
               type="button"
@@ -93,42 +90,5 @@ export function SidebarNavigation(props: Props) {
           <span>{t("sidebar.newChat")}</span>
         </button>
       </nav>
-
-      {pinnedProjectGroups.length > 0 && (
-        <div hidden={props.activityView}>
-          <div className={styles.sectionLabel}>{t("sidebar.pinned")}</div>
-          <div className={styles.pinnedList}>
-            {pinnedProjectGroups.map((group) => (
-              <div className={styles.pinnedRow} key={group.projectRoot}>
-                <button
-                  type="button"
-                  className={styles.pinnedMain}
-                  title={group.projectRoot}
-                  onClick={() => {
-                    setSelectedCwd(group.preferredCwd);
-                    setCollapsedProjectKeys((previous) => {
-                      const next = new Set(previous);
-                      next.delete(group.key);
-                      return next;
-                    });
-                  }}
-                >
-                  <AliIcon name="folder" size={15} />
-                  <span className={styles.ellipsis}>{projectAliases[group.projectRoot] ?? getProjectLabel(group.projectRoot)}</span>
-                </button>
-                <button
-                  type="button"
-                  className={`${styles.rowAction} ${styles.pinnedUnpin}`}
-                  onClick={() => togglePinnedProject(group.projectRoot)}
-                  title={t("sidebar.unpinProject")}
-                  aria-label={t("sidebar.unpinProject")}
-                >
-                  <AliIcon name="pushpin" size={13} style={{ color: "var(--accent)" }} />
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
   </>;
 }

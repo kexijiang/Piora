@@ -157,7 +157,10 @@ export class WorkflowRuntime {
     const wasAutoContinuing = this.autoContinuing;
     this.autoContinuing = false;
     this.change(({ snapshot }) => {
-      if (snapshot.mode === "agent") return;
+      if (snapshot.mode === "agent") {
+        if (snapshot.todoSteps?.length) delete snapshot.todoSteps;
+        return;
+      }
       this.requireModeTools(snapshot.mode);
       const now = Date.now();
       const current = snapshot.current;
@@ -225,6 +228,8 @@ export class WorkflowRuntime {
             run.planFilePath = writePlanDocument(this.store.plansDirectory, this.sessionId, run.id, run.version, run.markdown);
           }
           snapshot.mode = "agent"; run.status = "running"; run.reason = "";
+          delete run.steps;
+          delete snapshot.todoSteps;
           prompt = buildPlanImplementationPrompt(run, effectiveMarkdown);
           break;
         }
@@ -235,6 +240,8 @@ export class WorkflowRuntime {
           run.version++;
           run.status = "planning";
           run.reason = "revision_requested";
+          delete run.steps;
+          delete snapshot.todoSteps;
           delete run.planEditedByUser;
           prompt = input.feedback;
           break;
@@ -369,6 +376,7 @@ export class WorkflowRuntime {
       run.reason = "";
       run.planFilePath = writePlanDocument(this.store.plansDirectory, this.sessionId, run.id, run.version, run.markdown);
       delete run.planEditedByUser;
+      delete snapshot.todoSteps;
     });
     return this.getSnapshot();
   }
@@ -376,9 +384,17 @@ export class WorkflowRuntime {
     const normalized = normalizeTodoSteps(steps);
     this.change(({ snapshot }) => {
       const before = JSON.stringify(snapshot.todoSteps ?? []);
-      snapshot.todoSteps = normalized;
+      if (normalized.length > 0) {
+        snapshot.todoSteps = normalized;
+      } else {
+        delete snapshot.todoSteps;
+      }
       if (snapshot.current && ["planning", "running", "awaiting_approval", "waiting"].includes(snapshot.current.status)) {
-        snapshot.current.steps = structuredClone(normalized);
+        if (normalized.length > 0) {
+          snapshot.current.steps = structuredClone(normalized);
+        } else {
+          delete snapshot.current.steps;
+        }
       }
       if (JSON.stringify(normalized) !== before) this.progressRevision++;
     });
@@ -460,6 +476,7 @@ export class WorkflowRuntime {
       run.turnsUsed++;
       if (run.status !== "running") {
         settleActiveDuration(run);
+        if (run.status === "completed" && snapshot.mode === "goal") snapshot.mode = "agent";
         this.autoContinuing = false;
         return;
       }
@@ -495,8 +512,19 @@ export class WorkflowRuntime {
     this.autoContinuing = false;
     this.change(({ snapshot }) => {
       const run = snapshot.current;
-      if (run?.kind === "plan" && run.status === "running" && snapshot.mode === "agent") { run.status = "completed"; run.reason = "execution_finished"; delete snapshot.todoSteps; }
-      else if (run?.kind === "plan" && run.status === "planning") { run.status = "waiting"; run.reason = "planning_needs_input"; }
+      if (run?.kind === "plan" && run.status === "running" && snapshot.mode === "agent") {
+        run.status = "completed";
+        run.reason = "execution_finished";
+        delete snapshot.todoSteps;
+      } else if (run?.kind === "plan" && run.status === "planning") {
+        run.status = "waiting";
+        run.reason = "planning_needs_input";
+      } else if (run?.kind === "goal" && run.status === "completed") {
+        if (snapshot.mode === "goal") snapshot.mode = "agent";
+        delete snapshot.todoSteps;
+      } else if (snapshot.mode === "agent") {
+        delete snapshot.todoSteps;
+      }
     }, wasAutoContinuing);
   }
   onPromptError(reason: string): void {
@@ -509,6 +537,8 @@ export class WorkflowRuntime {
         settleActiveDuration(run);
         run.status = "failed";
         run.reason = reason.slice(0, 5000);
+      } else if (snapshot.mode === "agent") {
+        delete snapshot.todoSteps;
       }
     }, wasAutoContinuing);
   }
@@ -522,6 +552,8 @@ export class WorkflowRuntime {
         settleActiveDuration(run);
         run.status = "paused";
         run.reason = "user_stopped";
+      } else if (snapshot.mode === "agent") {
+        delete snapshot.todoSteps;
       }
     }, wasAutoContinuing);
   }

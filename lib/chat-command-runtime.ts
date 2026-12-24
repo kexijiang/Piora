@@ -34,7 +34,7 @@ export async function executeChatCommandOperation(record: SessionCommandRecord, 
       (event.notifyType === "warning" ? warnings : details).push(event.message);
     });
     try {
-      await session.executeChatCommand(record.commandId, `/${descriptor.name}${operation.arguments ? ` ${operation.arguments}` : ""}`, context.phase);
+      await session.executeChatCommand(record.commandId, `/${descriptor.name}${operation.arguments ? ` ${operation.arguments}` : ""}`, context.phase, { uiLocale: record.uiLocale });
       return { title: "chatCommands.extensionCompleted", ...(details.length ? { details } : {}), ...(warnings.length ? { warnings } : {}) };
     } finally { unsubscribe(); }
   }
@@ -44,7 +44,7 @@ export async function executeChatCommandOperation(record: SessionCommandRecord, 
     const delivery = operation.inputOptions?.delivery;
     if (delivery === "steer" || delivery === "followUp") {
       if (!session) throw new Error("Session runtime is unavailable");
-      await session.executeModelCommand(record.commandId, invocation, { delivery, ...(!operation.afterPrompt ? { images: record.images, materials: record.materials, promptSuffix: record.promptSuffix } : {}) }, context.phase);
+      await session.executeModelCommand(record.commandId, invocation, { delivery, uiLocale: record.uiLocale, ...(!operation.afterPrompt ? { images: record.images, materials: record.materials, promptSuffix: record.promptSuffix } : {}) }, context.phase);
     } else await context.prompt(invocation);
     return { title: "chatCommands.promptCompleted" };
   }

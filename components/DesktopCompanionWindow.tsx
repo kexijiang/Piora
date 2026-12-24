@@ -780,7 +780,7 @@ export function DesktopCompanionWindow() {
                 />
               : <BuiltinPet status={motionDirection ? "running" : displayActivity.status} />}
           </div>
-          {selected && <svg className={styles.selection} data-testid="companion-selection" aria-label="拖动边框缩放宠物">
+          {selected && <svg className={styles.selection} data-testid="companion-selection" aria-label={t("companion.resizePet")}>
             <rect className={styles.resizeOutline} x="1" y="1" width="calc(100% - 2px)" height="calc(100% - 2px)" rx="16" />
             <rect className={styles.resizeBorder} data-testid="companion-resize-border" x="1" y="1" width="calc(100% - 2px)" height="calc(100% - 2px)" rx="16"
               onPointerDown={event => {

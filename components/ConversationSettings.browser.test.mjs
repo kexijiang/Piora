@@ -16,7 +16,7 @@ test('one chat settings page preserves controls, legacy entries and searchable t
   try {
     await writeFile(path.join(directory, 'ts.cjs'), `const ts=require(${JSON.stringify(require.resolve('typescript'))});module.exports=s=>ts.transpileModule(s,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText`);
     await writeFile(path.join(directory, 'css.cjs'), `module.exports=function(s){const prefix=require('node:path').basename(this.resourcePath).replace(/\\W/g,'_');const names=Object.fromEntries([...s.matchAll(/\\.([a-zA-Z][\\w-]*)/g)].map(m=>[m[1],prefix+'_'+m[1]]));const css=s.replace(/\\.([a-zA-Z][\\w-]*)/g,(_,n)=>'.'+names[n]);return 'const style=document.createElement("style");style.textContent='+JSON.stringify(css)+';document.head.append(style);export default '+JSON.stringify(names)}`);
-    await writeFile(path.join(directory, 'entry.tsx'), `import{useState}from'react';import{createRoot}from'react-dom/client';import{I18nProvider}from'@/hooks/useI18n';import{SettingsDialog}from'@/components/SettingsDialog';import{ToolPermissionControl}from'@/components/ToolPermissionControl';const noop=()=>{};function App(){const[key,setKey]=useState('prompts');const[hasDesktop,setHasDesktop]=useState(false);window.openPage=setKey;window.setDesktopFixture=setHasDesktop;return <I18nProvider><ToolPermissionControl state={{mode:"auto",revision:1}} onChange={noop}/><SettingsDialog open activeKey={key} onActiveKeyChange={setKey} onClose={noop} conversation={{systemPrompt:'Example system prompt',onSystemPromptSaved:noop,notificationEnabled:false,notificationCapability:'unsupported',onNotificationToggle:noop}} desktop={{available:hasDesktop}}/></I18nProvider>}createRoot(document.getElementById('root')).render(<App/>);`);
+    await writeFile(path.join(directory, 'entry.tsx'), `import{useState}from'react';import{createRoot}from'react-dom/client';import{I18nProvider}from'@/hooks/useI18n';import{SettingsDialog}from'@/components/SettingsDialog';import{ModelsExperience}from'@/components/ModelsExperience';import{ToolPermissionControl}from'@/components/ToolPermissionControl';const noop=()=>{};function App(){const[key,setKey]=useState('prompts');const[itemId,setItemId]=useState();const[hasDesktop,setHasDesktop]=useState(false);window.openPage=(nextKey,nextItem)=>{setKey(nextKey);setItemId(nextItem);};window.setDesktopFixture=setHasDesktop;return <I18nProvider><ToolPermissionControl state={{mode:"auto",revision:1}} onChange={noop}/><SettingsDialog open activeKey={key} focusedItemId={itemId} onActiveKeyChange={(nextKey,nextItem)=>{setKey(nextKey);setItemId(nextItem);}} onClose={noop} sections={{models:<ModelsExperience embedded focusedItemId={key==='modelRuntime'?(itemId??'modelRuntime'):itemId} onClose={noop}/>}} conversation={{systemPrompt:'Example system prompt',onSystemPromptSaved:noop,notificationEnabled:false,notificationCapability:'unsupported',onNotificationToggle:noop}} desktop={{available:hasDesktop}}/></I18nProvider>}createRoot(document.getElementById('root')).render(<App/>);`);
     const compiler = webpack({ mode: 'development', target: 'web', devtool: false, entry: path.join(directory, 'entry.tsx'), output: { path: directory, filename: 'bundle.js' }, resolve: { extensions: ['.tsx', '.ts', '.js'], modules: [path.join(repo, 'node_modules'), 'node_modules'], alias: { '@': repo } }, module: { rules: [{ test: /\.tsx?$/, exclude: /node_modules/, use: path.join(directory, 'ts.cjs') }, { test: /\.css$/, use: path.join(directory, 'css.cjs') }] } });
     await new Promise((resolve, reject) => compiler.run((error, stats) => compiler.close(() => error || stats.hasErrors() ? reject(error || new Error(stats.toString({ all: false, errors: true }))) : resolve())));
     const css = (await readFile(path.join(repo, 'app/globals.css'), 'utf8')).replace(/^@import.*$/gm, '');
@@ -74,6 +74,13 @@ test('one chat settings page preserves controls, legacy entries and searchable t
         if (route.request().method() === 'PATCH') reserve = route.request().postDataJSON().settings.reserveTokens;
         return route.fulfill({ json: { reserveTokens: reserve ?? 16384, configuredReserveTokens: reserve } });
       }
+      if (url.pathname === '/api/models-config') return route.fulfill({ json: { providers: {} } });
+      if (url.pathname === '/api/models/scope') return route.fulfill({ json: { scope: 'global', models: [], removedProviders: [] } });
+      if (url.pathname === '/api/models/provider-order') return route.fulfill({ json: { providers: [] } });
+      if (url.pathname === '/api/models/provider-names') return route.fulfill({ json: { names: {} } });
+      if (url.pathname === '/api/auth/providers' || url.pathname === '/api/auth/all-providers') return route.fulfill({ json: { providers: [] } });
+      if (url.pathname === '/api/vision-agent') return route.fulfill({ json: { config: { enabled: false }, models: [] } });
+      if (url.pathname === '/api/models/fallback') return route.fulfill({ json: { enabled: false } });
       if (url.pathname === '/api/models') return route.fulfill({ json: { models: {}, modelList: [{ provider: 'fixture', id: 'small', name: 'Small' }] } });
       if (url.pathname.startsWith('/api/')) return route.fulfill({ json: { enabled: false, templates: [], defaultTemplateId: null, settings: { enabled: true, maxRetries: 3, baseDelayMs: 2000, provider: { timeoutMs: null, maxRetries: null, maxRetryDelayMs: 60000 }, httpIdleTimeoutMs: 120000 }, modelList: [], models: [], files: [] } });
       return route.fulfill({ contentType: 'text/html', body: `<meta charset="utf-8"><style>${css}body{margin:0}</style><div id="root"></div><script src="/bundle.js"></script>` });
@@ -207,8 +214,11 @@ test('one chat settings page preserves controls, legacy entries and searchable t
     assert.equal(approvalsEnabled, true);
     const groups = await page.getByRole('main').locator('section > div > h3').allTextContents();
     assert.deepEqual(groups, ['交互行为', '智能辅助', '执行与安全']);
-    for (const id of ['permission.settings', 'conversation.autoScroll', 'conversation.notifications', 'conversation.runningSendMode', 'conversation.answerLinks', 'conversation.inputPrediction', 'conversation.replySuggestions', 'general.runningStatusLabel', 'models.fallback', 'general.modelRetry', 'models.compaction']) {
+    for (const id of ['permission.settings', 'conversation.autoScroll', 'conversation.notifications', 'conversation.runningSendMode', 'conversation.answerLinks', 'conversation.inputPrediction', 'conversation.replySuggestions', 'general.runningStatusLabel', 'conversation.modelRuntimeLink']) {
       assert.equal(await page.locator(`[data-settings-id="${id}"]`).count(), 1, `${id} remains available on conversation page`);
+    }
+    for (const movedId of ['models.fallback', 'general.modelRetry', 'models.compaction']) {
+      assert.equal(await page.locator(`[data-settings-id="${movedId}"]`).count(), 0, `${movedId} is consolidated into model settings rather than duplicated on conversation page`);
     }
     const prediction = page.locator('[data-settings-id="conversation.inputPrediction"]');
     await prediction.getByText('跟随会话模型', { exact: true }).waitFor();
@@ -248,6 +258,18 @@ test('one chat settings page preserves controls, legacy entries and searchable t
     assert.equal(await predictionPrompt.inputValue(), '给出一句可以直接发送的追问。');
     await predictionPanel.getByRole('button', { name: '关闭', exact: true }).click();
 
+    const autoScroll = page.getByRole('switch', { name: '自动跟随最新输出', exact: true });
+    await autoScroll.click();
+    assert.equal(await autoScroll.getAttribute('aria-checked'), 'false');
+    await page.reload();
+    await page.getByRole('button', { name: '对话与任务', exact: true }).click();
+    await page.getByRole('heading', { name: '对话与任务', exact: true }).waitFor();
+    assert.equal(await autoScroll.getAttribute('aria-checked'), 'false', 'moving the setting preserves its saved value');
+
+    // Clicking the execution-section link navigates directly to Model Configuration runtime policy.
+    await page.locator('[data-settings-id="conversation.modelRuntimeLink"]').getByRole('button', { name: '模型配置', exact: true }).click();
+    await page.getByRole('heading', { name: '模型配置', exact: true }).waitFor();
+    await page.locator('[data-settings-id="models.fallback"]').waitFor();
     await page.getByText('请求超时、重试与上下文压缩', { exact: true }).click();
     const compaction = page.locator('[data-settings-id="models.compaction"]');
     await compaction.getByRole('button', { name: '自定义', exact: true }).click();
@@ -262,18 +284,16 @@ test('one chat settings page preserves controls, legacy entries and searchable t
     await compaction.getByRole('button', { name: '自动', exact: true }).click();
     await compaction.getByRole('status').waitFor();
     assert.equal(reserve, null);
-    const autoScroll = page.getByRole('switch', { name: '自动跟随最新输出', exact: true });
-    await autoScroll.click();
-    assert.equal(await autoScroll.getAttribute('aria-checked'), 'false');
-    await page.reload();
-    await page.getByRole('button', { name: '对话与任务', exact: true }).click();
-    await page.getByRole('heading', { name: '对话与任务', exact: true }).waitFor();
-    assert.equal(await autoScroll.getAttribute('aria-checked'), 'false', 'moving the setting preserves its saved value');
+
     await page.evaluate(() => window.openPage('modelRuntime'));
-    await page.getByRole('heading', { name: '对话与任务', exact: true }).waitFor();
+    await page.getByRole('heading', { name: '模型配置', exact: true }).waitFor();
+    await page.locator('[data-settings-id="models.fallback"]').waitFor();
     await page.getByPlaceholder('搜索设置…').fill('模型请求超时');
     await page.getByRole('button', { name: /模型请求超时与重试/ }).click();
     await page.locator('[data-settings-id="general.modelRetry"][data-settings-highlighted="true"]').waitFor();
+    await page.getByPlaceholder('搜索设置…').fill('回退');
+    await page.getByRole('button', { name: /模型不可用时自动切换/ }).click();
+    await page.locator('[data-settings-id="models.fallback"][data-settings-highlighted="true"]').waitFor();
     assert.deepEqual(errors, []);
     await mkdir(path.join(repo, '.verification/chat-settings'), { recursive: true });
     await page.screenshot({ path: path.join(repo, '.verification/chat-settings/consolidated.png') });

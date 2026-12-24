@@ -10,6 +10,12 @@
 
 默认 `settings-theme` 场景通过设置按钮打开外观界面，点击深色主题，核对实际页面主题与持久设置，刷新后再次核对，再切换浅色并重复验证。它没有模型调用，不需要供应商凭据，也不直接写入主题状态。另有 Windows 专用的 `stop-shell` / `stop-bash` 停止场景，使用本地模型响应夹具和真实 shell 进程，见下文。
 
+## 浏览器预览与接管
+
+`npm run test:desktop:e2e -- --scenario browser-activity-card --step-timeout-ms 120000` 使用独立配置、本地模型响应和陶艺课程测试页。它先确认「设置 → 实验室 → 在聊天中预览浏览器」默认开启，保持默认设置直接通过聊天发起任务。测试检查小窗与只读大图的像素、Esc 退出大图、原生标签身份、人工筛选、旧点击被拦截、交还后重读以及刷新后的文字摘要。报告中 `navigations` 应为 1，`resets` 应为 0。聊天窗口截图不含原生子视图，另看 `preview-native.png` 核对人工操作后的原页。用 `browser-settings` 验证首次默认开启、手动关闭后刷新仍关闭、重新开启后刷新仍开启。
+
+后台浏览器的取图、跨域验证码与导航失效由 `node --test lib/browser/preview-playwright.test.mjs` 在本机无头浏览器中验证。外部模型、第三方网站和安装包仍需单独验收。
+
 ## Windows 内置浏览器菜单
 
 `browser-menu` 用独立 Windows 配置验证网页操作、联系人、并发下载、历史、清理及重启。`browser-menu-appearance` 在真实窗口中保存菜单、导入、个人资料下拉、设置页和近期下载等截图，并实际选择有独立历史的测试资料。工作区合成图按原生控件的位置叠加同一时刻的聊天、网页和透明弹窗。个人资料全部由夹具生成，包含两项同名记录。`browser-menu-native` 操作系统文件选择器和 Windows 打印对话框，使用 Microsoft Print to PDF 和 Windows 自带的 PDF 渲染器检查打印专用样式。三种场景均可用 `--executable` 核对 CI 生成的桌面程序。手动启动安装包比较工作流时可同时选择 `browser_acceptance`，在隔离的 Windows 托管机检查安装后的程序。安装版场景实际显示主窗口，通过聊天右侧的工具菜单打开网页。工作流保存每项报告、资料菜单截图和失败画面。

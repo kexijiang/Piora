@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import { useSSHSession } from "@/hooks/useSSHSession";
+import { useLaboratorySettings } from "@/hooks/useLaboratorySettings";
+import { SSHWorkbench } from "./ssh-v2/SSHWorkbench";
 import { sshErrorText, sshRequest, SSHRequestError } from "@/lib/ssh/client";
 import type { SSHSessionSnapshot, SSHSessionSummary } from "@/lib/ssh/types";
 import { AliIcon } from "../AliIcon";
@@ -12,6 +14,14 @@ import { SSHFiles } from "./SSHFiles";
 import styles from "./SSHPanel.module.css";
 
 export function SSHPanel({ agentSessionId }: { agentSessionId?: string | null }) {
+  const { sshWorkbenchEnabled, loading } = useLaboratorySettings();
+  if (loading) return null;
+  if (sshWorkbenchEnabled) return <SSHWorkbench key={agentSessionId || "manual"} agentSessionId={agentSessionId} />;
+  // Drop tabs and the terminal subscription before the next scope's first paint.
+  return <ScopedSSHPanel key={agentSessionId || "manual"} agentSessionId={agentSessionId} />;
+}
+
+function ScopedSSHPanel({ agentSessionId }: { agentSessionId?: string | null }) {
   const scope = agentSessionId || "manual";
   const { t } = useI18n();
   const [sessions, setSessions] = useState<SSHSessionSummary[]>([]);
@@ -37,7 +47,7 @@ export function SSHPanel({ agentSessionId }: { agentSessionId?: string | null })
   }, [scope]);
   useEffect(() => {
     if (!loaded || newOpen) return;
-    if (sessions.length === 0) { setNewOpen(true); return; }
+    if (sessions.length === 0) { setSelected(null); setNewOpen(true); return; }
     setSelected(current => {
       if (current && sessions.some(item => item.id === current)) return current;
       let remembered: string | null = null;
@@ -52,12 +62,14 @@ export function SSHPanel({ agentSessionId }: { agentSessionId?: string | null })
   };
   const closeTab = async (id: string) => {
     if (closingIds.current.has(id)) return;
+    const tab = sessions.find(item => item.id === id);
+    if (tab?.agentSessionId && (tab.agentSessionId !== agentSessionId || !window.confirm(t("ssh.confirmCloseLinked")))) return;
     closingIds.current.add(id);
     setClosing([...closingIds.current]);
     setCloseError(null);
     try {
       try {
-        await sshRequest(`/api/ssh/sessions/${encodeURIComponent(id)}`, { method: "DELETE" });
+        await sshRequest(`/api/ssh/sessions/${encodeURIComponent(id)}?scope=${encodeURIComponent(scope)}`, { method: "DELETE" });
       } catch (cause) {
         if (!(cause instanceof SSHRequestError && cause.status === 404)) throw cause;
       }
@@ -124,7 +136,8 @@ function SSHWorkspace({ agentSessionId, sessionId: selectedId, onClosed }: { age
     const abort = new AbortController(); activeAction.current = abort;
     setBusy(name); setError(null); if (menu.current) menu.current.open = false;
     try {
-      const data = await sshRequest<{ snapshot?: SSHSessionSnapshot }>(`/api/ssh/sessions/${snapshot.id}${method === "POST" ? "/actions" : ""}`, { method, headers: { "Content-Type": "application/json" }, ...(method !== "DELETE" ? { body: JSON.stringify(payload) } : {}), signal: abort.signal });
+      const suffix = (method === "POST" ? "/actions" : "") + "?scope=" + encodeURIComponent(agentSessionId || "manual");
+      const data = await sshRequest<{ snapshot?: SSHSessionSnapshot }>(`/api/ssh/sessions/${snapshot.id}${suffix}`, { method, headers: { "Content-Type": "application/json" }, ...(method !== "DELETE" ? { body: JSON.stringify(payload) } : {}), signal: abort.signal });
       if (!abort.signal.aborted) {
         if (method === "DELETE") { remember(null); setFilesOpen(false); setFilesMounted(false); onClosed(); }
         else if (data.snapshot) remember(data.snapshot);
@@ -143,6 +156,9 @@ function SSHWorkspace({ agentSessionId, sessionId: selectedId, onClosed }: { age
   const connected = !!snapshot?.connected && streamReady;
   const linked = snapshot?.mode === "agent-controlled";
   const sameTask = linked && snapshot.agentSessionId === agentSessionId;
+  if ((snapshot?.ownerSessionId && snapshot.ownerSessionId !== agentSessionId) || (linked && !sameTask)) {
+    return <div className={styles.centerState} role="status">{t("ssh.linkedOther")} · {t("ssh.otherTaskHint")}</div>;
+  }
 
   return <section ref={root} className={styles.root} aria-label="SSH">
     {session.restoring ? <div className={styles.centerState} role="status"><span className={styles.spinner} />{t("ssh.restoring")}</div> : session.restoreError ? <div className={styles.centerState} role="alert">{t("ssh.restoreError")}<button className={styles.secondary} onClick={session.retryRestore}>{t("ssh.retry")}</button></div> : !snapshot ? <div className={styles.centerState}>{t("ssh.offline")}<button className={styles.secondary} onClick={onClosed}>{t("ssh.addHost")}</button></div> : <>
@@ -155,6 +171,7 @@ function SSHWorkspace({ agentSessionId, sessionId: selectedId, onClosed }: { age
         </details>
       </header>
       {error ? <div className={styles.panelError} role="alert">{error}</div> : null}
+      {snapshot.notice === "shellReset" ? <div className={styles.panelError} role="status">{t("ssh.shellReset")}</div> : null}
       {!snapshot.connected ? <div className={styles.offline}><span>{t(streamReady ? "ssh.offlineHint" : "ssh.syncing")}</span><button className={styles.secondary} disabled={!!busy || !streamReady} onClick={() => void action("start")}>{t(busy === "start" ? "ssh.connecting" : "ssh.reconnect")}</button></div> : null}
       <div ref={workarea} className={styles.workarea} data-files={filesOpen} style={{ "--terminal-share": `${share}%` } as CSSProperties}>
         <section className={styles.terminal} aria-label={t("ssh.terminal")}>
@@ -168,7 +185,7 @@ function SSHWorkspace({ agentSessionId, sessionId: selectedId, onClosed }: { age
             <button type="submit" aria-label={t("ssh.next")} title={t("ssh.next")}><AliIcon name="arrowdown" size={15} /></button>
             <button type="button" aria-label={t("ssh.closeFind")} title={t("ssh.closeFind")} onClick={() => { setFindOpen(false); terminal.current?.search(""); terminal.current?.focus(); }}><AliIcon name="close" size={15} /></button>
           </form> : null}
-          <div className={styles.terminalViewport}><TerminalSurface ref={terminal} terminalId={snapshot.id} transport="ssh" cwd="." subscribeToSSH={session.subscribe} inputEnabled={connected && !snapshot.busy && !linked} onError={setError} /></div>
+          <div className={styles.terminalViewport}><TerminalSurface ref={terminal} terminalId={snapshot.id} transport="ssh" sshScope={agentSessionId || "manual"} cwd="." subscribeToSSH={session.subscribe} inputEnabled={connected && !snapshot.busy && !linked} onError={setError} /></div>
           <footer className={styles.terminalFooter} role="status"><span>{t(snapshot.busy ? "ssh.executing" : linked ? "ssh.agentOwnsTerminal" : "ssh.interactive")}</span>{snapshot.busy ? <button type="button" disabled={!!busy} onClick={() => void action("stop")}>{t("ssh.stop")}</button> : null}</footer>
         </section>
         {filesOpen ? <div className={styles.splitter} role="separator" tabIndex={0} aria-label={t("ssh.split")} aria-orientation={wide ? "vertical" : "horizontal"} aria-valuemin={wide ? 40 : 35} aria-valuemax={Math.round(maxShare)} aria-valuenow={Math.round(share)}
@@ -176,10 +193,13 @@ function SSHWorkspace({ agentSessionId, sessionId: selectedId, onClosed }: { age
           onPointerDown={event => { if (event.button === 0) { event.currentTarget.setPointerCapture(event.pointerId); event.preventDefault(); } }}
           onPointerMove={event => { if (!event.currentTarget.hasPointerCapture(event.pointerId)) return; const box = workarea.current?.getBoundingClientRect(); if (box) resize(100 * (wide ? (event.clientX - box.left) / box.width : (event.clientY - box.top) / box.height)); }}
           onPointerUp={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }} /> : null}
-        {filesMounted ? <div id="ssh-remote-files" className={styles.filesSlot} hidden={!filesOpen}><SSHFiles sessionId={snapshot.id} connected={connected} /></div> : null}
+        {filesMounted ? <div id="ssh-remote-files" className={styles.filesSlot} hidden={!filesOpen}><SSHFiles sessionId={snapshot.id} scope={agentSessionId || "manual"} connected={connected} /></div> : null}
       </div>
       <footer className={styles.aiBar}><AliIcon name="brain" size={30} /><div className={styles.aiDescription}><strong>{t(linked ? sameTask ? "ssh.linked" : "ssh.linkedOther" : "ssh.manual")}</strong><p>{t(linked ? "ssh.linkedHint" : agentSessionId ? "ssh.manualHint" : "ssh.noTask")}</p></div>
-        <button className={linked ? styles.secondary : styles.primary} disabled={!!busy || snapshot.busy || (!linked && (!agentSessionId || !connected))} onClick={() => void action("bind", "PATCH", { mode: linked ? "independent" : "agent-controlled", agentSessionId })}>{t(busy === "bind" ? "ssh.linking" : linked ? "ssh.unlink" : "ssh.link")}</button>
+        <button className={linked ? styles.secondary : styles.primary} disabled={!!busy || snapshot.busy || (!linked && (!agentSessionId || !connected))} onClick={() => {
+          if (linked && !window.confirm(t("ssh.confirmUnlink"))) return;
+          void action("bind", "PATCH", { mode: linked ? "independent" : "agent-controlled", agentSessionId });
+        }}>{t(busy === "bind" ? "ssh.linking" : linked ? "ssh.unlink" : "ssh.link")}</button>
       </footer>
     </>}
   </section>;

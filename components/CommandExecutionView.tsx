@@ -140,7 +140,7 @@ export function CommandExecutionCard({ data, onOpen, actions, onDetailVisibility
   data: CommandExecutionData; onOpen?: (data: CommandExecutionData) => void; actions?: ReactNode;
   onDetailVisibility?: (visible: boolean) => void; getDiagnostics?: () => string; payloadStatus?: string;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const compact = useCompactProcess();
   // The live compact log has its own scroll position. Keep the chat anchored when opening its card.
   const keepLiveCommandAnchor = compact && data.status === "running" && !data.historical;
@@ -170,9 +170,9 @@ export function CommandExecutionCard({ data, onOpen, actions, onDetailVisibility
     <ChatDisclosure className={`command-execution-card is-${data.historical && data.status === "running" ? "unknown" : data.status}`}
       data-command-id={data.id}
       revealOnExpand={!keepLiveCommandAnchor}
-      expanded={expanded} onExpandedChange={setExpanded} label={commandTitle(data, t)} icon="terminal"
+      expanded={expanded} onExpandedChange={setExpanded} label={commandTitle(data, t, locale)} icon="terminal"
       description={<span className="command-summary-preview" title={data.command}>{data.command.replace(/\s+/g, " ").trim()}</span>}
-      triggerClassName="command-execution-toggle" wrapDescription
+      triggerClassName="command-execution-toggle" inlineDescription
       metadata={<span title={statusParts.join(" · ")} aria-label={statusParts.join(" · ")} className={`chat-disclosure-status is-${data.historical && data.status === "running" ? "unknown" : data.status}`}>
         <span className="command-status-badge">
           <AliIcon name={data.status === "cancelled" ? "stop" : data.status === "timed_out" ? "timer" : data.status === "warning" ? "alert" : data.status === "failed" ? "error" : data.status === "running" ? "timer" : "check"} size={14} aria-hidden="true" />

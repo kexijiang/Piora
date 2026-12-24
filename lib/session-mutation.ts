@@ -10,8 +10,17 @@ export async function runSessionFileOperation<T>(id: string, work: () => Promise
   return trackSessionFileOperation(id, Promise.resolve().then(work));
 }
 
-/** Shutdown remains a file writer even after its wrapper leaves the live registry. */
-export async function trackSessionFileOperation<T>(id: string, task: Promise<T>): Promise<T> {
+const detached = Symbol.for("piora.detachedSessionCleanup");
+type CleanupTask = Promise<unknown> & { [detached]?: boolean };
+
+export function hasDetachedSessionCleanup(id: string): boolean {
+  return [...(globalThis.__pioraSessionFileOperations?.get(id) ?? [])].some((task: CleanupTask) => task[detached]);
+}
+
+/** A detached SDK can no longer write history. Still wait for extension
+ * shutdown before moving files, even after its wrapper leaves the registry. */
+export async function trackSessionFileOperation<T>(id: string, task: Promise<T>, mode: "writer" | "detached" = "writer"): Promise<T> {
+  if (mode === "detached") (task as CleanupTask)[detached] = true;
   const registry = globalThis.__pioraSessionFileOperations ??= new Map();
   const pending = registry.get(id) ?? new Set<Promise<unknown>>();
   registry.set(id, pending);
@@ -23,10 +32,11 @@ export async function trackSessionFileOperation<T>(id: string, task: Promise<T>)
   }
 }
 
-export async function drainSessionFileOperations(ids: readonly string[]): Promise<void> {
+export async function drainSessionFileOperations(ids: readonly string[], mode: "mutation" | "startup" = "mutation"): Promise<void> {
   // Finishing a fork can enqueue shutdown after the first snapshot was taken.
   for (;;) {
-    const pending = ids.flatMap((id) => [...(globalThis.__pioraSessionFileOperations?.get(id) ?? [])]);
+    const pending = ids.flatMap((id) => [...(globalThis.__pioraSessionFileOperations?.get(id) ?? [])])
+      .filter((task: CleanupTask) => mode !== "startup" || !task[detached]);
     if (!pending.length) return;
     await Promise.allSettled(pending);
   }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type Dispatch, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type SetStateAction } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type SetStateAction } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import { getProjectLabel, type SessionProjectGroup } from "@/lib/session-project-groups";
 import type { SessionFlags } from "@/lib/session-flags";
@@ -49,6 +49,16 @@ export function SidebarProjectArea(props: Props) {
   const today = useSidebarClock(true);
   const { loading, error, handleDefaultCwd, handleCustomPathClick, projectGroups, selectedProject, collapsedProjectKeys, setCollapsedProjectKeys, selectedSessionId, runningSessionIds, unreadSessionIds, moveTargets, setSelectedCwd, handleSelectSessionFromList, handleNewSessionInProject, loadSessions, handleSessionDeletedWithUndo, sessionFlags, patchSessionFlag, duplicateSession, markSessionUnread, moveSession, pinnedProjectRoots, projectAliases, mutedProjectRoots, toggleProjectMuted, togglePinnedProject, renameProject, removeProject, onReorderProjects, sessionOrder, onReorderSessions } = props;
   const { collapsed, toggle } = useSectionDisclosure("projects");
+  // Pinning affects presentation only. Unpinning restores the saved project order.
+  const orderedProjects = useMemo(() => {
+    if (!pinnedProjectRoots.size) return projectGroups;
+    const pinned: SessionProjectGroup[] = [];
+    const regular: SessionProjectGroup[] = [];
+    for (const group of projectGroups) {
+      (pinnedProjectRoots.has(group.projectRoot) ? pinned : regular).push(group);
+    }
+    return [...pinned, ...regular];
+  }, [pinnedProjectRoots, projectGroups]);
   const projectScrollRef = useRef<HTMLDivElement>(null);
   const candidateRef = useRef<{ pointerId: number; root: string; x: number; y: number; moved: boolean } | null>(null);
   const dragRef = useRef<ProjectDragState | null>(null);
@@ -86,7 +96,8 @@ export function SidebarProjectArea(props: Props) {
       const element = document.elementFromPoint(event.clientX, event.clientY);
       const target = element?.closest<HTMLElement>("[data-project-drag-root]");
       const targetRoot = target?.dataset.projectDragRoot ?? null;
-      if (!target || !targetRoot || targetRoot === activeDrag.sourceRoot) {
+      if (!target || !targetRoot || targetRoot === activeDrag.sourceRoot
+        || pinnedProjectRoots.has(targetRoot) !== pinnedProjectRoots.has(activeDrag.sourceRoot)) {
         if (activeDrag.targetRoot !== null) {
           const next = { ...activeDrag, targetRoot: null };
           dragRef.current = next;
@@ -123,7 +134,7 @@ export function SidebarProjectArea(props: Props) {
       window.removeEventListener("pointerup", finishPointer);
       window.removeEventListener("pointercancel", finishPointer);
     };
-  }, [onReorderProjects, stopDragging]);
+  }, [onReorderProjects, pinnedProjectRoots, stopDragging]);
 
   useEffect(() => stopDragging, [stopDragging]);
 
@@ -212,7 +223,7 @@ export function SidebarProjectArea(props: Props) {
             {t("sidebar.noSessions")}
           </div>
         )}
-        {projectGroups.map((group) => (
+        {orderedProjects.map((group) => (
           <ProjectSessionGroup
             key={group.key}
             today={today}

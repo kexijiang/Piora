@@ -17,6 +17,7 @@ import {
 } from "../../session-system-prompt";
 import { readProjectSystemPromptConfig } from "../../system-prompt-config";
 import { readDefaultToolPermission, writeToolPermission } from "../../tool-permission-store";
+import { createUserBashEnvOperations } from "../../identities/env-runtime";
 import { parseWorkflowAction, parseWorkflowPromptOptions, parseWorkflowRevision } from "../../workflow-input";
 import { readWorkflowSnapshot, WorkflowError } from "../../workflow-runtime";
 import type { RpcCommandHost } from "./host";
@@ -198,10 +199,14 @@ export async function handleBashCommand(host: RpcCommandHost, command: SessionRp
     host.observeWorkflow().configure({ ...selection, expectedRevision: workflow.revision });
   }
   host.beginRun("command", command.command);
+  const envOperations = createUserBashEnvOperations(host.sessionId, host.projectRoot, host.inner.settingsManager);
   const execution = host.inner.executeBash(
     command.command as string,
     (chunk: string) => host.emit({ type: "bash_output", output: chunk }),
-    { excludeFromContext: command.excludeFromContext as boolean | undefined },
+    {
+      excludeFromContext: command.excludeFromContext as boolean | undefined,
+      ...(envOperations ? { operations: envOperations } : {}),
+    },
   );
   notifyRunningChange();
   try {

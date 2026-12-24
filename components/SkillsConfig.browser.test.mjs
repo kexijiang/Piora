@@ -137,3 +137,116 @@ test("skill settings browse partial sources, ignore old searches, install global
     assert.deepEqual(errors, []);
   } finally { await browser?.close(); await rm(root, { recursive: true, force: true }); }
 });
+
+test("installed skills check updates, update all, reload session, and discover switches to update/reinstall without 409", { timeout: 180000 }, async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "piora-skills-update-browser-"));
+  let browser;
+  try {
+    await writeFile(path.join(root, "loader.cjs"), `const ts=require(${JSON.stringify(require.resolve("typescript"))});module.exports=s=>ts.transpileModule(s,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText`);
+    await writeFile(path.join(root, "css.cjs"), 'module.exports=s=>"export default "+JSON.stringify(Object.fromEntries([...s.matchAll(/\\.([a-zA-Z][\\w-]*)/g)].map(m=>[m[1],m[1]])))');
+    await writeFile(path.join(root, "entry.tsx"), `import React from "react";import {createRoot} from "react-dom/client";import {SkillsConfig} from "@/components/SkillsConfig";import {I18nProvider} from "@/hooks/useI18n";createRoot(document.getElementById("root")).render(<I18nProvider><SkillsConfig cwd="" sessionId="sess-1" onClose={()=>{}} embedded/></I18nProvider>);`);
+    const compiler = webpack({ mode: "development", target: "web", devtool: false, entry: path.join(root, "entry.tsx"), output: { path: root, filename: "bundle.js", publicPath: "/" }, resolve: { extensions: [".tsx", ".ts", ".js"], modules: [path.join(repo, "node_modules"), "node_modules"], alias: { "@": repo } }, module: { rules: [{ test: /\.tsx?$/, exclude: /node_modules/, use: path.join(root, "loader.cjs") }, { test: /\.css$/, use: path.join(root, "css.cjs") }] } });
+    await new Promise((resolve, reject) => compiler.run((error, stats) => compiler.close(() => error || stats.hasErrors() ? reject(error || new Error(stats.toString({ all: false, errors: true }))) : resolve())));
+    const css = await readFile(path.join(repo, "components/skills/Skills.module.css"), "utf8");
+    browser = await chromium.launch({ channel: process.platform === "win32" ? "msedge" : "chromium", headless: true });
+    const page = await browser.newPage({ viewport: { width: 1120, height: 820 } });
+    const errors = [], installCalls = [], updateCalls = [], agentCommands = [];
+    page.on("pageerror", error => errors.push(error.message));
+    const sources = [
+      { id: "clawhub", name: "ClawHub", kind: "clawhub", url: "https://clawhub.ai", builtin: true, enabled: true },
+    ];
+    let currentVersion = "1.0.0";
+    let failModifiedOnce = false;
+    const remoteSkill = { sourceId: "clawhub", id: "@alice/demo", name: "demo", description: "Demo skill", publisher: "alice", version: "2.0.0", url: "https://clawhub.ai/alice/demo" };
+    const conflictSkill = { sourceId: "clawhub", id: "@alice/local-only", name: "local-only", description: "Local collision", publisher: "alice", version: "1.0.0", url: "https://clawhub.ai/alice/local-only" };
+    await page.addInitScript(() => localStorage.setItem("pi-locale", "zh-CN"));
+    await page.route("http://skills.test/**", async route => {
+      const url = new URL(route.request().url()), data = route.request().postDataJSON();
+      if (url.pathname.endsWith(".js")) return route.fulfill({ contentType: "text/javascript", body: await readFile(path.join(root, path.basename(url.pathname))) });
+      if (url.pathname === "/api/skills/sources") return route.fulfill({ json: { sources, success: true } });
+      if (url.pathname === "/api/skills") {
+        const installInfo = { name: "demo", sourceId: "clawhub", skillId: "@alice/demo", scope: "global", source: "ClawHub", sourceType: "piora", package: "piora:inst-1", installId: "inst-1", versionHash: currentVersion, canCheckForUpdates: true };
+        return route.fulfill({
+          json: {
+            skills: [
+              { name: "demo", description: "Demo skill", filePath: "/home/agent/skills/demo/SKILL.md", disableModelInvocation: false, sourceInfo: { scope: "user" }, install: installInfo },
+              { name: "local-only", description: "Manual local skill", filePath: "/home/agent/skills/local-only/SKILL.md", disableModelInvocation: false, sourceInfo: { scope: "user" } },
+            ],
+            managedInstalls: [installInfo],
+            projectResourcesLoaded: false,
+          },
+        });
+      }
+      if (url.pathname === "/api/skills/search") {
+        return route.fulfill({ json: { pages: [{ sourceId: "clawhub", state: "ready", items: [remoteSkill, conflictSkill], fetchedAt: new Date().toISOString() }] } });
+      }
+      if (url.pathname === "/api/skills/detail") {
+        const picked = data.skillId === conflictSkill.id ? conflictSkill : remoteSkill;
+        return route.fulfill({ json: { detail: { ...picked, readme: "# Skill", files: ["SKILL.md"] } } });
+      }
+      if (url.pathname === "/api/skills/check") {
+        const state = currentVersion === "2.0.0" ? "up-to-date" : "update-available";
+        return route.fulfill({ json: { updates: [{ package: "piora:inst-1", scope: "global", state, currentVersion, latestVersion: "2.0.0" }] } });
+      }
+      if (url.pathname === "/api/skills/install") {
+        installCalls.push(data);
+        return route.fulfill({ status: 409, json: { code: "conflict", error: "Already exists" } });
+      }
+      if (url.pathname === "/api/skills/update") {
+        updateCalls.push(data);
+        if (failModifiedOnce) {
+          failModifiedOnce = false;
+          return route.fulfill({ status: 409, json: { code: "modified", error: "Local files modified" } });
+        }
+        currentVersion = "2.0.0";
+        return route.fulfill({ json: { success: true } });
+      }
+      if (url.pathname === "/api/agent/sess-1") {
+        agentCommands.push(data);
+        return route.fulfill({ json: { success: true, data: { success: true } } });
+      }
+      if (url.pathname === "/") return route.fulfill({ contentType: "text/html", body: `<!doctype html><meta charset="utf-8"><style>:root{--bg:#111318;--bg-panel:#191c23;--bg-hover:#252a34;--bg-selected:#233344;--border:#343943;--text:#e7e9ed;--text-muted:#a1a8b4;--accent:#7db6f6;--text-xs:12px;--text-sm:13px;--text-md:15px;--text-lg:21px;--font-mono:monospace}*{box-sizing:border-box}body{margin:0;font:14px system-ui}#root{height:100vh}${css}</style><div id="root"></div><script src="/bundle.js"></script>` });
+      return route.fulfill({ json: {} });
+    });
+
+    await page.goto("http://skills.test/");
+    // Discover card shows "有可用更新" for demo (1.0.0 -> 2.0.0)
+    const demoCard = page.getByRole("button", { name: /demo Demo skill/ });
+    await demoCard.waitFor();
+    assert.match(await demoCard.textContent(), /有可用更新/);
+
+    // Local manual skill conflict shows clear guidance and disables install button
+    await page.getByRole("button", { name: /local-only Local collision/ }).click();
+    await page.getByText(/当前作用范围已存在本地手动安装的同名技能/).waitFor();
+    assert.equal(await page.getByRole("button", { name: "已安装", exact: true }).isDisabled(), true);
+    await page.getByRole("button", { name: "发现", exact: true }).click();
+
+    // Open demo detail: primary action is "更新" (not "安装技能") and does not hit /install 409
+    await demoCard.click();
+    await page.getByRole("button", { name: "更新", exact: true }).waitFor();
+    failModifiedOnce = true;
+    await page.getByRole("button", { name: "更新", exact: true }).click();
+    await page.getByRole("alert").getByText(/本地技能文件已被修改/).waitFor();
+    assert.equal(installCalls.length, 0);
+
+    // Retry update -> succeeds, button switches to "重新安装"
+    await page.getByRole("button", { name: "更新", exact: true }).click();
+    await page.getByRole("button", { name: "重新安装", exact: true }).waitFor();
+    assert.equal(updateCalls.length, 2);
+    assert.equal(installCalls.length, 0);
+
+    // Reset version to 1.0.0 to exercise Installed tab Check Updates + Update All + Reload Session
+    currentVersion = "1.0.0";
+    await page.getByRole("tab", { name: "已安装", exact: true }).click();
+    await page.getByRole("button", { name: "刷新", exact: true }).click();
+    await page.getByText("1.0.0", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "检查更新", exact: true }).first().click();
+    await page.getByText("1.0.0 → 2.0.0").waitFor();
+    await page.getByRole("button", { name: "一键更新全部 (1)", exact: true }).click();
+    await page.getByText("2.0.0", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "重新加载当前会话", exact: true }).click();
+    await page.getByText(/当前会话已重新加载最新技能/).waitFor();
+    assert.deepEqual(agentCommands, [{ type: "reload" }]);
+    assert.deepEqual(errors, []);
+  } finally { await browser?.close(); await rm(root, { recursive: true, force: true }); }
+});

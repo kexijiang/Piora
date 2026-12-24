@@ -162,7 +162,7 @@ export function ThinkingBlock({
             : display.status === "error"
               ? <span className="thinking-block-status">{display.error}</span>
               : display.status === "content"
-                ? <MarkdownBody className="markdown-thinking" isStreaming={isStreaming} cwd={cwd} onOpenFile={onOpenFile}>{display.content}</MarkdownBody>
+                ? <MarkdownBody className="markdown-thinking" isStreaming={isStreaming} cwd={cwd} sourceSessionId={sessionId} onOpenFile={onOpenFile}>{display.content}</MarkdownBody>
                 : null}
         </div>
       </div>

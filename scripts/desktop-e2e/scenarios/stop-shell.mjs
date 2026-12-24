@@ -9,11 +9,13 @@ import { setTimeout as delay } from 'node:timers/promises';
 const exec = promisify(execFile);
 const provider = 'desktop-stop-fixture';
 const model = 'stop-shell';
-const description = 'Wait 30 seconds';
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { if (error.code === 'ESRCH') return false; throw error; } };
 const read = path => readFile(path, 'utf8').catch(error => { if (error.code === 'ENOENT') return null; throw error; });
 
-function createStopShell(shell) { return {
+function createStopShell(shell) {
+  const locale = shell === 'powershell' ? 'zh-CN' : 'en';
+  const description = locale === 'zh-CN' ? '等待 30 秒' : 'Wait 30 seconds';
+  return {
   id: shell === 'powershell' ? 'stop-shell' : 'stop-bash',
   mode: 'local-model-fixture',
   scope: 'real Electron chat send and Stop; local deterministic model; real SDK shell process',
@@ -27,7 +29,7 @@ function createStopShell(shell) { return {
     const command = shell === 'powershell' ? `[System.IO.File]::WriteAllText(${quote(pidPath)}, [string]$PID); Write-Output 'SLEEP_STARTED'; Start-Sleep -Seconds 30; [System.IO.File]::WriteAllText(${quote(endPath)}, 'completed'); Write-Output 'SLEEP_COMPLETED'` : `cat /proc/$$/winpid > ${quote(pidPath.replaceAll('\\', '/'))}; echo SLEEP_STARTED; sleep 30; printf completed > ${quote(endPath.replaceAll('\\', '/'))}; echo SLEEP_COMPLETED`;
     const requests = [];
     report.credentials = 'synthetic-local-fixture-only; no user credentials';
-    report.fixture = { provider, model, shell, requests, commandDurationSeconds: 30 };
+    report.fixture = { provider, model, shell, locale, requests, commandDurationSeconds: 30 };
     const server = createServer(async (req, res) => {
       try {
         const chunks = [];
@@ -46,7 +48,10 @@ function createStopShell(shell) { return {
           const schema = body.tools.find(tool => tool.function?.name === shell).function.parameters;
           // Strict providers encode optional fields as a union with null.
           const field = schema.properties.description;
-          assert.ok((field?.anyOf ?? [field]).some(option => option?.type === 'string'), 'Shell schema must accept a description');
+          const stringField = (field?.anyOf ?? [field]).find(option => option?.type === 'string');
+          assert.ok(stringField, 'Shell schema must accept a description');
+          assert.match(stringField.description ?? field.description, locale === 'zh-CN' ? /in Simplified Chinese/ : /in English/,
+            'Shell description instructions must follow the selected UI language');
         }
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
         const emit = (delta, finish_reason = null) => res.write(`data: ${JSON.stringify({ id: 'stop-fixture', object: 'chat.completion.chunk', created: Math.floor(Date.now() / 1000), model, choices: [{ index: 0, delta, finish_reason }] })}\n\n`);
@@ -75,7 +80,7 @@ function createStopShell(shell) { return {
     page.on('request', request => {
       if (request.method() !== 'POST' || !new URL(request.url()).pathname.startsWith('/api/agent/')) return;
       const body = request.postDataJSON();
-      evidence.requests.push({ at: Date.now(), path: new URL(request.url()).pathname, type: body?.type });
+      evidence.requests.push({ at: Date.now(), path: new URL(request.url()).pathname, type: body?.type, uiLocale: body?.uiLocale });
       if (['prompt', 'submit_input'].includes(body?.type)) sid = new URL(request.url()).pathname.split('/').at(-1);
     });
     page.on('response', async response => {
@@ -85,13 +90,32 @@ function createStopShell(shell) { return {
     });
     const stop = page.getByRole('button', { name: /^(Stop agent|停止智能体)$/ });
     const send = page.getByRole('button', { name: /^(Send|发送)$/ });
-    const setFlowEnabled = async enabled => {
-      await page.locator('[data-app-hydrated]').waitFor();
-      await page.getByRole('button', { name: /^(Settings|设置)$/ }).click();
-      const dialog = page.getByRole('dialog', { name: /^(Settings|设置)$/ });
-      await dialog.getByTestId('settings-laboratory').click();
+    const dialog = page.getByRole('dialog', { name: /^(Settings|设置)$/ });
+    const setFlowEnabled = async (enabled, selectLanguage = false) => {
       const toggle = dialog.getByTestId('laboratory-turn-flow-toggle');
-      await waitUntil(() => toggle.isEnabled(), 'laboratory settings to load');
+      // A cold dev reload can close Settings during the first visit. Reopen the
+      // dialog if necessary, keeping the actual toggle and assertion outside the retry.
+      const attempt = { timeout: 2500 };
+      await waitUntil(async () => {
+        if (!await page.locator('[data-app-hydrated]').count()) return false;
+        try {
+          if (!await dialog.isVisible()) {
+            await page.getByRole('button', { name: /^(Settings|设置)$/ }).click(attempt);
+          }
+          if (selectLanguage) {
+            await dialog.getByTestId('settings-appearance').click(attempt);
+            const language = dialog.locator('[data-settings-id="language"]').getByRole('combobox');
+            await language.selectOption(locale, attempt);
+            if (await language.inputValue(attempt) !== locale || await page.locator('html').getAttribute('lang') !== locale) return false;
+            selectLanguage = false;
+          }
+          if (!await toggle.isVisible()) await dialog.getByTestId('settings-laboratory').click(attempt);
+          return await toggle.isVisible() && await toggle.isEnabled();
+        } catch (error) {
+          if (error.name !== 'TimeoutError' || await dialog.isVisible()) throw error;
+          return false;
+        }
+      }, 'application language and laboratory settings to load');
       assert.equal(await toggle.isChecked(), !enabled, 'workflow preference before toggling');
       await toggle.click();
       await waitUntil(async () => await toggle.isEnabled() && await toggle.isChecked() === enabled, 'workflow preference to save');
@@ -110,12 +134,13 @@ function createStopShell(shell) { return {
     try {
       await step('verify-workflow-default-and-reload', async () => {
         // Each toggle checks its previous value, first on a fresh profile and then after reload.
-        await setFlowEnabled(false);
+        await setFlowEnabled(false, true);
         await reload();
         await setFlowEnabled(true);
         await reload();
       });
       await step('send-sleep-prompt', async () => {
+        await waitUntil(async () => await page.locator('html').getAttribute('lang') === locale, 'selected language after reload');
         if (shell === 'bash') priorSleepPids = new Set((await sleepProcesses()).map(row => row.ProcessId));
         const composer = page.locator('textarea').first();
         await composer.fill(`Run the 30-second ${shell} sleep command now.`);
@@ -123,6 +148,7 @@ function createStopShell(shell) { return {
       });
       await step('confirm-shell-running', async () => {
         const value = await waitUntil(() => read(join(directory, 'shell.pid')), 'real shell PID marker');
+        assert.equal(evidence.requests.find(request => ['prompt', 'submit_input'].includes(request.type))?.uiLocale, locale);
         pid = Number(value.trim());
         assert.ok(Number.isInteger(pid) && pid > 0 && alive(pid));
         assert.equal(await read(join(directory, 'shell.completed')), null);
@@ -206,6 +232,7 @@ function createStopShell(shell) { return {
         const saved = page.locator('[data-command-id="stop-shell-call"] .chat-disclosure-label');
         await saved.waitFor({ state: 'visible' });
         assert.equal(await saved.innerText(), description);
+        await screenshot('chat-intent-restored.png');
         await page.locator('[data-flow-toggle]').click();
         const node = page.locator('[data-flow-kind="tool"]');
         await node.getByText(description, { exact: true }).waitFor();

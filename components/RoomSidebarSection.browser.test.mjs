@@ -17,11 +17,11 @@ test.before(async () => {
   await writeFile(path.join(directory, "css.cjs"), `module.exports=s=>"export default "+JSON.stringify(Object.fromEntries([...s.matchAll(/\\.([a-zA-Z][\\w-]*)/g)].map(m=>[m[1],m[1]])))`);
   await writeFile(path.join(directory, "entry.tsx"), `
 import {useState} from 'react';import {createRoot} from 'react-dom/client';
-import {I18nProvider} from '@/hooks/useI18n';import {RoomSidebarSection} from '@/components/RoomSidebarSection';
+import {I18nProvider} from '@/hooks/useI18n';import {RoomSidebarSection} from '@/components/RoomSidebarSection';import {ConfirmationHost} from '@/components/ConfirmDialog';
 window.events={restored:0,done:0,selected:0};
 function App(){const[key,setKey]=useState(0);const[mounted,setMounted]=useState(true);return <I18nProvider>
 <button onClick={()=>setKey(k=>k+1)}>Refresh fixture</button><button onClick={()=>setMounted(v=>!v)}>Toggle fixture</button>
-<input aria-label="Chat draft"/><aside style={{width:180,height:"100vh",overflow:"auto",transform:"translateZ(0)"}}>{mounted&&<RoomSidebarSection sessions={[]} selectedSessionId={null} selectedRoomId={null} activeProjectRoot="F:/fixture" initialRoomId="room" refreshKey={key} onSelectSession={session=>window.direct=session.id} onSelectRoom={(_room,restore)=>{window.events[restore?'restored':'selected']++}} onInitialRestoreDone={()=>window.events.done++}/>}</aside></I18nProvider>};
+<input aria-label="Chat draft"/><aside style={{width:180,height:"100vh",overflow:"auto",transform:"translateZ(0)"}}>{mounted&&<RoomSidebarSection sessions={[]} selectedSessionId={null} selectedRoomId={null} activeProjectRoot="F:/fixture" initialRoomId="room" refreshKey={key} onSelectSession={session=>window.direct=session.id} onSelectRoom={(_room,restore)=>{window.events[restore?'restored':'selected']++}} onInitialRestoreDone={()=>window.events.done++}/>}</aside><ConfirmationHost/></I18nProvider>};
 createRoot(document.getElementById('root')).render(<App/>);`);
   const compiler = webpack({ mode: "development", target: "web", devtool: false,
     entry: path.join(directory, "entry.tsx"), output: { path: directory, filename: "bundle.js" },
@@ -48,7 +48,12 @@ async function fixture(locale = "en", initialMode = "network") {
     nextHeld: () => heldRequests.length ? Promise.resolve(heldRequests.shift()) : new Promise(resolve => heldWaiters.push(resolve)),
   };
   page.on("pageerror", error => state.errors.push(error.message));
-  page.on("console", message => { if (message.type() === "warning") state.logs.push(message.text()); });
+  const firstFailure = Promise.withResolvers();
+  page.on("console", message => {
+    if (message.type() !== "warning") return;
+    state.logs.push(message.text());
+    if (message.text().includes("GET /api/rooms")) firstFailure.resolve();
+  });
   await page.route("https://room-sidebar.test/**", async route => {
     const pathname = new URL(route.request().url()).pathname;
     if (pathname === "/api/identities") {
@@ -61,11 +66,45 @@ async function fixture(locale = "en", initialMode = "network") {
         return route.fulfill({ json: { identity } });
       }
       if (data.action === "direct") return route.fulfill({ json: { session: { id: "private-" + data.key } } });
+      if (data.action === "deletionPreview") {
+        const target = (state.identities ?? []).find(p => p.id === data.id);
+        return route.fulfill({ json: { preview: { id: target.id, name: target.name, revision: target.revision, archived: Boolean(target.archived), directCount: 2, roomCount: 1, noteCount: 1 } } });
+      }
+      if (data.action === "delete") {
+        state.identities = (state.identities ?? []).filter(p => p.id !== data.id);
+        return route.fulfill({ json: { deletedId: data.id, directSessionIds: [], roomCount: 1 } });
+      }
       if (data.action === "createRoom") {
         if (state.offline) return route.fulfill({ status: 503, json: { error: "Connection lost" } });
         return route.fulfill({ json: { room: { id: "created", name: "Created", members: [], updatedAt: 2 } } });
       }
       throw new Error("Unexpected action " + data.action);
+    }
+    if (pathname === "/api/identities/env") {
+      state.envStore ??= { identity: [], workspace: [] };
+      const buildSnap = () => ({
+        identityEntries: state.envStore.identity.map(e => ({ ...e, value: e.secret ? "" : e.value, maskedValue: e.secret ? "••••••••" : e.value, hasValue: Boolean(e.value) })),
+        workspaceEntries: state.envStore.workspace.map(e => ({ ...e, value: e.secret ? "" : e.value, maskedValue: e.secret ? "••••••••" : e.value, hasValue: Boolean(e.value) })),
+        workspaceRoot: "F:/fixture",
+        workspaceLabel: "fixture",
+        effective: state.envStore.identity.filter(e => e.enabled !== false).map(e => ({ key: e.key, source: "identity", secret: Boolean(e.secret), maskedValue: e.secret ? "••••••••" : e.value, expanded: false })),
+        liveSessions: { identity: { total: 1, idle: 1, busy: 0 }, workspace: { total: 1, idle: 1, busy: 0 } },
+      });
+      if (route.request().method() === "GET") return route.fulfill({ json: buildSnap() });
+      const data = route.request().postDataJSON();
+      (state.envActions ??= []).push(data);
+      if (data.action === "save") {
+        state.envStore[data.scope] = data.entries.map(e => ({ ...e, updatedAt: Date.now() }));
+        return route.fulfill({ json: buildSnap() });
+      }
+      if (data.action === "reveal") {
+        const hit = state.envStore[data.scope].find(e => e.key === data.key);
+        return route.fulfill({ json: { key: data.key, value: hit?.value ?? "" } });
+      }
+      if (data.action === "apply") {
+        return route.fulfill({ json: { ...buildSnap(), restartedCount: 1, busyCount: 0 } });
+      }
+      return route.fulfill({ json: buildSnap() });
     }
     if (pathname === "/api/rooms") {
       if (route.request().method() === "POST") {
@@ -95,7 +134,18 @@ async function fixture(locale = "en", initialMode = "network") {
   const alert = section.getByRole("alert");
   const retry = () => section.getByRole("button", { name: locale === "en" ? "Retry" : "重试", exact: true });
   const refresh = () => page.getByRole("button", { name: "Refresh fixture", exact: true }).click();
-  return { page, state, section, alert, retry, refresh };
+  const expectPersistentFailure = async (initial = false) => {
+    if (initial) await firstFailure.promise;
+    else {
+      const failure = page.waitForEvent("console", { predicate: msg => msg.type() === "warning" && msg.text().includes("GET /api/rooms") });
+      await refresh();
+      await failure;
+    }
+    assert.equal(await alert.count(), 0, "a transient failure retries silently");
+    await page.clock.runFor(1000);
+    await alert.waitFor();
+  };
+  return { page, state, section, alert, retry, refresh, expectPersistentFailure };
 }
 
 test("pick a starter, create inline, filter and retry one group; return to a private chat without touching the original draft", { timeout: 60000 }, async () => {
@@ -300,9 +350,9 @@ test("empty group text and add icon align with the group heading", async () => {
 
 for (const locale of ["en", "zh-CN"]) {
   test(`group sidebar recovers from failures and isolates creation errors (${locale})`, { timeout: 90000 }, async () => {
-    const { page, state, section, alert, retry, refresh } = await fixture(locale);
+    const { page, state, section, alert, retry, expectPersistentFailure } = await fixture(locale);
     try {
-      await alert.waitFor();
+      await expectPersistentFailure(true);
       assert.match(await alert.innerText(), locale === "en" ? /Couldn’t refresh groups/ : /群聊加载失败/);
       assert.doesNotMatch(await section.innerText(), /TypeError|Failed to fetch|Internal fixture/);
       assert.equal(await section.getByRole("button", { name: locale === "en" ? "Build a team and get work done" : "组建团队，一起完成工作" }).count(), 0);
@@ -315,7 +365,7 @@ for (const locale of ["en", "zh-CN"]) {
       await retrying.waitFor();
       assert.equal(await retrying.isDisabled(), true);
       await page.clock.runFor(5000);
-      assert.equal(state.requests, 2, "polling does not overlap a manual retry");
+      assert.equal(state.requests, 3, "polling does not overlap a manual retry after two failures");
       state.mode = "ok";
       await state.held.shift().fulfill({ json: { rooms: [{ id: "room", name: state.name, updatedAt: 1, members: [] }] } });
       await alert.waitFor({ state: "detached" });
@@ -324,13 +374,13 @@ for (const locale of ["en", "zh-CN"]) {
       assert.equal(await page.getByLabel("Chat draft").inputValue(), "Keep my draft");
 
       for (const mode of ["http", "json", "shape"]) {
-        state.mode = mode; await refresh(); await alert.waitFor();
+        state.mode = mode; await expectPersistentFailure();
         assert.equal(await section.getByRole("button", { name: /Existing group/ }).first().isVisible(), true, "failures retain cached groups");
         assert.doesNotMatch(await alert.innerText(), /Internal fixture|JSON|TypeError/);
         state.mode = "ok"; await retry().click(); await alert.waitFor({ state: "detached" });
       }
 
-      state.mode = "network"; await refresh(); await alert.waitFor();
+      state.mode = "network"; await expectPersistentFailure();
       const toggle = section.locator("button[aria-expanded]");
       await toggle.click(); assert.equal(await alert.count(), 0, "collapsed groups hide the failure too");
       await toggle.click(); await alert.waitFor();
@@ -344,12 +394,12 @@ for (const locale of ["en", "zh-CN"]) {
       state.mode = "ok"; state.name = "Recovered automatically";
       await page.clock.runFor(5000);
       await section.getByRole("button", { name: /Recovered automatically/ }).first().waitFor();
-      state.mode = "network"; await refresh(); await alert.waitFor();
+      state.mode = "network"; await expectPersistentFailure();
       state.mode = "ok";
       await page.evaluate(() => window.dispatchEvent(new Event("online")));
       await alert.waitFor({ state: "detached" });
 
-      state.mode = "network"; await refresh(); await alert.waitFor();
+      state.mode = "network"; await expectPersistentFailure();
       await page.setViewportSize({ width: 1180, height: 850 });
       await section.locator("button[aria-expanded]").first().hover();
       await section.getByRole("button", { name: locale === "en" ? "New group" : "新建群聊", exact: true }).click();
@@ -357,10 +407,14 @@ for (const locale of ["en", "zh-CN"]) {
       assert.equal(await dialog.evaluate(element => element.parentElement.parentElement === document.body), true);
       await dialog.getByRole("button", { name: locale === "en" ? "Advanced setup" : "高级建群", exact: true }).click();
       const desktopBox = await dialog.boundingBox();
+      const [left, right] = await dialog.locator(".createColumns > *").evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().width));
+      assert.ok(Math.abs(left - right) <= 1, "both setup columns have equal room");
       assert.ok(desktopBox.width >= 760 && Math.abs(desktopBox.x + desktopBox.width / 2 - 590) <= 1,
         "the creation form is centered in the viewport and wider than the sidebar");
       await page.setViewportSize({ width: 420, height: 740 });
       const narrowBox = await dialog.boundingBox();
+      assert.ok(await dialog.locator(".createColumns").evaluate(node => node.scrollWidth <= node.clientWidth &&
+        node.lastElementChild.getBoundingClientRect().top >= node.firstElementChild.getBoundingClientRect().bottom));
       assert.ok(narrowBox.width > 360 && narrowBox.x >= 0 && narrowBox.x + narrowBox.width <= 420,
         "the creation form fits a narrow application window");
       assert.equal(await dialog.getByRole("alert").count(), 0, "list failures must not become creation errors");
@@ -378,7 +432,7 @@ for (const locale of ["en", "zh-CN"]) {
 }
 
 test("group refresh cancels superseded requests and releases a timed-out retry", { timeout: 90000 }, async () => {
-  const { page, state, section, alert, retry, refresh } = await fixture("en", "hold");
+  const { page, state, section, alert, retry, refresh, expectPersistentFailure } = await fixture("en", "hold");
   const expectAbort = request => page.waitForEvent("requestfailed", { predicate: failed => failed === request, timeout: 10000 })
     .then(failed => assert.match(failed.failure()?.errorText ?? "", /ABORTED/, "the exact pending request must be cancelled"));
   try {
@@ -386,7 +440,8 @@ test("group refresh cancels superseded requests and releases a timed-out retry",
     const timedOut = expectAbort(await state.nextHeld());
     await page.clock.runFor(15000);
     await timedOut;
-    await alert.waitFor();
+    state.mode = "http";
+    await expectPersistentFailure(true);
     assert.ok(state.logs.some(message => message.includes("GET /api/rooms")));
     state.mode = "ok"; await retry().click(); await alert.waitFor({ state: "detached" });
     await section.getByRole("button", { name: /Existing group/ }).first().waitFor();
@@ -500,6 +555,70 @@ test("room creation keeps the submitted retry identity separate from the editabl
     await dialog.getByRole("button", { name: "Retry creation", exact: true }).click();
     await error.waitFor();
     assert.deepEqual(state.postBodies.at(-1), editedSubmission);
+    assert.deepEqual(state.errors, []);
+  } finally { await page.close(); }
+});
+
+test("self-built identities support permanent deletion with confirmation focus-trap safety and independent env vars tab", { timeout: 90000 }, async () => {
+  const { page, state } = await fixture("zh-CN", "ok");
+  state.identities = [
+    { id: "starter-1", starter: "engineer", name: "阿码", specialty: "写代码", tone: "ocean", revision: 1, createdAt: 1, updatedAt: 1 },
+    { id: "custom-1", name: "自定义助手", specialty: "运维排障", tone: "mint", revision: 2, createdAt: 2, updatedAt: 2 },
+    { id: "custom-archived", name: "已归档自建", specialty: "旧助手", tone: "amber", revision: 3, archived: true, createdAt: 3, updatedAt: 3 },
+  ];
+  try {
+    await page.getByRole("button", { name: "智能体", exact: true }).click();
+    const panel = page.getByRole("dialog").first();
+    await page.getByRole("dialog", { name: "智能体" }).waitFor();
+
+    // Built-in starter has NO permanent delete button in profile.
+    await panel.getByRole("button", { name: "查看资料 阿码", exact: true }).click();
+    await page.getByRole("dialog", { name: "阿码" }).waitFor();
+    assert.equal(await panel.getByRole("button", { name: "彻底删除", exact: true }).count(), 0);
+    await panel.getByRole("button", { name: "返回", exact: true }).click();
+    await page.getByRole("dialog", { name: "智能体" }).waitFor();
+
+    // Open self-built agent profile -> test Environment Variables tab (#777).
+    await panel.getByRole("button", { name: "查看资料 自定义助手", exact: true }).click();
+    await page.getByRole("dialog", { name: "自定义助手" }).waitFor();
+    await panel.getByRole("button", { name: "环境变量", exact: true }).click();
+    await panel.getByRole("button", { name: "添加变量", exact: true }).click();
+    await panel.getByLabel("变量名", { exact: true }).fill("MY_SECRET_TOKEN");
+    await panel.getByLabel("变量值", { exact: true }).fill("tok-secret-value");
+    await panel.getByLabel("密文", { exact: true }).check();
+    await panel.getByRole("button", { name: "保存环境变量", exact: true }).click();
+    await panel.getByText(/已保存。新会话自动生效/).waitFor();
+    assert.equal(await panel.getByLabel("变量值", { exact: true }).inputValue(), "");
+    await panel.getByRole("button", { name: "显示明文", exact: true }).click();
+    await panel.getByRole("button", { name: "隐藏明文", exact: true }).waitFor();
+    assert.equal(await panel.getByLabel("变量值", { exact: true }).inputValue(), "tok-secret-value");
+    await panel.getByRole("button", { name: "立即应用 / 重启会话", exact: true }).click();
+    await panel.getByText(/已重启 1 个空闲会话/).waitFor();
+
+    // Switch back to Profile tab -> test permanent deletion (#779) & Escape focus-trap behavior.
+    await panel.getByRole("button", { name: "资料", exact: true }).click();
+    await panel.getByRole("button", { name: "彻底删除", exact: true }).click();
+    const confirmDialog = page.getByRole("dialog", { name: "彻底删除智能体？" });
+    await confirmDialog.waitFor();
+    assert.match(await confirmDialog.textContent(), /关联私聊：2 个/);
+    assert.match(await confirmDialog.textContent(), /关联群聊：1 个/);
+    await page.keyboard.press("Escape");
+    await confirmDialog.waitFor({ state: "detached" });
+    assert.equal(await panel.isVisible(), true);
+
+    await panel.getByRole("button", { name: "彻底删除", exact: true }).click();
+    await confirmDialog.waitFor();
+    await confirmDialog.getByRole("button", { name: "确认彻底删除", exact: true }).click();
+    await confirmDialog.waitFor({ state: "detached" });
+    await panel.getByText("自定义助手", { exact: true }).waitFor({ state: "detached" });
+
+    // Open Archived list and permanently delete the archived self-built agent.
+    await panel.getByRole("button", { name: /已归档 · 1/ }).click();
+    await panel.getByRole("button", { name: "彻底删除 已归档自建", exact: true }).click();
+    await confirmDialog.waitFor();
+    await confirmDialog.getByRole("button", { name: "确认彻底删除", exact: true }).click();
+    await confirmDialog.waitFor({ state: "detached" });
+    await panel.getByText("已归档自建", { exact: true }).waitFor({ state: "detached" });
     assert.deepEqual(state.errors, []);
   } finally { await page.close(); }
 });

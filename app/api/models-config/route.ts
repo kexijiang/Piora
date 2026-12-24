@@ -11,6 +11,7 @@ import { validateModelSamplingConfig } from "@/lib/model-sampling";
 import { stripJsonComments } from "@/lib/mcp-capabilities";
 import { clearConfiguredImageInputOverrides, modelCapabilityKey } from "@/lib/model-capabilities";
 import { setProviderRemoved } from "@/lib/removed-providers";
+import { deleteProviderName } from "@/lib/models/provider-names";
 
 export const dynamic = "force-dynamic";
 
@@ -128,7 +129,10 @@ export async function DELETE(req: Request) {
     }
     // Removing an override must not reveal a same-id built-in provider supplied
     // by environment credentials, OAuth, or an extension after the next refresh.
-    if (target.id === undefined) setProviderRemoved(target.provider, true);
+    if (target.id === undefined) {
+      setProviderRemoved(target.provider, true);
+      deleteProviderName(target.provider);
+    }
     invalidateModelsCache();
     invalidateServicesCache();
     return NextResponse.json({ success: true });

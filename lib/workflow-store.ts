@@ -77,6 +77,16 @@ export class WorkflowStore {
         run.status = "paused";
         run.reason = "host_restarted";
         run.updatedAt = now;
+      } else {
+        if (record.snapshot.mode === "agent" && record.snapshot.todoSteps?.length) {
+          delete record.snapshot.todoSteps;
+        }
+        if (run && (run.status === "completed" || run.status === "cancelled")) {
+          if (record.snapshot.todoSteps?.length) delete record.snapshot.todoSteps;
+          if (run.kind === "goal" && run.status === "completed" && record.snapshot.mode === "goal") {
+            record.snapshot.mode = "agent";
+          }
+        }
       }
       if (record.snapshot.autoContinuing) delete record.snapshot.autoContinuing;
       // Even an unchanged review snapshot needs a fresh user action identity.

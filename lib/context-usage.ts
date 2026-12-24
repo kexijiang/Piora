@@ -225,7 +225,9 @@ export function mergeContextUsageWithEstimate(
   estimate: ContextUsage | null,
 ): ContextUsage | null {
   if (!usage) return estimate;
-  if (!estimate || usage.tokens === null || estimate.tokens === null || estimate.tokens <= usage.tokens) return usage;
+  // The SDK reports unknown usage between compaction and the next model reply.
+  if (usage.tokens === null) return usage.percent === null && estimate?.contextWindow === usage.contextWindow ? estimate : usage;
+  if (!estimate || estimate.tokens === null || estimate.tokens <= usage.tokens) return usage;
   const trailingTokens = estimate.tokens - usage.tokens;
   return {
     ...estimate,

@@ -2,7 +2,7 @@
 // Run: node scripts/ssh-ui-fixture.mjs. Stop with Ctrl+C.
 import { generateKeyPairSync } from "node:crypto";
 import { spawn } from "node:child_process";
-import { mkdtemp, mkdir, writeFile, readdir, stat, open, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, readdir, stat, open, rm, rename, unlink, chmod } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { once } from "node:events";
@@ -27,13 +27,22 @@ const server = new ssh2.Server({ hostKeys: [hostKey] }, client => {
   client.on("authentication", context => context.method === "password" && context.username === "deploy" && context.password === "piora-ui-fixture" ? context.accept() : context.reject());
   client.on("ready", () => {
     counters.probes++;
+    // Echo inside the test server. Never contact a real forwarding target.
+    client.on("tcpip", (accept, reject, info) => {
+      if (info.destIP !== "127.0.0.1" || info.destPort !== 8080) return reject();
+      const stream = accept();
+      stream.on("error", () => {});
+      stream.on("data", data => stream.write(data));
+    });
     client.on("session", accept => {
       const session = accept();
       session.on("pty", yes => yes()); session.on("window-change", yes => yes?.());
       session.on("shell", yes => {
         counters.shells++; console.log(JSON.stringify(counters));
         const stream = yes();
-        const child = spawn(bash, ["--noprofile", "--norc", "-i"], { cwd: directory, windowsHide: true, env: { ...process.env, BASH_ENV: "", PS1: "\\[\\e[32m\\]deploy@server\\[\\e[0m\\]:\\[\\e[34m\\]\\W\\[\\e[0m\\]$ " } });
+        // Like a PTY, put prompts and stdout on a single ordered pipe. Independent
+        // Node pipes could deliver the following prompt before a completion marker.
+        const child = spawn(bash, ["--noprofile", "--norc", "-c", 'exec "$BASH" --noprofile --norc -i 2>&1'], { cwd: directory, windowsHide: true, env: { ...process.env, BASH_ENV: "", PS1: "\\[\\e[32m\\]deploy@server\\[\\e[0m\\]:\\[\\e[34m\\]\\W\\[\\e[0m\\]$ " } });
         children.add(child);
         stream.on("data", data => { child.stdin.write(data.toString().replaceAll("\r", "\n")); });
         child.stdout.on("data", data => stream.write(data.toString().replaceAll("\n", "\r\n")));
@@ -48,6 +57,7 @@ const server = new ssh2.Server({ hostKeys: [hostKey] }, client => {
         const local = value => {
           const remote = normalized(value);
           if (remote !== "/home/deploy" && !remote.startsWith("/home/deploy/")) throw new Error("Fixture path not found");
+          if (process.platform === "win32" && /[\\:]/.test(remote)) throw new Error("Invalid fixture path");
           return path.join(directory, remote.slice("/home/deploy".length));
         };
         const attrs = value => ({ mode: value.mode, uid: 1000, gid: 1000, size: value.size, atime: Math.floor(value.atimeMs / 1000), mtime: Math.floor(value.mtimeMs / 1000) });
@@ -59,7 +69,11 @@ const server = new ssh2.Server({ hostKeys: [hostKey] }, client => {
         sftp.on("OPENDIR", wrap(async (id, value) => { const names = await readdir(local(value)); sftp.handle(id, handle({ directory: value, names, read: false })); }));
         sftp.on("READDIR", wrap(async (id, h) => { const state = get(h); if (state.read) return status(id, 1); state.read = true; const list = await Promise.all(state.names.map(async name => ({ filename: name, longname: name, attrs: attrs(await stat(local(path.posix.join(state.directory, name)))) }))); if (list.length) sftp.name(id, list); else status(id, 1); }));
         for (const operation of ["STAT", "LSTAT"]) sftp.on(operation, wrap(async (id, value) => sftp.attrs(id, attrs(await stat(local(value))))));
-        sftp.on("OPEN", wrap(async (id, value, flags) => { const writable = !!(flags & 2); const file = await open(local(value), writable ? "w" : "r"); if (writable) counters.uploads++; sftp.handle(id, handle({ file })); }));
+        sftp.on("OPEN", wrap(async (id, value, flags) => { const writable = !!(flags & 2); const file = await open(local(value), writable ? (flags & 32 ? "wx" : "w") : "r"); if (writable) counters.uploads++; sftp.handle(id, handle({ file })); }));
+        sftp.on("MKDIR", wrap(async (id, value) => { await mkdir(local(value)); status(id); }));
+        sftp.on("RENAME", wrap(async (id, src, dst) => { await rename(local(src), local(dst)); status(id); }));
+        sftp.on("REMOVE", wrap(async (id, value) => { await unlink(local(value)); status(id); }));
+        sftp.on("SETSTAT", wrap(async (id, value, attrs) => { await chmod(local(value), attrs.mode & 0o777); status(id); }));
         sftp.on("FSTAT", wrap(async (id, h) => sftp.attrs(id, attrs(await get(h).file.stat()))));
         sftp.on("READ", wrap(async (id, h, offset, length) => { const buffer = Buffer.alloc(length); const { bytesRead } = await get(h).file.read(buffer, 0, length, offset); if (bytesRead) sftp.data(id, buffer.subarray(0, bytesRead)); else status(id, 1); }));
         sftp.on("WRITE", wrap(async (id, h, offset, data) => { await get(h).file.write(data, 0, data.length, offset); status(id); }));

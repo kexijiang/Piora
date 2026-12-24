@@ -45,7 +45,7 @@ export const SETTINGS_GROUPS: readonly { labelKey: string; pages: readonly Setti
 ];
 
 export function normalizeSettingsKey(key: SettingsKey): SettingsKey {
-  if (key === "modelRuntime") return "conversation";
+  if (key === "modelRuntime") return "models";
   if (key === "trash") return "archived";
   return key;
 }
@@ -69,6 +69,8 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
   { id: "laboratory", section: "laboratory", labelKey: "laboratory.title", descriptionKey: "laboratory.description", keywords: ["labs", "experimental", "实验室", "实验"] },
   { id: "laboratory.planGoal", section: "laboratory", labelKey: "laboratory.planGoal", descriptionKey: "laboratory.planGoalDescription", keywords: ["plan", "goal", "mode", "计划", "目标", "模式", "实验室"] },
   { id: "laboratory.turnFlow", section: "laboratory", labelKey: "laboratory.turnFlow", descriptionKey: "laboratory.turnFlowDescription", keywords: ["workflow", "canvas", "flowchart", "execution graph", "工作流", "流程图", "画布", "执行图", "工具调用"] },
+  { id: "laboratory.sshWorkbench", section: "laboratory", labelKey: "ssh.lab", descriptionKey: "ssh.labDescription", keywords: ["SSH", "SFTP", "terminal", "远程", "分屏", "端口映射", "终端"] },
+  { id: "laboratory.browserPreview", section: "laboratory", labelKey: "browserPreview.setting", descriptionKey: "browserPreview.settingDescription", keywords: ["browser", "preview", "card", "take over", "浏览器", "预览", "小窗", "卡片", "接管"] },
   { id: "laboratory.designToHarmony", section: "laboratory", labelKey: "workspace.design", descriptionKey: "laboratory.designToHarmonyDescription", keywords: ["design to harmony", "设计转鸿蒙", "右侧面板"] },
   { id: "laboratory.sideChat", section: "laboratory", labelKey: "laboratory.sideChat", descriptionKey: "laboratory.sideChatDescription", keywords: ["side", "side chat", "parallel", "follow up", "侧边", "侧边对话", "并行", "追问", "实验室"] },
   { id: "laboratory.subagents", section: "laboratory", labelKey: "subagent.title", descriptionKey: "subagent.description", keywords: ["subagent", "agent", "parallel", "profile", "template", "reviewer", "explore", "子代理", "委派", "并行", "后台", "自定义代理", "模板"] },
@@ -89,8 +91,8 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
   { id: "network", section: "network", labelKey: "networkProxy.title", descriptionKey: "networkProxy.description", keywords: ["http", "https", "network", "代理", "网络"] },
   { id: "general.proxy", section: "network", labelKey: "networkProxy.title", descriptionKey: "networkProxy.description", keywords: ["http", "https", "network", "代理", "网络"] },
   { id: "general.runningStatusLabel", section: "conversation", labelKey: "settings.runningStatusLabel", descriptionKey: "settings.runningStatusLabelHint", keywords: ["thinking", "status", "random", "generate", "style", "prompt", "50", "凝思求解中", "文案", "随机", "生成", "风格", "提示词"] },
-  { id: "general.modelRetry", section: "conversation", labelKey: "modelRetry.title", descriptionKey: "modelRetry.description", keywords: ["retry", "timeout", "backoff", "retries", "重试", "超时", "退避", "卡住"] },
-  { id: "models.compaction", section: "conversation", labelKey: "modelCompaction.title", descriptionKey: "modelCompaction.description", keywords: ["context", "compaction", "compression", "threshold", "reserve tokens", "上下文", "压缩", "阈值", "预留"] },
+  { id: "general.modelRetry", section: "models", labelKey: "modelRetry.title", descriptionKey: "modelRetry.description", keywords: ["retry", "timeout", "backoff", "retries", "重试", "超时", "退避", "卡住"] },
+  { id: "models.compaction", section: "models", labelKey: "modelCompaction.title", descriptionKey: "modelCompaction.description", keywords: ["context", "compaction", "compression", "threshold", "reserve tokens", "上下文", "压缩", "阈值", "预留"] },
   { id: "general.autoLaunch", section: "general", requiresDesktop: true, labelKey: "settings.autoLaunch", descriptionKey: "settings.autoLaunchDescription", keywords: ["startup", "boot", "login", "开机", "启动"] },
   { id: "general.runtimeLog", section: "data", requiresDesktop: true, labelKey: "settings.runtimeLog.title", descriptionKey: "settings.runtimeLog.description", keywords: ["log", "logs", "diagnostics", "path", "日志", "诊断", "路径", "文件夹"] },
   { id: "data.websiteAccounts", section: "data", requiresDesktop: true, labelKey: "settings.websiteAccounts", descriptionKey: "settings.websiteAccountsDescription", keywords: ["browser", "login", "password", "accounts", "网页登录", "自动登录", "账户", "密码"] },
@@ -142,7 +144,7 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
 
   { id: "models", section: "models", labelKey: "common.models", descriptionKey: "settings.modelsDescription", keywords: ["provider", "api key", "oauth", "模型", "登录", "密钥"] },
   { id: "permission.settings", section: "conversation", labelKey: "permission.settings.title", descriptionKey: "permission.settings.description", keywords: ["permission", "approval", "权限", "审批", "批准"] },
-  { id: "models.fallback", section: "conversation", labelKey: "models.fallback.title", descriptionKey: "models.fallback.description", keywords: ["fallback", "回退", "备用模型"] },
+  { id: "models.fallback", section: "models", labelKey: "models.fallback.title", descriptionKey: "models.fallback.description", keywords: ["fallback", "回退", "备用模型"] },
   { id: "tools", section: "tools", labelKey: "projectTools.title", descriptionKey: "projectTools.description", keywords: ["tools", "project", "harmony", "工具", "项目", "鸿蒙"], requiresProject: true },
   { id: "extensions", section: "extensions", labelKey: "settings.extensions", descriptionKey: "settings.manageExtensionsDescription", keywords: ["extension", "tools", "扩展", "工具"], requiresProject: true },
   { id: "skills", section: "skills", labelKey: "common.skills", descriptionKey: "settings.skillsDescription", keywords: ["skill", "instruction", "技能", "说明"], requiresProject: true },

@@ -137,7 +137,10 @@ test("keeps empty projects and lets stale renamed paths be removed from the list
 test("keeps actionable project controls in a compact menu", () => {
   assert.match(source, /styles\.brandRow/);
   assert.match(source, /styles\.primaryNav/);
-  assert.match(source, /pinnedProjectGroups\.map/);
+  assert.doesNotMatch(splitSources[1], /pinnedProjectGroups|pinnedRow/);
+  assert.match(splitSources[2], /return \[\.\.\.pinned, \.\.\.regular\]/);
+  assert.match(splitSources[2], /orderedProjects\.map\(\(group\) => \(\s*<ProjectSessionGroup/);
+  assert.match(splitSources[0], /isPinned && \([\s\S]*?styles\.pinnedUnpin[\s\S]*?onClick=\{onTogglePinned\}/);
   assert.match(source, /function ProjectContextMenu/);
   const menu = splitSources[0].slice(splitSources[0].indexOf("function ProjectContextMenu"));
   assert.doesNotMatch(menu, /\/api\/project-info|sidebar\.projectTaskSummary|metadata\?\./);
@@ -162,6 +165,8 @@ test("keeps projectless conversations in a project-aligned chat section", () => 
   assert.match(source, /name="plus"/);
   assert.match(sidebarStyles, /\.chatSection\s*\{[^}]*flex:\s*0 0 auto/s);
   assert.match(sidebarStyles, /\.chatSectionExpanded\s*\{[^}]*flex:\s*1 1 auto/s);
+  assert.match(sidebarStyles, /\.chatSectionExpanded:has\(\.sessionShowMore\)\s*\{[^}]*flex:\s*1 1 min\(220px, 30vh\)/s);
+  assert.match(source, /scope="projectless"\s+pageSize=\{5\}/);
   assert.doesNotMatch(sidebarStyles, /\.chatSection\s*\{[^}]*border-top:/s);
   assert.match(sidebarStyles, /\.chatSessionList\s*\{[^}]*flex:\s*1 1 auto[^}]*overflow-y:\s*auto[^}]*padding:\s*4px 1px 8px/s);
   assert.doesNotMatch(sidebarStyles, /\.chatSessionList\s*\{[^}]*max-height:/s);
@@ -169,7 +174,8 @@ test("keeps projectless conversations in a project-aligned chat section", () => 
 
 test("collapsed projects hide sessions while expanded trees and status remain accessible", () => {
   assert.match(source, /projectOpen \? <div className=\{styles\.sessionList\}>/);
-  assert.match(source, /applySessionOrder\(\s*group\.tree/);
+  assert.match(source, /projectCheckouts\(group\)/);
+  assert.match(source, /applySessionOrder\(\s*checkout\.tree/);
   assert.match(source, /group\.sessions\.filter\(\(session\) => runningSessionIds\.has\(session\.id\)\)/);
   assert.match(source, /group\.sessions\.filter\(\(session\) => unreadSessionIds\.has\(session\.id\)\)/);
   assert.match(source, /const projectOpen = !isCollapsed/);

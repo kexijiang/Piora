@@ -240,6 +240,7 @@ let companionMoveTimer: NodeJS.Timeout | undefined;
 let companionMotionTimer: NodeJS.Timeout | undefined;
 let companionMotionRevision = 0;
 let companionWindowGuard: ReturnType<typeof guardCompanionWindow> | undefined;
+let companionBubbleGuard: ReturnType<typeof guardCompanionWindow> | undefined;
 let companionLastAutonomousMotionAt = 0;
 let companionDragState: {
   pointerStart: { x: number; y: number };
@@ -1525,6 +1526,7 @@ function registerDirectoryPickerHandler(): void {
 type AgentDataDirectoryInfo = {
   currentDirectory: string;
   defaultDirectory: string;
+  desktopDirectory: string;
   configuredBy: "default" | "settings" | "environment";
   environmentOverride: boolean;
   portableRuntimeDirectory?: string;
@@ -1545,6 +1547,7 @@ function currentAgentDataDirectoryInfo(): AgentDataDirectoryInfo {
   return {
     currentDirectory: piAgentDirectoryPath,
     defaultDirectory: defaultPiAgentDirectory(),
+    desktopDirectory: app.getPath("userData"),
     configuredBy: environmentOverride ? "environment" : configuredBySettings ? "settings" : "default",
     environmentOverride,
     ...(process.env.PORTABLE_EXECUTABLE_FILE ? { portableRuntimeDirectory: dirname(process.execPath) } : {}),
@@ -1843,8 +1846,20 @@ function configureSession(runtimeSession: Session, origin: string, token: string
   runtimeSession.webRequest.onBeforeSendHeaders(
     { urls: ["http://127.0.0.1/*", "ws://127.0.0.1/*"] },
     (details, callback) => {
+      // Ignore renderer-supplied ownership claims, including alternate casing.
+      // The desktop token alone also authenticates other windows in this partition.
+      for (const key of Object.keys(details.requestHeaders)) {
+        if (key.toLowerCase() === "x-piora-browser-owner") delete details.requestHeaders[key];
+      }
       if (isDesktopApplicationTransportUrl(details.url, applicationUrl)) {
         details.requestHeaders[DESKTOP_TOKEN_HEADER] = token;
+        if (details.method === "POST" && isAllowedOrigin(details.url)
+          && /^\/api\/agent\/[^/]+\/browser-preview\/control$/.test(new URL(details.url).pathname)
+          && mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()
+          && details.webContentsId === mainWindow.webContents.id && details.frame
+          && details.frame === mainWindow.webContents.mainFrame && isAllowedOrigin(details.frame.url)) {
+          details.requestHeaders["X-Piora-Browser-Owner"] = token;
+        }
       }
       callback({ requestHeaders: details.requestHeaders });
     },
@@ -2265,10 +2280,12 @@ function createCompanionBubbleWindow(url: URL, log: Logger): BrowserWindow {
   installRendererDiagnostics(window, "Companion", log);
   protectTransparentCompanion(window);
   applyCompanionWindowAlwaysOnTop(window, companionAlwaysOnTop);
-  window.setIgnoreMouseEvents(true);
+  companionBubbleGuard = guardCompanionWindow(window, screen, { width: COMPANION_BUBBLE_WIDTH, height: COMPANION_BUBBLE_HEIGHT });
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event, requestedUrl) => { if (!isAllowedAppUrl(requestedUrl, url.origin)) event.preventDefault(); });
-  window.on("closed", () => { if (companionBubbleWindow === window) companionBubbleWindow = null; });
+  window.on("closed", () => {
+    if (companionBubbleWindow === window) { companionBubbleWindow = null; companionBubbleGuard = undefined; }
+  });
   void window.loadURL(new URL("/desktop-companion-bubble", url).toString());
   return window;
 }
@@ -2814,6 +2831,9 @@ function registerCompanionWindowHandlers(): void {
   });
 
   ipcMain.handle(COMPANION_HIT_TEST_CHANNEL, (event, region: unknown): boolean => {
+    if (event.sender === companionBubbleWindow?.webContents && isTrustedCompanionSurfaceSender(event)) {
+      return companionBubbleGuard?.updateHitRegion(region) ?? false;
+    }
     if (!isTrustedCompanionWindowSender(event) || !companionWindow || companionWindow.isDestroyed()) return false;
     return companionWindowGuard?.updateHitRegion(region) ?? false;
   });
@@ -2862,8 +2882,14 @@ function registerCompanionWindowHandlers(): void {
     return true;
   });
   ipcMain.removeHandler(COMPANION_ACTION_CHANNEL);
-  ipcMain.handle(COMPANION_ACTION_CHANNEL, (event, action: unknown): boolean => {
+  ipcMain.handle(COMPANION_ACTION_CHANNEL, (event, action: unknown, target?: unknown): boolean => {
     if (!isTrustedCompletionNotificationSender(event) && !isTrustedCompanionSurfaceSender(event) || typeof action !== "string") return false;
+    if (action === "open-session") {
+      const id = sanitizeNotificationSessionId(target);
+      if (!id || event.sender !== companionBubbleWindow?.webContents || !focusMainWindow() || !mainWindow || mainWindow.isDestroyed()) return false;
+      mainWindow.webContents.send(NOTIFICATION_SESSION_CHANNEL, id);
+      return true;
+    }
     if (action === "focus-main") return focusMainWindow(undefined, "menu");
     if (action === "open-settings") return focusMainWindow("companion-settings");
     if (action === "open-panel") return showCompanionPanel();
@@ -3124,7 +3150,7 @@ async function initializeDesktopAnalytics(load = () => import("./analytics-deskt
   if (desktopAnalytics) return;
   try {
     const { startDesktopAnalytics } = await load();
-    const collector = await startDesktopAnalytics(() => mainWindow, (code) => logger?.warn(code));
+    const collector = await startDesktopAnalytics(() => mainWindow, (code) => logger?.warn(code), piAgentDirectoryPath);
     if (quitRequested) collector?.stop();
     else desktopAnalytics = collector;
   } catch {
@@ -3165,7 +3191,8 @@ async function startApplication(): Promise<void> {
 
   recordStartupStage("preparing-agent-data");
   piAgentDirectoryPath = resolvePiAgentDirectory(logger);
-  process.env[PI_AGENT_DIRECTORY_ENV] = piAgentDirectoryPath;
+  // The supervisor passes this path to the server. Mutating the desktop's
+  // environment would lock settings and leak the old path across relaunches.
   logger.info("Using Pi data directory", { directory: piAgentDirectoryPath });
 
   // Show an app-owned shell immediately while the bundled Next.js service

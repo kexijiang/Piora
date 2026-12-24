@@ -4,6 +4,7 @@ import { getTeamRunStore } from "../team-run-store";
 import { requireRoomCoordinatorBySession } from "../team-agent-api";
 import { provisionTeamAgentSession, rollbackProvisionedTeamAgentSession } from "../team-agent-provisioner";
 import { addManagedRoomMember, listRooms } from "../room-store";
+import { emitRoomEvent, getRoom, withRoomLockSync, writeRoom } from "../rooms/storage";
 import type { CollaborationRoom } from "../room-types";
 import { clearPendingSessionModel, readPendingSessionModel, scheduleSessionModels } from "../session-model-selection";
 import { applyLinks, effectiveProfile, identityLink, type OverrideEdit } from "./room-links";
@@ -55,6 +56,49 @@ export function refreshIdentity(person: Identity, previous?: Identity): string[]
     if (room.members.some(m => m.identity?.id === person.id)) reconcileIdentities(room, undefined, data);
   }
   return ids;
+}
+
+export function countRoomsForIdentity(identityId: string): number {
+  let count = 0;
+  for (const room of listRooms()) {
+    if (room.members.some((member) => member.identity?.id === identityId)) count += 1;
+  }
+  return count;
+}
+
+/** Detach a permanently deleted identity from rooms and clear pending identity-origin models. */
+export function detachDeletedIdentity(identityId: string, directSessionIds: readonly string[]): { roomCount: number } {
+  for (const sessionId of directSessionIds) {
+    try {
+      const pending = readPendingSessionModel(sessionId);
+      if (pending?.origin === "identity") clearPendingSessionModel(sessionId, pending.revision);
+    } catch {
+      // Keep deletion resilient even if a pending model record changed concurrently.
+    }
+  }
+  let roomCount = 0;
+  for (const room of listRooms()) {
+    if (!room.members.some((member) => member.identity?.id === identityId)) continue;
+    let changed = false;
+    const updated = withRoomLockSync(room.id, () => {
+      const current = getRoom(room.id);
+      for (const member of current.members) {
+        if (member.identity?.id !== identityId) continue;
+        delete member.identity;
+        changed = true;
+      }
+      if (changed) {
+        current.updatedAt = Date.now();
+        writeRoom(current);
+      }
+      return current;
+    });
+    if (changed) {
+      roomCount += 1;
+      emitRoomEvent({ type: "room", roomId: room.id, room: updated });
+    }
+  }
+  return { roomCount };
 }
 
 export async function inviteIdentities(roomId: string, actor: string, keys: unknown, zh: boolean) {

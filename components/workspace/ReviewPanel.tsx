@@ -13,6 +13,7 @@ import { requestConfirmation } from "../ConfirmDialog";
 import { getFileIcon } from "../FileIcons";
 import { ChangeList, toReviewPath, type ChangeGroup, type ChangeListItem } from "./ChangeList";
 import { GitPushDialog } from "./GitPushDialog";
+import { matchesReviewRoot, ReviewDirectory } from "./ReviewDirectory";
 import styles from "./WorkspacePanel.module.css";
 
 interface Props {
@@ -42,11 +43,18 @@ function createItems(status: GitStatusResponse): ChangeListItem[] {
 }
 
 export function ReviewPanel(props: Props) {
-  // Project changes discard selection, request subscriptions, and drafts together.
-  return <ProjectReviewPanel key={props.cwd ?? "empty"} {...props} />;
+  return <ReviewWorkspace key={props.cwd ?? "empty"} {...props} />;
 }
 
-function ProjectReviewPanel({ cwd, refreshKey, onRefresh, onOpenFile, commitRequest }: Props) {
+function ReviewWorkspace(props: Props) {
+  const [root, setRoot] = useState(props.cwd);
+  return <ProjectReviewPanel key={root} {...props} cwd={root} workspace={props.cwd} changeRoot={setRoot}
+    commitRequest={root === props.cwd ? props.commitRequest : undefined} />;
+}
+
+function ProjectReviewPanel({ cwd, workspace, changeRoot, refreshKey, onRefresh, onOpenFile, commitRequest }: Props & {
+  workspace: string | null; changeRoot: (path: string) => void;
+}) {
   const { t } = useI18n();
   const [status, setStatus] = useState<GitStatusResponse>(EMPTY_STATUS);
   const [diffs, setDiffs] = useState<Record<string, GitFileDiffResponse>>({});
@@ -60,7 +68,7 @@ function ProjectReviewPanel({ cwd, refreshKey, onRefresh, onOpenFile, commitRequ
   const [branchState, setBranchState] = useState<GitBranchesState>({ currentBranch: null, branches: [] });
   const [switchingBranch, setSwitchingBranch] = useState<string | null>(null);
   const [activeKey, setActiveKey] = useState<string | null>(null);
-  const [showCommit, setShowCommit] = useState(true);
+  const [showCommit, setShowCommit] = useState(false);
   const [showPush, setShowPush] = useState(false);
   const [integration, setIntegration] = useState<"merge" | "rebase" | null>(null);
   const [showDivergenceActions, setShowDivergenceActions] = useState(false);
@@ -145,6 +153,11 @@ function ProjectReviewPanel({ cwd, refreshKey, onRefresh, onOpenFile, commitRequ
     setLoading(true); setError(null);
     try {
       const initial = await requestGitStatus(cwd, { signal: controller.signal });
+      if (cwd !== workspace && !matchesReviewRoot(cwd, initial.repositoryRoot)) {
+        setStatus(EMPTY_STATUS);
+        setError(t("review.chooseNestedRepo"));
+        return;
+      }
       const data = initial.repositoryRoot && initial.repositoryRoot !== cwd
         ? await requestGitStatus(initial.repositoryRoot, { signal: controller.signal })
         : initial;
@@ -155,7 +168,7 @@ function ProjectReviewPanel({ cwd, refreshKey, onRefresh, onOpenFile, commitRequ
       setLoadingContextKeys(new Set());
     } catch (cause) { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : String(cause)); }
     finally { if (!controller.signal.aborted) setLoading(false); }
-  }, [cwd]);
+  }, [cwd, workspace, t]);
 
   useEffect(() => { void loadStatus(); }, [loadStatus, refreshKey]);
 
@@ -451,13 +464,16 @@ function ProjectReviewPanel({ cwd, refreshKey, onRefresh, onOpenFile, commitRequ
     finally { setBusy(false); }
   };
 
-  if (!cwd) return <ReviewEmpty message={t("review.selectProject")} />;
+  if (!cwd || !workspace) return <ReviewEmpty message={t("review.selectProject")} />;
+  const directory = <ReviewDirectory workspace={workspace} cwd={cwd} disabled={busy || Boolean(switchingBranch)}
+    onSelect={changeRoot} />;
   if (loading && status.files.length === 0) return <ReviewEmpty message={t("review.loading")} loading />;
   if (!status.isGitRepository) return <div className={styles.reviewRoot}>
+    {directory}
     <ReviewEmpty message={error || t("review.notGit")} />
-    <footer className={styles.reviewFooter}><button type="button" disabled={busy} onClick={() => void initializeRepository()}>{t("review.initializeRepository")}</button></footer>
+    {cwd === workspace && <footer className={styles.reviewFooter}><button type="button" disabled={busy} onClick={() => void initializeRepository()}>{t("review.initializeRepository")}</button></footer>}
   </div>;
-  if (items.length === 0) return <div className={styles.reviewRoot}><ReviewTopBar status={status} mode={mode} setMode={setMode} busy={busy} onRefresh={loadStatus} branches={branchState.branches} currentBranch={branchState.currentBranch} switchingBranch={switchingBranch} onSwitchBranch={switchBranch} onOpenCommit={() => setShowCommit((open) => !open)} reviewedCount={0} totalCount={0} t={t} onSync={sync} integration={integration} showDivergenceActions={showDivergenceActions} /><ReviewEmpty message={error || toast || t("review.clean")} />{commitControl}{pushDialog}</div>;
+  if (items.length === 0) return <div className={styles.reviewRoot}><div>{directory}<ReviewTopBar status={status} mode={mode} setMode={setMode} busy={busy} onRefresh={loadStatus} branches={branchState.branches} currentBranch={branchState.currentBranch} switchingBranch={switchingBranch} onSwitchBranch={switchBranch} onOpenCommit={() => setShowCommit((open) => !open)} reviewedCount={0} totalCount={0} t={t} onSync={sync} integration={integration} showDivergenceActions={showDivergenceActions} /></div><ReviewEmpty message={error || toast || t("review.clean")} />{commitControl}{pushDialog}</div>;
 
   const scopeCounts: Record<ReviewScope, number> = {
     all: items.length,
@@ -476,8 +492,10 @@ function ProjectReviewPanel({ cwd, refreshKey, onRefresh, onOpenFile, commitRequ
     <div className={styles.srOnly} role="status" aria-live="polite" aria-atomic="true">
       {activeKey ? t("review.selectedChange", { path: items.find((item) => item.key === activeKey)?.file.filePath ?? "" }) : t("review.noSelectedChange")}
     </div>
-    <ReviewTopBar status={status} mode={mode} setMode={setMode} busy={busy} onRefresh={loadStatus} branches={branchState.branches} currentBranch={branchState.currentBranch} switchingBranch={switchingBranch} onSwitchBranch={switchBranch} t={t}
-      onOpenCommit={() => setShowCommit((open) => !open)} reviewedCount={reviewedCount} totalCount={items.length} onSync={sync} integration={integration} showDivergenceActions={showDivergenceActions} />
+    <div>{directory}
+      <ReviewTopBar status={status} mode={mode} setMode={setMode} busy={busy} onRefresh={loadStatus} branches={branchState.branches} currentBranch={branchState.currentBranch} switchingBranch={switchingBranch} onSwitchBranch={switchBranch} t={t}
+        onOpenCommit={() => setShowCommit((open) => !open)} reviewedCount={reviewedCount} totalCount={items.length} onSync={sync} integration={integration} showDivergenceActions={showDivergenceActions} />
+    </div>
 
     <div className={styles.reviewWorkbench}>
       <aside className={styles.reviewNavigator} aria-label={t("review.changesTree")}>

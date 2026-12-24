@@ -1,5 +1,7 @@
 "use client";
 import { PromptErrorNotices } from "@/lib/prompt-error-notices";
+import { retryInfoFromEvent, type RetryInfo } from "@/lib/rpc/rpm-limit";
+import { refreshBrowserPreview } from "@/lib/browser/preview-signals";
 import { getAssistantErrorMessage } from "@/lib/message-display";
 import { DEFAULT_TOOL_PERMISSION_CHANGED, notifyDefaultToolPermissionChanged, saveDefaultToolPermission } from "./useDefaultToolPermission";
 import { useDirectModelChanges } from "./useDirectModelChanges";
@@ -31,7 +33,7 @@ import { reduceAgentPhase, type AgentPhase } from "@/lib/agent-phase";
 import { isRunProgressEvent, type RunStatusClock } from "@/lib/run-progress";
 import { useI18n } from "@/hooks/useI18n";
 import { useExtensionDialog } from "@/hooks/useExtensionDialog";
-import { markSubagentChanged } from "@/hooks/useTaskStatus";
+import { markBackgroundTaskChanged, markSubagentChanged } from "@/hooks/useTaskStatus";
 import { useChatCommandOperations } from "@/hooks/useChatCommandOperations";
 import type { ChatStateBundle } from "@/lib/session-index/state-bundle-types";
 import { chatTimingPromptIds, fetchChatStateBundle, fetchChatStateFallback } from "./session/session-state-client";
@@ -63,7 +65,7 @@ import type { ContextUsage, SessionStatsInfo } from "@/lib/pi-types";
 import { estimateProjectedSessionContextUsage, mergeContextUsageWithEstimate } from "@/lib/context-usage";
 import { isPromptMaterialRuntimeMessage, type PromptMaterialReference } from "@/lib/prompt-material-format";
 import { isProjectlessChatCwd } from "@/lib/projectless-chat-path";
-import { fetchModelCatalog, type ModelCatalogEntry } from "@/lib/model-catalog-client";
+import { fetchModelCatalog, MODEL_PROVIDER_NAMES_CHANGED, type ModelCatalogEntry } from "@/lib/model-catalog-client";
 import {
   applySessionCapabilitySelectionToState,
   createDefaultSessionCapabilitiesState,
@@ -416,7 +418,7 @@ export interface AttachedImage {
 }
 
 export type { AttachedFile } from "@/lib/file-attachments";
-import { buildLocalFilePrompt, type AttachedFile } from "@/lib/file-attachments";
+import { type AttachedFile } from "@/lib/file-attachments";
 
 function userMessageHasPromptMaterialMarker(message: AgentMessage): boolean {
   if (message.role !== "user") return false;
@@ -465,7 +467,7 @@ type SlashCommandsResponse = {
 
 export function useAgentSession(opts: UseAgentSessionOptions) {
   const [commandConversationKey] = useState(() => crypto.randomUUID());
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const translateRef = useRef(t);
   translateRef.current = t;
   const {
@@ -525,7 +527,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const [newSessionModel, setNewSessionModel] = useState<SelectedModel | null>(() => newSessionInitialModel ?? null);
   const [newSessionDefaultModel, setNewSessionDefaultModel] = useState<SelectedModel | null>(null);
   const [thinkingLevel, setThinkingLevel] = useState<ThinkingLevelOption>("auto");
-  const [retryInfo, setRetryInfo] = useState<{ attempt: number; maxAttempts: number; errorMessage?: string } | null>(null);
+  const [retryInfo, setRetryInfo] = useState<RetryInfo | null>(null);
   const [contextUsage, setContextUsage] = useState<ContextUsage | null>(null);
   const [systemPrompt, setSystemPrompt] = useState<string | null>(null);
   const [systemPromptBinding, setSystemPromptBinding] = useState<SessionSystemPromptBinding | null>(initialSessionData?.systemPromptBinding ?? null);
@@ -825,7 +827,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         setBackgroundSubagents(true);
       }
       if (liveState.stats && statsSequence === statsRefreshSequence.current) setSessionStatsOverride(liveState.stats);
-      if (liveState.contextUsage !== undefined) setContextUsage(liveState.contextUsage ?? null);
+      if (liveState.contextUsage !== undefined && statsSequence === statsRefreshSequence.current) setContextUsage(liveState.contextUsage ?? null);
       if (liveState.systemPrompt !== undefined) setSystemPrompt(liveState.systemPrompt ?? null);
       if (liveState.systemPromptBinding !== undefined) restorePromptBinding(liveState.systemPromptBinding);
       if (liveState.thinkingLevel !== undefined) setThinkingLevel((liveState.thinkingLevel as ThinkingLevelOption) ?? "auto");
@@ -1281,6 +1283,25 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     });
   }, []);
 
+  // Stop acknowledgement closes the stream before a stalled runtime's
+  // deadline. Check once afterwards, scoped to the original conversation.
+  useEffect(() => {
+    const sid = session?.id;
+    if (!sid || (agentPhase?.kind !== "stopping" && cancelledPromptRunIdRef.current !== promptRunIdRef.current)) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch(`/api/agent/${encodeURIComponent(sid)}?view=progress`, {
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
+        });
+        if (response.ok && (await response.json()).backgroundCleanup && !controller.signal.aborted && sessionIdRef.current === sid) {
+          addNotice({ id: "stop-background-cleanup", type: "info", message: translateRef.current("chat.stopBackgroundCleanup") });
+        }
+      } catch { /* A missed status check cannot invalidate the stop receipt. */ }
+    }, 16_000);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [agentPhase?.kind, session?.id, addNotice]);
+
   const handleSystemPromptSelection = useCallback(async (selection: SystemPromptSelection): Promise<void> => {
     if (agentRunningRef.current || bashRunningRef.current || systemPromptSavingRef.current) return;
     const previousSelection = systemPromptSelectionRef.current;
@@ -1633,7 +1654,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       // Context usage is useful while the run is still active (especially
       // across multi-tool turns), so do not defer it until idle settlement.
       if (state?.stats && statsSequence === statsRefreshSequence.current) setSessionStatsOverride(state.stats);
-      if (state?.contextUsage !== undefined) setContextUsage(state.contextUsage ?? null);
+      if (state?.contextUsage !== undefined && statsSequence === statsRefreshSequence.current) setContextUsage(state.contextUsage ?? null);
       if (busy || !agentRunningRef.current) return;
       if (!isPromptCommandSettled(commandId, data.promptCommand)) return;
       if (state) {
@@ -1770,6 +1791,11 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         if (event.background && event.status === "running") {
           backgroundSubagentsRef.current = true;
           setBackgroundSubagents(true);
+        }
+        break;
+      case "background_task_update":
+        if (typeof event.sessionId === "string") {
+          markBackgroundTaskChanged(event.sessionId);
         }
         break;
       case "agent_start":
@@ -1959,13 +1985,10 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         });
         break;
       }
-      case "tool_execution_start": {
-        if (!agentRunningRef.current) break;
-        setAgentPhase((phase) => reduceAgentPhase(phase, event));
-        break;
-      }
+      case "tool_execution_start":
       case "tool_execution_end": {
         if (!agentRunningRef.current) break;
+        if (event.toolName === "browser") refreshBrowserPreview(sessionIdRef.current);
         setAgentPhase((phase) => reduceAgentPhase(phase, event));
         break;
       }
@@ -1997,7 +2020,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         if (typeof event.systemPrompt === "string") setSystemPrompt(event.systemPrompt);
         break;
       case "auto_retry_start":
-        setRetryInfo({ attempt: event.attempt as number, maxAttempts: event.maxAttempts as number, errorMessage: event.errorMessage as string | undefined });
+        setRetryInfo(retryInfoFromEvent(event));
         break;
       case "auto_retry_end":
         setRetryInfo(null);
@@ -2021,7 +2044,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           setCompactResult(null);
         } else if (!event.aborted) {
           setCompactResult(readCompactResult(event.result, (event.reason as string | undefined) ?? "auto"));
-          if (sessionIdRef.current) loadSession(sessionIdRef.current);
+          setContextUsage(null);
+          if (sessionIdRef.current) loadSession(sessionIdRef.current, false, true);
         }
         break;
       case "extension_ui_request":
@@ -2338,7 +2362,6 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     const pasteFiles = materialFiles.filter((file) => file.kind === "paste");
     const attachedTextFiles = materialFiles.filter((file) => file.kind !== "paste");
     const localFiles = (files ?? []).filter((file) => file.path);
-    const effectiveMessage = buildLocalFilePrompt(message, localFiles);
     const displayMessage = [
       message.trim(),
       ...localFiles.map((file) => `附件: ${file.name}（${file.size} 字节）\n${file.path}`),
@@ -2401,8 +2424,10 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         const receipt = await sendAgentCommand<DispatchReceipt>(sid, {
           type: "prompt",
           ...(inputOptions?.inputMode === "text" ? { type: "submit_input", inputMode: "text" } : {}),
+          uiLocale: locale,
           idempotencyKey: clientPromptId,
-          message: effectiveMessage,
+          message,
+          ...(localFiles.length ? { localFiles: localFiles.map(({ name, size, path }) => ({ name, size, path })) } : {}),
           ...(inputOptions?.replyInputs ? { replyInputs: inputOptions.replyInputs } : {}),
           ...(inputOptions?.workflow ? { workflow: inputOptions.workflow } : {}),
           ...(promptMaterials.length ? { materials: promptMaterials } : {}),
@@ -2533,7 +2558,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         cancelPreparedPromptRef.current = null;
       }
     }
-  }, [messages, entryIds, isNew, newSessionCwd, session, ensureNewSession, ensureEventsConnected, promoteNewSession, waitForPromptSettlement, addNotice, closeEvents, t, submitChatCommand, workflowEnabled, workflowReady]);
+  }, [messages, entryIds, isNew, newSessionCwd, session, ensureNewSession, ensureEventsConnected, promoteNewSession, waitForPromptSettlement, addNotice, closeEvents, t, locale, submitChatCommand, workflowEnabled, workflowReady]);
 
   const handleResumeInterrupted = useCallback(async (interruption?: RunInterruptionInfo | null) => {
     if (agentRunningRef.current || bashRunningRef.current) return;
@@ -2599,7 +2624,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       if (startsRun) preparingPromptRunIdRef.current = null;
       requestStarted = true;
       const response = await fetch(`/api/agent/${encodeURIComponent(sid)}/workflow`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(submittedAction),
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...submittedAction, uiLocale: locale }),
       });
       definitivelyNotStarted = response.status >= 400 && response.status < 500;
       const result = await response.json() as { snapshot?: WorkflowSnapshot; promptStarted?: boolean; commandId?: string; idempotencyKey?: string; error?: string };
@@ -2623,7 +2648,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         }
       }
     }
-  }, [closeEvents, ensureEventsConnected, entryIds, finishPromptWithoutStream, t, waitForPromptSettlement]);
+  }, [closeEvents, ensureEventsConnected, entryIds, finishPromptWithoutStream, t, locale, waitForPromptSettlement]);
 
   const executeBash = useCallback(async (command: string, excludeFromContext: boolean, workflow?: WorkflowPromptOptions) => {
     if (agentRunningRef.current || bashRunningRef.current) return;
@@ -2952,8 +2977,10 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         void ensureEventsConnected(sid).catch(() => {});
       }
       const result = await sendAgentCommand<CompactCommandResult>(sid, { type: "compact" });
+      if (sessionIdRef.current !== sid) return;
       setCompactResult(readCompactResult(result, "manual"));
-      await loadSession(sid, true);
+      setContextUsage(null);
+      await loadSession(sid, true, true);
     } catch (e) {
       setCompactError(e instanceof Error ? e.message : String(e));
       setCompactResult(null);
@@ -3052,7 +3079,10 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
             ...(args ? { customInstructions: args } : {}),
           });
           setCompactResult(readCompactResult(result, "manual"));
-          if (await loadSession(sid, true)) promoteNewSession();
+          if (sessionIdRef.current === sid) {
+            setContextUsage(null);
+            if (await loadSession(sid, true, true)) promoteNewSession();
+          }
           return complete({ handled: true, message: "Compacted context" });
         }
 
@@ -3127,6 +3157,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     try {
       await sendAgentCommand(sid, {
         type: "steer",
+        uiLocale: locale,
         message,
         ...(piImages?.length ? { images: piImages } : {}),
       });
@@ -3137,7 +3168,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       addNotice({ type: "error", message: e instanceof Error ? e.message : String(e) });
       return false;
     }
-  }, [addNotice]);
+  }, [addNotice, locale]);
 
   const handlePromptWithStreamingBehavior = useCallback(async (
     message: string,
@@ -3152,6 +3183,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     try {
       await sendAgentCommand(sid, {
         type: "prompt",
+        uiLocale: locale,
         message,
         streamingBehavior: behavior,
         ...(piImages?.length ? { images: piImages } : {}),
@@ -3163,7 +3195,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       addNotice({ type: "error", message: e instanceof Error ? e.message : String(e) });
       return false;
     }
-  }, [addNotice]);
+  }, [addNotice, locale]);
 
   const handleFollowUp = useCallback(async (message: string, images?: AttachedImage[]) => {
     const sid = sessionIdRef.current;
@@ -3173,6 +3205,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     try {
       await sendAgentCommand(sid, {
         type: "follow_up",
+        uiLocale: locale,
         message,
         ...(piImages?.length ? { images: piImages } : {}),
       });
@@ -3183,7 +3216,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       addNotice({ type: "error", message: e instanceof Error ? e.message : String(e) });
       return false;
     }
-  }, [addNotice]);
+  }, [addNotice, locale]);
 
   const handleAbortCompaction = useCallback(async () => {
     const sid = sessionIdRef.current;
@@ -3597,6 +3630,24 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       setModelError(e instanceof Error ? e.message : String(e));
     });
     return () => controller.abort();
+  }, [loadModels]);
+
+  // Refresh model catalog when a provider is renamed or removed from Settings
+  // (covers side-chat and other sessions without an explicit modelsRefreshKey).
+  useEffect(() => {
+    let activeController: AbortController | null = null;
+    const onProviderNamesChanged = () => {
+      activeController?.abort();
+      activeController = new AbortController();
+      loadModels(activeController.signal, true).catch(() => {
+        // Keep the last usable catalog on transient refresh failures.
+      });
+    };
+    window.addEventListener(MODEL_PROVIDER_NAMES_CHANGED, onProviderNamesChanged);
+    return () => {
+      window.removeEventListener(MODEL_PROVIDER_NAMES_CHANGED, onProviderNamesChanged);
+      activeController?.abort();
+    };
   }, [loadModels]);
 
   // A file edited outside Settings produces no refresh notification. Recheck

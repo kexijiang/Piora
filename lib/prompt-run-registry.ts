@@ -4,7 +4,9 @@ import { beginAnalyticsRun, finishAnalyticsRun } from "./analytics-telemetry.ts"
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { getRuntimeAgentDataDirectory } from "./runtime-home.ts";
+import type { Locale } from "./i18n/types";
 import type { SessionMessageSourceKind, SessionRoomContext } from "./session-message-types";
+import type { BrowserPreviewRun } from "./browser/preview-run";
 
 export type PromptRunFinishReason = "idle" | "error" | "abort" | "destroy" | "fork";
 
@@ -22,6 +24,8 @@ export interface PromptToolIdentity extends PromptRunIdentity {
 type PromptRunCleanup = (reason: PromptRunFinishReason) => void | Promise<void>;
 
 interface PromptRunRecord extends PromptRunIdentity {
+  browserPreview?: BrowserPreviewRun;
+  uiLocale?: Locale;
   startedAt: number;
   cleanups: Set<PromptRunCleanup>;
 }
@@ -48,7 +52,7 @@ function getRuns(): Map<string, PromptRunRecord> {
 
 export function beginPromptRun(
   sessionId: string,
-  context: { source?: SessionMessageSourceKind; roomContext?: SessionRoomContext } = {},
+  context: { source?: SessionMessageSourceKind; roomContext?: SessionRoomContext; uiLocale?: Locale } = {},
 ): PromptRunIdentity {
   if (existsSync(join(`${getRuntimeAgentDataDirectory()}.piora-transfer`, "pending.json"))) throw new Error(`${APP_DISPLAY_NAME} data import is ready. Restart the application before starting another task.`);
   if ((globalThis.__pioraDesktopUpdateLease?.expiresAt ?? 0) > Date.now()) {
@@ -64,6 +68,7 @@ export function beginPromptRun(
     runId: randomUUID(),
     ...(context.source ? { source: context.source } : {}),
     ...(context.roomContext ? { roomContext: context.roomContext } : {}),
+    uiLocale: context.uiLocale,
     startedAt: Date.now(),
     cleanups: new Set(),
   };
@@ -89,6 +94,22 @@ export function getActivePromptRun(sessionId: string): PromptRunIdentity | undef
 
 export function getActivePromptRunStartedAt(sessionId: string): number | undefined {
   return getRuns().get(sessionId)?.startedAt;
+}
+
+/** Shared by the SDK-loaded extension and Next, scoped to the admitted prompt. */
+export function promptBrowserPreview(sessionId: string, create?: (run: PromptRunIdentity) => BrowserPreviewRun) {
+  const run = getRuns().get(sessionId);
+  if (!run || run.roomContext) return;
+  if (!run.browserPreview && create) {
+    const preview = create({ sessionId, runId: run.runId });
+    run.browserPreview = preview;
+    run.cleanups.add(() => preview.dispose());
+  }
+  return run.browserPreview;
+}
+
+export function getActivePromptLocale(sessionId: string): Locale | undefined {
+  return getRuns().get(sessionId)?.uiLocale;
 }
 
 export function requirePromptToolIdentity(sessionId: string, toolCallId: string): PromptToolIdentity {

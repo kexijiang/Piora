@@ -12,6 +12,7 @@ export interface SkillSearchResult {
 export type SkillInstallScope = "global" | "project";
 
 export interface SkillInstallInfo {
+  name?: string;
   sourceId?: string;
   skillId?: string;
   installId?: string;
@@ -40,6 +41,7 @@ export interface SkillUpdateResult {
   state: SkillUpdateState;
   currentVersion?: string;
   latestVersion?: string;
+  localModified?: boolean;
   message?: string;
 }
 
@@ -58,6 +60,7 @@ export interface SkillInfo {
 
 export interface SkillsResponse {
   skills: SkillInfo[];
+  managedInstalls?: Array<SkillInstallInfo & { name: string }>;
   diagnostics: ResourceDiagnostic[];
   projectResourcesLoaded: boolean;
 }

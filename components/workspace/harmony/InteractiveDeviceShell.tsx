@@ -9,7 +9,7 @@ interface Props { serial: string; scope: HarmonyFileScope; chinese: boolean; can
   onOutputChange?: (output: string) => void; searchTarget?: { query: string; revision: number }; clientTerminalId?: string; visible?: boolean; onStatusChange?: (status: "idle" | "connecting" | "connected" | "disconnected") => void }
 
 type OwnedSession = { id: string; token: string; stopping?: Promise<void> };
-const STREAM_INTERRUPTED = "设备 Shell 流中断 / Device shell stream interrupted";
+const STREAM_INTERRUPTED = "Device shell stream interrupted";
 
 class TerminalRequestError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
@@ -193,7 +193,7 @@ export function InteractiveDeviceShell({ serial, scope, chinese, canControl, ens
         {busy ? copy("正在连接…", "Connecting…") : copy("打开设备 Shell", "Open device shell")}</button>}
     {id ? <span aria-live="polite"> {busy ? copy("正在结束旧会话…", "Ending the current session…") : !streamReady ? copy("正在连接…", "Connecting…") : connected ? copy("已连接", "Connected") : copy("已断开", "Disconnected")}</span> : null}
     {id && streamReady && !connected ? <button disabled={busy || !canControl} onClick={() => void start(true)}>{copy("重连新会话", "Reconnect a new session")}</button> : null}
-    {error ? <p role="alert">{error}</p> : null}
+    {error ? <p role="alert">{error === STREAM_INTERRUPTED ? copy("设备 Shell 流中断", STREAM_INTERRUPTED) : error}</p> : null}
     {disconnectedOutput ? <details><summary>{copy("上次断线的输出", "Previous disconnected output")}</summary><pre style={{ maxHeight: 200, overflow: "auto", whiteSpace: "pre-wrap" }}>{disconnectedOutput}</pre></details> : null}
     {id ? <div>
       <label>{copy("搜索终端输出", "Search terminal output")}<input value={searchText} onChange={event => { setSearchText(event.target.value); if (!event.target.value) searchRef.current?.clearDecorations(); }} onKeyDown={event => { if (event.key === "Enter" && searchText) { event.preventDefault(); searchRef.current?.findNext(searchText); } }} /></label>

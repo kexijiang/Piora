@@ -8,6 +8,7 @@ import { commandExitCode, commandResultMetadata, commandStatus, isCommandToolNam
 import { getFileChangeInfo, type FileChangeInfo } from "@/lib/file-change";
 import type { OpenFileReference } from "@/lib/file-references";
 import { fileToolResult } from "@/lib/file-tool-result";
+import { toolResultImages } from "@/lib/message-images";
 import { isHtmlPath } from "@/lib/file-types";
 import { summarizeToolDisclosure } from "@/lib/tool-summary";
 import type { ToolCallContent, ToolResultMessage } from "@/lib/types";
@@ -240,7 +241,8 @@ function StandardToolCallBlock({
 }: ToolCallBlockProps & { runActive: boolean }) {
   const { t } = useI18n();
   const historyMode = useContext(HistoryModeContext);
-  const [expanded, setExpanded] = useVirtualRowToggle(`tool:${initialBlock.toolCallId}`, Boolean(initialResult?.isError && !initialResult.isStreaming));
+  const [expanded, setExpanded] = useVirtualRowToggle(`tool:${initialBlock.toolCallId}`,
+    Boolean(initialResult?.isError && !initialResult.isStreaming) || (!initialResult?.deferredPayload && toolResultImages(initialResult).length > 0));
   const [diagnosticsOpen, setDiagnosticsOpen] = useVirtualRowToggle(`diagnostics:${initialBlock.toolCallId}`);
   const [commandExpanded, setCommandExpanded] = useState(false);
   const payload = useDeferredToolPayload(sessionId, initialBlock, initialResult, expanded || diagnosticsOpen || commandExpanded);
@@ -376,7 +378,7 @@ function StandardToolCallBlock({
       {result ? resultDiff
         ? <PairedDiffResult diff={resultDiff} />
         : fileResult ? <FileToolResultView model={fileResult} toolCallId={block.toolCallId} onOpenFile={onOpenFile} />
-        : <PairedResult text={resultText ?? ""} isEmpty={resultIsEmpty} isError={isError} />
+        : resultIsEmpty && toolResultImages(result).length ? null : <PairedResult text={resultText ?? ""} isEmpty={resultIsEmpty} isError={isError} />
         : <div className="chat-disclosure-notice">{t(phase === "unfinished" ? "toolSummary.unfinishedResult" : phase === "preparing" ? "toolSummary.preparing" : "command.waitingForOutput")}</div>}
       {pending && waitSeconds >= 60 ? <div className="chat-disclosure-notice">{longWait}</div> : null}
       {nestedCalls ? <NestedToolCalls snapshot={nestedCalls} /> : null}

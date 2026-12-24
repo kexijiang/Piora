@@ -24,7 +24,9 @@ test("Pocket todos drag and keyboard reorder through persisted state, preserving
     await writeFile(path.join(root, "loader.cjs"), `const ts=require(${JSON.stringify(require.resolve("typescript"))});module.exports=s=>ts.transpileModule(s,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText`);
     await writeFile(path.join(root, "css.cjs"), 'module.exports=s=>"export default "+JSON.stringify(Object.fromEntries([...s.matchAll(/\\.([a-zA-Z][\\w-]*)/g)].map(m=>[m[1],m[1]])))');
     await writeFile(path.join(root, "entry.tsx"), `import React,{useEffect,useRef,useState}from'react';import{createRoot}from'react-dom/client';import{CompanionTodoList}from'@/components/CompanionTodoList';import{fetchCompanionRuntimeState,saveCompanionRuntimeState}from'@/lib/companion-runtime-client';
-function Fixture(){const[state,setState]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState('');const current=useRef(null),pending=useRef(false);window.setTodoBusy=setBusy;useEffect(()=>{void fetchCompanionRuntimeState().then(next=>{current.current=next;setState(next)})},[]);async function change(update){if(pending.current)return false;pending.current=true;setBusy(true);setError('');try{const next=await saveCompanionRuntimeState({...current.current,todos:update(current.current.todos)});current.current=next;setState(next);return true}catch(e){setError(e.message);return false}finally{pending.current=false;setBusy(false)}}return state?<div role='tabpanel'><CompanionTodoList todos={state.todos} busy={busy} onChange={change}/>{error&&<p role='alert'>{error}</p>}</div>:null}createRoot(document.getElementById('root')).render(<Fixture/>);`);
+import { I18nProvider } from "@/hooks/useI18n";
+localStorage.setItem("pi-locale", "zh-CN");
+function Fixture(){const[state,setState]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState('');const current=useRef(null),pending=useRef(false);window.setTodoBusy=setBusy;useEffect(()=>{void fetchCompanionRuntimeState().then(next=>{current.current=next;setState(next)})},[]);async function change(update){if(pending.current)return false;pending.current=true;setBusy(true);setError('');try{const next=await saveCompanionRuntimeState({...current.current,todos:update(current.current.todos)});current.current=next;setState(next);return true}catch(e){setError(e.message);return false}finally{pending.current=false;setBusy(false)}}return state?<div role='tabpanel'><CompanionTodoList todos={state.todos} busy={busy} onChange={change}/>{error&&<p role='alert'>{error}</p>}</div>:null}createRoot(document.getElementById('root')).render(<I18nProvider><Fixture/></I18nProvider>);`);
     const compiler = webpack({ mode: "development", target: "web", devtool: false, entry: path.join(root, "entry.tsx"), output: { path: root, filename: "bundle.js", publicPath: "/" }, resolve: { extensions: [".tsx", ".ts", ".js"], modules: [path.join(repo, "node_modules")], alias: { "@": repo } }, module: { rules: [{ test: /\.tsx?$/, exclude: /node_modules/, use: path.join(root, "loader.cjs") }, { test: /\.css$/, use: path.join(root, "css.cjs") }] } });
     await new Promise((resolve, reject) => compiler.run((error, stats) => compiler.close(() => error || stats.hasErrors() ? reject(error || Error(stats.toString({ all: false, errors: true }))) : resolve())));
     const css = (await Promise.all(["app/globals.css", "components/CompanionTodoList.module.css"].map(file => readFile(path.join(repo, file), "utf8")))).join("\n").replace(/^@import.*$/gm, "");
@@ -62,6 +64,17 @@ function Fixture(){const[state,setState]=useState(null),[busy,setBusy]=useState(
     const order = () => runtime.readCompanionRuntimeState().todos.map(todo => todo.text);
     await page.goto("https://todo-order.test/");
     await handle("计划B").waitFor();
+    for (const label of ["新待办的宠物提醒", "宠物提醒：计划A"]) {
+      const button = page.getByRole("button", { name: label, exact: true });
+      const original = await button.getAttribute("aria-pressed");
+      const icon = await button.locator("svg").innerHTML();
+      await button.click();
+      await button.and(page.locator('[aria-pressed="' + (original === "true" ? "false" : "true") + '"]')).waitFor();
+      assert.notEqual(await button.locator("svg").innerHTML(), icon, "reminders differ by shape as well as color");
+      await button.click();
+      await button.and(page.locator('[aria-pressed="' + original + '"]:enabled')).waitFor();
+      assert.equal(await button.locator("svg").innerHTML(), icon);
+    }
     await startDrag("计划B", "计划A", "before");
     await markedRow("计划A", "before").waitFor();
     await page.keyboard.press("Escape");

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { readInitialLocale } from "@/lib/i18n/locale";
 import { restoreClientBackup, type ClientBackup } from "@/lib/app-backup-client";
 
 function remapClient(snapshot: ClientBackup, mappings: Array<{ from: string; to: string }>): ClientBackup {
@@ -31,7 +32,13 @@ async function restore() {
 export function ApplicationRestoreGate({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false), [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
+  const [english, setEnglish] = useState(false);
+  useEffect(() => { setEnglish(readInitialLocale() === "en"); }, []);
   useEffect(() => { let active = true; startup ??= restore(); void startup.then((reloading) => { if (active && !reloading) setReady(true); }).catch((error) => { startup = undefined; if (active) setError(String(error)); }); return () => { active = false; }; }, [retry]);
   if (ready) return children;
-  return <div role={error ? "alert" : "status"} style={{ margin: "auto", padding: 24, color: "var(--text)", fontSize: "var(--text-sm)" }}>{error ? <>恢复界面数据失败 / Could not restore interface data: {error}<p><button onClick={() => { setError(""); setRetry(retry + 1); }}>重试 / Retry</button></p></> : "正在准备应用数据… / Preparing application data…"}</div>;
+  return <div role={error ? "alert" : "status"} style={{ margin: "auto", padding: 24, color: "var(--text)", fontSize: "var(--text-sm)" }}>
+    {error ? <>{english ? "Could not restore interface data. " : "恢复界面数据失败。"}{error}
+      <p><button onClick={() => { setError(""); setRetry(retry + 1); }}>{english ? "Retry" : "重试"}</button></p>
+    </> : english ? "Preparing application data…" : "正在准备应用数据…"}
+  </div>;
 }

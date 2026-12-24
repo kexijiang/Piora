@@ -190,3 +190,10 @@ test("pinned sessions use a passive badge and brand search opens the search dial
   assert.doesNotMatch(navigation.match(/<nav[\s\S]*?<\/nav>/)?.[0] ?? "", /name="search"/);
   assert.match(brandActions, /name="setting"/);
 });
+
+test("launcher composer refreshes model provider names after Settings edits", () => {
+  assert.match(shell, /<NewSessionProjectPicker[\s\S]*?modelsRefreshKey=\{modelsRefreshKey\}/);
+  assert.match(shell, /onModelsChanged=\{\(\) => \{ clearModelCatalogCache\(\); setModelsRefreshKey/);
+  assert.match(picker, /MODEL_PROVIDER_NAMES_CHANGED/);
+  assert.match(picker, /settingsRevision: modelsRefreshKey/);
+});

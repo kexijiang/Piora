@@ -30,6 +30,7 @@ import styles from "./DesignToHarmonyPanel.module.css";
 
 type PanelProps = {
   cwd: string | null;
+  onChooseProject?: (() => void) | undefined;
   active: boolean;
   onGuideAgent: (prompt?: string) => void;
   onOpenFile?: ((path: string, name: string) => void) | undefined;
@@ -246,7 +247,7 @@ function DocumentTree({
   </div>;
 }
 
-export function DesignToHarmonyPanel({ cwd, active, onGuideAgent, onOpenFile, onOpenReview, onProjectChanged }: PanelProps) {
+export function DesignToHarmonyPanel({ cwd, active, onChooseProject, onGuideAgent, onOpenFile, onOpenReview, onProjectChanged }: PanelProps) {
   const { locale } = useI18n();
   const chinese = locale === "zh-CN";
   const copy = useCallback((zh: string, en: string) => chinese ? zh : en, [chinese]);
@@ -841,9 +842,11 @@ export function DesignToHarmonyPanel({ cwd, active, onGuideAgent, onOpenFile, on
   }, [analysisRun, copy, loadPreview]);
 
   if (!cwd) return <div className={styles.projectGate}>
-    <span className={styles.heroIcon}><AliIcon name="workflow" size={22} /></span>
     <strong>{copy("先选择一个鸿蒙项目", "Select a Harmony project first")}</strong>
     <p>{copy("设计文件将与当前项目绑定，后续生成结果也只会进入该项目的暂存区。", "The design file and future staged output are scoped to the current project.")}</p>
+    {onChooseProject && <button type="button" className={styles.primaryButton} onClick={onChooseProject}>
+      <AliIcon name="folder-open" size={16} />{copy("选择项目", "Choose project")}
+    </button>}
   </div>;
 
   if (initializing) return <div className={styles.loadingState} role="status">

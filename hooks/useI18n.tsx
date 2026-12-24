@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { translateMessage } from "@/lib/i18n/format";
+import { readInitialLocale } from "@/lib/i18n/locale";
 import type { Locale, LocalePlugin, TranslationParams } from "@/lib/i18n/types";
 import { zhCNLocale } from "@/lib/i18n/messages/zh-CN";
 
@@ -31,25 +32,6 @@ function loadEnglishLocale(): Promise<LocalePlugin> {
     });
   }
   return englishLocalePromise;
-}
-
-function resolveBrowserLocale(languages: readonly string[]): Locale {
-  for (const language of languages) {
-    const normalized = language.toLowerCase();
-    if (normalized === "en" || normalized.startsWith("en-")) return "en";
-    if (normalized === "zh" || normalized.startsWith("zh-")) return "zh-CN";
-  }
-  return "en";
-}
-
-function readInitialLocale(): Locale {
-  try {
-    const stored = window.localStorage.getItem(LOCALE_STORAGE_KEY);
-    if (stored === "en" || stored === "zh-CN") return stored;
-  } catch {
-    // 隐私模式或存储不可用时继续使用浏览器语言。
-  }
-  return resolveBrowserLocale(window.navigator.languages.length ? window.navigator.languages : [window.navigator.language]);
 }
 
 /**
@@ -92,7 +74,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     return () => { cancelled = true; };
   }, []);
 
-  const setLocale = useCallback((next: Locale) => {
+  const updateLocale = useCallback((next: Locale, source: "local" | "storage") => {
     if (next !== "en" && next !== "zh-CN") return;
     const requestId = ++localeRequestRef.current;
     const applyLocale = async () => {
@@ -109,6 +91,9 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
       setLocaleState(next);
       setHydrated(true);
       document.documentElement.lang = next;
+      // Only the initiating window persists the choice. A delayed storage event
+      // in another window must not overwrite a newer preference.
+      if (source === "storage") return;
       try {
         window.localStorage.setItem(LOCALE_STORAGE_KEY, next);
       } catch {
@@ -117,6 +102,8 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     };
     void applyLocale();
   }, []);
+
+  const setLocale = useCallback((next: Locale) => updateLocale(next, "local"), [updateLocale]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -127,10 +114,12 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const sync = (event: StorageEvent) => {
-      if (event.key === LOCALE_STORAGE_KEY && (event.newValue === "en" || event.newValue === "zh-CN")) setLocale(event.newValue);
+      if (event.key === LOCALE_STORAGE_KEY && (event.newValue === "en" || event.newValue === "zh-CN")) {
+        updateLocale(event.newValue, "storage");
+      }
     };
     window.addEventListener("storage", sync); return () => window.removeEventListener("storage", sync);
-  }, [setLocale]);
+  }, [updateLocale]);
 
   const t = useCallback((key: string, params?: TranslationParams) => translateMessage(locale, key, messages, params), [locale, messages]);
   const value = useMemo(() => ({ locale: hydrated ? locale : defaultLocale, setLocale, t, supportedLocales }), [hydrated, locale, setLocale, t]);

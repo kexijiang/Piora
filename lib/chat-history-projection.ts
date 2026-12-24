@@ -33,7 +33,9 @@ export function prepareChatHistoryStructure(
     if (message.role === "toolResult") toolResults.set(message.toolCallId, message);
     if (startsChatTurn(message)) {
       if (lastAssistant >= 0) showTimestamps.add(lastAssistant);
-      lastTurn = i;
+      // Keep the executing turn in the projected tail while local queue
+      // receipts are displayed after it. They are not yet new SDK prompts.
+      if (!(message.role === "user" && message.sendUnconfirmed)) lastTurn = i;
       lastAssistant = -1;
       retryPrompt = undefined;
       if (message.role === "user") {
@@ -92,7 +94,7 @@ export function projectChatHistoryTail(base: ReturnType<typeof prepareChatHistor
   }
   const tail = buildCompactChatHistoryRows(messages, base.ids, busy, base.choices,
     live ? base.saved.length : -1, base.compact, base.direct,
-    { start: base.start, end: messages.length, results: toolResults });
+    { start: base.start, end: messages.length, results: toolResults, prefixToolCalls: base.prefixToolCalls });
   const extras = base.tailExtras.map(row => {
     // An unanchored command can precede the first live message after the saved
     // tail; preserve the old timestamp fallback without scanning old messages.

@@ -13,7 +13,7 @@ import {
 import {
   CHAT_DISCLOSURE_SETTLE_EVENT,
   CHAT_TAIL_SPACER_CHANGE_EVENT,
-  getContentScrollMetrics,
+  getActiveLiveTailScrollLimit,
   measureChatContentScrollHeight,
 } from "@/lib/chat-scroll";
 
@@ -52,17 +52,14 @@ export function ChatScrollRail({ ariaLabel, scrollContainer }: Props) {
   const measure = useCallback(() => {
     const scrollEl = scrollContainer.current;
     if (!scrollEl) return;
-    const contentHeight = measureChatContentScrollHeight(scrollEl);
-    const contentMetrics = getContentScrollMetrics({
-      clientHeight: scrollEl.clientHeight,
-      scrollHeight: contentHeight,
-      scrollTop: scrollEl.scrollTop,
-      transientTailHeight: 0,
-    });
+    // A pinned prompt can sit below the real content bottom. Use the same
+    // reachable range as wheel and keyboard input, excluding any excess spacer.
+    const maxTop = getActiveLiveTailScrollLimit(scrollEl)
+      ?? Math.max(0, measureChatContentScrollHeight(scrollEl) - scrollEl.clientHeight);
     const next = {
       clientHeight: scrollEl.clientHeight,
-      scrollHeight: contentMetrics.scrollHeight,
-      scrollTop: contentMetrics.scrollTop,
+      scrollHeight: scrollEl.clientHeight + maxTop,
+      scrollTop: Math.min(maxTop, Math.max(0, scrollEl.scrollTop)),
     };
     setMetrics(previous => previous.clientHeight === next.clientHeight
       && previous.scrollHeight === next.scrollHeight && previous.scrollTop === next.scrollTop ? previous : next);

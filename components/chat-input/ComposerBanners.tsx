@@ -3,6 +3,7 @@
 import React from "react";
 import type { AttachedFile, CompactResultInfo } from "@/hooks/useAgentSession";
 import { useI18n } from "@/hooks/useI18n";
+import type { RetryInfo } from "@/lib/rpc/rpm-limit";
 import { AliIcon } from "../AliIcon";
 import { CompactionProgress, CompactionResult } from "../CompactionProgress";
 import { MessageImage, MessageImageViewer } from "../MessageImage";
@@ -38,14 +39,32 @@ function ModelNoticeBanner({ tone, title, body }: { tone: "error" | "warning"; t
   );
 }
 
-export function ModelErrorBanner({ error, title = "模型错误" }: { error?: string | null; title?: string }) {
+export function ModelErrorBanner({ error, title }: { error?: string | null; title?: string }) {
+  const { t } = useI18n();
   if (!error) return null;
-  return <ModelNoticeBanner tone="error" title={title} body={error} />;
+  return <ModelNoticeBanner tone="error" title={title ?? t("chat.modelError")} body={error} />;
+}
+
+function RetryStatus({ info }: { info: RetryInfo }) {
+  const { t } = useI18n();
+  const [now, setNow] = React.useState(Date.now);
+  const seconds = Math.ceil(((info.retryAt ?? 0) - now) / 1000);
+  const waiting = seconds > 0;
+  React.useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [waiting]);
+  const progress = { attempt: info.attempt, max: info.maxAttempts };
+  if (seconds > 0) return <span role="timer">{t("chat.rpmRetry", { ...progress, seconds })}</span>;
+  return <>{t("chat.retrying", progress)}
+    {!info.retryAt && info.errorMessage && <span style={{ opacity: 0.7, marginLeft: 4 }}>— {info.errorMessage}</span>}
+  </>;
 }
 
 export interface ComposerStatusBannersProps {
   modelError?: string | null;
-  retryInfo?: { attempt: number; maxAttempts: number; errorMessage?: string } | null;
+  retryInfo?: RetryInfo | null;
   draftKey?: string;
   isCompacting?: boolean;
   compactionStartedAt?: number | null;
@@ -80,8 +99,7 @@ export function ComposerStatusBanners({
           display: "flex", alignItems: "center", gap: 6,
         }}>
           <AliIcon name="reload" size={11} />
-          {t("chat.retrying", { attempt: retryInfo.attempt, max: retryInfo.maxAttempts })}
-          {retryInfo.errorMessage && <span style={{ opacity: 0.7, marginLeft: 4 }}>— {retryInfo.errorMessage}</span>}
+          <RetryStatus key={retryInfo.retryAt} info={retryInfo} />
         </div>
       )}
       {isCompacting ? <CompactionProgress key={draftKey} startedAt={compactionStartedAt} onStop={onAbortCompaction} /> : null}

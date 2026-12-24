@@ -32,6 +32,7 @@ test("chat HTML cards open a Mermaid-style modal dialog while disk HTML links pr
 import { createRoot } from "react-dom/client";
 import { I18nProvider } from "@/hooks/useI18n";
 import { MarkdownBody } from "@/components/MarkdownBody";
+import { TurnFileProvider } from "@/components/message-view/TurnFileContext";
 import { FileViewer } from "@/components/FileViewer";
 import { HtmlPreviewProvider, type InlineHtmlPreviewPayload } from "@/components/file-viewer/HtmlPreviewProvider";
 import { InlineHtmlViewer } from "@/components/file-viewer/InlineHtmlViewer";
@@ -103,9 +104,11 @@ function Fixture() {
     <HtmlPreviewProvider openHtmlPreview={openHtmlPreview} syncHtmlPreview={syncHtmlPreview} openPreviewIds={openPreviewIds} activePreviewId={activePreviewId}>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", height: "100%" }}>
         <div id="chat" style={{ overflow: "auto", padding: 16 }}>
+          <TurnFileProvider files={new Map([["report.html", ["/project/report.html"]]])}>
           <MarkdownBody className="markdown-assistant-message" cwd={cwd} isStreaming={streaming} onOpenFile={handleOpenChatFile}>
             {markdown}
           </MarkdownBody>
+          </TurnFileProvider>
         </div>
         <div id="right-panel" style={{ position: "relative", borderLeft: "1px solid #ccc", minHeight: 0, height: "100%" }}>
           {tabs.map((tab) => {
@@ -430,6 +433,8 @@ createRoot(document.getElementById("root")!).render(<I18nProvider><Fixture /></I
     await chatHtmlLink.waitFor();
     await chatHtmlLink.click();
     const activePanel = page.locator("#right-panel > div").filter({ visible: true });
+    // The previous inline preview also has an iframe until the file check finishes.
+    await activePanel.locator(".file-viewer-path").filter({ hasText: /^report\.html$/ }).waitFor();
     const rightFrame = activePanel.locator("[data-html-preview-pane='true'] iframe");
     await rightFrame.waitFor();
     assert.equal(await activePanel.locator(".cm-content").count(), 0);

@@ -1,0 +1,32 @@
+.root {
+  display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0;
+  color: var(--text); font-size: var(--text-sm, 13px); overflow: hidden;
+}
+.nav, .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.nav { gap: 2px; padding: 5px 8px; border-bottom: 1px solid var(--border); }
+.root button, .stack button, .root a {
+  padding: 5px 8px; border: 0; border-radius: 6px; font: inherit; line-height: 1.45; cursor: pointer; color: var(--text); background: var(--bg-hover);
+}
+.nav button { flex: 1; white-space: nowrap; background: transparent; color: var(--text-muted); }
+.nav button[aria-pressed=true] { font-weight: 600; background: var(--accent-subtle); color: var(--accent); }
+.content, .item, .stack { display: flex; flex-direction: column; min-width: 0; gap: 10px; }
+.content { min-height: 0; padding: 12px; overflow: auto; overflow-wrap: anywhere; scrollbar-width: thin; }
+.content > * { flex-shrink: 0; }
+.stack { color: var(--text); font-size: var(--text-sm, 13px); }
+.item { border-top: 1px solid var(--border); padding: 10px 0 0; gap: 6px; }
+.field { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.field span { display: flex; flex-direction: column; gap: 2px; }
+.stack input, .stack textarea {
+  padding: 6px 8px; background: var(--bg); color: inherit; border-radius: 6px;
+  border: 1px solid var(--border-strong, var(--border)); font: inherit; min-width: 0; max-width: 100%;
+}
+.stack input { width: 135px; }
+.stack input[type=number] { width: 88px; }
+.stack textarea { resize: vertical; font-family: var(--font-mono, monospace); min-height: 56px; }
+.root small, .stack small { color: var(--text-muted); font-size: var(--text-xs, 12px); line-height: 1.55; }
+.root pre { border-radius: 6px; color: #d7e2ee; background: #17202d; max-height: 240px; overflow: auto; padding: 10px; white-space: pre-wrap; font: 12px/1.5 var(--font-mono, monospace); }
+.root button:hover:not(:disabled), .root a:hover { background: var(--accent-subtle); color: var(--accent); }
+.root button.primary, .stack button.primary { background: var(--accent); color: white; }
+.root button.primary:hover:not(:disabled), .stack button.primary:hover:not(:disabled) { background: var(--accent-hover); color: white; }
+.root button:disabled, .stack button:disabled { cursor: default; opacity: 0.5; }
+.root .error, .stack .error { color: var(--danger, #d45551); overflow-wrap: anywhere; }

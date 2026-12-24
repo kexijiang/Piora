@@ -134,7 +134,7 @@ function sendHarness(overrides = {}) {
     uploadPromptMaterialFiles: async () => [], AgentCommandError: class extends Error {}, EventStreamConnectionError: RealEventStreamConnectionError,
     savePendingPrompt: async (record) => { env.saved = structuredClone(record); }, sendAgentCommand: async () => {},
     submitChatCommand: async () => { throw new Error("Unexpected command submission in ordinary prompt test"); },
-    persistentChatInputOptions, replaceFailedPromptMessage, workflowEnabled: true, workflowReady: true,
+    persistentChatInputOptions, replaceFailedPromptMessage, workflowEnabled: true, workflowReady: true, locale: "zh-CN",
     classifyWorkflowLoadException, parseWorkflowLoadResponseError,
   };
   for (const name of new Set(send.match(/\b\w+Ref\b/g))) env[name] = { current: null };
@@ -152,6 +152,19 @@ function sendHarness(overrides = {}) {
   const run = new Function("env", `with(env) { ${js}; return handleSend; }`)(env);
   return { env, run };
 }
+
+test("prompt submissions snapshot UI language without altering text or durable drafts", async () => {
+  for (const [locale, inputMode, type] of [["zh-CN", undefined, "prompt"], ["en", "text", "submit_input"]]) {
+    const sent = [];
+    const { env, run } = sendHarness({ locale, sendAgentCommand: async (_sid, command) => sent.push(command) });
+    const text = locale === "zh-CN" ? "Run the checks" : "执行检查";
+    assert.equal(await run(text, undefined, undefined, undefined, undefined, { inputMode }), true);
+    assert.equal(sent[0].type, type);
+    assert.equal(sent[0].uiLocale, locale);
+    assert.equal(sent[0].message, text);
+    assert.equal(env.saved.draft.value, text);
+  }
+});
 
 test("sending while reading an old message keeps the full transcript and uses the latest recovery anchor", async () => {
   const oldUser = { role: "user", content: "older" };
@@ -1608,6 +1621,7 @@ test("workflow, queued resume, model switch, and slash commands degrade non-bloc
     },
     fetch: async (_url, options) => {
       if (options?.method === "POST") {
+        assert.equal(JSON.parse(options.body).uiLocale, "zh-CN");
         workflowPosted += 1;
         return { ok: true, status: 200, json: async () => ({ snapshot: { sessionId: "session-a", mode: "goal" }, promptStarted: true, commandId: "cmd-wf" }) };
       }
@@ -1844,13 +1858,27 @@ test("old compaction snapshots cannot overwrite newer events or a switched-away 
 });
 
 test("browser tool execution does not force open the workspace panel", () => {
-  const toolStartSource = source.slice(
-    source.indexOf('case "tool_execution_start"'),
-    source.indexOf('case "tool_execution_end"'),
-  );
+  const start = source.indexOf('case "tool_execution_start"');
+  const toolSource = source.slice(start, source.indexOf('case "queue_update"', start));
+  assert.match(toolSource, /case "tool_execution_start":\s*case "tool_execution_end":/);
+  assert.doesNotMatch(toolSource, /dispatchEvent|piora:show-browser|piora:open-agent-browser/);
+  assert.match(toolSource, /setAgentPhase/);
+  assert.match(toolSource, /if \(event\.toolName === "browser"\) refreshBrowserPreview\(sessionIdRef\.current\)/);
+});
 
-  assert.doesNotMatch(toolStartSource, /dispatchEvent|piora:show-browser/);
-  assert.match(toolStartSource, /setAgentPhase/);
+test("browser refresh only reaches subscribed readers in the executing session", async () => {
+  const { refreshBrowserPreview, subscribeBrowserPreview } = await createJiti(import.meta.url).import("../lib/browser/preview-signals.ts");
+  const seen = [];
+  const stopCard = subscribeBrowserPreview("A", () => seen.push("card"));
+  const stopPanel = subscribeBrowserPreview("A", () => seen.push("panel"));
+  const stopOther = subscribeBrowserPreview("B", () => seen.push("other"));
+  refreshBrowserPreview("A");
+  stopCard();
+  refreshBrowserPreview("A");
+  stopPanel();
+  refreshBrowserPreview("A");
+  stopOther();
+  assert.deepEqual(seen, ["card", "panel", "panel"]);
 });
 
 test("shows steering and follow-up messages in the composer tray immediately", () => {

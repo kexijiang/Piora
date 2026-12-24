@@ -2,6 +2,7 @@ import { listRoomUiRequests } from "@/lib/room-activity-stream";
 import { getRoomMemory } from "@/lib/rooms/memory";
 import { getRoomReactionSnapshot } from "@/lib/rooms/reactions";
 import { ensureRoomSessionIsolation } from "@/lib/room-session-isolation";
+import { refreshRoomSessionTitles } from "@/lib/rooms/session-titles";
 import { localRoomUserAuthor } from "@/lib/room-local-user";
 import { NextResponse } from "next/server";
 import { createHash, randomUUID } from "node:crypto";
@@ -233,7 +234,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
     if (body.action === "update_room") {
       if (!body.title) return NextResponse.json({ error: "title is required" }, { status: 400 });
-      return NextResponse.json({ room: updateRoomProfile(id, body.sessionId, { name: body.title, description: body.description }) });
+      const previousName = getRoom(id).name;
+      const room = updateRoomProfile(id, body.sessionId, { name: body.title, description: body.description });
+      if (room.name !== previousName) await refreshRoomSessionTitles(id, previousName);
+      return NextResponse.json({ room });
     }
     if (body.action === "update_workspace") {
       if (!body.workspaceMode) return NextResponse.json({ error: "workspaceMode is required" }, { status: 400 });

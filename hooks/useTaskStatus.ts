@@ -28,6 +28,9 @@ let runtimeStoreState: { ready: boolean; snapshots: TaskRuntimeSnapshot[]; unava
 let subagentRefreshEpoch: string | undefined;
 let subagentRefreshCursor: number | undefined;
 const subagentListeners = new Map<string, Set<() => void>>();
+let bgTasksRefreshEpoch: string | undefined;
+let bgTasksRefreshCursor: number | undefined;
+const bgTaskListeners = new Map<string, Set<() => void>>();
 let pollController: AbortController | null = null;
 let pollTimer: ReturnType<typeof setTimeout> | null = null;
 let visibilityBound = false;
@@ -36,6 +39,7 @@ function listenerCount(): number {
   let count = storeListeners.size;
   for (const listeners of sessionListeners.values()) count += listeners.size;
   for (const listeners of subagentListeners.values()) count += listeners.size;
+  for (const listeners of bgTaskListeners.values()) count += listeners.size;
   return count;
 }
 
@@ -66,6 +70,48 @@ export function subscribeSubagentChanges(parentId: string, listener: () => void)
   return () => {
     listeners.delete(listener);
     if (!listeners.size) subagentListeners.delete(parentId);
+    disconnect();
+  };
+}
+
+export function markBackgroundTaskChanged(sessionId: string): void {
+  if (sessionId === "*") {
+    for (const listeners of bgTaskListeners.values()) {
+      for (const listener of listeners) listener();
+    }
+    return;
+  }
+  const direct = bgTaskListeners.get(sessionId);
+  if (direct) {
+    for (const listener of direct) listener();
+  }
+  const wildcard = bgTaskListeners.get("*");
+  if (wildcard) {
+    for (const listener of wildcard) listener();
+  }
+}
+
+export function getBackgroundTasksRefreshEpoch(): string | undefined { return bgTasksRefreshEpoch; }
+
+function applyBackgroundTaskUpdates(payload: Partial<RunningSessionsPayload>): void {
+  if (typeof payload.bgTasksRefreshEpoch !== "string") return;
+  bgTasksRefreshEpoch = payload.bgTasksRefreshEpoch;
+  bgTasksRefreshCursor = payload.bgTasksRefreshCursor;
+  if (payload.bgTasksRefreshReset) {
+    markBackgroundTaskChanged("*");
+  } else {
+    for (const id of payload.bgTaskChanges ?? []) markBackgroundTaskChanged(id);
+  }
+}
+
+export function subscribeBackgroundTaskChanges(sessionId: string, listener: () => void): () => void {
+  const listeners = bgTaskListeners.get(sessionId) ?? new Set<() => void>();
+  listeners.add(listener);
+  bgTaskListeners.set(sessionId, listeners);
+  connect();
+  return () => {
+    listeners.delete(listener);
+    if (!listeners.size) bgTaskListeners.delete(sessionId);
     disconnect();
   };
 }
@@ -139,14 +185,24 @@ async function pollSnapshot(): Promise<void> {
   pollController = controller;
   const timeout = setTimeout(() => controller.abort(), 10_000);
   try {
-    const query = subagentRefreshEpoch && subagentRefreshCursor !== undefined
-      ? "?subagentsEpoch=" + encodeURIComponent(subagentRefreshEpoch) + "&subagentsAfter=" + subagentRefreshCursor : "";
+    const params = new URLSearchParams();
+    if (subagentRefreshEpoch && subagentRefreshCursor !== undefined) {
+      params.set("subagentsEpoch", subagentRefreshEpoch);
+      params.set("subagentsAfter", String(subagentRefreshCursor));
+    }
+    if (bgTasksRefreshEpoch && bgTasksRefreshCursor !== undefined) {
+      params.set("bgTasksEpoch", bgTasksRefreshEpoch);
+      params.set("bgTasksAfter", String(bgTasksRefreshCursor));
+    }
+    const qs = params.toString();
+    const query = qs ? "?" + qs : "";
     const response = await fetch("/api/agent/running" + query, { cache: "no-store", signal: controller.signal });
     if (!response.ok) throw new Error("Could not refresh the running sessions");
     const payload = await response.json() as RunningSessionsPayload;
     if (!controller.signal.aborted) {
       applyPayload(payload);
       applySubagentUpdates(payload);
+      applyBackgroundTaskUpdates(payload);
     }
   } catch {
     if (pollController === controller && !runtimeStoreState.unavailable) {
@@ -275,6 +331,8 @@ export function useTaskStatus({
   const statusWithStartedAt = {
     ...status,
     ...(snapshot?.startedAt !== undefined ? { startedAt: snapshot.startedAt } : {}),
+    ...(snapshot?.runningBackgroundTaskCount ? { runningBackgroundTaskCount: snapshot.runningBackgroundTaskCount } : {}),
+    ...(snapshot?.backgroundTaskStartedAt !== undefined ? { backgroundTaskStartedAt: snapshot.backgroundTaskStartedAt } : {}),
     ...(snapshot?.activeGoal ? { activeGoal: true } : {}),
     ...(snapshot?.awaitingPlanApproval ? { awaitingPlanApproval: true } : {}),
   };

@@ -14,6 +14,7 @@ const jiti = createJiti(import.meta.url, {
 });
 const { previewUserContent, shouldCollapseUserContent } = await jiti.import("../lib/collapsible-content.ts");
 const { CollapsibleUserContent } = await jiti.import("./CollapsibleUserContent.tsx");
+const { I18nProvider } = await jiti.import("@/hooks/useI18n");
 
 test("1,000-line Room content renders a six-line preview with accessible full-content actions", () => {
   const full = Array.from({ length: 1_000 }, (_, index) => `日志 ${index + 1} 🙂`).join("\n");
@@ -24,8 +25,8 @@ test("1,000-line Room content renders a six-line preview with accessible full-co
   assert.equal(hash.length, 64);
   const source = readFileSync(new URL("./CollapsibleUserContent.tsx", import.meta.url), "utf8");
   const roomSource = readFileSync(new URL("./RoomWorkspace.tsx", import.meta.url), "utf8");
-  assert.match(source, /展开全文/);
-  assert.match(source, /复制全文/);
+  assert.match(source, /t\("roomUx\.expand"\)/);
+  assert.match(source, /t\("roomUx\.copyFull"\)/);
   assert.match(source, /aria-expanded/);
   assert.match(source, /<UserMessageText text=\{visibleContent\} \/>/);
   assert.doesNotMatch(source, /MarkdownBody|dangerouslySetInnerHTML/);
@@ -44,7 +45,8 @@ test("room user messages stay literal while collapse, copy, and retry stay avail
     payload: { byteLength: Buffer.byteLength(content), lineCount: 9, sha256: "abc", truncated: false },
     createdAt: 1,
   };
-  const html = renderToStaticMarkup(React.createElement(CollapsibleUserContent, { message, sessionId: "session-1", onRetry: async () => {} }));
+  const html = renderToStaticMarkup(React.createElement(I18nProvider, null,
+    React.createElement(CollapsibleUserContent, { message, sessionId: "session-1", onRetry: async () => {} })));
   assert.match(html, /class="user-message-text"/);
   assert.match(html, /\*bold\* &lt;tag&gt; @member_name/);
   assert.match(html, /line 6/);

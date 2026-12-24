@@ -176,6 +176,8 @@ import {ShortcutSettings} from "@/components/ShortcutSettings";
 import {RoomComposer} from "@/components/RoomComposer";
 import {useSendShortcut} from "@/hooks/useSendShortcut";
 import {NewSessionProjectPicker} from "@/components/NewSessionProjectPicker";
+import {NewSessionContextChip} from "@/components/NewSessionLauncher";
+import {AgentCommandError} from "@/lib/agent-client";
 import {SystemPromptSelector} from "@/components/SystemPromptSelector";
 import {ChatCommandCard,ChatCommandQueue} from "@/components/ChatCommandCard";
 import {useResizablePanel} from "@/hooks/useResizablePanel";
@@ -197,6 +199,8 @@ function App(){
   const {shortcut,setShortcut}=useSendShortcut();window.setSendShortcut=setShortcut;
   const [model,setModel]=useState({provider:"deepseek",modelId:"deepseek-v4.1-flash"});
   const [busy,setBusy]=useState(false);window.setBusy=setBusy;
+  const [stopping,setStopping]=useState(false);window.setStopping=setStopping;
+  const [showChip,setShowChip]=useState(false);window.setShowChip=setShowChip;
   const [queued,setQueued]=useState([]);window.setQueued=setQueued;
   const [runtimeQueue,setRuntimeQueue]=useState(null);window.setRuntimeQueue=setRuntimeQueue;
   const [conversationWorkflowEnabled,setConversationWorkflowEnabled]=useState(false);window.setConversationWorkflowEnabled=setConversationWorkflowEnabled;
@@ -206,15 +210,18 @@ function App(){
     <ResizableLauncher/>
     <section id="conversation"><ChatInput ref={value=>{window.composer=value}} onSend={(text,...args)=>{window.sent=true;window.submission={text,args};return true}} onAbort={()=>{window.stopped=true;setBusy(false)}}
       queueContent={<ChatCommandQueue records={queued} pendingMessages={runtimeQueue} onPendingAction={async(id,action)=>{window.pendingAction={id,action};if(window.failPendingAction)throw new Error("Pending action failed");setRuntimeQueue(current=>{const pendingInputs=current.pendingInputs.filter(item=>item.id!==id);return {pendingInputs,steering:pendingInputs.filter(item=>item.kind==="steer").map(item=>item.text),followUp:pendingInputs.filter(item=>item.kind==="followUp").map(item=>item.text)}})}} actions={{cancel:async record=>{window.cancelled=record.commandId;if(window.failQueueCancel)throw new Error("Queue cancellation failed");setQueued(current=>current.filter(item=>item.commandId!==record.commandId))},steer:async record=>{window.steered=record.commandId;setQueued(current=>current.filter(item=>item.commandId!==record.commandId))},edit:async record=>{window.editing=record.commandId;return record.preview},save:async(record,text)=>{if(window.failQueueEdit)throw new Error("Queue edit failed");window.edited={id:record.commandId,text};setQueued(current=>current.map(item=>item.commandId===record.commandId?{...item,preview:text}:item))},resume:async record=>{window.resumed=record.commandId;setQueued(current=>current.map(item=>item.commandId===record.commandId?{...item,queuePaused:false}:item))}}}/>}
-      commandCatalog={catalog} onLoadSlashCommands={()=>{}} onQueueInput={async(text,images,files,onDurable,options)=>{(window.queuedInputs??=[]).push({text,delivery:options?.delivery});window.lastQueuedOptions=options;return true}}
+      isStopping={stopping} variant={showChip?"launcher":"conversation"}
+      commandCatalog={catalog} onLoadSlashCommands={()=>{}} onQueueInput={async(text,images,files,onDurable,options)=>{
+        if(window.rejectSteer){onDurable("rejected-id");throw new AgentCommandError("Steer requires a running Session.",409,"STEER_REQUIRES_RUNNING_SESSION")}
+        (window.queuedInputs??=[]).push({text,delivery:options?.delivery});window.lastQueuedOptions=options;return true}}
       onSteer={()=>true} onFollowUp={()=>true} isStreaming={busy} onModelChange={async(provider,modelId)=>{setModel({provider,modelId});return true}} onThinkingLevelChange={()=>{}}
       workflow={conversationWorkflowEnabled?{mode:'agent',turnBudget:10}:undefined} workflowBusy={workflowBusy}
       toolPermission={conversationWorkflowEnabled?{mode:'full',legacy:false}:undefined} onToolPermissionChange={conversationWorkflowEnabled?()=>{}:undefined}
       model={model} modelList={fixtureModels}
       thinkingLevel="high" extensionStatuses={[{key:"fixture",text:"Ready"}]}
       toolbarControl={conversationWorkflowEnabled?<SystemPromptSelector selection={{mode:"default"}} onChange={()=>{}}/>:undefined}
-      contextControl={!conversationWorkflowEnabled?<SystemPromptSelector selection={{mode:"default"}} onChange={()=>{}}/>:undefined}/></section>
-    <section id="room" data-send-shortcut={shortcut}><RoomComposer room={{id:"shortcut-room",members:[],coordination:{mode:"manual"}}} actorSessionId="actor" submissions={[]} onSubmit={async input=>{(window.roomInputs??=[]).push(input);return {...input,status:"delivered"}}/></section>
+      contextControl={showChip?<NewSessionContextChip label="empty-project" title="C:/empty-project"/>:!conversationWorkflowEnabled?<SystemPromptSelector selection={{mode:"default"}} onChange={()=>{}}/>:undefined}/></section>
+    <section id="room" data-send-shortcut={shortcut}><RoomComposer room={{id:"shortcut-room",members:Array.from({length:14},(_,i)=>({memberId:"m"+i,profile:{name:"Member "+i,role:"worker"},binding:{sessionId:"s"+i}})),coordination:{mode:"manual"}}} actorSessionId="actor" submissions={[]} onSubmit={async input=>{(window.roomInputs??=[]).push(input);return {...input,status:"delivered"}}/></section>
     <section id="shortcut-settings"><ShortcutSettings/></section>
   </main></I18nProvider>;
 }
@@ -518,6 +525,19 @@ createRoot(document.getElementById("root")).render(<App/>);`);
         await conversation.locator('.streaming-mode-menu').waitFor({state:'visible'});
       };
       let queuedCount = 0;
+      await editor.fill("Keep this draft when stopping");
+      await page.evaluate(() => window.setStopping(true));
+      await conversation.getByRole("status").filter({ hasText: /正在停止当前任务|The task is stopping/ }).waitFor();
+      assert.equal(await primary.count(), 0);
+      await editor.press("Enter");
+      assert.equal(await editor.inputValue(), "Keep this draft when stopping");
+      assert.equal(await page.evaluate(() => window.queuedInputs?.length ?? 0), 0);
+      await page.evaluate(() => { window.rejectSteer = true; window.setStopping(false); });
+      await primary.waitFor();
+      await editor.press("Enter");
+      await conversation.getByRole("alert").filter({ hasText: /当前没有可接收干预|There is no active task/ }).waitFor();
+      assert.equal(await editor.inputValue(), "Keep this draft when stopping", "an explicit rejection after durable storage restores the draft");
+      await page.evaluate(() => { window.rejectSteer = false; });
       await editor.fill("Check default");
       await hoverSendMode();
       assert.equal(await conversation.locator('[data-mode="steer"]').count(), 1);
@@ -636,6 +656,22 @@ createRoot(document.getElementById("root")).render(<App/>);`);
       assert.deepEqual(await page.evaluate(() => window.queuedInputs.at(-1)), { text: 'Custom guidance', delivery: 'steer' });
       // Newlines replace the selection and leave the caret after the inserted break.
       const roomEditor = page.locator('#room textarea');
+      await roomEditor.fill('@');
+      const mentions = page.locator('#room [role=listbox]');
+      await mentions.waitFor();
+      const selectedMention = mentions.locator('[aria-selected=true]');
+      const isInMenu = option => {
+        const { top, bottom } = option.getBoundingClientRect();
+        const menu = option.parentElement.getBoundingClientRect();
+        return top >= menu.top && bottom <= menu.bottom;
+      };
+      for (let i = 0; i < 14; i++) await roomEditor.press('ArrowDown');
+      assert.match(await selectedMention.innerText(), /Member 13/);
+      assert.ok(await selectedMention.evaluate(isInMenu), "keyboard navigation scrolls the last member into view");
+      await roomEditor.press('ArrowDown');
+      assert.ok(await selectedMention.evaluate(isInMenu), "wrapping back reveals the first option");
+      assert.ok(await roomEditor.evaluate(node => node === document.activeElement));
+      await roomEditor.press('Escape');
       for (const input of [editor, roomEditor]) {
         await input.fill('before REPLACE after');
         await input.evaluate(element => element.setSelectionRange(7, 14));
@@ -763,6 +799,17 @@ createRoot(document.getElementById("root")).render(<App/>);`);
       const topbar = launcher.locator(".chat-composer-topbar");
       const projectBar = topbar.locator("[data-new-session-project-bar]");
       const projectTrigger = projectBar.locator('[class*="projectTrigger"]');
+      await page.evaluate(() => { window.setBusy(false); window.setShowChip(true); });
+      const chip = conversation.getByTitle("C:/empty-project");
+      await chip.waitFor();
+      for (const width of [900, 320]) {
+        await conversation.evaluate((section, width) => { section.style.width = width + "px"; }, width);
+        const badge = await chip.boundingBox();
+        const surface = await conversation.locator(".chat-composer-surface").boundingBox();
+        assert.ok(surface.y >= badge.y + badge.height + 4, "the new project's directory chip clears the input border");
+      }
+      await conversation.evaluate(section => { section.style.removeProperty("width"); window.setShowChip(false); });
+      await chip.waitFor({ state: "detached" });
       const assertProjectBarLayout = async () => {
         const { bar, controls, surface, heading, panel } = await launcher.evaluate(panel => {
           const strip = panel.querySelector("[data-new-session-project-bar]");
@@ -778,6 +825,7 @@ createRoot(document.getElementById("root")).render(<App/>);`);
           locale + ": the project bar spans the composer with equal insets");
         const overlap = bar.bottom - surface.top;
         assert.ok(overlap >= 4 && overlap <= 8, "the project bar tucks under the top edge of the input");
+        assert.ok(Math.abs(surface.top - controls[0].bottom - 10) < 1, "keep a 10px gap below the project selector");
         const visibleBarCenter = (bar.top + surface.top) / 2;
         assert.ok(controls[0].left - bar.left < 16 && controls.every((box, index) =>
           box.left >= bar.left && box.right <= bar.right && box.bottom <= surface.top

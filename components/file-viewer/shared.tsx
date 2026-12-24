@@ -1,6 +1,6 @@
 "use client";
 
-import { encodeFilePathForApi, getFileName } from "@/lib/file-paths";
+import { encodeFilePathForApi, getFileApiUrl, getFileName } from "@/lib/file-paths";
 import { useI18n } from "@/hooks/useI18n";
 import { AliIcon } from "../AliIcon";
 import editorStyles from "../FileEditor.module.css";
@@ -26,6 +26,7 @@ export interface FileViewerProps {
 }
 
 export interface FileData {
+  access?: "workspace" | "reference";
   content: string;
   language: string;
   size: number;
@@ -57,20 +58,7 @@ export interface SelectedLineRange {
   endLine: number;
 }
 
-export function getFileApiUrl(
-  filePath: string,
-  type: "read" | "download" | "meta" | "preview" | "watch",
-  sourceSessionId?: string | null,
-  params: Record<string, string | number | undefined> = {},
-): string {
-  const encoded = encodeFilePathForApi(filePath);
-  const searchParams = new URLSearchParams({ type });
-  if (sourceSessionId) searchParams.set("sessionId", sourceSessionId);
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined) searchParams.set(key, String(value));
-  }
-  return `/api/files/${encoded}?${searchParams.toString()}`;
-}
+export { getFileApiUrl };
 
 export function getFileWriteApiUrl(filePath: string): string {
   return `/api/files/${encodeFilePathForApi(filePath)}`;

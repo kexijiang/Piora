@@ -141,6 +141,8 @@ function App() {
               onClosePanel={() => setRightPanelOpen(false)}
               fileNavMode="tree"
               onFileNavModeChange={noop}
+              filePaneLayout="split"
+              onFilePaneLayoutChange={noop}
               runFileChanges={null}
               fileTabs={[]}
               activeFileTabId={null}
@@ -668,6 +670,7 @@ test("R1: queue-to-side-chat transfers full 250-char text and preserves/resumes 
     assert.equal(await newSideTab.getAttribute("aria-selected"), "true");
     assert.equal(state.agentSubmitLog.length, 1);
     assert.equal(state.agentSubmitLog[0].body.type, "submit_input");
+    assert.equal(state.agentSubmitLog[0].body.uiLocale, "en");
     assert.equal(state.agentSubmitLog[0].body.message, state.longMessage);
     assert.equal(state.agentSubmitLog[0].body.message.length, 250);
     assert.match(state.agentSubmitLog[0].body.idempotencyKey, /^side-transfer:cmd_/);

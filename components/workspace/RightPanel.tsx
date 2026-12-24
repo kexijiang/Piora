@@ -24,6 +24,7 @@ import { GoalSidePanelTab } from "../workflow/GoalSidePanelTab";
 import { isWorkflowSidePanelTab, type WorkflowSidePanelTab } from "../workflow/workflow-events";
 import { RunChangesPane } from "./RunChangesPane";
 import { RunChangesDetail } from "./RunChangesDetail";
+import { FilePaneControls, type FilePaneLayout } from "./FilePaneControls";
 import {
   dispatchFocusSideChatComposer,
   isSideChatTab,
@@ -49,6 +50,7 @@ export type { RightPanelTab } from "@/hooks/useRightPanelLayout";
 export interface RightPanelHandle { focusActiveTab: () => void; focusFileSearch: () => void; }
 
 interface Props {
+  onChooseProject?: () => void;
   sideChat?: RightPanelSideChatProps;
   answerNavigation?: BrowserNavigationRequest;
   onAnswerNavigationConsumed?: (id: string) => void;
@@ -68,6 +70,8 @@ interface Props {
   onClosePanel: () => void;
   fileNavMode: "tree" | "run";
   onFileNavModeChange: (mode: "tree" | "run") => void;
+  filePaneLayout: FilePaneLayout;
+  onFilePaneLayoutChange: (layout: FilePaneLayout) => void;
   runFileChanges: PromptFileChanges | null;
   onRefreshRunChanges?: () => void;
   fileTabs: Tab[];
@@ -111,6 +115,7 @@ const DesignToHarmonyPanel = dynamic(
 type ToolTab = RightPanelToolTab;
 const TREE_SPLIT_KEY = "piora-file-tree-share";
 const TREE_HANDLE_WIDTH = 6;
+const MIN_SPLIT_WIDTH = 600;
 
 interface FileViewerTabSlotProps {
   tab: Tab;
@@ -141,9 +146,9 @@ const FileViewerTabSlot = memo(function FileViewerTabSlot({
   );
   const handleOpenFile = useCallback(
     (path: string, options?: FileTabOpenOptions) => {
-      onOpenFile(path, path.replace(/\\/g, "/").split("/").pop() ?? path, options);
+      onOpenFile(path, path.replace(/\\/g, "/").split("/").pop() ?? path, { sourceSessionId: tab.sourceSessionId, ...options });
     },
-    [onOpenFile],
+    [onOpenFile, tab.sourceSessionId],
   );
   if (tab.kind === "inline-html") {
     return <div aria-hidden={!selected} style={{ position: "absolute", inset: 0, display: selected ? "block" : "none", overflow: "hidden" }}>
@@ -182,7 +187,6 @@ export const RightPanel = memo(forwardRef<RightPanelHandle, Props>(function Righ
   const filesRootRef = useRef<HTMLDivElement>(null);
   const [filesWidth, setFilesWidth] = useState(0);
   const [treeShare, setTreeShare] = useState(0.28);
-  const [treeDrawerOpen, setTreeDrawerOpen] = useState(false);
   const [resizingTree, setResizingTree] = useState(false);
   const [runSelection, setRunSelection] = useState<{ sessionId: string; runId: string; path: string } | null>(null);
   const [browserNavigation, setBrowserNavigation] = useState<BrowserNavigationRequest | undefined>();
@@ -193,6 +197,7 @@ export const RightPanel = memo(forwardRef<RightPanelHandle, Props>(function Righ
   const toolMenuRef = useRef<HTMLDivElement | null>(null);
   const { activeTab, onActiveTabChange, cwd, refreshKey, active, fileTabs, activeFileTabId, onOpenFile } = props;
   const { fileNavMode, onFileNavModeChange: setFileNavMode, runFileChanges } = props;
+  const { filePaneLayout, onFilePaneLayoutChange: setFilePaneLayout } = props;
   const browsingRunFiles = fileNavMode === "run";
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [customizing, setCustomizing] = useState(false);
@@ -202,7 +207,12 @@ export const RightPanel = memo(forwardRef<RightPanelHandle, Props>(function Righ
   const [filesHasOpened, setFilesHasOpened] = useState(activeTab === "files");
   const [draggedTool, setDraggedTool] = useState<ToolTab | null>(null);
   const [dropTargetTool, setDropTargetTool] = useState<ToolTab | null>(null);
-  const compactFiles = filesWidth > 0 && filesWidth < 600;
+  const treeOnly = filePaneLayout === "tree";
+  const compactFiles = !treeOnly && filesWidth > 0 && filesWidth < MIN_SPLIT_WIDTH;
+  const previewOnly = !compactFiles && filePaneLayout === "preview";
+  const splitFiles = !treeOnly && !previewOnly && !compactFiles;
+  const drawerRequested = filePaneLayout === "drawer";
+  const treeDrawerOpen = compactFiles && drawerRequested;
   const maxTreeWidth = Math.max(160, Math.min(Math.round(filesWidth * 0.55), filesWidth - TREE_HANDLE_WIDTH - 320, 900));
   const treeWidth = Math.max(160, Math.min(maxTreeWidth, Math.round((filesWidth - TREE_HANDLE_WIDTH) * treeShare)));
 
@@ -213,15 +223,24 @@ export const RightPanel = memo(forwardRef<RightPanelHandle, Props>(function Righ
     } catch { /* The splitter still works when storage is unavailable. */ }
   }, []);
 
-  useEffect(() => {
-    // The files subtree mounts one render after its first tab activation.
-    if (activeTab !== "files" || !filesRootRef.current) return;
-    const observer = new ResizeObserver(([entry]) => setFilesWidth(entry.contentRect.width));
-    observer.observe(filesRootRef.current);
+  useLayoutEffect(() => {
+    const root = filesRootRef.current;
+    if (activeTab !== "files" || !root) return;
+    const measure = (width: number) => {
+      setFilesWidth(width);
+      if (drawerRequested && width >= MIN_SPLIT_WIDTH) setFilePaneLayout("split");
+    };
+    // Another tool may have resized the panel. Measure before focusing file search.
+    measure(root.clientWidth);
+    const observer = new ResizeObserver(([entry]) => measure(entry.contentRect.width));
+    observer.observe(root);
     return () => observer.disconnect();
-  }, [activeTab, filesHasOpened]);
+  }, [activeTab, filesHasOpened, drawerRequested, setFilePaneLayout]);
 
-  useEffect(() => { if (!compactFiles) setTreeDrawerOpen(false); }, [compactFiles]);
+  const showFileTree = useCallback(() => {
+    setFileNavMode("tree");
+    if (!treeOnly) setFilePaneLayout("drawer");
+  }, [treeOnly, setFileNavMode, setFilePaneLayout]);
 
   const selectedFilePath = useMemo(() => {
     const activeFileTab = fileTabs.find((tab) => tab.id === activeFileTabId);
@@ -233,19 +252,19 @@ export const RightPanel = memo(forwardRef<RightPanelHandle, Props>(function Righ
     options?: FileTabOpenOptions,
   ) => {
     onOpenFile(path, name, options);
-    setTreeDrawerOpen(false);
-  }, [onOpenFile]);
+    if (treeOnly || treeDrawerOpen) setFilePaneLayout("split");
+  }, [onOpenFile, treeOnly, treeDrawerOpen, setFilePaneLayout]);
   const handleOpenReview = useCallback(() => onActiveTabChange("review"), [onActiveTabChange]);
   const selectedRunFile = runFileChanges?.files.find((file) => runSelection?.sessionId === runFileChanges.sessionId
     && runSelection.runId === runFileChanges.runId && file.path === runSelection.path) ?? runFileChanges?.files[0];
   const handleSelectRunFile = (path: string) => {
     if (runFileChanges) setRunSelection({ sessionId: runFileChanges.sessionId, runId: runFileChanges.runId, path });
-    setTreeDrawerOpen(false);
+    if (treeOnly || treeDrawerOpen) setFilePaneLayout("split");
   };
 
   const changeTreeWidth = (candidate: number) => {
     const width = filesRootRef.current?.getBoundingClientRect().width ?? 0;
-    if (width < 600) return;
+    if (width < MIN_SPLIT_WIDTH) return;
     const maximum = Math.min(Math.round(width * 0.55), width - TREE_HANDLE_WIDTH - 320, 900);
     const nextShare = Math.max(160, Math.min(maximum, candidate)) / (width - TREE_HANDLE_WIDTH);
     setTreeShare(nextShare);
@@ -287,8 +306,8 @@ export const RightPanel = memo(forwardRef<RightPanelHandle, Props>(function Righ
       }
       (activeTab === "home" ? firstLauncherRef.current : activeTabRef.current)?.focus({ preventScroll: true });
     },
-    focusFileSearch: () => { setFileNavMode("tree"); setTreeDrawerOpen(true); requestAnimationFrame(() => explorerRef.current?.focusSearch()); },
-  }), [activeTab, setFileNavMode]);
+    focusFileSearch: () => { showFileTree(); requestAnimationFrame(() => explorerRef.current?.focusSearch()); },
+  }), [activeTab, showFileTree]);
 
   useEffect(() => { setAddMenuOpen(false); }, [active, props.sessionId]);
   useEffect(() => {
@@ -367,7 +386,7 @@ export const RightPanel = memo(forwardRef<RightPanelHandle, Props>(function Righ
     browserShortcuts.push({
       icon: "folder-open",
       label: t("browser.homeFiles"),
-      onSelect: () => { selectTool("files"); setFileNavMode("tree"); setTreeDrawerOpen(true); },
+      onSelect: () => { selectTool("files"); showFileTree(); },
     });
   }
 
@@ -517,13 +536,15 @@ export const RightPanel = memo(forwardRef<RightPanelHandle, Props>(function Righ
     </section>
     <section id="workspace-files" role="tabpanel" aria-labelledby="workspace-files-tab" hidden={activeTab !== "files"} className={styles.panel} style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
       {filesHasOpened ? <RenderErrorBoundary resetKey={`files:${refreshKey}`} fallbackLabel={t("workspace.panelRenderFailed")}>
-      <div ref={filesRootRef} className={styles.filesRoot} data-compact={compactFiles ? "true" : undefined} data-tree-open={treeDrawerOpen ? "true" : undefined} data-resizing={resizingTree ? "true" : undefined} style={{ position: "relative", display: "grid", height: "100%", minHeight: 0, minWidth: 0, gridTemplateColumns: compactFiles ? "40px minmax(0, 1fr)" : `${treeWidth}px ${TREE_HANDLE_WIDTH}px minmax(0, 1fr)` }}>
-        {compactFiles ? <button className={styles.fileTreeRail} type="button"
-          aria-label={t(browsingRunFiles ? "files.runFileList" : "files.explorer")}
-          title={t(browsingRunFiles ? "files.runFileList" : "files.explorer")} aria-controls="piora-file-explorer"
-          aria-expanded={treeDrawerOpen} onClick={() => setTreeDrawerOpen((open) => !open)}><AliIcon name={browsingRunFiles ? "diff" : "folder-open"} size={16} /></button> : null}
-        {compactFiles && treeDrawerOpen ? <button className={styles.fileTreeBackdrop} type="button" aria-label={t("i18n.close")} onClick={() => setTreeDrawerOpen(false)} /> : null}
-        <div id="piora-file-explorer" className={styles.explorer} style={{ gridColumn: 1, minWidth: 0, minHeight: 0, overflow: "hidden", display: compactFiles ? treeDrawerOpen ? "flex" : "none" : "flex", flexDirection: "column", ...(compactFiles ? { position: "absolute" as const, zIndex: 12, left: 40, top: 0, bottom: 0, width: "min(320px, calc(100% - 40px))", background: "var(--bg-panel)", boxShadow: "var(--shadow-popover)" } : {}) }}>
+      <div ref={filesRootRef} className={styles.filesRoot}
+        data-layout={treeOnly ? "tree" : previewOnly ? "preview" : "split"}
+        data-compact={compactFiles || undefined} data-tree-open={treeDrawerOpen || undefined}
+        data-resizing={resizingTree || undefined}
+        style={{ gridTemplateColumns: splitFiles ? `${treeWidth}px ${TREE_HANDLE_WIDTH}px minmax(0, 1fr)`
+          : compactFiles ? "40px minmax(0, 1fr)" : "minmax(0, 1fr)" }}>
+        <FilePaneControls layout={filePaneLayout} onChange={setFilePaneLayout}
+          compact={compactFiles} runFiles={browsingRunFiles} />
+        <div id="piora-file-explorer" className={styles.explorer} hidden={previewOnly}>
           <RunChangesPane
             runChanges={runFileChanges}
             selectedRunFilePath={selectedRunFile?.path}
@@ -535,22 +556,24 @@ export const RightPanel = memo(forwardRef<RightPanelHandle, Props>(function Righ
             {cwd ? <FileExplorer ref={explorerRef} cwd={cwd} selectedFilePath={selectedFilePath} onOpenFile={handleExplorerOpenFile} refreshKey={refreshKey} onAtMention={props.onMention} onAtMentions={props.onMentions} changesCollapsed /> : <div className={styles.empty}>{t("workspace.selectProject")}</div>}
           </RunChangesPane>
         </div>
-        <div className={styles.fileTreeSplitter} style={{ gridColumn: 2, display: compactFiles ? "none" : undefined, position: "relative", cursor: "col-resize", touchAction: "none" }} role="separator" tabIndex={compactFiles ? -1 : 0} aria-hidden={compactFiles} aria-label={t("files.resizeTree")} aria-orientation="vertical" aria-controls="piora-file-explorer piora-file-viewer" aria-valuemin={160} aria-valuemax={maxTreeWidth} aria-valuenow={treeWidth}
+        <div className={styles.fileTreeSplitter} hidden={!splitFiles} role="separator" tabIndex={splitFiles ? 0 : -1}
+          aria-label={t("files.resizeTree")} aria-orientation="vertical" aria-controls="piora-file-explorer piora-file-viewer"
+          aria-valuemin={160} aria-valuemax={maxTreeWidth} aria-valuenow={treeWidth}
           onKeyDown={(event) => {
             if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
             event.preventDefault();
             changeTreeWidth(event.key === "Home" ? 160 : event.key === "End" ? maxTreeWidth : treeWidth + (event.key === "ArrowRight" ? 12 : -12));
           }}
-          onPointerDown={(event) => { if (event.button !== 0 || compactFiles) return; event.currentTarget.setPointerCapture(event.pointerId); setResizingTree(true); event.preventDefault(); }}
+          onPointerDown={(event) => { if (event.button !== 0 || !splitFiles) return; event.currentTarget.setPointerCapture(event.pointerId); setResizingTree(true); event.preventDefault(); }}
           onPointerMove={(event) => { if (!event.currentTarget.hasPointerCapture(event.pointerId)) return; const left = filesRootRef.current?.getBoundingClientRect().left; if (left !== undefined) changeTreeWidth(event.clientX - left - TREE_HANDLE_WIDTH / 2); }}
           onPointerUp={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }}
           onPointerCancel={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }}
           onLostPointerCapture={() => setResizingTree(false)} />
-        <div id="piora-file-viewer" className={styles.fileViewer} style={{ gridColumn: compactFiles ? 2 : 3, minWidth: 0, minHeight: 0, overflow: "hidden", display: "flex", flexDirection: "column" }}>
+        <div id="piora-file-viewer" className={styles.fileViewer} hidden={treeOnly}>
           {browsingRunFiles && <RunChangesDetail
             snapshot={runFileChanges}
             file={selectedRunFile}
-            active={active && activeTab === "files"}
+            active={active && activeTab === "files" && !treeOnly}
             onOpenFile={handleExplorerOpenFile}
             onOpenReview={handleOpenReview}
             onRefreshRunChanges={props.onRefreshRunChanges}
@@ -571,7 +594,7 @@ export const RightPanel = memo(forwardRef<RightPanelHandle, Props>(function Righ
               key={tab.id}
               tab={tab}
               selected={tab.id === activeFileTabId}
-              panelActive={active && activeTab === "files" && !browsingRunFiles}
+              panelActive={active && activeTab === "files" && !browsingRunFiles && !treeOnly}
               cwd={cwd}
               refreshKey={refreshKey}
               onDirtyChange={props.onDirtyChange}
@@ -618,6 +641,7 @@ export const RightPanel = memo(forwardRef<RightPanelHandle, Props>(function Righ
       {activeTab === "design" ? <RenderErrorBoundary resetKey={`design:${cwd ?? "no-project"}:${refreshKey}`} fallbackLabel={t("workspace.panelRenderFailed")}><DesignToHarmonyPanel
         cwd={cwd}
         active={active && activeTab === "design"}
+        onChooseProject={props.onChooseProject}
         onGuideAgent={props.onGuideAgent}
         onOpenFile={(path, name) => { props.onOpenFile(path, name); onActiveTabChange("files"); }}
         onOpenReview={() => onActiveTabChange("review")}

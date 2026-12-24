@@ -43,11 +43,11 @@ const lineChangeEffect = StateEffect.define<EditorLineChange[]>();
 class ChangeGutterMarker extends GutterMarker {
   constructor(readonly kind: EditorLineChangeKind) { super(); }
   eq(other: ChangeGutterMarker) { return this.kind === other.kind; }
-  toDOM() {
+  toDOM(view: EditorView) {
     const span = document.createElement("span");
     span.className = "cm-file-change-marker";
     span.dataset.kind = this.kind;
-    span.title = this.kind === "added" ? "新增 / Added" : this.kind === "deleted" ? "删除 / Deleted" : "修改 / Modified";
+    span.title = view.state.phrase(this.kind === "added" ? "Added" : this.kind === "deleted" ? "Deleted" : "Modified");
     return span;
   }
 }
@@ -187,12 +187,12 @@ export const FileCodeEditor = forwardRef<FileCodeEditorHandle, Props>(function F
           const icon = document.createElement("span");
           icon.className = "cm-file-fold-chevron";
           icon.dataset.open = String(open);
-          icon.title = open ? "折叠代码 / Fold code" : "展开代码 / Unfold code";
+          icon.title = locale === "zh-CN" ? (open ? "折叠代码" : "展开代码") : (open ? "Fold code" : "Unfold code");
           icon.setAttribute("aria-label", icon.title);
           return icon;
         } }),
         highlightActiveLine(), highlightSelectionMatches(), search({ top: true, createPanel: (view) => createEditorSearchPanel(view, { floating: true }) }),
-        EditorState.phrases.of(locale === "zh-CN" ? editorSearchChinese : {}),
+        EditorState.phrases.of(locale === "zh-CN" ? { ...editorSearchChinese, Added: "新增", Deleted: "删除", Modified: "修改" } : {}),
         ...(intelligenceEnabled ? [
           autocompletion({ override: [completionSource], activateOnTyping: true }),
           hoverTooltip(async (view, pos) => {

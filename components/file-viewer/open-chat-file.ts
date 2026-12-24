@@ -1,5 +1,5 @@
 import { getFileName } from "@/lib/file-paths";
-import { openLinkedFile } from "@/lib/file-preview/open-linked-file";
+import { failureMessage, openLinkedFile } from "@/lib/file-preview/open-linked-file";
 import type { TranslationParams } from "@/lib/i18n/types";
 import { showPioraMessage } from "../PioraMessage";
 
@@ -14,20 +14,13 @@ export async function openChatFile(filePath: string, openInBuiltIn: (preferBuilt
     ? { title: t("files.openedWithDefaultAppTitle"), message: getFileName(filePath), tone: "info" as const, durationMs: 6000 }
     : {
       title: t("files.openWithDefaultAppFailedTitle"),
-      message: outcome.reason === "desktop-only" ? t("files.desktopOpenOnly")
-        : outcome.reason === "missing" ? t("fileReference.missing")
-          : outcome.reason === "executable" ? t("files.executableRevealOnly")
-            : outcome.errorMessage || t("files.openWithDefaultAppFailed"),
+      message: t(failureMessage[outcome.reason]),
       tone: "error" as const,
       durationMs: 8000,
     };
-  const action = await showPioraMessage({
+  await showPioraMessage({
     ...notice,
     presentation: "notice",
-    actions: [
-      { id: "built-in", label: t("files.tryBuiltInOpen") },
-      { id: "done", label: t("i18n.close") },
-    ],
+    actions: [{ id: "done", label: t("i18n.close") }],
   });
-  if (action === "built-in") openInBuiltIn(true);
 }

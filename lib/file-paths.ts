@@ -6,11 +6,29 @@ export function normalizeFilePathSlashes(filePath: string): string {
 }
 
 export function encodeFilePathForApi(filePath: string): string {
-  return normalizeFilePathSlashes(filePath)
+  const normalized = normalizeFilePathSlashes(filePath);
+  // Keep the UNC prefix inside the first route segment, including for reads and watches.
+  const prefix = normalized.startsWith("//") ? "%2F%2F" : "";
+  return prefix + normalized
     .split("/")
     .filter(Boolean)
     .map(encodeURIComponent)
     .join("/");
+}
+
+export function getFileApiUrl(
+  filePath: string,
+  type: "read" | "download" | "meta" | "preview" | "watch",
+  sourceSessionId?: string | null,
+  params: Record<string, string | number | undefined> = {},
+): string {
+  const encoded = encodeFilePathForApi(filePath);
+  const searchParams = new URLSearchParams({ type });
+  if (sourceSessionId) searchParams.set("sessionId", sourceSessionId);
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined) searchParams.set(key, String(value));
+  }
+  return `/api/files/${encoded}?${searchParams.toString()}`;
 }
 
 export function getFileName(filePath: string): string {

@@ -19,6 +19,7 @@ interface Props {
   cwd?: string | null;
   terminalId?: string;
   transport?: "shell" | "ssh";
+  sshScope?: string;
   subscribeToShell?: (listener: (event: ShellEvent) => void) => () => void;
   subscribeToSSH?: (listener: (event: SSHSessionEvent) => void) => () => void;
   inputEnabled?: boolean;
@@ -30,7 +31,7 @@ interface Props {
   searchRequest?: { query: string; revision: number };
 }
 
-export const TerminalSurface = forwardRef<TerminalSurfaceHandle, Props>(function TerminalSurface({ cwd, terminalId, transport = "shell", subscribeToShell, subscribeToSSH, inputEnabled = true, output = "", readOnly = false, autoFocus = false, onStatus, onError, searchRequest }, ref) {
+export const TerminalSurface = forwardRef<TerminalSurfaceHandle, Props>(function TerminalSurface({ cwd, terminalId, transport = "shell", sshScope = "manual", subscribeToShell, subscribeToSSH, inputEnabled = true, output = "", readOnly = false, autoFocus = false, onStatus, onError, searchRequest }, ref) {
   const host = useRef<HTMLDivElement>(null);
   const terminal = useRef<Terminal | null>(null);
   const search = useRef<SearchAddon | null>(null);
@@ -101,6 +102,12 @@ export const TerminalSurface = forwardRef<TerminalSurfaceHandle, Props>(function
       let rendering = Promise.resolve();
       let replaying = false;
       let generation = -1, sequence = -1, renderEpoch = 0;
+      let sshConnected = false;
+      const endpoint = (kind: "actions" | "events") => {
+        if (!terminalId) return kind === "actions" ? "/api/terminal" : `/api/terminal/events?cwd=${encodeURIComponent(cwd ?? "")}`;
+        if (transport === "ssh") return `/api/ssh/sessions/${encodeURIComponent(terminalId)}/${kind}?scope=${encodeURIComponent(sshScope)}`;
+        return `/api/shell/sessions/${terminalId}/${kind}`;
+      };
       let pendingOutput = "", pendingReset = false, hasPendingOutput = false;
       const fitVisibleHost = () => {
         const element = host.current;
@@ -147,7 +154,7 @@ export const TerminalSurface = forwardRef<TerminalSurfaceHandle, Props>(function
           if (terminalId && queuedGeneration !== generation) return;
           const value = typeof body === "function" ? body() : body;
           if (!value) return;
-          const response = await fetch(terminalId ? transport === "ssh" ? `/api/ssh/sessions/${terminalId}/actions` : `/api/shell/sessions/${terminalId}/actions` : "/api/terminal", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cwd, ...value, ...(terminalId ? { generation: queuedGeneration } : {}) }), signal: AbortSignal.any([abort.signal, AbortSignal.timeout(15_000)]) });
+          const response = await fetch(endpoint("actions"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cwd, ...value, ...(terminalId && transport === "shell" ? { generation: queuedGeneration } : {}) }), signal: AbortSignal.any([abort.signal, AbortSignal.timeout(15_000)]) });
           if (!response.ok) throw new Error((await response.json()).error ?? `HTTP ${response.status}`);
           // Drain even successful replies before dequeuing the next keystroke.
           await response.arrayBuffer();
@@ -157,10 +164,11 @@ export const TerminalSurface = forwardRef<TerminalSurfaceHandle, Props>(function
       const sizeKey = () => `${generation}:${term.cols}:${term.rows}`;
       const schedulePtyResize = () => {
         if (disposed || readOnly || !cwd || terminalId && generation < 0 || resizing || resizeTimer || sizeKey() === lastResize) return;
+        if (transport === "ssh" && !sshConnected) return;
         // Coalesce rapid drags without queueing stale sizes behind keystrokes.
         resizeTimer = setTimeout(() => {
           resizeTimer = undefined;
-          if (disposed) return;
+          if (disposed || (transport === "ssh" && !sshConnected)) return;
           resizing = true;
           let attemptedKey = "";
           void post(() => {
@@ -204,6 +212,16 @@ export const TerminalSurface = forwardRef<TerminalSurfaceHandle, Props>(function
               if (transport === "ssh" && message.type === "snapshot" && message.snapshot && !message.snapshot.session) {
                 message.snapshot = { session: message.snapshot, output: message.snapshot.output || "" };
               }
+              // SSH has no native shell generation. A connection transition invalidates
+              // queued keystrokes and forces a resize even if our viewport hasn't moved.
+              if (transport === "ssh" && (message.type === "snapshot" || message.type === "status")) {
+                const connected = message.type === "snapshot" ? message.snapshot.session.connected : message.connected;
+                if (sshConnected !== connected) {
+                  sshConnected = connected;
+                  generation++;
+                  if (connected && message.type === "status") resize();
+                }
+              }
               if (terminalId && transport === "shell") {
                 if (message.terminalId !== terminalId || !Number.isInteger(message.generation) || !Number.isInteger(message.sequence)) return;
                 if (message.generation < generation || message.generation === generation && (message.sequence < sequence || message.sequence === sequence && message.type !== "snapshot")) return;
@@ -233,7 +251,7 @@ export const TerminalSurface = forwardRef<TerminalSurfaceHandle, Props>(function
           }
           // Startup returns as soon as the PTY exists, before profiles finish.
           // Use that snapshot before SSE reserves a long-lived HTTP connection.
-          const response = await fetch(terminalId ? transport === "ssh" ? `/api/ssh/sessions/${terminalId}/actions` : `/api/shell/sessions/${terminalId}/actions` : "/api/terminal", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cwd, action: "start" }), signal: abort.signal });
+          const response = await fetch(endpoint("actions"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cwd, action: "start" }), signal: abort.signal });
           if (!response.ok) {
             const body = await response.json().catch(() => null);
             throw new Error(body?.error ?? `HTTP ${response.status}`);
@@ -246,12 +264,17 @@ export const TerminalSurface = forwardRef<TerminalSurfaceHandle, Props>(function
               ? { type: "snapshot", terminalId, generation: snapshot.session.generation, sequence: snapshot.sequence, snapshot }
               : { type: "snapshot", ...snapshot };
           onMessage({ data: JSON.stringify(value) });
-          events = new EventSource(terminalId ? transport === "ssh" ? `/api/ssh/sessions/${terminalId}/events` : `/api/shell/sessions/${terminalId}/events` : `/api/terminal/events?cwd=${encodeURIComponent(cwd)}`);
+          events = new EventSource(endpoint("events"));
           events.onmessage = onMessage;
           events.onerror = () => { if (!disposed) latest.current.onStatus?.(false, ""); };
         })().catch((error) => { if (!disposed) latest.current.onError?.(String(error)); });
       }
-      const input = term.onData((data) => { if (!readOnly && cwd && (latest.current.inputEnabled || isTerminalProtocolReply(data))) post({ action: "input", data, ...(replaying && isTerminalProtocolReply(data) ? { replay: true } : {}) }); });
+      const input = term.onData((data) => {
+        if (readOnly || !cwd) return;
+        const reply = isTerminalProtocolReply(data);
+        if (transport === "ssh" && (!sshConnected || !latest.current.inputEnabled || (replaying && reply))) return;
+        if (latest.current.inputEnabled || reply) post({ action: "input", data, ...(replaying && reply ? { replay: true } : {}) });
+      });
       term.attachCustomKeyEventHandler((event) => {
         const pasteShortcut = !event.altKey && (
           ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "v")
@@ -294,7 +317,7 @@ export const TerminalSurface = forwardRef<TerminalSurfaceHandle, Props>(function
       };
     })().catch((error) => { if (!disposed) latest.current.onError?.(String(error)); });
     return () => { disposed = true; abort.abort(); cleanup(); };
-  }, [cwd, readOnly, terminalId, transport, subscribeToShell, subscribeToSSH, autoFocus]);
+  }, [cwd, readOnly, terminalId, transport, sshScope, subscribeToShell, subscribeToSSH, autoFocus]);
 
   useEffect(() => { if (terminal.current) terminal.current.options.disableStdin = readOnly || !inputEnabled; }, [inputEnabled, readOnly]);
 

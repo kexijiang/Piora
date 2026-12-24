@@ -946,6 +946,9 @@ select:focus:enabled {
   }
 }
 
+:root[data-window-resizing] .sidebar-container,
+:root[data-window-resizing] .sidebar-container > * { transition: none !important; }
+
 .sidebar-container {
   contain: style;
   background:
@@ -1801,7 +1804,7 @@ select:focus:enabled {
   max-width: 100%;
 }
 
-[data-composer-variant="launcher"] .chat-composer-topbar {
+[data-composer-variant="launcher"] .chat-composer-topbar:has([data-new-session-project-bar]) {
   --launcher-project-overlap: 6px;
   margin-bottom: calc(-1 * var(--launcher-project-overlap));
   padding: 0;
@@ -4368,6 +4371,54 @@ pre, code {
   text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent);
 }
 .markdown-body a:hover { text-decoration-color: var(--accent); }
+:is(.markdown-assistant-message, .markdown-thinking) .reply-file-chip {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  max-width: 100%;
+  border-radius: 6px;
+  background: var(--accent-subtle);
+  font-size: .94em;
+  line-height: 1.5;
+}
+.reply-file-chip[data-error] { flex-wrap: wrap; color: var(--text-muted); }
+.reply-file-chip:has(.reply-file-choices) { flex-wrap: wrap; }
+.reply-file-choices { flex: 1 0 100%; max-height: 12rem; overflow: auto; }
+.reply-file-chip .reply-file-choices button {
+  display: block;
+  width: 100%;
+  height: auto;
+  padding: 4px 6px;
+  overflow-wrap: anywhere;
+  text-align: left;
+  font-size: var(--text-sm);
+}
+.reply-file-chip[data-error] a { text-decoration: underline dashed; color: inherit; }
+.reply-file-chip[data-error] [role="status"] { padding-inline: 5px; font-size: var(--text-xs); }
+.reply-file-chip a {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+  padding-inline: 5px;
+}
+.reply-file-chip a > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reply-file-chip svg { flex-shrink: 0; }
+.markdown-body .reply-file-chip .markdown-inline-code { padding: 0; background: none; }
+.reply-file-chip button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.5em;
+  height: 1.5em;
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  color: var(--accent);
+  cursor: pointer;
+}
+.reply-file-chip button:hover { background: var(--accent-subtle); }
+.reply-file-chip :is(a:focus, button:focus-visible) { outline: 2px solid var(--accent); border-radius: 5px; }
 .markdown-body img {
   display: block;
   max-width: 100%;
@@ -5704,16 +5755,27 @@ span.linenumber {
 .chat-process-stack .chat-disclosure-actions { min-height: 28px; padding: 0 4px 0 0; }
 .chat-process-stack > .chat-disclosure--surface > .chat-disclosure-content,
 .chat-process-stack > div > .chat-disclosure--surface > .chat-disclosure-content { border-top: 0; padding: 8px 4px 12px 24px; }
-/* Let the command use a full second line when the intent and preview do not fit together. */
+/* Give the intent first use of the line. Only the remaining width belongs to the command. */
 .chat-disclosure-caption {
   grid-column: 3 / -2;
   min-width: 0;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  column-gap: 8px;
 }
-.chat-disclosure-caption > .chat-disclosure-description { flex: 1 1 auto; }
+.chat-disclosure-caption > .chat-disclosure-description { flex: 1; }
+.chat-disclosure-caption > .chat-disclosure-description {
+  container-type: inline-size;
+}
+.chat-disclosure-caption .command-summary-preview { padding-inline-start: 8px; }
+.command-summary-preview {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--font-code-family);
+}
+@container (width < calc(4ch + 8px)) {
+  .command-summary-preview { display: none; }
+}
 .chat-process-stack .command-execution-toggle .chat-disclosure-label {
   font-family: inherit;
   font-size: var(--text-sm);
@@ -5737,9 +5799,6 @@ span.linenumber {
 [data-process-join-after] .message-row-assistant[data-intermediate="true"] { padding-bottom: 0; }
 .compact-process-detail .chat-process-stack { border: 0; background: transparent; }
 .compact-process-detail .chat-process-stack-heading { display: none; }
-@media (max-width: 640px) {
-  .chat-process-stack .command-execution-toggle .chat-disclosure-description { display: none; }
-}
 @media (hover: hover) and (pointer: fine) {
   .chat-process-stack .chat-disclosure-header > .chat-disclosure-actions {
     opacity: 0;

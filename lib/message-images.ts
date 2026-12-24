@@ -1,4 +1,4 @@
-import type { AgentMessage, ImageContent } from "./types";
+import type { AgentMessage, ImageContent, ToolResultMessage } from "./types";
 import type { Base64ImageAttachment } from "./image-attachments";
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -32,6 +32,22 @@ export function messageImageUrl(block: unknown): string {
   const source = getMessageImageSource(block);
   if (!source) return "";
   return source.type === "base64" ? `data:${source.media_type};base64,${source.data}` : source.url ?? "";
+}
+
+export function toolResultImages(result?: ToolResultMessage): ImageContent[] {
+  if (!Array.isArray(result?.content)) return [];
+  return result.content.filter((block): block is ImageContent => block?.type === "image" && !!getMessageImageSource(block));
+}
+
+/** Keep diagnostic JSON readable without copying image bytes into the text. */
+export function summarizeDiagnosticImage(_key: string, value: unknown) {
+  const source = getMessageImageSource(value);
+  if (!source) return value;
+  if (source.type === "url" && !source.url?.startsWith("data:")) return value;
+  const data = source.data ?? source.url?.split(",", 2)[1] ?? "";
+  const mimeType = source.media_type ?? source.url?.match(/^data:([^;,]+)/)?.[1];
+  const bytes = Math.max(0, Math.floor(data.length * 3 / 4) - (data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0));
+  return { type: "image", mimeType, bytes };
 }
 
 export interface VisionRetryPayload {

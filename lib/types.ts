@@ -84,6 +84,8 @@ export interface UserMessage extends DeferredHistoryContent {
 
 export interface AssistantMessage extends DeferredHistoryContent {
   role: "assistant";
+  /** Display-only count for consecutive empty rate-limit responses. */
+  rpmCount?: number;
   deferredAssistantBlocks?: boolean;
   /** Live server estimate, independent of the currently mounted chat view. */
   streamingMetrics?: import("./streaming-metrics").StreamingMetrics;
@@ -370,6 +372,8 @@ export interface SessionInfo {
   projectRoot?: string;
   /** Branch name when cwd is a linked git worktree (not the main checkout) */
   worktreeBranch?: string;
+  /** Main checkout branch for the sidebar. Linked checkouts use worktreeBranch. */
+  mainBranch?: string;
   /** Piora-managed conversation with no user project attached. */
   projectless?: boolean;
   /** The session was created for a project automation run. */

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
-import { fetchModelCatalog, type ModelCatalogResponse } from "@/lib/model-catalog-client";
+import { fetchModelCatalog, MODEL_PROVIDER_NAMES_CHANGED, modelProviderDisplayName, type ModelCatalogResponse } from "@/lib/model-catalog-client";
 import { isProjectlessChatCwd } from "@/lib/projectless-chat-path";
 import { isRoomContextLimit } from "@/lib/rooms/context-errors";
 import type { CollaborationRoom, RoomMember } from "@/lib/room-types";
@@ -42,6 +42,11 @@ function MemberModel({ member, disabled, save }: {
   const [error, setError] = useState(false);
   const cwd = member.binding.cwd;
   useEffect(() => {
+    const onProviderNamesChanged = () => reload((value) => value + 1);
+    window.addEventListener(MODEL_PROVIDER_NAMES_CHANGED, onProviderNamesChanged);
+    return () => window.removeEventListener(MODEL_PROVIDER_NAMES_CHANGED, onProviderNamesChanged);
+  }, []);
+  useEffect(() => {
     const controller = new AbortController();
     void fetchModelCatalog({ cwd, signal: controller.signal, forceRefresh: revision > 0 })
       .then(result => {
@@ -75,7 +80,7 @@ function MemberModel({ member, disabled, save }: {
       }}>
         <option value="">{zh ? "沿用成员会话模型" : "Use member session model"}</option>
         {missing && draft.mode === "pinned" && <option value={selected} disabled>
-          {draft.provider} / {draft.modelId}{catalog && !error ? zh ? "（模型已不可用）" : " (unavailable)" : ""}
+          {modelProviderDisplayName({ provider: draft.provider }, models)} / {draft.modelId}{catalog && !error ? zh ? "（模型已不可用）" : " (unavailable)" : ""}
         </option>}
         {models.map(m => <option key={modelKey(m.provider, m.id)} value={modelKey(m.provider, m.id)}>
           {m.providerName ?? m.provider} / {m.name || m.id}

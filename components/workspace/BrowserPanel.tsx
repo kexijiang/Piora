@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { browserWaitPurpose } from "@/lib/browser-wait-policy";
+import { useBrowserPreview } from "@/hooks/useBrowserPreview";
 import type {
   DesktopBrowserAction,
   DesktopBrowserAgentActivity,
@@ -23,6 +24,7 @@ import { pollVisibleDocument } from "@/lib/visible-poller";
 import { normalizeAnswerLink, type BrowserNavigationRequest } from "@/lib/answer-links";
 import { AliIcon } from "../AliIcon";
 import { BrowserAddress, type BrowserAddressWorkspace } from "./browser/BrowserAddress";
+import { BackgroundAgentPreview } from "./browser/BackgroundAgentPreview";
 import { BrowserControls } from "./browser/BrowserControls";
 import { BrowserHome, type BrowserHomeShortcut } from "./browser/BrowserHome";
 import { BrowserProfileControl } from "./browser/BrowserProfileControl";
@@ -178,6 +180,8 @@ export function BrowserPanel({ active, maximized, sessionId, workspace, homeShor
   const { t } = useI18n();
   const [desktopBridge, setDesktopBridge] = useState<DesktopBrowserBridge | null | undefined>(undefined);
   const [agentBackend, setAgentBackend] = useState<DesktopBrowserAgentBackend | null>(null);
+  const [previewSession, setPreviewSession] = useState<string | null>(null);
+  useEffect(() => { setPreviewSession(null); }, [sessionId, agentBackend, navigationRequest?.id, active]);
 
   useEffect(() => {
     const browser = window.piDesktop?.browser ?? null;
@@ -198,6 +202,7 @@ export function BrowserPanel({ active, maximized, sessionId, workspace, homeShor
       if (!cancelled) setAgentBackend("playwright");
     });
     const unsubscribe = browser.onAgentBackend?.((value) => {
+      cancelled = true; // A late initial snapshot must not undo a live backend change.
       setAgentBackend(value === "desktop" ? "desktop" : "playwright");
     });
     return () => {
@@ -210,12 +215,21 @@ export function BrowserPanel({ active, maximized, sessionId, workspace, homeShor
     return <div className={styles.browserLoading}>{t("browser.starting")}</div>;
   }
   const desktopLinked = agentBackend === "desktop" && desktopBridge !== null;
+  const background = desktopBridge && !desktopLinked;
+  const showingPreview = background && active && sessionId && sessionId === previewSession && !navigationRequest;
   return <div className={styles.browserRoot}>
-    <div className={styles.browserModeContent}>
+    {background && <div className={styles.browserAgentOperating} data-background-browser>
+      <span role="status">{t(showingPreview ? "browser.backgroundReadOnly" : "browser.backgroundProfileNotice")}</span>
+      {sessionId && <button type="button" onClick={() => setPreviewSession(showingPreview ? null : sessionId)}>
+        {t(showingPreview ? "browser.returnToTabs" : "browser.viewBackground")}
+      </button>}
+    </div>}
+    {showingPreview && <BackgroundAgentPreview key={sessionId} sessionId={sessionId} />}
+    <div className={styles.browserModeContent} hidden={Boolean(showingPreview)}>
       {desktopLinked
         ? <DesktopBrowserPanel linkAgent active={active} bridge={desktopBridge} maximized={maximized} sessionId={sessionId} workspace={workspace} homeShortcuts={homeShortcuts} navigationRequest={navigationRequest} onNavigationConsumed={onNavigationConsumed} />
         : desktopBridge
-        ? <DesktopBrowserPanel active={active} bridge={desktopBridge} maximized={maximized} sessionId={sessionId} workspace={workspace} homeShortcuts={homeShortcuts} navigationRequest={navigationRequest} onNavigationConsumed={onNavigationConsumed} />
+        ? <DesktopBrowserPanel active={active && !showingPreview} bridge={desktopBridge} maximized={maximized} sessionId={sessionId} workspace={workspace} homeShortcuts={homeShortcuts} navigationRequest={navigationRequest} onNavigationConsumed={onNavigationConsumed} />
         : <ScreenshotBrowserPanel active={active} navigationRequest={navigationRequest} onNavigationConsumed={onNavigationConsumed} />}
     </div>
   </div>;
@@ -515,7 +529,10 @@ function DesktopBrowserPanel({ active, bridge, maximized, sessionId, workspace, 
 
   const agentTabId = agentActivity?.sessionId === sessionId ? agentActivity.tabId : (state?.agentTabId ?? null);
   const agentOperating = agentActivity?.sessionId === sessionId ? agentActivity.operating : Boolean(state?.agentOperating);
+  const agentRecovering = agentActivity?.sessionId === sessionId ? agentActivity.recovering : state?.agentRecovering;
   const agentWaiting = agentActivity?.sessionId === sessionId ? agentActivity.waiting === true : Boolean(state?.agentWaiting);
+  const preview = useBrowserPreview({ sessionId: sessionId ?? undefined, size: null,
+    visible: active && linkAgent && sessionId === readySession, busy: agentOperating && !agentWaiting });
   const agentWaitReason = agentActivity?.sessionId === sessionId ? (agentActivity.reason || "") : (state?.agentWaitReason || "");
   const loginWaiting = browserWaitPurpose(agentWaitReason, agentActivity?.sessionId === sessionId ? agentActivity.purpose : state?.agentWaitPurpose) === "login";
   const cancelWait = async () => {
@@ -552,13 +569,16 @@ function DesktopBrowserPanel({ active, bridge, maximized, sessionId, workspace, 
       <span>{t("browser.vaultMatches")}</span>
       <button type="button" onClick={() => void act({ action: "configure_login" })}>{t("browser.vaultChoose")}</button>
     </div> : null}
-    {linkAgent && !state?.vaultProtected && (agentOperating || agentWaiting) ? <div className={styles.browserAgentOperating} role="status">
+    {preview.activity?.phase === "human" ? <div className={styles.browserAgentOperating} role="status" data-browser-preview-owner>
+      <span>{t(preview.error === "return" ? "browserPreview.returnFailed" : "browserPreview.controlled")}</span>
+      <button type="button" data-preview-return disabled={preview.pending} onClick={preview.returnControl}>{t("browserPreview.return")}</button>
+    </div> : linkAgent && !state?.vaultProtected && (agentOperating || agentWaiting || agentRecovering) ? <div className={styles.browserAgentOperating} role="status">
       {agentWaiting ? <>
         <span>{loginWaiting ? t("browser.loginWaiting") : (agentWaitReason || t("browser.waitTitle"))}</span>
         <span className={styles.browserAgentActions}>
           <button type="button" onClick={() => void cancelWait()}>{t("browser.waitCancel")}</button>
         </span>
-      </> : <span>{t("browser.agentOperating")}</span>}
+      </> : <span>{t(agentRecovering ? "browser.agentRecovering" : "browser.agentOperating")}</span>}
     </div> : null}
     <div className={styles.browserTabs} role="tablist" aria-label={t("browser.tabs")}>
       {state?.tabs.map((tab) => <button

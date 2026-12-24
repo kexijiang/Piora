@@ -1,15 +1,24 @@
 "use client";
 
 import { useI18n } from "@/hooks/useI18n";
+import { modelProviderDisplayName, type ModelCatalogEntry } from "@/lib/model-catalog-client";
 import type { ModelChangeNotice as Notice } from "@/lib/model-change-notices";
 
-export function ModelChangeNotice({ notice, modelNames }: { notice: Notice; modelNames?: Record<string, string> }) {
+export function ModelChangeNotice({
+  notice,
+  modelNames,
+  modelList,
+}: {
+  notice: Notice;
+  modelNames?: Record<string, string>;
+  modelList?: readonly Pick<ModelCatalogEntry, "provider" | "providerName">[];
+}) {
   const { t } = useI18n();
   const name = (model: Notice["from"]) => modelNames?.[`${model.provider}:${model.modelId}`] ?? model.modelId;
   let from = name(notice.from), to = name(notice.to);
   if (from === to && notice.from.provider !== notice.to.provider) {
-    from = `${from} (${notice.from.provider})`;
-    to = `${to} (${notice.to.provider})`;
+    from = `${from} (${modelProviderDisplayName({ provider: notice.from.provider }, modelList)})`;
+    to = `${to} (${modelProviderDisplayName({ provider: notice.to.provider }, modelList)})`;
   }
   return <div data-model-change={notice.id} style={{ display: "flex", alignItems: "center", gap: 10, margin: "18px 0 22px", color: "var(--text-muted)", fontSize: "var(--text-xs)" }}>
     <span aria-hidden="true" style={{ flex: 1, minWidth: 12, height: 1, background: "var(--border)" }} />

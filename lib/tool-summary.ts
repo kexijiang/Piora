@@ -11,6 +11,7 @@ import {
   type ToolResultEvent,
 } from "../node_modules/@earendil-works/pi-coding-agent/dist/core/extensions/types.js";
 import { commandTitle, isCommandToolName } from "./command-execution.ts";
+import type { Locale } from "./i18n/types";
 
 export interface ToolSummary {
   title: string;
@@ -26,9 +27,22 @@ export interface ToolDisclosureSummary extends ToolSummary {
   subjectIsPath?: boolean;
 }
 
+/** Use an allow-list. The first string may be a password, a URL or a script. */
+export function browserAction(action: unknown) {
+  switch (action) {
+    case "open": case "new_tab": case "reload": case "back": case "forward": return "open";
+    case "scroll": return "scroll";
+    case "switch": case "switch_tab": return "switch";
+    case "close": case "close_tab": return "close";
+    case "wait": case "wait_for_user": return "wait";
+    case "interact": case "click": case "press": case "type": case "upload": case "evaluate": return "interact";
+    default: return "read";
+  }
+}
+
 /** Structured subjects for the chat header, without parsing localized summaries. */
-export function summarizeToolDisclosure(name: string, input: unknown, result: unknown, t: Translate): ToolDisclosureSummary {
-  const summary = summarizeToolCall(name, input, result, t);
+export function summarizeToolDisclosure(name: string, input: unknown, result: unknown, t: Translate, locale?: Locale): ToolDisclosureSummary {
+  const summary = summarizeToolCall(name, input, result, t, locale);
   const values = isRecord(input) ? input : {};
   if (name === "write" || name === "edit") {
     const path = typeof values.path === "string" ? values.path : typeof values.file_path === "string" ? values.file_path : undefined;
@@ -50,6 +64,7 @@ export function summarizeToolCall(
   input: unknown,
   result: unknown,
   t: Translate,
+  locale?: Locale,
 ): ToolSummary {
   const safeName = typeof name === "string" ? name : "";
   const recordInput = isRecord(input) ? input : {};
@@ -57,13 +72,20 @@ export function summarizeToolCall(
   const resultEvent = toResultEvent(safeName, recordInput, result);
   const status = !result ? "running" : resultEvent?.isError ? "error" : "ok";
 
+  if (safeName === "browser") {
+    if (isRecord(resultEvent?.details) && resultEvent.details.status === "skipped_after_handoff") {
+      return { title: t("browserPreview.title"), detail: t("browserPreview.skipped"), icon: "earth", status };
+    }
+    return { title: t("browserPreview.title"), detail: t(`browserPreview.action.${browserAction(recordInput.action)}`), icon: "earth", status };
+  }
+
   if (isToolCallEventType("read", call)) {
     touchResultGuard(resultEvent, isReadToolResult);
     return { title: t("toolSummary.read", { path: call.input.path || t("toolSummary.preparing") }), detail: rangeDetail(call.input.offset, call.input.limit, t), icon: "file", status };
   }
   if (isCommandToolName(safeName)) {
     if (isToolCallEventType("bash", call)) touchResultGuard(resultEvent, isBashToolResult);
-    return { title: commandTitle(recordInput, t), detail: truncate(recordInput.command), icon: "terminal", status };
+    return { title: commandTitle(recordInput, t, locale), detail: truncate(recordInput.command), icon: "terminal", status };
   }
   if (isToolCallEventType("edit", call)) {
     const editResult = resultEvent && isEditToolResult(resultEvent) ? resultEvent : null;

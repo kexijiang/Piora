@@ -2,6 +2,7 @@ import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import type { AgentSessionServices } from "@earendil-works/pi-coding-agent";
 import type { AgentRuntimeProfile } from "../agent-runtime-profile";
+import { shutdownManagedBackgroundTasks } from "../background-tasks/manager";
 import { invalidateExtensionLoadPlanCache } from "../extension-config";
 import type { NativeMcpController } from "../native-mcp";
 import { registerIdleMcpSessionEvictor } from "../native-mcp/stdio-lifecycle";
@@ -130,9 +131,11 @@ function maxIdleRpcSessions(): number {
 
 export async function destroyAllRpcSessions(timeoutMs = 2_500): Promise<void> {
   const sessions = Array.from(globalThis.__piSessions?.values() ?? []);
-  if (!sessions.length) return;
   for (const session of sessions) session.destroy("process_shutdown");
-  const drain = Promise.allSettled(sessions.map((session) => session.shutdownForFileMutation()));
+  const drain = Promise.allSettled([
+    ...sessions.map((session) => session.shutdownForFileMutation()),
+    shutdownManagedBackgroundTasks(),
+  ]);
   await Promise.race([
     drain,
     new Promise<void>((resolve) => {
@@ -144,7 +147,7 @@ export async function destroyAllRpcSessions(timeoutMs = 2_500): Promise<void> {
 
 export function evictIdleRpcSessions(excludeSessionId?: string, maxIdle = maxIdleRpcSessions()): Promise<void> {
   const idle = Array.from(getRegistry().values())
-    .filter((session) => session.isAlive() && !session.isRunning() && session.sessionId !== excludeSessionId)
+    .filter((session) => session.isAlive() && !session.isRunning() && !session.hasPendingBackgroundCompletion?.() && session.sessionId !== excludeSessionId)
     .sort((left, right) => left.lastActivityAt - right.lastActivityAt);
   const overflow = idle.length - maxIdle;
   if (overflow <= 0) return Promise.resolve();
@@ -155,7 +158,7 @@ export function evictIdleRpcSessions(excludeSessionId?: string, maxIdle = maxIdl
 
 export async function evictOldestIdleMcpSession(): Promise<boolean> {
   const candidates = Array.from(getRegistry().values())
-    .filter((session) => session.isAlive() && !session.isRunning() && (session.nativeMcp?.activeTransportCount ?? 0) > 0)
+    .filter((session) => session.isAlive() && !session.isRunning() && !session.hasPendingBackgroundCompletion?.() && (session.nativeMcp?.activeTransportCount ?? 0) > 0)
     .sort((left, right) => left.lastActivityAt - right.lastActivityAt);
   const victim = candidates[0];
   if (!victim) return false;
@@ -167,7 +170,10 @@ export async function evictOldestIdleMcpSession(): Promise<boolean> {
 export function getRegistry(): Map<string, AgentSessionWrapper> {
   if (!globalThis.__piSessions) {
     globalThis.__piSessions = new Map();
-    const cleanup = () => globalThis.__piSessions?.forEach((s) => s.destroy("process_shutdown"));
+    const cleanup = () => {
+      globalThis.__piSessions?.forEach((s) => s.destroy("process_shutdown"));
+      void shutdownManagedBackgroundTasks();
+    };
     process.once("exit", cleanup);
     process.once("SIGINT", cleanup);
     process.once("SIGTERM", cleanup);

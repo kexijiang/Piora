@@ -13,6 +13,7 @@ const {
   formatExtensionStatusLine,
   sanitizeExtensionStatusText,
 } = await jiti.import("./ExtensionStatusBar.tsx");
+const { I18nProvider } = await jiti.import("@/hooks/useI18n");
 
 test("sorts status text by hidden key like the Pi CLI footer", () => {
   const statuses = [
@@ -37,12 +38,12 @@ test("sanitizes status text for a single-line display", () => {
 
 test("renders a single status line without identifier keys", () => {
   const html = renderToStaticMarkup(
-    React.createElement(ExtensionStatusBar, {
+    React.createElement(I18nProvider, null, React.createElement(ExtensionStatusBar, {
       statuses: [
         { key: "20-memory", text: "\x1b[32mmemory\x1b[0m" },
         { key: "05-ponytail", text: "ponytail" },
       ],
-    }),
+    })),
   );
 
   assert.match(html, /aria-label="ponytail memory"/);

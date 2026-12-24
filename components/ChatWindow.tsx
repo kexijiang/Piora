@@ -3,6 +3,7 @@ import { modelTimeoutDisplay } from "@/lib/model-timeout-display";
 import type { ChatCommandQueueActions } from "./ChatCommandCard";
 import { NestedToolCallsContext } from "./NestedToolCalls";
 import { BrowserHandoffNotice } from "./BrowserHandoffNotice";
+import { BrowserPreviewScope } from "./browser-preview/BrowserActivityCard";
 import { latestReplySource } from "@/lib/reply-suggestions";
 import { registerAbortHandler } from "@/hooks/useKeyboardShortcuts";
 import type { HistoryChatControls } from "@/lib/history-navigation";
@@ -21,6 +22,7 @@ import { ChatInput, type ChatInputHandle } from "./ChatInput";
 import { ChatWorkflowDock } from "./workflow/ChatWorkflowDock";
 import type { PausedGoalPendingSubmission } from "./workflow/useComposerWorkflow";
 import { SubagentSessionBar } from "./subagents/SubagentSessionBar";
+import { BackgroundTasksPill } from "./background-tasks/BackgroundTasksPill";
 import { useWorkflow } from "@/hooks/useWorkflow";
 import { useLaboratorySettings } from "@/hooks/useLaboratorySettings";
 import { DEFAULT_WORKFLOW_TURN_BUDGET } from "@/lib/workflow-types";
@@ -132,10 +134,12 @@ function StatusPulse({ label, elapsedMs, idleMs, retryInfo, t, compact = false }
   label: string;
   elapsedMs: number;
   idleMs: number;
-  retryInfo: { attempt: number; maxAttempts: number; errorMessage?: string } | null;
+  retryInfo: import("@/lib/rpc/rpm-limit").RetryInfo | null;
   t: (key: string, params?: Record<string, string | number>) => string;
   compact?: boolean;
 }) {
+  // The composer owns the rate-limit countdown, including in side chats.
+  if (retryInfo?.retryAt) return null;
   const stalled = idleMs >= STATUS_STALL_AFTER_MS;
   return (
     <div className="py-2 text-text-muted" style={{ fontSize: compact ? "var(--text-sm)" : "var(--text-base)" }} role="status" aria-live="polite">
@@ -812,6 +816,7 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
     <div style={isEmptyNew ? undefined : { paddingLeft: isMobile ? CHAT_COLUMN_PADDING : CHAT_COLUMN_LEFT_PADDING, paddingRight: isMobile ? CHAT_COLUMN_PADDING : CHAT_INPUT_RIGHT_PADDING }}>
       <div className="chat-column">
         <SubagentSessionBar sessionId={session?.id} named={!!session?.identity} />
+        <BackgroundTasksPill sessionId={session?.id} foregroundBusy={sessionBusy} />
         <ChatWorkflowDock
           sessionId={session?.id ?? sessionIdRef.current}
           snapshot={workflow.snapshot}
@@ -877,6 +882,7 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
       commandCatalog={commandCatalog}
       slashCommandsError={slashCommandsError}
       onAbort={handleAbort}
+      isStopping={agentPhase?.kind === "stopping"}
       onSteer={agentRunning ? handleSteer : undefined}
       onFollowUp={agentRunning ? handleFollowUp : undefined}
       onPromptWithStreamingBehavior={agentRunning ? handlePromptWithStreamingBehavior : undefined}
@@ -1011,6 +1017,8 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
         </NewSessionLauncher>
       ) : (
       <>
+      <BrowserPreviewScope visible={visible && !historyVisible && !browserWaiting && !sessionReadOnly}
+        flow={flowOpen} anchored={historyAnchored} running={agentRunning && agentPhase?.kind !== "stopping"} stop={handleAbort}>
       <TurnFlow enabled={flowEnabled} open={flowOpen} onChange={setFlowOpen} sessionId={session?.id ?? sessionIdRef.current ?? undefined}
         messages={messages} entryIds={entryIds} timeline={historyTimeline} loadTimeline={loadTimeline} leafId={data?.leafId}
         active={agentRunning} phase={taskPhase} agentPhase={agentPhase} timings={chatCommands.taskTimings}
@@ -1157,6 +1165,7 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
       </div>
 
       </TurnFlow>
+      </BrowserPreviewScope>
       <div className="relative" data-chat-composer-area>
         <div
           style={{
