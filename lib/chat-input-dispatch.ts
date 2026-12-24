@@ -1,4 +1,4 @@
-import { checkPromptAttachments } from "./http/prompt-attachments";
+import { checkPromptAttachments, InvalidAttachmentError } from "./http/prompt-attachments";
 import { createChatCommandCatalog, createChatCommandOperation, parseChatInput } from "./chat-command-input";
 import { getRpcSession } from "./rpc-manager";
 import { resolveOrStartRpcSession } from "./session-runtime-resolver";
@@ -9,14 +9,26 @@ import { parseUiLocale } from "./i18n/locale";
 import type { ChatCommandCatalog, ChatInputOptions } from "./chat-command-types";
 import type { SessionMessageImage } from "./session-message-types";
 import type { PromptMaterialReference } from "./prompt-material-format";
-import { buildLocalFilePrompt } from "./file-attachments";
+import { AttachmentLimitError, buildLocalFilePrompt } from "./file-attachments";
 import { parseWorkflowPromptOptions } from "./workflow-input";
 import { readWorkflowSnapshot, WorkflowError } from "./workflow-runtime";
 import { readLaboratorySettings } from "./laboratory-settings";
 
 export class ChatInputDispatchError extends Error {
-  constructor(readonly code: string, readonly commandName: string, readonly status = 400) {
-    super(`${code}${commandName ? `: /${commandName}` : ""}`);
+  constructor(readonly code: string, readonly commandName: string, readonly status = 400, message?: string) {
+    super(message ?? `${code}${commandName ? `: /${commandName}` : ""}`);
+  }
+}
+
+export async function prepareChatAttachments(body: Record<string, unknown>) {
+  try {
+    const localFiles = await checkPromptAttachments(body.localFiles, body.materials);
+    const filePrompt = buildLocalFilePrompt("", localFiles.map(file => ({ ...file, text: null })));
+    return { localFiles, filePrompt };
+  } catch (error) {
+    if (error instanceof AttachmentLimitError) throw new ChatInputDispatchError("SESSION_MESSAGE_TOO_LARGE", "", 413, error.message);
+    if (error instanceof InvalidAttachmentError) throw new ChatInputDispatchError("INVALID_SESSION_MESSAGE", "", 400, error.message);
+    throw error;
   }
 }
 
@@ -31,8 +43,7 @@ export async function dispatchChatInput(sessionId: string, body: Record<string, 
   const router = getSessionMessageRouter();
   const previous = await router.findSubmissionReceipt(sessionId, body.idempotencyKey);
   if (previous) return previous;
-  const localFiles = await checkPromptAttachments(body.localFiles, body.materials);
-  const filePrompt = buildLocalFilePrompt("", localFiles.map(file => ({ ...file, text: null })));
+  const { localFiles, filePrompt } = await prepareChatAttachments(body);
   const filesAsMessage = !body.message.trim() && Boolean(filePrompt);
   const promptSuffix = [body.promptSuffix, filesAsMessage ? undefined : filePrompt].filter(Boolean).join("\n\n") || undefined;
   for (const field of ["commandKey", "catalogRevision", "afterPrompt"] as const) {

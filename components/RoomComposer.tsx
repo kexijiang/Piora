@@ -240,6 +240,12 @@ function RoomComposerPopovers({
   return null;
 }
 
+function useRoomUploads(scope: string) {
+  const [imageBatches, setImageBatches] = useState(0);
+  const { reserve, busy, isPending } = useFileReservations(scope);
+  return { reserve, isPending, uploading: busy || imageBatches > 0, setImageBatches };
+}
+
 export function RoomComposer({ room, actorSessionId, submissions, checkingSubmissions = false, canStop = false, stopping = false, onStop, onManageContext, onSubmit, handleRef }: {
   room: CollaborationRoom; actorSessionId: string; submissions: RoomSubmission[]; checkingSubmissions?: boolean;
   canStop?: boolean; stopping?: boolean; onStop?: () => void; onManageContext?: () => void;
@@ -252,9 +258,7 @@ export function RoomComposer({ room, actorSessionId, submissions, checkingSubmis
   const [draft, updateDraft] = useState<ChatDraft>(() => getDraft(scope) ?? { value: "", images: [], files: [] });
   const [sendingId, setSendingId] = useState<string | null>(null);
   const [dismissing, setDismissing] = useState(false);
-  const [uploadingImages, setUploading] = useState(false);
-  const { reserve, busy: uploadingFiles, isPending } = useFileReservations(scope);
-  const uploading = uploadingImages || uploadingFiles;
+  const { reserve, isPending, uploading, setImageBatches } = useRoomUploads(scope);
   const [error, setError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<RoomSubmission | null>(null);
   const [pending, setPending] = useState<PendingPrompt[]>([]);
@@ -388,7 +392,7 @@ export function RoomComposer({ room, actorSessionId, submissions, checkingSubmis
     if (validationError) setError(validationError);
     if (!accepted.length) return;
     const key = scope;
-    setUploading(true);
+    setImageBatches(count => count + 1);
     try {
       const encoded = await Promise.all(accepted.map(readImageFile));
       if (currentScope.current !== key) return;
@@ -397,7 +401,7 @@ export function RoomComposer({ room, actorSessionId, submissions, checkingSubmis
     } catch (reason) {
       if (currentScope.current === key) setError(formatRoomError(reason, t));
     } finally {
-      if (currentScope.current === key) setUploading(false);
+      if (currentScope.current === key) setImageBatches(count => count - 1);
     }
   };
 
