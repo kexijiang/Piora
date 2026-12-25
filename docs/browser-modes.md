@@ -57,8 +57,9 @@ files through the site's upload control and follows the site's submission flow.
 
 ## Browser preview in chat
 
-The preview is off by default. Turn on **Settings → Laboratory → Preview the browser in chat**
-to show one card per turn while the first-party browser tool is active.
+Piora shows one preview card per turn by default while the first-party browser
+tool is active. You can turn off **Settings → Laboratory → Preview the browser in chat**.
+Upgrades preserve saved choices and use the default if this setting is absent.
 Select the thumbnail for a larger read-only view. Escape closes the preview
 and leaves the task running. The selected browser step in the workflow can
 show the same preview. Collapse the card to stop requesting images.

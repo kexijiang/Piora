@@ -4,6 +4,8 @@ import type { AgentRuntimeProfile } from "../agent-runtime-profile";
 import { recordAgentTerminalEvent } from "../agent-terminal-registry";
 import { installAnalyticsFileObserver, withAnalyticsSession } from "../analytics-telemetry";
 import { installSessionBackgroundShells } from "../background-tasks/shell-integration";
+import { BackgroundCompletions } from "../background-tasks/completion";
+import type { BackgroundTaskRecord } from "../background-tasks/types";
 import { installSessionEnvTools } from "../identities/env-runtime";
 import { ChatCommandActivityTracker } from "../chat-command-activity";
 import type { ChatCommandPhase } from "../chat-command-types";
@@ -27,7 +29,7 @@ import type { SessionCapabilitiesState, SessionCapabilityPolicy } from "../sessi
 import { authorizeSessionCommand, enforceCommandProfile, recheckCommandSession, type SessionRpcCommand } from "../session-command-policy";
 import type { SessionMessageSourceKind, SessionRoomContext } from "../session-message-types";
 import { trackSessionFileOperation } from "../session-mutation";
-import { persistLazySessionManager } from "../session-persistence";
+import { detachSessionPersistence, persistLazySessionManager } from "../session-persistence";
 import { cacheSessionPath, invalidateSessionListCache } from "../session-reader";
 import { parseRuntimeStateView, projectRuntimeContext, type SessionRuntimeStateView } from "../session-runtime-context";
 import { summarizeLiveSessionStats } from "../session-stats";
@@ -122,6 +124,7 @@ export class AgentSessionWrapper {
   private promptTasks = new Set<Promise<void>>();
   private inputAdmissions = 0;
   private readonly chatCommandActivities = new ChatCommandActivityTracker();
+  private readonly backgroundCompletions: BackgroundCompletions;
   private lastPromptFailed = false;
   private lastAssistantResponse: unknown;
   private readonly streamingMetrics = new StreamingMetricsTracker();
@@ -147,6 +150,7 @@ export class AgentSessionWrapper {
   private readonly _projectRoot: string;
   private readonly sideChatMeta?: SideChatMetaEntry;
   private _alive = true;
+  private detachedAfterStop = false;
   readonly nativeMcp?: NativeMcpController;
 
   constructor(
@@ -166,6 +170,7 @@ export class AgentSessionWrapper {
     } = {},
   ) {
     this.permissionParent = capabilityOptions.subagentParent;
+    this.backgroundCompletions = new BackgroundCompletions(inner, () => this._alive && !this.isForegroundRunning() && !this.activePromptRun);
     this.nativeMcp = capabilityOptions.nativeMcp;
     this.sideChatMeta = capabilityOptions.sideChatMeta ?? readSideChatMetaFromEntries(inner.sessionManager.getEntries());
     this.notesOnly = isLegacyNotesSession(inner.sessionManager.getEntries());
@@ -320,6 +325,7 @@ export class AgentSessionWrapper {
   }
 
   isAlive(): boolean { return this._alive; }
+  hasPendingBackgroundCompletion(): boolean { return this.backgroundCompletions.active; }
   isSubagentSession(): boolean { return Boolean(this.permissionParent); }
   isSideConversation(): boolean { return Boolean(this.sideChatMeta); }
   getSideChatParentId(): string | undefined { return this.sideChatMeta?.parentSessionId; }
@@ -339,7 +345,15 @@ export class AgentSessionWrapper {
     scheduleRunningChange();
   }
 
-  notifyBackgroundTaskChanged(taskId: string, status: string): void {
+  watchBackgroundTask(inner: AgentSessionLike, id: string) {
+    if (inner !== this.inner || !this._alive || this.stopping || this.runtimeProfile !== "normal"
+      || this.permissionParent || this.sideChatMeta || this.activePromptRun?.source !== "ui" || this.activePromptRun.roomContext) return false;
+    this.backgroundCompletions.watch(id);
+    return true;
+  }
+
+  notifyBackgroundTaskChanged(taskId: string, status: string, result?: BackgroundTaskRecord, output?: string): void {
+    if (result?.sessionId === this.sessionId && result.source === "managed") this.backgroundCompletions.finish(result, output);
     this.emit({
       type: "background_task_update",
       sessionId: this.sessionId,
@@ -908,6 +922,8 @@ export class AgentSessionWrapper {
   }
 
   private emit(event: AgentEvent): void {
+    if (this.detachedAfterStop) return;
+    if (event.type === "prompt_done" || event.type === "session_idle" || event.type === "agent_end") this.backgroundCompletions.flush();
     if (event.type === "queue_update") {
       // SDK emits its labels before enqueueing the actual message. Read both
       // together after that synchronous operation, never publish a partial list.
@@ -932,7 +948,7 @@ export class AgentSessionWrapper {
   private resetIdleTimer(): void {
     if (this.idleTimer) clearTimeout(this.idleTimer);
     this.idleTimer = setTimeout(() => {
-      if (this.isRunning()) {
+      if (this.isRunning() || this.backgroundCompletions.active) {
         this.resetIdleTimer();
         return;
       }
@@ -1091,7 +1107,7 @@ export class AgentSessionWrapper {
       get forceEmptySystemPrompt() { return wrapper.systemPromptReloader.forceEmptySystemPrompt; },
 
       get stopping() { return wrapper.stopping; },
-      set stopping(value) { wrapper.stopping = value; },
+      set stopping(value) { wrapper.stopping = value; if (value) wrapper.backgroundCompletions.clear(); },
       get abortGeneration() { return wrapper.abortGeneration; },
       set abortGeneration(value) { wrapper.abortGeneration = value; },
       get promptRunning() { return wrapper.promptRunning; },
@@ -1257,7 +1273,13 @@ export class AgentSessionWrapper {
 
   destroy(reason = "explicit"): void {
     if (!this._alive) return;
+    const timedOut = reason === "abort_timeout";
+    if (timedOut && !detachSessionPersistence(this.inner.sessionManager)) {
+      console.error("[pi-web] Cannot isolate the old SDK session. Waiting for its writers to finish.");
+      return;
+    }
     this._alive = false;
+    this.backgroundCompletions.clear();
     const activeMcpTransports = this.nativeMcp?.activeTransportCount ?? 0;
     const wasRunning = this.promptRunning || this.inner.isStreaming || this.inner.isBashRunning;
     if (wasRunning || activeMcpTransports > 0 || reason === "idle_timeout" || reason === "lru_eviction") {
@@ -1286,12 +1308,12 @@ export class AgentSessionWrapper {
     const mcpRetirement = this.nativeMcp?.shutdown?.();
     if (mcpRetirement) writers.push(mcpRetirement);
     if (this.subagents) writers.push(this.subagents.dispose());
-    if (this.promptRunning || this.inner.isStreaming) {
+    if (!timedOut && (this.promptRunning || this.inner.isStreaming)) {
       writers.push(this.inner.abort());
     }
     if (this.idleTimer) clearTimeout(this.idleTimer);
     this.systemPromptReloader.dispose();
-    if (this.inner.isBashRunning) writers.push(Promise.resolve(this.inner.abortBash()));
+    if (!timedOut && this.inner.isBashRunning) writers.push(Promise.resolve(this.inner.abortBash()));
     const promptRun = this.activePromptRun;
     this.activePromptRun = undefined;
     this.activeCommandId = undefined;
@@ -1320,7 +1342,12 @@ export class AgentSessionWrapper {
           console.error("[pi-web] AgentSession dispose failed:", error instanceof Error ? error.message : error);
         }
       }
-    })());
+    })(), timedOut ? "detached" : "writer");
+    if (timedOut) {
+      this.emit({ type: "session_idle", sessionId: this.sessionId, backgroundCleanup: true });
+      this.detachedAfterStop = true;
+      this.listeners.length = 0;
+    }
     notifyRunningChange();
   }
 }

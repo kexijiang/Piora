@@ -26,15 +26,15 @@ export function CompanionToolLauncher({ tools, searchRef, onOpen, quickAccess }:
   const listRef = useRef<HTMLDivElement>(null);
   const load = useCallback(async (refresh = false) => {
     const bridge = window.piDesktop?.launcher;
-    if (!bridge) { if (refresh) setStatus("请更新并重启 Windows 桌面版以搜索本机应用。"); return; }
+    if (!bridge) { if (refresh) setStatus(t("pocketLauncher.upgrade")); return; }
     setLoading(true); setStatus("");
     try {
       const result = await bridge.list(refresh);
       if (!mounted.current) return;
       setAvailable(result.supported); setApps(result.items); setStatus(result.warning);
-    } catch { if (mounted.current) setStatus("应用列表暂时无法读取，点击刷新重试。"); }
+    } catch { if (mounted.current) setStatus(t("pocketLauncher.unavailable")); }
     finally { if (mounted.current) setLoading(false); }
-  }, []);
+  }, [t]);
   useEffect(() => {
     mounted.current = true;
     try { const value: unknown = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]"); if (Array.isArray(value)) setRecent(value.filter((id): id is string => typeof id === "string").slice(0, 12)); } catch { /* Recents are optional. */ }
@@ -68,8 +68,8 @@ export function CompanionToolLauncher({ tools, searchRef, onOpen, quickAccess }:
       setRecent(next);
       try { localStorage.setItem(RECENT_KEY, JSON.stringify(next)); } catch { /* Launching is independent of localStorage. */ }
       if (entry.kind === "tool") onOpen(entry.id);
-      else if (!entry.location) setStatus(`已打开 ${entry.name}`);
-    } catch (cause) { setStatus(cause instanceof Error ? cause.message : "应用未能打开，请重试。"); }
+      else if (!entry.location) setStatus(t("pocketLauncher.opened", { name: entry.name }));
+    } catch (cause) { setStatus(cause instanceof Error ? cause.message : t("pocketLauncher.failed")); }
     finally { setOpening(null); }
   };
   return <div className={styles.launcher}>
@@ -84,15 +84,15 @@ export function CompanionToolLauncher({ tools, searchRef, onOpen, quickAccess }:
     }} /><kbd>↵</kbd></div>
     <QuickAccessNotice controller={quickAccess} />
     {!terms.length ? <QuickAccessHome controller={quickAccess} onViewAll={() => onOpen("quick-access")} /> : null}
-    <div className={styles.caption}><span>{query ? `搜索结果 · ${results.length}${results.length === 40 ? "+" : ""}` : recent.length ? "最近使用与常用工具" : "常用工具"}</span><button type="button" aria-label="刷新本机应用" disabled={loading} onClick={() => void load(true)}>{loading ? "正在索引…" : "刷新应用"}</button></div>
-    <div id="pocket-launcher-results" ref={listRef} className={styles.results} role="listbox" aria-label="工具和应用">{results.map((entry, index) => <div key={entry.id} id={`launcher-result-${index}`} role="option" aria-selected={selected === index}>
+    <div className={styles.caption}><span>{query ? t("pocketLauncher.results", { count: results.length === 40 ? "40+" : results.length }) : recent.length ? t("pocketLauncher.recent") : t("pocketLauncher.favorites")}</span><button type="button" aria-label={t("pocketLauncher.refreshApps")} disabled={loading} onClick={() => void load(true)}>{loading ? t("pocketLauncher.indexing") : t("pocketLauncher.refresh")}</button></div>
+    <div id="pocket-launcher-results" ref={listRef} className={styles.results} role="listbox" aria-label={t("pocketLauncher.toolsApps")}>{results.map((entry, index) => <div key={entry.id} id={`launcher-result-${index}`} role="option" aria-selected={selected === index}>
       <button type="button" className={styles.result} disabled={opening !== null || quickAccess.busy} title={entry.location?.path} onPointerMove={() => setActive(index)} onFocus={() => setActive(index)} onClick={() => void open(entry)}>
         <span className={styles.icon}><AliIcon name={entry.icon ?? (entry.kind === "setting" ? "setting" : "appstore-add")} size={20} /></span>
         <span className={styles.label}><b>{entry.name}</b><small>{entry.description}{entry.location && entry.location.availability !== "available" ? ` · ${t(`quickAccess.${entry.location.availability}`)}` : ""}</small></span>
-        <span className={styles.kind}>{entry.location ? t(`quickAccess.${quickAccessIsShortcut(entry.location) ? "shortcut" : entry.kind}`) : entry.kind === "tool" ? "工具" : entry.kind === "setting" ? "设置" : "应用"}</span><AliIcon name="arrowright" size={14} />
+        <span className={styles.kind}>{entry.location ? t(`quickAccess.${quickAccessIsShortcut(entry.location) ? "shortcut" : entry.kind}`) : entry.kind === "tool" ? t("pocketLauncher.tool") : entry.kind === "setting" ? t("pocketLauncher.settings") : t("pocketLauncher.app")}</span><AliIcon name="arrowright" size={14} />
       </button>
     </div>)}</div>
-    {!results.length ? <div className={styles.empty}>没有匹配结果，试试应用名称、“声音”或“蓝牙”。</div> : null}
-    <footer className={styles.footer}><span role="status" title={status}>{status || (loading ? "正在读取开始菜单与 Windows 应用…" : available ? "↑ ↓ 选择 · Enter 打开 · Esc 清空" : "本机应用与系统设置搜索需要 Windows 桌面版。")}</span></footer>
+    {!results.length ? <div className={styles.empty}>{t("pocketLauncher.empty")}</div> : null}
+    <footer className={styles.footer}><span role="status" title={status}>{status || (loading ? t("pocketLauncher.loading") : available ? t("pocketLauncher.keys") : t("pocketLauncher.windows"))}</span></footer>
   </div>;
 }

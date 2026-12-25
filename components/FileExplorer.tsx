@@ -125,9 +125,9 @@ export const FileExplorer = memo(forwardRef<FileExplorerHandle, FileExplorerProp
     setContextMenu({ target, x, y });
   }, []);
 
-  const handleOpenTarget = useCallback((target: FileContextTarget) => {
+  const handleOpenTarget = useCallback((target: FileContextTarget, preferBuiltIn = false) => {
     if (!target.isDir) {
-      onOpenFile(target.fullPath, target.name);
+      onOpenFile(target.fullPath, target.name, { sourceSessionId: null, preferBuiltIn });
       return;
     }
     const relative = normalizeFilePathSlashes(getRelativeFilePath(target.fullPath, cwd));
@@ -545,7 +545,7 @@ export const FileExplorer = memo(forwardRef<FileExplorerHandle, FileExplorerProp
           menu={contextMenu}
           cwd={cwd}
           onClose={() => setContextMenu(null)}
-          onOpenInApp={handleOpenTarget}
+          onOpenInApp={target => handleOpenTarget(target, true)}
           onAtMention={onAtMention}
           t={t}
         />

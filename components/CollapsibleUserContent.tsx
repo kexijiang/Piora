@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/hooks/useI18n";
+
 import { useMemo, useState } from "react";
 import type { RoomMessage } from "@/lib/room-types";
 import { previewUserContent, shouldCollapseUserContent } from "@/lib/collapsible-content";
@@ -7,6 +9,7 @@ import { UserMessageText } from "./UserMessageText";
 import styles from "./RoomWorkspace.module.css";
 
 export function CollapsibleUserContent({ message, sessionId, onRetry, retryDisabled }: { message: RoomMessage; sessionId: string; onRetry?: (content: string) => Promise<void>; retryDisabled?: boolean }) {
+  const { t } = useI18n();
   const initiallyCollapsed = shouldCollapseUserContent(message.payload);
   const [expanded, setExpanded] = useState(!initiallyCollapsed);
   const [fullContent, setFullContent] = useState(message.payload.truncated ? null : message.content);
@@ -57,16 +60,16 @@ export function CollapsibleUserContent({ message, sessionId, onRetry, retryDisab
       <UserMessageText text={visibleContent} />
       {initiallyCollapsed ? (
         <div className={styles.contentActions}>
-          <button type="button" aria-expanded={expanded} disabled={loading} onClick={() => { void toggle(); }}>{loading ? "加载中…" : expanded ? "收起" : "展开全文"}</button>
-          <button type="button" disabled={loading} onClick={() => { void copy(); }}>复制全文</button>
-          <span>{message.payload.lineCount} 行 · {message.payload.byteLength.toLocaleString()} 字节</span>
+          <button type="button" aria-expanded={expanded} disabled={loading} onClick={() => { void toggle(); }}>{loading ? t("roomUx.loadContent") : expanded ? t("roomUx.collapse") : t("roomUx.expand")}</button>
+          <button type="button" disabled={loading} onClick={() => { void copy(); }}>{t("roomUx.copyFull")}</button>
+          <span>{t("roomUx.contentSize", { lines: message.payload.lineCount, bytes: message.payload.byteLength.toLocaleString() })}</span>
         </div>
       ) : null}
-      {onRetry ? <div className={styles.contentActions}><button type="button" disabled={loading || retrying || retryDisabled} title="重新发送这条群聊消息" onClick={() => {
+      {onRetry ? <div className={styles.contentActions}><button type="button" disabled={loading || retrying || retryDisabled} title={t("roomUx.resend")} onClick={() => {
         if (loading || retrying || retryDisabled) return;
         setRetrying(true); setError(null);
         void loadFullContent().then(onRetry).catch((reason) => setError(reason instanceof Error ? reason.message : String(reason))).finally(() => setRetrying(false));
-      }}>{retrying ? "正在重试…" : "重试"}</button></div> : null}
+      }}>{retrying ? t("roomUx.retrying") : t("common.retry")}</button></div> : null}
       {error ? <small className={styles.contentError} role="alert">{error}</small> : null}
     </div>
   );

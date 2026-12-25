@@ -1,9 +1,9 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, realpathSync, rmSync } from "node:fs";
 import { resolve, sep } from "node:path";
 import { writePrivateFileAtomicSync } from "../atomic-file";
 import { MAX_INLINE_BASH_OUTPUT_BYTES, openRegularFileNoFollow } from "../bash-output";
-import { getAllowedFileRoots, isExistingFilePathAllowed } from "../file-access";
+import { normalizeTaskRecord } from "./exit-state";
+import { taskLogTargets } from "./redirects";
 import {
   backgroundTasksRoot,
   isValidTaskSegment,
@@ -42,7 +42,7 @@ const DEFAULT_SLICE_BYTES = 65_536;
 export function writeTaskRecord(record: BackgroundTaskRecord): void {
   const dir = sessionTasksDirectory(record.sessionId);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  writePrivateFileAtomicSync(taskRecordPath(record.sessionId, record.id), JSON.stringify(record));
+  writePrivateFileAtomicSync(taskRecordPath(record.sessionId, record.id), JSON.stringify(normalizeTaskRecord(record)));
   recordBackgroundTaskChange(record.sessionId);
 }
 
@@ -64,31 +64,54 @@ function isWithinRoot(targetPath: string, rootPath: string): boolean {
   return normTarget === normRoot || normTarget.startsWith(normRoot.endsWith(sep) ? normRoot : normRoot + sep);
 }
 
-export async function resolveReadableTaskLogPath(record: BackgroundTaskRecord): Promise<string | null> {
+/** The session's private capture and an explicit workspace redirect are
+ * different capabilities. Never upgrade a redirect to a system-temp read.
+ * Check the lexical path before touching it, then the resolved parent chain.
+ */
+export function safeTaskLogPath(record: BackgroundTaskRecord): string | null {
   if (!record.logPath || record.logMode === "unavailable") return null;
-  const resolved = resolve(record.logPath);
-  if (!existsSync(resolved)) return null;
-  if (record.logMode === "managed") {
-    return isWithinRoot(resolved, sessionTasksDirectory(record.sessionId)) ? resolved : null;
+  const path = resolve(record.logPath);
+  const managed = record.logMode === "managed";
+  const root = managed ? sessionTasksDirectory(record.sessionId) : record.cwd;
+  if (!isWithinRoot(path, root)) return null;
+  if (managed && path !== managedTaskLogPath(record.sessionId, record.id)) return null;
+  try {
+    const canonical = realpathSync(path);
+    if (!isWithinRoot(canonical, realpathSync(root)) || !lstatSync(path).isFile()) return null;
+    return canonical;
+  } catch {
+    return null;
   }
-  // Redirected ad-hoc logs must stay inside the task cwd, system temp dir, or allowed roots.
-  const allowedRoots = new Set(await getAllowedFileRoots());
-  allowedRoots.add(resolve(record.cwd));
-  allowedRoots.add(resolve(tmpdir()));
-  return isExistingFilePathAllowed(resolved, allowedRoots) ? resolved : null;
+}
+
+export async function resolveReadableTaskLogPath(record: BackgroundTaskRecord): Promise<string | null> {
+  return safeTaskLogPath(record);
+}
+
+/** The client selects only a known stream. Re-derive the path from the
+ * stored command for every open, including reads following a file rotation. */
+export function selectRedirectedLog(record: BackgroundTaskRecord, stream: string): BackgroundTaskRecord | null {
+  const target = taskLogTargets(record.command, record.cwd, record.shell).find(item => item.stream === stream);
+  if (!target) return null;
+  const redirected: BackgroundTaskRecord = { ...record, logPath: target.path, logMode: "redirected" };
+  return safeTaskLogPath(redirected) ? redirected : null;
 }
 
 export function readTailPreviewSync(filePath: string | undefined, maxBytes = DEFAULT_TAIL_PREVIEW_BYTES): { preview: string; size: number } | null {
-  if (!filePath || !existsSync(filePath)) return null;
+  if (!filePath) return null;
+  let fd: number | undefined;
   try {
-    const info = statSync(filePath);
+    fd = openSync(filePath, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+    const info = fstatSync(fd);
     if (!info.isFile()) return null;
-    if (info.size === 0) return { preview: "", size: 0 };
-    const full = readFileSync(filePath);
-    const slice = full.length > maxBytes ? full.subarray(full.length - maxBytes) : full;
-    return { preview: slice.toString("utf8"), size: info.size };
+    const length = Math.min(info.size, maxBytes);
+    const buffer = Buffer.alloc(length);
+    const read = readSync(fd, buffer, 0, length, info.size - length);
+    return { preview: buffer.toString("utf8", 0, read), size: info.size };
   } catch {
     return null;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
   }
 }
 

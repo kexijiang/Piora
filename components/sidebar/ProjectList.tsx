@@ -127,6 +127,12 @@ export function ProjectSessionGroup({
           {runningCount === 0 && unreadCount > 0 && <UnreadSessionIndicator />}
         </button>
         <div className={styles.projectActions} data-project-drag-ignore>
+          {isPinned && (
+            <button type="button" className={`${styles.rowAction} ${styles.pinnedUnpin}`}
+              onClick={onTogglePinned} title={t("sidebar.unpinProject")} aria-label={t("sidebar.unpinProject")}>
+              <AliIcon name="pushpin" size={13} />
+            </button>
+          )}
           <button
             type="button"
             className={`${styles.rowAction} ${styles.projectMenuAction}`}

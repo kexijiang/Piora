@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, writeFile, rm } from "node:fs/promises";
 import { resolve } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
-import { MAX_ATTACHED_FILE_BYTES, MAX_PROMPT_MATERIAL_BYTES, MAX_PROMPT_MATERIAL_COUNT } from "./prompt-input-policy";
+import { ATTACHMENT_LIMIT_MESSAGE, attachmentsFit, MAX_PROMPT_MATERIAL_COUNT } from "./prompt-input-policy";
 import type { AttachedFile } from "./file-attachments";
 
 export function getPromptFilesRoot(): string {
@@ -14,10 +14,7 @@ export async function savePromptFiles(files: File[], root = getPromptFilesRoot()
   if (!files.length || files.length > MAX_PROMPT_MATERIAL_COUNT || files.some((file) => !(file instanceof File))) {
     throw new Error(`Provide between 1 and ${MAX_PROMPT_MATERIAL_COUNT} files.`);
   }
-  if (files.some((file) => file.size > MAX_ATTACHED_FILE_BYTES)
-    || files.reduce((sum, file) => sum + file.size, 0) > MAX_PROMPT_MATERIAL_BYTES) {
-    throw new Error("Attachments must total 100 MiB or less.");
-  }
+  if (!attachmentsFit(files)) throw new Error(ATTACHMENT_LIMIT_MESSAGE);
   const directory = resolve(root, randomUUID());
   await mkdir(directory, { recursive: true, mode: 0o700 });
   try {

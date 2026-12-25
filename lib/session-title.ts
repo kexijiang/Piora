@@ -11,6 +11,7 @@ import { resolveDefaultModelPreference } from "./model-policy";
 import { resolveVisibleModels, selectInitialModelScope } from "./model-scope";
 import { readDefaultModel } from "./default-model-store";
 import { readPendingSessionModel } from "./session-model-selection";
+import { projectSkillMessage } from "./read-runtime/skill-display.mjs";
 import {
   SESSION_TITLE_PROMPT,
   buildQuerySessionTitlePrompt,
@@ -287,7 +288,7 @@ export function sanitizeTitleMessages(messages: AgentMessage[]): AgentMessage[] 
     }
 
     expectedToolResultIds = undefined;
-    sanitized.push(message);
+    sanitized.push(projectSkillMessage(message));
   }
 
   return sanitized;

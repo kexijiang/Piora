@@ -17,7 +17,8 @@ function belongsToRun(snapshot: PromptFileChanges, start: RunStart | null) {
 function sameSnapshot(previous: PromptFileChanges | null, next: PromptFileChanges) {
   return previous?.sessionId === next.sessionId && previous.runId === next.runId
     && previous.status === next.status && previous.finishedAt === next.finishedAt
-    && previous.partial === next.partial && previous.files.length === next.files.length
+    && previous.partial === next.partial && previous.uncheckedCount === next.uncheckedCount
+    && previous.files.length === next.files.length
     && previous.files.every((file, index) => file.path === next.files[index].path
       && file.kind === next.files[index].kind && file.patchRevision === next.files[index].patchRevision
       && file.additions === next.files[index].additions && file.deletions === next.files[index].deletions

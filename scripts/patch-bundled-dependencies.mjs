@@ -128,8 +128,8 @@ export async function patchBundledBraceExpansion(root = projectRoot, sourceRoot 
     sourceRoot,
     packageName: "brace-expansion",
     // Retain strict guards for legacy/staged copies; Pi >=1.0.1 can hoist it.
-    patchedVersion: "5.1.4",
-    acceptedBundledVersions: new Set(["5.0.7", "5.0.9", "5.0.12", "5.0.13", "5.1.0", "5.1.2", "5.1.4"]),
+    patchedVersion: "5.1.6",
+    acceptedBundledVersions: new Set(["5.0.7", "5.0.9", "5.0.12", "5.0.13", "5.1.0", "5.1.2", "5.1.4", "5.1.6"]),
   });
 }
 
@@ -143,18 +143,18 @@ export async function patchBundledUndici(root = projectRoot, sourceRoot = root) 
   });
 }
 
-// node-forge 1.4.4 retains the canonical DER DigestInfo verification fix.
-// The integrity-locked archive changes rsa.js in the private-key import path,
-// not in signature verification. The exact checksum still fails closed.
-// Reviewed: https://github.com/digitalbazaar/forge/blob/v1.4.4/lib/rsa.js
-export const NODE_FORGE_RSA_REVIEWED_SHA256 = "7de298acd2ecc2124763430c9d139a2c4cdf9958b1402962f7455703e992cb63";
+// node-forge 1.4.5 retains the canonical DER DigestInfo verification fix.
+// Compared both integrity-locked archives. The public-key verification
+// section is byte-identical to 1.4.4. Check the entire updated file below.
+// Reviewed: https://github.com/digitalbazaar/forge/blob/v1.4.5/lib/rsa.js
+export const NODE_FORGE_RSA_REVIEWED_SHA256 = "8e16bfec1e90ebdf93faeb9c043fcd8667a27e97bd20c897f005f2ae0336b52b";
 
 // Keep the postinstall entry point, but verify rather than modify upstream code.
 export async function patchNodeForgeDigestAlgorithm(root = projectRoot) {
   const packageRoot = join(root, "node_modules", "node-forge");
   const manifest = await readPackage(packageRoot);
-  if (manifest.name !== "node-forge" || manifest.version !== "1.4.4") {
-    throw new Error(`Review the node-forge upstream RSA fix after upgrading from 1.4.4; found ${manifest.name}@${manifest.version}`);
+  if (manifest.name !== "node-forge" || manifest.version !== "1.4.5") {
+    throw new Error(`Review the node-forge upstream RSA fix after upgrading from 1.4.5; found ${manifest.name}@${manifest.version}`);
   }
   const source = await readFile(join(packageRoot, "lib", "rsa.js"));
   const digest = createHash("sha256").update(source).digest("hex");

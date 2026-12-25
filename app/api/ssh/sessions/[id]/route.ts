@@ -1,40 +1,44 @@
-import { NextResponse } from "next/server";
-import { closeSSHSession, getSSHSession } from "@/lib/ssh/session-manager";
+import { closeSSHSession } from "@/lib/ssh/session-manager";
 import { isApiRequestAllowed, hasJsonContentType } from "@/lib/request-security";
 import { parseJsonWithinLimit } from "@/lib/bounded-json";
-import { changeSSHBinding, SSHBindingError } from "@/lib/ssh/binding";
+import { changeSSHBinding, SSHBindingError, takeManualControl } from "@/lib/ssh/binding";
+import { requireSSHSession, sshRouteError } from "@/lib/ssh/access";
 
-export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
-  if (!isApiRequestAllowed(_request)) return NextResponse.json({ error: "Untrusted API request" }, { status: 403 });
-  const session = getSSHSession((await context.params).id);
-  return session ? NextResponse.json({ snapshot: session.snapshot() }) : NextResponse.json({ error: "SSH session not found" }, { status: 404 });
+type Context = { params: Promise<{ id: string }> };
+
+export async function GET(request: Request, context: Context) {
+  try {
+    const session = requireSSHSession(request, (await context.params).id);
+    return Response.json({ snapshot: session.snapshot() }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) { return sshRouteError(error); }
 }
 
-export async function DELETE(_request: Request, context: { params: Promise<{ id: string }> }) {
-  if (!isApiRequestAllowed(_request)) return NextResponse.json({ error: "Untrusted API request" }, { status: 403 });
-  const id = (await context.params).id;
-  const session = getSSHSession(id);
-  if (!session) return NextResponse.json({ error: "SSH session not found" }, { status: 404 });
-  const scope = new URL(_request.url).searchParams.get("scope");
-  if (session.ownerSessionId && scope !== session.ownerSessionId) return NextResponse.json({ error: "SSH belongs to another task", code: "alreadyBound" }, { status: 409 });
-  try { if (session.agentSessionId) changeSSHBinding(session, undefined, scope ?? undefined); }
-  catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : String(error), code: error instanceof SSHBindingError ? error.code : "connection" }, { status: 409 }); }
-  closeSSHSession(id);
-  return NextResponse.json({ ok: true });
+export async function DELETE(request: Request, context: Context) {
+  try {
+    const session = requireSSHSession(request, (await context.params).id);
+    const snapshot = session.snapshot();
+    if (snapshot.busy || snapshot.transfers) return Response.json({ error: "Stop the active SSH operation first", code: "busy" }, { status: 409 });
+    closeSSHSession(session.id);
+    return Response.json({ ok: true });
+  } catch (error) { return sshRouteError(error); }
 }
 
-export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
-  if (!isApiRequestAllowed(request)) return NextResponse.json({ error: "Untrusted API request" }, { status: 403 });
-  if (!hasJsonContentType(request)) return NextResponse.json({ error: "Content-Type must be application/json" }, { status: 415 });
-  const session = getSSHSession((await context.params).id);
-  if (!session) return NextResponse.json({ error: "SSH session not found" }, { status: 404 });
+export async function PATCH(request: Request, context: Context) {
+  if (!isApiRequestAllowed(request)) return Response.json({ error: "Untrusted API request" }, { status: 403 });
+  if (!hasJsonContentType(request)) return Response.json({ error: "Content-Type must be application/json" }, { status: 415 });
   try {
     const body = await parseJsonWithinLimit(request, 4096) as { mode?: string; agentSessionId?: string };
-    if (body.mode === "agent-controlled" && typeof body.agentSessionId === "string" && body.agentSessionId.trim()) await changeSSHBinding(session, body.agentSessionId.trim());
-    else if (body.mode === "independent") changeSSHBinding(session, undefined, body.agentSessionId);
-    else return NextResponse.json({ error: "mode and agentSessionId are required" }, { status: 400 });
-    return NextResponse.json({ snapshot: session.snapshot() });
+    const session = requireSSHSession(request, (await context.params).id);
+    const requester = new URL(request.url).searchParams.get("scope");
+    if (!requester || requester === "manual" || body.agentSessionId !== requester) {
+      throw new SSHBindingError("SSH belongs to another task", "alreadyBound");
+    }
+    if (body.mode === "agent-controlled") changeSSHBinding(session, requester);
+    else if (body.mode === "independent") takeManualControl(session);
+    else throw new TypeError("mode and agentSessionId are required");
+    return Response.json({ snapshot: session.snapshot() });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : String(error), code: error instanceof SSHBindingError ? error.code : "connection" }, { status: error instanceof SSHBindingError ? 409 : 400 });
+    if (error instanceof SSHBindingError) return Response.json({ error: error.message, code: error.code }, { status: 409 });
+    return sshRouteError(error);
   }
 }

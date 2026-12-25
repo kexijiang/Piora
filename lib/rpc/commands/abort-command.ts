@@ -6,6 +6,8 @@ import { findWorkflowRuntime } from "../../workflow-runtime";
 import { formatTelemetryModel, logRunEvent, type RunTerminationReason } from "../run-telemetry";
 import type { RpcCommandHost } from "./host";
 
+const ABORT_SETTLE_TIMEOUT_MS = 15_000;
+
 function toTelemetryAbortReason(raw: string): RunTerminationReason {
   switch (raw) {
     case "user_abort":
@@ -92,6 +94,16 @@ export async function handleAbortCommand(host: RpcCommandHost, command?: Session
   const cleanupTask = finishPromptRun(promptRun, "abort");
   if (host.activePromptRun?.runId === promptRun?.runId) host.activePromptRun = undefined;
 
+  // A stuck tool may never settle. Never reuse its SDK or let a second
+  // stop reset this deadline. File mutations still wait for every writer.
+  const generation = host.abortGeneration;
+  const deadline = abortReason === "user_abort" ? setTimeout(() => {
+    if (host.isAlive() && host.stopping && host.abortGeneration === generation) {
+      console.warn(`[pi-web] stop cleanup exceeded ${ABORT_SETTLE_TIMEOUT_MS}ms session=${host.sessionId} pendingPrompts=${host.promptTasks.size}`);
+      host.destroy("abort_timeout");
+    }
+  }, ABORT_SETTLE_TIMEOUT_MS) : undefined;
+  deadline?.unref?.();
   host.abortCleanupTask = Promise.allSettled([
     abortTask,
     compactionTask,
@@ -108,6 +120,7 @@ export async function handleAbortCommand(host: RpcCommandHost, command?: Session
       }
     }
   }).finally(() => {
+    clearTimeout(deadline);
     // A queue drain can precede an awaited SDK boundary. Keep identity
     // tracking until cleanup settles so a late consumption wins recovery.
     for (const [id, queuedReceipt] of stoppedReceipts) {
@@ -124,24 +137,26 @@ export async function handleAbortCommand(host: RpcCommandHost, command?: Session
 }
 
 export function handleAbortCompactionCommand(host: RpcCommandHost): null {
+  const wasStopping = host.stopping;
   host.stopping = true;
   notifyRunningChange();
   try {
     host.inner.abortCompaction();
   } finally {
-    host.stopping = false;
+    host.stopping = wasStopping;
     notifyRunningChange();
   }
   return null;
 }
 
 export function handleAbortBashCommand(host: RpcCommandHost): null {
+  const wasStopping = host.stopping;
   host.stopping = true;
   notifyRunningChange();
   try {
     host.inner.abortBash();
   } finally {
-    host.stopping = false;
+    host.stopping = wasStopping;
     notifyRunningChange();
   }
   return null;

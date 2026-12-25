@@ -1,3 +1,4 @@
+import { checkPromptAttachments, InvalidAttachmentError } from "./http/prompt-attachments";
 import { createChatCommandCatalog, createChatCommandOperation, parseChatInput } from "./chat-command-input";
 import { getRpcSession } from "./rpc-manager";
 import { resolveOrStartRpcSession } from "./session-runtime-resolver";
@@ -8,14 +9,26 @@ import { parseUiLocale } from "./i18n/locale";
 import type { ChatCommandCatalog, ChatInputOptions } from "./chat-command-types";
 import type { SessionMessageImage } from "./session-message-types";
 import type { PromptMaterialReference } from "./prompt-material-format";
-import { buildLocalFilePrompt } from "./file-attachments";
+import { AttachmentLimitError, buildLocalFilePrompt } from "./file-attachments";
 import { parseWorkflowPromptOptions } from "./workflow-input";
 import { readWorkflowSnapshot, WorkflowError } from "./workflow-runtime";
 import { readLaboratorySettings } from "./laboratory-settings";
 
 export class ChatInputDispatchError extends Error {
-  constructor(readonly code: string, readonly commandName: string, readonly status = 400) {
-    super(`${code}${commandName ? `: /${commandName}` : ""}`);
+  constructor(readonly code: string, readonly commandName: string, readonly status = 400, message?: string) {
+    super(message ?? `${code}${commandName ? `: /${commandName}` : ""}`);
+  }
+}
+
+export async function prepareChatAttachments(body: Record<string, unknown>) {
+  try {
+    const localFiles = await checkPromptAttachments(body.localFiles, body.materials);
+    const filePrompt = buildLocalFilePrompt("", localFiles.map(file => ({ ...file, text: null })));
+    return { localFiles, filePrompt };
+  } catch (error) {
+    if (error instanceof AttachmentLimitError) throw new ChatInputDispatchError("SESSION_MESSAGE_TOO_LARGE", "", 413, error.message);
+    if (error instanceof InvalidAttachmentError) throw new ChatInputDispatchError("INVALID_SESSION_MESSAGE", "", 400, error.message);
+    throw error;
   }
 }
 
@@ -25,22 +38,22 @@ export async function dispatchChatInput(sessionId: string, body: Record<string, 
   if (body.inputMode !== undefined && body.inputMode !== "auto" && body.inputMode !== "text") throw new ChatInputDispatchError("INVALID_INPUT_MODE", "");
   if (body.delivery !== undefined && !["next_turn", "steer", "followUp"].includes(body.delivery as string)) throw new ChatInputDispatchError("INVALID_SESSION_MESSAGE", "");
   if (body.promptSuffix !== undefined && (typeof body.promptSuffix !== "string" || Buffer.byteLength(body.promptSuffix, "utf8") + Buffer.byteLength(body.message, "utf8") > 256 * 1024)) throw new ChatInputDispatchError("INVALID_SESSION_MESSAGE", "");
-  if (body.localFiles !== undefined && (!Array.isArray(body.localFiles) || body.localFiles.length > 8 || body.localFiles.some(file => !file || typeof file.name !== "string" || typeof file.path !== "string" || !file.path || file.path.length > 32768 || !Number.isFinite(file.size) || file.size < 0))) throw new ChatInputDispatchError("INVALID_SESSION_MESSAGE", "");
-  const localFiles = body.localFiles as Array<{ name: string; size: number; path: string }> | undefined;
-  const promptSuffix = localFiles?.length ? buildLocalFilePrompt("", localFiles.map(file => ({ ...file, text: null }))) : body.promptSuffix as string | undefined;
-  for (const field of ["commandKey", "catalogRevision", "afterPrompt"] as const) {
-    if (body[field] !== undefined && typeof body[field] !== "string") throw new ChatInputDispatchError("INVALID_SESSION_MESSAGE", "");
-  }
-  if (Buffer.byteLength(body.message, "utf8") + Buffer.byteLength(typeof body.afterPrompt === "string" ? body.afterPrompt : "", "utf8") + Buffer.byteLength(promptSuffix ?? "", "utf8") > 256 * 1024) throw new ChatInputDispatchError("SESSION_MESSAGE_TOO_LARGE", "", 413);
-  if (body.rawText !== undefined && (typeof body.rawText !== "string" || Buffer.byteLength(body.rawText, "utf8") > 256 * 1024)) throw new ChatInputDispatchError("INVALID_SESSION_MESSAGE", "");
   const runtimeProfile = getAgentRuntimeProfile();
   await resolveSessionAgentRuntimeProfile(sessionId, runtimeProfile);
   const router = getSessionMessageRouter();
   const previous = await router.findSubmissionReceipt(sessionId, body.idempotencyKey);
   if (previous) return previous;
+  const { localFiles, filePrompt } = await prepareChatAttachments(body);
+  const filesAsMessage = !body.message.trim() && Boolean(filePrompt);
+  const promptSuffix = [body.promptSuffix, filesAsMessage ? undefined : filePrompt].filter(Boolean).join("\n\n") || undefined;
+  for (const field of ["commandKey", "catalogRevision", "afterPrompt"] as const) {
+    if (body[field] !== undefined && typeof body[field] !== "string") throw new ChatInputDispatchError("INVALID_SESSION_MESSAGE", "");
+  }
+  if (Buffer.byteLength(filesAsMessage ? filePrompt : body.message, "utf8") + Buffer.byteLength(typeof body.afterPrompt === "string" ? body.afterPrompt : "", "utf8") + Buffer.byteLength(promptSuffix ?? "", "utf8") > 256 * 1024) throw new ChatInputDispatchError("SESSION_MESSAGE_TOO_LARGE", "", 413);
+  if (body.rawText !== undefined && (typeof body.rawText !== "string" || Buffer.byteLength(body.rawText, "utf8") > 256 * 1024)) throw new ChatInputDispatchError("INVALID_SESSION_MESSAGE", "");
   if (workflow && workflow.mode !== "agent" && !readLaboratorySettings().planGoalEnabled) throw new WorkflowError("Enable Plan and Goal in Settings > Laboratory before continuing.", "WORKFLOW_LABORATORY_DISABLED", 409);
   const input = { targetSessionId: sessionId, source: "ui" as const, idempotencyKey: body.idempotencyKey,
-    content: body.message,
+    content: filesAsMessage ? filePrompt : body.message,
     uiLocale: parseUiLocale(body.uiLocale),
     ...(workflow ? { workflow } : {}),
     ...(promptSuffix ? { promptSuffix } : {}),

@@ -14,12 +14,10 @@ import {
   IMAGE_PREVIEW_MAX_BYTES,
   PPT_PREVIEW_MAX_BYTES,
   TEXT_PREVIEW_MAX_BYTES,
-  documentPreviewKind,
-  getAudioMime,
-  getDocumentMime,
+  fileCapabilities,
   getFileExt,
-  getImageMime,
 } from "@/lib/file-types";
+import { previewWorkbook, WorkbookError } from "@/lib/file-preview/xlsx-parser";
 import { parsePresentationPreview, PresentationTooLargeError } from "@/lib/file-preview/pptx-parser";
 import { canOpenResolvedFileWithSystemApp } from "@/lib/file-preview/system-open-file";
 import { resolveDirentIsDirectory } from "@/lib/file-dirent";
@@ -72,6 +70,7 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   sql: "sql", graphql: "graphql", gql: "graphql",
   dockerfile: "dockerfile", tf: "hcl", hcl: "hcl",
   env: "bash", gitignore: "bash", txt: "text",
+  xlsx: "spreadsheet", csv: "csv", tsv: "tsv",
   pdf: "pdf", docx: "word", ppt: "powerpoint", pptx: "powerpoint",
 };
 
@@ -336,6 +335,7 @@ export async function PUT(
 
     return NextResponse.json({
       ...result.snapshot,
+      access: "workspace",
       language: getLanguage(filePath),
     }, {
       headers: { "Cache-Control": "no-store" },
@@ -349,8 +349,8 @@ export async function PUT(
   }
 }
 
-function createFileBodyStream(filePath: string, range?: { start: number; end: number }): ReadableStream<Uint8Array> {
-  const fileStream = fs.createReadStream(filePath, range);
+function createFileBodyStream(filePath: string, signal: AbortSignal, range?: { start: number; end: number }): ReadableStream<Uint8Array> {
+  const fileStream = fs.createReadStream(filePath, { ...range, signal });
   let closed = false;
 
   return new ReadableStream<Uint8Array>({
@@ -359,6 +359,7 @@ function createFileBodyStream(filePath: string, range?: { start: number; end: nu
         if (closed) return;
         try {
           controller.enqueue(new Uint8Array(chunk));
+          if ((controller.desiredSize ?? 0) <= 0) fileStream.pause();
         } catch {
           closed = true;
           fileStream.destroy();
@@ -383,6 +384,9 @@ function createFileBodyStream(filePath: string, range?: { start: number; end: nu
         }
       });
     },
+    pull() {
+      if (!closed) fileStream.resume();
+    },
     cancel() {
       closed = true;
       fileStream.destroy();
@@ -403,16 +407,18 @@ function getContentDisposition(filePath: string, asDownload = false): string {
   return `${disposition}; filename="${fallback}"; filename*=UTF-8''${encodeHeaderValue(fileName)}`;
 }
 
-function streamFile(filePath: string, stat: fs.Stats, contentType: string, rangeHeader: string | null, asDownload = false): Response {
+function streamFile(filePath: string, stat: fs.Stats, contentType: string, request: NextRequest, asDownload = false): Response {
+  const rangeHeader = request.headers.get("range");
   const headers = {
     "Content-Type": contentType,
-    "Cache-Control": "no-cache",
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
     "Accept-Ranges": "bytes",
     "Content-Disposition": getContentDisposition(filePath, asDownload),
   };
 
   if (!rangeHeader) {
-    return new Response(createFileBodyStream(filePath), {
+    return new Response(createFileBodyStream(filePath, request.signal), {
       headers: {
         ...headers,
         "Content-Length": String(stat.size),
@@ -421,7 +427,7 @@ function streamFile(filePath: string, stat: fs.Stats, contentType: string, range
   }
 
   const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader);
-  if (!match) {
+  if (!match || (!match[1] && !match[2])) {
     return new Response(null, {
       status: 416,
       headers: {
@@ -439,7 +445,7 @@ function streamFile(filePath: string, stat: fs.Stats, contentType: string, range
     end = stat.size - 1;
   }
 
-  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end < start || start >= stat.size) {
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start || start >= stat.size) {
     return new Response(null, {
       status: 416,
       headers: {
@@ -451,7 +457,7 @@ function streamFile(filePath: string, stat: fs.Stats, contentType: string, range
 
   end = Math.min(end, stat.size - 1);
   const chunkSize = end - start + 1;
-  return new Response(createFileBodyStream(filePath, { start, end }), {
+  return new Response(createFileBodyStream(filePath, request.signal, { start, end }), {
     status: 206,
     headers: {
       ...headers,
@@ -532,7 +538,9 @@ export async function GET(
       return NextResponse.json({ error: "Invalid file request type" }, { status: 400 });
     }
     const sessionId = request.nextUrl.searchParams.get("sessionId");
-    const forSystemOpen = type === "meta" && request.nextUrl.searchParams.get("systemOpen") === "1";
+    const forReveal = type === "meta" && request.nextUrl.searchParams.get("reveal") === "1";
+    const forSystemOpen = forReveal || (type === "meta" && request.nextUrl.searchParams.get("systemOpen") === "1");
+    const workspaceDenied = () => NextResponse.json({ error: "Access denied", code: "FILE_OUTSIDE_WORKSPACE" }, { status: 403 });
 
     const allowedRoots = await getAllowedFileRoots();
     const allowedByRoot = isFilePathAllowed(filePath, allowedRoots);
@@ -541,49 +549,47 @@ export async function GET(
       type !== "list" &&
       !forSystemOpen &&
       await isFilePathReferencedBySession(filePath, sessionId);
-    if (!allowedByRoot && !allowedBySessionReference) {
-      return NextResponse.json({ error: "Access denied" }, { status: 403 });
-    }
+    if (!allowedByRoot && !allowedBySessionReference) return workspaceDenied();
 
     let stat: fs.Stats;
     try {
       stat = fs.statSync(filePath);
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
+      // Check a local drive only after authorization. An absent mount must
+      // not trigger recovery to an unrelated file on another volume.
+      if (code === "ENODEV" || code === "ENXIO" ||
+        (process.platform === "win32" && /^[a-z]:[\\/]/i.test(filePath) && (code === "ENOENT" || code === "UNKNOWN") &&
+          !fs.existsSync(path.win32.parse(filePath).root))) {
+        return NextResponse.json({ error: "Drive unavailable", code: "FILE_DRIVE_UNAVAILABLE" }, { status: 503 });
+      }
       if (code === "ENOENT" || code === "ENOTDIR") return NextResponse.json({ error: "File not found", code: "FILE_NOT_FOUND" }, { status: 404 });
       if (code === "EACCES" || code === "EPERM") return NextResponse.json({ error: "File access denied", code: "FILE_ACCESS_DENIED" }, { status: 403 });
       return NextResponse.json({ error: "Unable to inspect file", code: "FILE_STAT_FAILED" }, { status: 500 });
     }
 
     if (!forSystemOpen && !allowedBySessionReference && !isExistingFilePathAllowed(filePath, allowedRoots)) {
-      return NextResponse.json({ error: "Access denied" }, { status: 403 });
+      return workspaceDenied();
     }
+    const access = allowedBySessionReference ? "reference" : "workspace";
+    const { viewer, previewKind, mime } = fileCapabilities(filePath, access);
 
     if (type === "read") {
       if (!stat.isFile()) {
         return NextResponse.json({ error: "Not a file" }, { status: 400 });
       }
-      const imageMime = getImageMime(filePath);
-      if (imageMime) {
-        if (stat.size > IMAGE_PREVIEW_MAX_BYTES) {
-          return NextResponse.json({ error: "Image too large (>10MB)" }, { status: 413 });
-        }
-        return streamFile(filePath, stat, imageMime, request.headers.get("range"));
+      if (viewer === "image" && stat.size > IMAGE_PREVIEW_MAX_BYTES) {
+        return NextResponse.json({ error: "Image too large (>10MB)", code: "PREVIEW_TOO_LARGE" }, { status: 413 });
       }
-      const audioMime = getAudioMime(filePath);
-      if (audioMime) {
-        return streamFile(filePath, stat, audioMime, request.headers.get("range"));
-      }
-      const documentMime = getDocumentMime(filePath);
-      if (documentMime) {
-        return streamFile(filePath, stat, documentMime, request.headers.get("range"));
+      if (mime && viewer !== "text") {
+        return streamFile(filePath, stat, mime, request);
       }
       if (stat.size > TEXT_PREVIEW_MAX_BYTES) {
-        return NextResponse.json({ error: "File too large for preview (>1MB)" }, { status: 413 });
+        return NextResponse.json({ error: "File too large for preview (>1MB)", code: "PREVIEW_TOO_LARGE" }, { status: 413 });
       }
       const snapshot = readTextFileSnapshot(filePath);
       const language = getLanguage(filePath);
-      return NextResponse.json({ ...snapshot, language }, {
+      return NextResponse.json({ ...snapshot, language, access }, {
         headers: { "Cache-Control": "no-store" },
       });
     }
@@ -592,31 +598,28 @@ export async function GET(
       if (!stat.isFile()) {
         return NextResponse.json({ error: "Not a file" }, { status: 400 });
       }
-      const mime = getImageMime(filePath) || getAudioMime(filePath) || getDocumentMime(filePath) || "application/octet-stream";
-      return streamFile(filePath, stat, mime, request.headers.get("range"), true);
+      return streamFile(filePath, stat, mime ?? "application/octet-stream", request, true);
     }
 
     if (type === "meta") {
-      if (!stat.isFile()) {
+      if (!stat.isFile() && !(forReveal && stat.isDirectory())) {
         return NextResponse.json({ error: "Not a file" }, { status: 400 });
       }
       if (forSystemOpen) {
         const realPath = fs.realpathSync(filePath);
         if (!isExistingFilePathAllowed(realPath, allowedRoots)) {
-          return NextResponse.json({ error: "Access denied" }, { status: 403 });
+          return workspaceDenied();
+        }
+        if (forReveal) {
+          return NextResponse.json({ revealPath: normalizeSlashes(realPath) }, { headers: { "Cache-Control": "no-store" } });
         }
         const systemOpenPath = canOpenResolvedFileWithSystemApp(filePath, realPath) ? normalizeSlashes(realPath) : null;
         return NextResponse.json({ systemOpenPath }, { headers: { "Cache-Control": "no-store" } });
       }
-      const imageMime = getImageMime(filePath);
-      const audioMime = getAudioMime(filePath);
-      const documentMime = getDocumentMime(filePath);
       return NextResponse.json({
-        size: stat.size,
-        language: getLanguage(filePath),
-        mime: imageMime || audioMime || documentMime || "text/plain",
-        previewKind: documentPreviewKind(filePath),
-      });
+        size: stat.size, language: getLanguage(filePath), access, viewer, previewKind,
+        mime: mime ?? (viewer === "text" ? "text/plain" : "application/octet-stream"),
+      }, { headers: { "Cache-Control": "no-store" } });
     }
 
     if (type === "preview") {
@@ -624,6 +627,12 @@ export async function GET(
         return NextResponse.json({ error: "Not a file" }, { status: 400 });
       }
       const ext = getFileExt(filePath);
+      if (previewKind === "xlsx") {
+        const preview = await previewWorkbook(filePath, request.nextUrl.searchParams.get("sheet"), request.signal);
+        return NextResponse.json({ ...preview, access }, {
+          headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
+        });
+      }
       if (ext === "pptx" || ext === "ppt") {
         if (stat.size > PPT_PREVIEW_MAX_BYTES) {
           return NextResponse.json({ error: "Presentation too large for preview (>50MB)" }, { status: 413 });
@@ -644,7 +653,7 @@ export async function GET(
         }
       }
       if (ext !== "docx") {
-        return NextResponse.json({ error: "Preview not available for this file type" }, { status: 400 });
+        return NextResponse.json({ error: "Preview not available for this file type", code: "PREVIEW_UNSUPPORTED" }, { status: 400 });
       }
       if (stat.size > DOCX_PREVIEW_MAX_BYTES) {
         return NextResponse.json({ error: "DOCX too large for preview (>10MB)" }, { status: 413 });
@@ -749,7 +758,19 @@ export async function GET(
 
     return NextResponse.json({ entries, path: filePath });
   } catch (error) {
+    if (error instanceof WorkbookError) {
+      const status = { PREVIEW_TOO_LARGE: 413, PREVIEW_CORRUPT: 422, PREVIEW_UNSUPPORTED: 415, INVALID_SHEET: 400 };
+      return NextResponse.json({ error: error.message, code: error.code }, { status: status[error.code] });
+    }
     if (error instanceof TextFileEditError) return fileEditErrorResponse(error);
-    return NextResponse.json({ error: String(error) }, { status: 500 });
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "EACCES" || code === "EPERM") {
+      return NextResponse.json({ error: "File access denied", code: "FILE_ACCESS_DENIED" }, { status: 403 });
+    }
+    if (code === "ENOENT" || code === "ENOTDIR") {
+      return NextResponse.json({ error: "File not found", code: "FILE_NOT_FOUND" }, { status: 404 });
+    }
+    if (request.signal.aborted) return new Response(null, { status: 499 });
+    return NextResponse.json({ error: "Unable to read file", code: "FILE_READ_FAILED" }, { status: 500 });
   }
 }

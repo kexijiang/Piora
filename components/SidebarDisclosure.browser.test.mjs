@@ -17,7 +17,8 @@ test("sidebar preserves disclosure, separates project clicks and drags, and scro
     await writeFile(path.join(directory, "loader.cjs"), `const ts=require(${JSON.stringify(require.resolve("typescript"))});module.exports=s=>ts.transpileModule(s,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText`);
     await writeFile(path.join(directory, "css.cjs"), `module.exports=function(s){const prefix=require('node:path').basename(this.resourcePath).replace(/\\W/g,'_');const names=Object.fromEntries([...s.matchAll(/\\.([a-zA-Z][\\w-]*)/g)].map(m=>[m[1],prefix+'_'+m[1]]));const css=s.replace(/\\.([a-zA-Z][\\w-]*)/g,(_,n)=>'.'+names[n]);return 'const style=document.createElement("style");style.textContent='+JSON.stringify(css)+';document.head.append(style);export default '+JSON.stringify(names)}`);
     await writeFile(path.join(directory, "entry.tsx"), `
-import {useState} from 'react';import{createRoot}from'react-dom/client';
+import {useRef,useState} from 'react';import{createRoot}from'react-dom/client';
+import{useResizablePanel}from'@/hooks/useResizablePanel';
 import{I18nProvider}from'@/hooks/useI18n';
 import{SidebarProjectArea}from'@/components/sidebar/SidebarProjectArea';
 import{SidebarActivityArea}from'@/components/sidebar/activity-view/SidebarActivityArea';
@@ -37,6 +38,17 @@ const groups=location.search==='?checkouts'?buildSessionProjectGroups([
   {...make('linked task',3,'C:/wt-test'),projectRoot:'C:/repo',worktreeBranch:'feature/topic'},
 ]):buildSessionProjectGroups(sessions,null,[{cwd:'C:/empty'}]);
 const activities=Array.from({length:50},(_,i)=>({...make('item-'+String(i).padStart(2,'0'),i<4?8:7),name:'Activity title '+i+' '+ 'long '.repeat(20)}));
+function PanelFixture({side}){
+  const widthRef=useRef(260);
+  const resize=useResizablePanel({
+    ariaLabel:side, cssVariable:"--panel-width", defaultWidth:260, getMaxWidth:()=>window.innerWidth-600,
+    getDefaultWidth:()=>window.innerWidth/3, growthDirection:side==="left"?"right":"left",
+    minWidth:180, maxWidth:1200, widthRef, storageKey:"panel-"+side,
+  });
+  return <div id={side} ref={resize.panelRef} style={{width:"var(--panel-width)",height:40}}>
+    <div {...resize.separatorProps}/>
+  </div>;
+}
 function ActivityFixture(){
   const[selected,setSelected]=useState(null);
   const[catalog,setCatalog]=useState(activities);
@@ -51,22 +63,17 @@ function ActivityFixture(){
 window.events={newChat:0,newProject:0,newSession:0,reorder:0,restored:0};window.roomRequests=0;window.roomName='Group';
 window.fetch=async url=>{if(url.startsWith('/api/sessions?view=activity-preview')){const ids=new URL(url,location.href).searchParams.getAll('sessionId');return Response.json({items:ids.map(id=>({id,text:id==='item-02'?'':'Preview of '+id}))})}if(url==='/api/rooms'){window.roomRequests++;return new Response(JSON.stringify({rooms:[{id:'room',name:window.roomName,updatedAt:1,members:[],summary:{lastMessage:{seq:1,author:'Member',content:'Hello'}}}]}))}return new Response(JSON.stringify({sessions:[],runningSessionIds:[],tasks:[],models:[],modelList:[]}))};
 function App(){const state=useSidebarState();const[selected,setSelected]=useState(null);const[chatCount,setChatCount]=useState(1);window.setChatCount=setChatCount;window.setOrder=state.setSessionOrder;window.selectFixtureSession=setSelected;const common={selectedSessionId:selected,runningSessionIds:new Set(['older']),unreadSessionIds:new Set(['fifth']),moveTargets:[],sessionFlags:{pinned:{pinned:true},archived:{archived:true}},sessionOrder:state.sessionOrder,onReorderSessions:(...args)=>{window.events.reorder++;(window.events.sessionReorders??=[]).push(args)}};
+const togglePinnedProject=root=>state.setPinnedProjectRoots(prev=>{const next=new Set(prev);if(next.has(root))next.delete(root);else next.add(root);return next});
 return <I18nProvider><main style={{width:320,height:'100vh'}}><SidebarShell>
-<div className='conversation-toolbar-actions' id='git-toolbar'><GitToolsPopover cwd='C:/fixture' status={{isGitRepository:true,branch:'main',files:[],additions:0,deletions:0}} onOpenChanges={noop} onOpenCommit={noop} onSelectWorktree={noop}/></div>
-<div id='rooms' style={{display:'contents'}}><RoomSidebarSection sessions={[]} selectedSessionId={null} selectedRoomId={null} initialRoomId='room' onSelectRoom={(_r,restore)=>{if(restore)window.events.restored++}}/></div>
-<div id='projects' style={{display:'contents'}}><SidebarProjectArea {...common} loading={false} error={null} projectGroups={groups} selectedProject='C:/fixture' collapsedProjectKeys={state.collapsedProjectKeys} setCollapsedProjectKeys={state.setCollapsedProjectKeys} handleDefaultCwd={()=>{window.events.newProject++;return Promise.resolve()}} handleCustomPathClick={()=>window.events.newProject++} setSelectedCwd={noop} homeDir='' handleSelectSessionFromList={session=>setSelected(session.id)} handleNewSessionInProject={()=>window.events.newSession++} loadSessions={asyncNoop} handleSessionDeletedWithUndo={noop} patchSessionFlag={asyncNoop} duplicateSession={asyncNoop} markSessionUnread={noop} moveSession={asyncNoop} pinnedProjectRoots={empty} projectAliases={{}} mutedProjectRoots={empty} toggleProjectMuted={noop} togglePinnedProject={noop} renameProject={noop} removeProject={noop} onReorderProjects={(...args)=>{(window.events.projectReorders??=[]).push(args)}}/></div>
+{location.search.startsWith('?navigation')
+  ? <SidebarNavigation activityView={false} onToggleActivity={noop} projectGroups={groups} onRequestNewSession={()=>window.events.newChat++}/>
+  : <div className='conversation-toolbar-actions' id='git-toolbar'><GitToolsPopover cwd='C:/fixture' status={{isGitRepository:true,branch:'main',files:[],additions:0,deletions:0}} onOpenChanges={noop} onOpenCommit={noop} onSelectWorktree={noop}/></div>}
+<div id='rooms' style={{display:'contents'}}><RoomSidebarSection sessions={[]} selectedSessionId={null} selectedRoomId={null} onSelectSession={location.search.startsWith('?navigation')?noop:undefined} initialRoomId='room' onSelectRoom={(_r,restore)=>{if(restore)window.events.restored++}}/></div>
+<div id='projects' style={{display:'contents'}}><SidebarProjectArea {...common} loading={false} error={null} projectGroups={groups} selectedProject='C:/fixture' collapsedProjectKeys={state.collapsedProjectKeys} setCollapsedProjectKeys={state.setCollapsedProjectKeys} handleDefaultCwd={()=>{window.events.newProject++;return Promise.resolve()}} handleCustomPathClick={()=>window.events.newProject++} setSelectedCwd={noop} homeDir='' handleSelectSessionFromList={session=>setSelected(session.id)} handleNewSessionInProject={()=>window.events.newSession++} loadSessions={asyncNoop} handleSessionDeletedWithUndo={noop} patchSessionFlag={asyncNoop} duplicateSession={asyncNoop} markSessionUnread={noop} moveSession={asyncNoop} pinnedProjectRoots={state.pinnedProjectRoots} projectAliases={{}} mutedProjectRoots={empty} toggleProjectMuted={noop} togglePinnedProject={togglePinnedProject} renameProject={noop} removeProject={noop} onReorderProjects={(...args)=>{(window.events.projectReorders??=[]).push(args)}}/></div>
 <div id='chats' style={{display:'contents'}}><SidebarChatArea {...common} sessions={Array.from({length:chatCount},(_,i)=>({...make(i?'Personal chat '+i:'Personal chat',1),projectless:true}))} onNewChat={()=>window.events.newChat++} onSelectSession={session=>setSelected(session.id)} onRenamed={noop} onSessionDeleted={noop} onFlagChange={noop} onDuplicate={noop} onMarkUnread={noop} onMoveSession={asyncNoop}/></div>
 <footer id='account-fixture' style={{flex:'0 0 40px'}}/>
 </SidebarShell></main></I18nProvider>}
-function NavigationFixture(){
-  const pinned=location.search.includes('pinned');
-  return <I18nProvider><main style={{width:260,height:'100vh'}}><SidebarShell>
-    <SidebarNavigation activityView={false} onToggleActivity={noop} projectGroups={groups} projectAliases={{}}
-      pinnedProjectGroups={pinned?groups.slice(0,1):[]} onRequestNewSession={()=>window.events.newChat++}/>
-    <RoomSidebarSection sessions={[]} selectedSessionId={null} selectedRoomId={null} onSelectSession={noop} onSelectRoom={noop}/>
-  </SidebarShell></main></I18nProvider>
-}
-createRoot(document.getElementById('root')).render(location.search==='?activity'?<ActivityFixture/>:location.search.startsWith('?navigation')?<NavigationFixture/>:<App/>);`);
+createRoot(document.getElementById('root')).render(location.search==='?panels'?<main><PanelFixture side="left"/><PanelFixture side="right"/></main>:location.search==='?activity'?<ActivityFixture/>:<App/>);`);
     const compiler = webpack({ mode: "development", target: "web", devtool: false, entry: path.join(directory, "entry.tsx"), output: { path: directory, filename: "bundle.js" }, resolve: { extensions: [".tsx", ".ts", ".js"], modules: [path.join(repo, "node_modules")], alias: { "@": repo } }, module: { rules: [{ test: /\.tsx?$/, exclude: /node_modules/, use: path.join(directory, "loader.cjs") }, { test: /\.css$/, use: path.join(directory, "css.cjs") }] } });
     await new Promise((resolve, reject) => compiler.run((error, stats) => compiler.close(() => error || stats.hasErrors() ? reject(error || new Error(stats.toString({ all: false, errors: true }))) : resolve())));
     const css = (await readFile(path.join(repo, "app/globals.css"), "utf8")).replace(/^@import.*$/gm, "");
@@ -88,6 +95,26 @@ createRoot(document.getElementById('root')).render(location.search==='?activity'
         if (name.endsWith(".js")) return route.fulfill({ contentType: "text/javascript", body: await readFile(path.join(directory, name)) });
         return route.fulfill({ contentType: "text/html", body: `<!doctype html><meta charset="utf-8"><style>${css}body{margin:0}</style><div id="root"></div><script src="/bundle.js"></script>` });
       });
+      if (locale === "en") {
+        await page.goto("https://sidebar.test/?panels");
+        const left = page.getByRole("separator", { name: "left" });
+        await left.press("End");
+        const expectWidths = async (leftWidth, rightWidth) => {
+          await page.waitForFunction(([l, r]) => document.querySelector("#left").clientWidth === l
+            && document.querySelector("#right").clientWidth === r, [leftWidth, rightWidth]);
+          assert.equal(await left.getAttribute("aria-valuenow"), String(leftWidth));
+          assert.equal(await page.evaluate(() => localStorage.getItem("panel-left")), "300");
+        };
+        await expectWidths(300, 300);
+        await page.locator("main").evaluate(node => { node.style.display = "none"; });
+        await page.setViewportSize({ width: 820, height: 1000 });
+        await page.clock.runFor(400);
+        await page.locator("main").evaluate(node => { node.style.display = ""; });
+        await expectWidths(220, 220);
+        await page.setViewportSize({ width: 1200, height: 1000 });
+        await expectWidths(300, 400);
+        await page.setViewportSize({ width: 900, height: 1000 });
+      }
       await checkNavigationAlignment(page, locale);
       await page.goto("https://sidebar.test/?checkouts");
       const linked = page.locator('button[title="C:/wt-test"]');
@@ -394,6 +421,13 @@ createRoot(document.getElementById('root')).render(location.search==='?activity'
         await more(5).click();
         await page.setViewportSize({ width: 900, height: 560 });
         const projectScroll = page.locator('.sidebar-project-scroll');
+        await page.evaluate(() => window.setChatCount(2));
+        await chats.getByRole("treeitem").nth(2).waitFor({ state: "detached" });
+        assert.equal(await chats.getByRole("treeitem").count(), 2);
+        assert.ok(await chatList.evaluate(element => element.scrollHeight <= element.clientHeight + 1),
+          "two personal chats fit without an inner scrollbar even with many projects");
+        await page.evaluate(() => window.setChatCount(40));
+        await chats.getByRole("treeitem").nth(4).waitFor();
         await chatToggle.click();
         await projectScroll.evaluate(node => node.scrollTop = 0);
         await chatToggle.click();
@@ -440,7 +474,26 @@ async function checkNavigationAlignment(page, locale) {
       text: label.left, labelBottom: label.bottom - box.top };
   });
   for (const pinned of [false, true]) {
-    await page.goto("https://sidebar.test/?navigation" + (pinned ? "&pinned" : ""));
+    await page.goto("https://sidebar.test/?navigation");
+    const projectRows = page.locator(".sidebar-project-scroll [data-project-drag-root]");
+    const target = page.locator('[data-project-drag-root="C:/small"]');
+    const title = target.locator('button[title="C:/small"]');
+    await title.waitFor();
+    const original = await projectRows.evaluateAll(rows => rows.map(row => row.dataset.projectDragRoot));
+    assert.notEqual(original[0], "C:/small");
+    if (pinned) {
+      await title.hover();
+      await target.getByRole("button", { name: locale === "en" ? "Project menu for small" : "small 的项目菜单" }).click();
+      await page.getByRole("menuitem", { name: locale === "en" ? "Pin" : "置顶", exact: true }).click();
+      assert.equal(await projectRows.first().getAttribute("data-project-drag-root"), "C:/small");
+      assert.equal(await page.locator('button[title="C:/small"]').count(), 1, "pinning keeps one interactive project below rooms");
+      assert.ok(await page.locator("#rooms").evaluate(rooms => Boolean(rooms.compareDocumentPosition(document.querySelector('[data-project-drag-root="C:/small"]')) & Node.DOCUMENT_POSITION_FOLLOWING)));
+      await title.click();
+      await target.getByRole("treeitem").first().waitFor();
+      assert.equal(await title.getAttribute("aria-expanded"), "true");
+      await title.click();
+      assert.equal(await title.getAttribute("aria-expanded"), "false");
+    }
     const chat = page.getByRole("button", { name: locale === "en" ? "New chat" : "新对话", exact: true });
     const agents = page.getByRole("button", { name: locale === "en" ? "Agents" : "智能体", exact: true });
     for (const width of [208, 320]) {
@@ -448,6 +501,10 @@ async function checkNavigationAlignment(page, locale) {
       const [a, b] = await Promise.all([measure(chat), measure(agents)]);
       assert.ok(a.left > 0 && a.right < width && a.icon < a.text && a.text < a.right);
       assert.deepEqual(b, a, `sidebar action alignment (${locale}, ${width}px, pinned=${pinned})`);
+    }
+    if (pinned) {
+      await target.getByRole("button", { name: locale === "en" ? "Unpin project" : "取消置顶", exact: true }).click();
+      assert.deepEqual(await projectRows.evaluateAll(rows => rows.map(row => row.dataset.projectDragRoot)), original);
     }
     await chat.press("Enter");
     assert.equal(await page.evaluate(() => window.events.newChat), 1);

@@ -10,6 +10,8 @@ import {
 import type { FileIndexEntry } from "@/lib/file-fuzzy";
 import { readInWorker } from "@/lib/read-worker";
 import { directoryForReaddir } from "@/lib/read-runtime/directory-path.mjs";
+import { otherSearchRoots, replyHistoryPaths } from "@/lib/file-preview/reply-file-search";
+import { fileReferenceKey } from "@/lib/file-links";
 
 // Same skip lists as /api/files — only used for the non-git readdir fallback.
 // Git-tracked repos rely on .gitignore instead (matches the TUI's fd behavior).
@@ -23,7 +25,8 @@ const IGNORED_SUFFIXES = [".pyc"];
 
 const WALK_HARD_CAP = 50_000;
 const WALK_DIRECTORY_CAP = 50_000;
-const MAX_WALK_DEPTH = 8;
+const MAX_WALK_DEPTH = 64;
+const MAX_EXTRA_ROOTS = 32;
 const MAX_QUERY_LENGTH = 500;
 const CACHE_TTL_MS = 10_000;
 const CACHE_STALE_MS = 60_000;
@@ -74,19 +77,28 @@ function refreshIndex(cwd: string, identity: string): Promise<CacheEntry> {
   return refresh;
 }
 
-async function listWithWalk(cwd: string): Promise<FileListing> {
+async function listWithWalk(cwd: string, otherRoots: string[]): Promise<FileListing> {
   const files: string[] = [];
-  let hardTruncated = false;
+  let hardTruncated = otherRoots.length > MAX_EXTRA_ROOTS;
   // BFS so shallow files win when the cap truncates the listing.
   const queue: Array<{ abs: string; rel: string; depth: number }> = [{ abs: cwd, rel: "", depth: 0 }];
+  // Extra roots are server-selected. Absolute results are returned separately
+  // from the ordinary workspace-relative index and only for a reply lookup.
+  for (const root of otherRoots.slice(0, MAX_EXTRA_ROOTS)) {
+    queue.push({ abs: root, rel: root.replaceAll("\\", "/"), depth: 0 });
+  }
+  const visited = new Set<string>();
   for (let cursor = 0; cursor < queue.length; cursor++) {
     const { abs, rel, depth } = queue[cursor];
+    const key = fileReferenceKey(abs);
+    if (visited.has(key)) continue;
+    visited.add(key);
     let dirents: fs.Dirent[];
     try {
       dirents = await fs.promises.readdir(directoryForReaddir(abs), { withFileTypes: true });
     } catch (error) {
       // An unreadable workspace is a failed search, not proof that the file is missing.
-      if (depth === 0) throw error;
+      if (depth === 0 && !rel) throw error;
       continue;
     }
     for (const d of dirents) {
@@ -111,11 +123,12 @@ async function listWithWalk(cwd: string): Promise<FileListing> {
 // walk, never a completed result that might predate a newly generated file.
 const pendingWalks = new Map<string, Promise<FileListing>>();
 
-function listForRecovery(cwd: string): Promise<FileListing> {
-  const pending = pendingWalks.get(cwd);
+function listForRecovery(cwd: string, otherRoots: string[]): Promise<FileListing> {
+  const key = JSON.stringify([cwd, otherRoots]);
+  const pending = pendingWalks.get(key);
   if (pending) return pending;
-  const walk = listWithWalk(cwd).finally(() => pendingWalks.delete(cwd));
-  pendingWalks.set(cwd, walk);
+  const walk = listWithWalk(cwd, otherRoots).finally(() => pendingWalks.delete(key));
+  pendingWalks.set(key, walk);
   return walk;
 }
 
@@ -134,7 +147,7 @@ export async function GET(req: NextRequest) {
     }
     const query = req.nextUrl.searchParams.get("q")?.slice(0, MAX_QUERY_LENGTH) ?? "";
     const exactName = req.nextUrl.searchParams.get("name");
-    if (exactName !== null && (!exactName || exactName.length > MAX_QUERY_LENGTH || /[\\/\x00-\x1f]/.test(exactName))) {
+    if (exactName !== null && (!exactName || exactName.length > MAX_QUERY_LENGTH || /[\\/:\x00-\x1f]/.test(exactName) || exactName === "." || exactName === "..")) {
       return NextResponse.json({ error: "name must be a file name" }, { status: 400 });
     }
 
@@ -159,16 +172,29 @@ export async function GET(req: NextRequest) {
     if (exactName) {
       // Generated documents may be gitignored, or the cwd itself may be under
       // an ignored directory. Filename recovery searches the actual workspace.
-      const listing = await listForRecovery(cwd);
+      const reply = req.nextUrl.searchParams.get("scope") === "reply";
+      const [listing, history] = await Promise.all([
+        listForRecovery(cwd, reply ? otherSearchRoots(cwd, allowedRoots) : []),
+        reply ? replyHistoryPaths(req.nextUrl.searchParams.get("sessionId"), req.nextUrl.searchParams.get("entryId"), exactName, allowedRoots) : [],
+      ]);
       const compare = (value: string) => process.platform === "win32" ? value.toLowerCase() : value;
-      const matches = listing.files.filter(file => {
-        if (compare(path.posix.basename(file)) !== compare(exactName)) return false;
+      const references = new Map(history.map(file => [fileReferenceKey(file), file]));
+      const matches: { path: string; isDir: false }[] = [];
+      const workspace = new Set([cwd]);
+      for (const file of listing.files) {
+        if (matches.length + references.size > 100) break;
+        if (compare(path.posix.basename(file)) !== compare(exactName)) continue;
         const target = path.resolve(cwd, file);
-        try { return isExistingFilePathAllowed(target, new Set([cwd])) && fs.statSync(target).isFile(); }
-        catch { return false; }
-      });
-      return NextResponse.json({ matches: matches.slice(0, 100).map(file => ({ path: file, isDir: false })),
-        truncated: listing.hardTruncated || matches.length > 100 });
+        const outside = reply && path.isAbsolute(file);
+        try {
+          if (!isExistingFilePathAllowed(target, outside ? allowedRoots : workspace) || !fs.statSync(target).isFile()) continue;
+        } catch { continue; }
+        if (outside) references.set(fileReferenceKey(file), file);
+        else if (!references.has(fileReferenceKey(target))) matches.push({ path: file, isDir: false });
+      }
+      return NextResponse.json({ matches: matches.slice(0, 100),
+        ...(reply ? { references: [...references.values()].slice(0, Math.max(0, 100 - matches.length)) } : {}),
+        truncated: listing.hardTruncated || matches.length + references.size > 100 });
     }
 
     const identity = [stat.dev, stat.ino, stat.birthtimeMs, stat.mtimeMs, stat.ctimeMs].join(":");

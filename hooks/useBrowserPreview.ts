@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { BrowserPreviewState, PreviewSize } from "@/lib/browser/preview-contract";
 import { refreshBrowserPreview, subscribeBrowserPreview } from "@/lib/browser/preview-signals";
 import { useLaboratorySettings } from "./useLaboratorySettings";
@@ -27,10 +27,13 @@ async function readFrame(url: string, state: BrowserPreviewState, size: PreviewS
   const objectUrl = URL.createObjectURL(await response.blob());
   try {
     const img = new Image();
+    img.alt = "";
+    img.draggable = false;
+    img.dataset.browserPreviewFrame = "";
     img.src = objectUrl;
     await img.decode();
     signal.throwIfAborted();
-    return objectUrl;
+    return img;
   } catch (error) {
     URL.revokeObjectURL(objectUrl);
     throw error;
@@ -43,7 +46,7 @@ export function useBrowserPreview({ sessionId, visible, busy, size, toolCallId, 
   const url = sessionId && visible && busy ? "/api/agent/" + encodeURIComponent(sessionId) + "/browser-preview" : "";
   const key = JSON.stringify([url, toolCallId, currentOnly]);
   const [binding, setBinding] = useState<Activity | null>(null);
-  const [frame, setFrame] = useState<{ id: string; url: string } | null>(null);
+  const [frame, setFrame] = useState<{ id: string; image: HTMLImageElement; size: PreviewSize } | null>(null);
   const [error, setError] = useState<Issue>(null);
   const [pending, setPending] = useState(false);
   const changing = useRef(false);
@@ -51,7 +54,11 @@ export function useBrowserPreview({ sessionId, visible, busy, size, toolCallId, 
   // If the switch changes during a handoff, keep Return available. An open
   // native panel can also recover an existing handoff after a refresh.
   const observe = enabled || pending || activity?.phase === "human" || (ready && !toolCallId);
-  const frameUrl = enabled && !pending && size && activity?.canPreview && frame?.id === identity(activity) ? frame.url : null;
+  const frameImage = enabled && !pending && size && activity?.canPreview && frame?.id === identity(activity) ? frame.image : null;
+  // Zoom changes the resolution of the next capture, not the lifetime of the
+  // authorized frame. Going offscreen or folding still releases it immediately.
+  const wantsFrame = size !== null;
+  const requestedSize = useEffectEvent(() => size);
 
   useEffect(() => {
     if (!sessionId || !url || !observe) return;
@@ -59,14 +66,15 @@ export function useBrowserPreview({ sessionId, visible, busy, size, toolCallId, 
     let timer: ReturnType<typeof setTimeout>;
     let expiry: ReturnType<typeof setTimeout>;
     let held: typeof frame = null;
+    let lastCapture = -Infinity;
     const clear = () => {
       clearTimeout(expiry);
-      if (held) URL.revokeObjectURL(held.url);
+      if (held) URL.revokeObjectURL(held.image.src);
       held = null;
       setFrame(null);
     };
     async function read(signal: AbortSignal) {
-      let delay = enabled && size ? 500 : 1800;
+      let delay = enabled && wantsFrame ? 500 : 1800;
       let fetchingFrame = false;
       const started = performance.now();
       try {
@@ -88,20 +96,26 @@ export function useBrowserPreview({ sessionId, visible, busy, size, toolCallId, 
         const id = identity(state);
         if (held?.id !== id || !state.canPreview) clear();
         if (state.phase === "idle" || state.phase === "human" || state.phase === "private") delay = 1200;
-        if (!enabled || !size || !state.canPreview || !state.pageToken || changing.current || (held && state.phase === "idle")) return;
-        fetchingFrame = true;
+        const size = requestedSize();
+        if (!enabled || !size || !state.canPreview || !state.pageToken || changing.current || (held?.size === size && state.phase === "idle")) return;
         delay = size === "expanded" ? 250 : 500;
+        // The faster expanded poll may still be scheduled when zooming out.
+        // Respect the thumbnail cadence instead of issuing a throttled capture.
+        const wait = delay - (performance.now() - lastCapture);
+        if (held && wait > 0) { delay = Math.ceil(wait); return; }
+        fetchingFrame = true;
         const next = await readFrame(url, state, size, timeout);
+        lastCapture = performance.now();
         const remaining = (state.frameRemainingMs ?? 10_000) - (performance.now() - started);
         if (!next || signal.aborted || changing.current || remaining <= 0) {
-          if (next) URL.revokeObjectURL(next);
+          if (next) URL.revokeObjectURL(next.src);
           if (!signal.aborted) clear();
           return;
         }
-        if (held) URL.revokeObjectURL(held.url);
+        if (held) URL.revokeObjectURL(held.image.src);
         clearTimeout(expiry);
         expiry = setTimeout(clear, remaining);
-        held = { id, url: next };
+        held = { id, image: next, size };
         setFrame(held);
         setError(value => value === "frame" || value === "unavailable" ? null : value);
       } catch {
@@ -133,7 +147,7 @@ export function useBrowserPreview({ sessionId, visible, busy, size, toolCallId, 
       unsubscribe();
       document.removeEventListener("visibilitychange", wake);
     };
-  }, [key, url, sessionId, toolCallId, currentOnly, enabled, size, observe]);
+  }, [key, url, sessionId, toolCallId, currentOnly, enabled, wantsFrame, observe]);
 
   function reopen() { window.dispatchEvent(new CustomEvent("piora:open-agent-browser", { detail: { sessionId } })); }
   async function control(action: "take" | "return") {
@@ -155,6 +169,6 @@ export function useBrowserPreview({ sessionId, visible, busy, size, toolCallId, 
       refreshBrowserPreview(sessionId);
     }
   }
-  return { activity, frameUrl, enabled, error, pending, reopen, retry: () => { setError(null); refreshBrowserPreview(sessionId); },
+  return { activity, frameImage, enabled, error, pending, reopen, retry: () => { setError(null); refreshBrowserPreview(sessionId); },
     takeOver: () => void control("take"), returnControl: () => void control("return") };
 }

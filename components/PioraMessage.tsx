@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
+import { readInitialLocale } from "@/lib/i18n/locale";
 import type { PioraMessage } from "@/desktop/src/harmony-window-types";
 import styles from "./ConfirmDialog.module.css";
 import { useTheme } from "@/hooks/useTheme";
@@ -27,7 +28,7 @@ export function PioraMessageContent({ message, finish, standalone = false }: { m
   </div>;
   return <div ref={ref} data-dark={isDark} className={`${styles.dialog} ${standalone ? styles.standalone : ""} ${notice ? styles.notice : ""}`} role={notice ? "status" : "dialog"} aria-modal={notice ? undefined : true} aria-labelledby="piora-message-title" aria-describedby="piora-message-body">
     <div className={styles.body}><h2 id="piora-message-title">{message.title}</h2>
-      {message.preview ? <img className={styles.preview} src={message.preview} alt="截图预览" /> : null /* eslint-disable-line @next/next/no-img-element */}
+      {message.preview ? <img className={styles.preview} src={message.preview} alt={readInitialLocale() === "en" ? "Screenshot preview" : "截图预览"} /> : null /* eslint-disable-line @next/next/no-img-element */}
       <p id="piora-message-body">{message.message}</p></div>
     <div className={styles.actions}>{message.actions.map(action => <button key={action.id} type="button" className={action.primary ? styles.primary : undefined} onClick={() => finish(action.id)}>{action.label}</button>)}</div>
   </div>;

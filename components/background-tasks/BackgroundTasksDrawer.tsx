@@ -12,7 +12,7 @@ import {
   useSessionBackgroundTasks,
   type BackgroundTasksScope,
 } from "@/hooks/useBackgroundTasks";
-import type { BackgroundTaskStatus, BackgroundTaskSummary } from "@/lib/background-tasks/types";
+import type { BackgroundTaskStatus, BackgroundTaskSummary, TaskLogTarget } from "@/lib/background-tasks/types";
 import { AliIcon } from "../AliIcon";
 import { CommandLogViewer } from "../CommandLogViewer";
 import { formatByteSize, formatTaskDuration, getTaskDisplayLabel } from "./format";
@@ -50,11 +50,13 @@ export function BackgroundTasksDrawer({ sessionId, open, initialTaskKey, onClose
   const [scope, setScope] = useState<BackgroundTasksScope>("session");
   const [selectedKey, setSelectedKey] = useState<string | null>(initialTaskKey ?? null);
   const [fullMode, setFullMode] = useState(false);
+  const [logSelection, setLogSelection] = useState<{ key: string; stream: TaskLogTarget["stream"] } | null>(null);
   const [wrap, setWrap] = useState(true);
   const [following, setFollowing] = useState(true);
   const [endRequest, setEndRequest] = useState(0);
   const [copied, setCopied] = useState(false);
   const [stoppingId, setStoppingId] = useState<string | null>(null);
+  const [failedStop, setFailedStop] = useState<string | null>(null);
   const [dismissingId, setDismissingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -88,10 +90,13 @@ export function BackgroundTasksDrawer({ sessionId, open, initialTaskKey, onClose
   }, [selectedKey, tasks]);
 
   const selectedId = selectedTask ? `${selectedTask.sessionId}:${selectedTask.id}` : null;
-  const output = useBackgroundTaskOutput(selectedTask, open, fullMode);
+  const redirect = logSelection?.key === selectedId ? logSelection.stream : undefined;
+  const output = useBackgroundTaskOutput(selectedTask, open, fullMode, redirect);
+  const canViewLog = redirect ? !output.error : selectedTask?.canViewFullLog;
 
   useEffect(() => {
     setCopied(false);
+    setLogSelection(null);
     setActionError(null);
   }, [selectedId]);
 
@@ -119,13 +124,15 @@ export function BackgroundTasksDrawer({ sessionId, open, initialTaskKey, onClose
     }
   };
 
-  const handleStop = async (task: BackgroundTaskSummary) => {
+  const handleStop = async (task: BackgroundTaskSummary, force = false) => {
     setStoppingId(task.id);
     setActionError(null);
     try {
-      await stopBackgroundTask(task.sessionId, task.id);
+      await stopBackgroundTask(task.sessionId, task.id, force);
+      setFailedStop(null);
       refresh();
     } catch (err) {
+      setFailedStop(`${task.sessionId}:${task.id}`);
       setActionError(t("backgroundTask.action.stopFailed", {
         error: err instanceof Error ? err.message : String(err),
       }));
@@ -151,7 +158,7 @@ export function BackgroundTasksDrawer({ sessionId, open, initialTaskKey, onClose
 
   const handleDownload = async (task: BackgroundTaskSummary) => {
     try {
-      await downloadBackgroundTaskLog(task.sessionId, task.id);
+      await downloadBackgroundTaskLog(task.sessionId, task.id, redirect);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : String(err));
     }
@@ -160,15 +167,18 @@ export function BackgroundTasksDrawer({ sessionId, open, initialTaskKey, onClose
   const renderExitCode = (task: BackgroundTaskSummary) => {
     if (task.status === "running") return t("backgroundTask.meta.runningNow");
     if (task.exitCodeKnown && task.exitCode !== null && task.exitCode !== undefined) {
+      if (task.status === "failed" && task.exitCode < 0 && !task.exitSignal) {
+        return t("backgroundTask.meta.abnormal", { code: task.exitCode });
+      }
       return task.exitSignal ? `${task.exitCode} (${task.exitSignal})` : String(task.exitCode);
     }
-    return t("backgroundTask.meta.exitCodeUnknown");
+    return task.exitSignal || t("backgroundTask.meta.exitCodeUnknown");
   };
 
-  const displayOutput = output.content
-    || (selectedTask?.status === "running"
-      ? (selectedTask.tailPreview || t("backgroundTask.output.empty"))
-      : (selectedTask?.tailPreview || t("backgroundTask.output.emptyFinished")));
+  const emptyOutput = selectedTask?.status === "running" ? t("backgroundTask.output.empty") : t("backgroundTask.output.emptyFinished");
+  const displayOutput = redirect
+    ? (output.error ? t("backgroundTask.output.redirect.unavailable") : output.content || emptyOutput)
+    : output.content || selectedTask?.tailPreview || (selectedTask?.redirects?.length ? t("backgroundTask.output.redirect.empty") : emptyOutput);
 
   return createPortal(
     <div
@@ -280,6 +290,12 @@ export function BackgroundTasksDrawer({ sessionId, open, initialTaskKey, onClose
                           : t("backgroundTask.action.stop")}
                       </button>
                     )}
+                    {selectedTask.canStop && failedStop === selectedId && (
+                      <button type="button" className={styles.dangerBtn} data-testid="bg-task-force-stop"
+                        disabled={stoppingId === selectedTask.id} onClick={() => void handleStop(selectedTask, true)}>
+                        {t("backgroundTask.action.forceStop")}
+                      </button>
+                    )}
                     {selectedTask.status !== "running" && (
                       <button
                         type="button"
@@ -352,13 +368,13 @@ export function BackgroundTasksDrawer({ sessionId, open, initialTaskKey, onClose
                     )}
                   </span>
                   <div className={styles.outputControls}>
-                    {selectedTask.logMode !== "unavailable" && (
+                    {(redirect || selectedTask.logMode !== "unavailable") && (
                       <>
                         <button
                           type="button"
                           className={styles.actionBtn}
                           data-testid="bg-task-full-log"
-                          disabled={!selectedTask.canViewFullLog || (fullMode && !output.tooLarge)}
+                          disabled={!canViewLog || (fullMode && !output.tooLarge)}
                           onClick={() => setFullMode(true)}
                         >
                           {output.loading && fullMode
@@ -367,7 +383,7 @@ export function BackgroundTasksDrawer({ sessionId, open, initialTaskKey, onClose
                               ? t("backgroundTask.action.viewingFullLog")
                               : t("backgroundTask.action.viewFullLog")}
                         </button>
-                        {selectedTask.canViewFullLog && (
+                        {canViewLog && (
                           <button
                             type="button"
                             className={styles.actionBtn}
@@ -391,7 +407,23 @@ export function BackgroundTasksDrawer({ sessionId, open, initialTaskKey, onClose
                   </div>
                 </header>
 
-                {selectedTask.logMode === "unavailable" ? (
+                {selectedTask.redirects?.map(target => (
+                  <div className={styles.redirectBanner} key={target.stream} data-testid="bg-task-redirect">
+                    <span>{t(target.partial ? "backgroundTask.output.redirect.partial" : `backgroundTask.output.redirect.${target.stream}`, { path: target.path })}</span>
+                    <button
+                      type="button" className={styles.actionBtn}
+                      aria-pressed={redirect === target.stream}
+                      onClick={() => {
+                        setFullMode(false);
+                        setFollowing(true);
+                        setLogSelection(redirect === target.stream || !selectedId ? null : { key: selectedId, stream: target.stream });
+                      }}
+                    >
+                      {t(redirect === target.stream ? "backgroundTask.output.redirect.back" : "backgroundTask.output.redirect.open")}
+                    </button>
+                  </div>
+                ))}
+                {!redirect && selectedTask.logMode === "unavailable" ? (
                   <div className={styles.unavailableNote} data-testid="bg-task-log-unavailable">
                     {t("backgroundTask.output.unavailable")}
                   </div>

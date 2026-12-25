@@ -445,7 +445,7 @@ function LiveSideChatSessionView({
         {sessionBusy ? (
           <div style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 4px", fontSize: "var(--text-xs)", color: "var(--text-muted)" }} role="status">
             <span className={styles.statusDot} data-status="running" aria-hidden="true" />
-            <span>{browserWaiting ? t("chat.browserWaiting") : agentPhase?.kind === "stopping" ? t("chat.stopping") : t("sideChat.runningIndicator")}</span>
+            <span>{browserWaiting ? t("chat.browserWaiting") : agentPhase?.kind === "stopping" ? t("taskHeader.stopping") : t("sideChat.runningIndicator")}</span>
           </div>
         ) : null}
 
@@ -507,6 +507,7 @@ function LiveSideChatSessionView({
           commandCatalog={commandCatalog}
           slashCommandsError={slashCommandsError}
           onAbort={handleAbort}
+          isStopping={agentPhase?.kind === "stopping"}
           onSteer={agentRunning ? handleSteer : undefined}
           onFollowUp={agentRunning ? handleFollowUp : undefined}
           onPromptWithStreamingBehavior={agentRunning ? handlePromptWithStreamingBehavior : undefined}

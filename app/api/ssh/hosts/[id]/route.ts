@@ -23,7 +23,7 @@ export async function DELETE(request: Request, context: Context) {
   try {
     getSSHHost(id);
     const active = listSSHSessions().filter(session => session.hostId === id);
-    if (active.some(session => session.busy)) return NextResponse.json({ error: "Wait for active SSH commands to finish before deleting the host", code: "busy" }, { status: 409 });
+    if (active.some(session => session.busy || session.transfers)) return NextResponse.json({ error: "Wait for SSH commands and transfers to finish before deleting the host", code: "busy" }, { status: 409 });
     for (const session of active) closeSSHSession(session.id);
     await deleteSSHHost(id);
     return NextResponse.json({ ok: true });

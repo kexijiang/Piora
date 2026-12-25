@@ -8,11 +8,12 @@ export interface LaboratorySettings {
   intelligentUiEnabled: boolean;
   turnFlowEnabled: boolean;
   browserPreviewEnabled: boolean;
+  sshWorkbenchEnabled: boolean;
   designToHarmonyEnabled: boolean;
 }
 const defaults: LaboratorySettings = {
   planGoalEnabled: true, intelligentUiEnabled: false, turnFlowEnabled: true,
-  browserPreviewEnabled: false, designToHarmonyEnabled: false,
+  browserPreviewEnabled: true, sshWorkbenchEnabled: false, designToHarmonyEnabled: false,
 };
 export function getLaboratorySettingsPath(): string { return join(getAgentDir(), "piora", "laboratory.json"); }
 
@@ -28,6 +29,7 @@ export function parseLaboratorySettings(value: unknown, previous = defaults): La
     intelligentUiEnabled: settings.intelligentUiEnabled ?? previous.intelligentUiEnabled,
     turnFlowEnabled: settings.turnFlowEnabled ?? previous.turnFlowEnabled,
     browserPreviewEnabled: settings.browserPreviewEnabled ?? previous.browserPreviewEnabled,
+    sshWorkbenchEnabled: settings.sshWorkbenchEnabled ?? previous.sshWorkbenchEnabled,
     designToHarmonyEnabled: settings.designToHarmonyEnabled ?? previous.designToHarmonyEnabled,
   };
 }

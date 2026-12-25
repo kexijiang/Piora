@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/hooks/useI18n";
+
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import styles from "./CompanionTransferStation.module.css";
 
@@ -43,11 +45,12 @@ export const TransferWorkspaceFrame = forwardRef<TransferWorkspaceFrameHandle, {
     if (active.target.hasPointerCapture(active.pointer)) active.target.releasePointerCapture(active.pointer);
     persist();
   };
-  const labels: Record<Edge, string> = { left: "从左侧调整中转站宽度", right: "从右侧调整中转站宽度", bottom: "调整中转站高度", corner: "调整中转站宽度和高度" };
+  const { t } = useI18n();
+  const labels: Record<Edge, string> = { left: t("transferFrame.left"), right: t("transferFrame.right"), bottom: t("transferFrame.bottom"), corner: t("transferFrame.corner") };
   return <div ref={frame} className={styles.workspaceFrame} data-expanded={expanded} data-auto-height={expanded || size.height === null} style={{ width: expanded || size.width === null ? "100%" : `${size.width}px`, height: expanded || size.height === null ? undefined : `${size.height}px` }}>
     {children}
     {(["left", "right", "bottom", "corner"] as const).map((edge) => <div key={edge} className={styles.workspaceGrip} data-edge={edge} role={edge === "corner" ? "button" : "separator"} tabIndex={0}
-      aria-label={labels[edge]} title={`${labels[edge]} · 拖动或方向键调整 · 双击恢复`}
+      aria-label={labels[edge]} title={t("transferFrame.resize", { label: labels[edge] })}
       aria-orientation={edge === "corner" ? undefined : edge === "bottom" ? "horizontal" : "vertical"}
       onPointerDown={(event) => start(event, edge)} onPointerMove={(event) => {
         const active = drag.current;

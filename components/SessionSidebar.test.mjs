@@ -137,7 +137,10 @@ test("keeps empty projects and lets stale renamed paths be removed from the list
 test("keeps actionable project controls in a compact menu", () => {
   assert.match(source, /styles\.brandRow/);
   assert.match(source, /styles\.primaryNav/);
-  assert.match(source, /pinnedProjectGroups\.map/);
+  assert.doesNotMatch(splitSources[1], /pinnedProjectGroups|pinnedRow/);
+  assert.match(splitSources[2], /return \[\.\.\.pinned, \.\.\.regular\]/);
+  assert.match(splitSources[2], /orderedProjects\.map\(\(group\) => \(\s*<ProjectSessionGroup/);
+  assert.match(splitSources[0], /isPinned && \([\s\S]*?styles\.pinnedUnpin[\s\S]*?onClick=\{onTogglePinned\}/);
   assert.match(source, /function ProjectContextMenu/);
   const menu = splitSources[0].slice(splitSources[0].indexOf("function ProjectContextMenu"));
   assert.doesNotMatch(menu, /\/api\/project-info|sidebar\.projectTaskSummary|metadata\?\./);

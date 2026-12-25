@@ -17,19 +17,22 @@ export function RunChangesSummary({ snapshot, expanded, onToggle }: {
     try { return window.sessionStorage.getItem(dismissalKey) === snapshot.runId; }
     catch { return false; }
   });
-  if (dismissed || !snapshot.files.length) return null;
+  if (dismissed || (!snapshot.files.length && !snapshot.uncheckedCount)) return null;
   const totals = snapshot.files.reduce((total, file) => ({
     additions: total.additions + (file.additions ?? 0),
     deletions: total.deletions + (file.deletions ?? 0),
   }), { additions: 0, deletions: 0 });
   const unavailable = snapshot.files.filter((file) => file.unavailableReason).length;
   const pending = snapshot.files.filter((file) => file.diffOnDemand && !file.unavailableReason).length;
-  const labels = [t(snapshot.files.length === 1 ? "files.runChangedFile" : "files.runChangedFiles", { count: snapshot.files.length })];
+  const labels = snapshot.files.length
+    ? [t(snapshot.files.length === 1 ? "files.runChangedFile" : "files.runChangedFiles", { count: snapshot.files.length })]
+    : [t("files.thisRun")];
   if (pending || unavailable) {
     labels.push(t("files.runDiffCountViewable", { count: snapshot.files.length - pending - unavailable }));
     if (pending) labels.push(t("files.runDiffCountPending", { count: pending }));
     if (unavailable) labels.push(t("files.runDiffCountUnavailable", { count: unavailable }));
   }
+  if (snapshot.uncheckedCount) labels.push(t("files.runUnchecked", { count: snapshot.uncheckedCount }));
   const label = labels.join(" · ");
   const actionLabel = t(expanded ? "files.closeRunChanges" : "files.openRunChanges");
 

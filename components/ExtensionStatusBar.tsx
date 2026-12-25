@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/hooks/useI18n";
+
 import { parseAnsiLine, stripAnsi } from "@/lib/ansi";
 import type { ExtensionStatusItem } from "@/lib/types";
 import { AliIcon } from "./AliIcon";
@@ -21,6 +23,7 @@ export function formatExtensionStatusLine(statuses: ExtensionStatusItem[]): stri
 }
 
 export function ExtensionStatusBar({ statuses }: { statuses: ExtensionStatusItem[] }) {
+  const { t } = useI18n();
   if (!Array.isArray(statuses) || statuses.length === 0) return null;
 
   const statusLine = formatExtensionStatusLine(statuses);
@@ -36,7 +39,7 @@ export function ExtensionStatusBar({ statuses }: { statuses: ExtensionStatusItem
       <AliIcon name="api" size={15} aria-hidden="true" />
       <span className="extension-status-dot" aria-hidden="true" />
       <span className="extension-status-tooltip" role="tooltip">
-        <strong>工具状态</strong>
+        <strong>{t("chat.extensionStatus")}</strong>
         <span className="extension-status-line">
           {parseAnsiLine(statusLine).map((segment, index) => (
             <span key={index} style={segment.style}>{segment.text}</span>

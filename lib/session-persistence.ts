@@ -3,9 +3,20 @@ import { dirname } from "node:path";
 
 type LazySessionManager = {
   getSessionFile(): string | undefined;
+  isPersisted?(): boolean;
   getHeader(): unknown;
   getEntries(): unknown[];
 };
+
+/** Fence late SDK appends and rewrites before opening a replacement session.
+ * Like flushed below, persist is runtime state in the pinned Pi SDK. Fail
+ * closed if a future SDK no longer exposes the verified switch. */
+export function detachSessionPersistence(manager: Pick<LazySessionManager, "getSessionFile" | "isPersisted">): boolean {
+  if (!manager.getSessionFile() || manager.isPersisted?.() === false) return true;
+  if (!manager.isPersisted || !("persist" in manager) || manager.persist !== true) return false;
+  manager.persist = false;
+  return !manager.isPersisted();
+}
 
 /**
  * Persist a newly-created SDK session before its first assistant message.
@@ -15,6 +26,7 @@ type LazySessionManager = {
  * idle and only its binding id remains in the room store.
  */
 export function persistLazySessionManager(manager: LazySessionManager): string | undefined {
+  if (manager.isPersisted?.() === false) return undefined;
   const sessionFile = manager.getSessionFile();
   if (!sessionFile || existsSync(sessionFile)) return sessionFile;
 

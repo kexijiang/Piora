@@ -241,7 +241,7 @@ export function RoomMessageNavigator({ messages, scrollContainer, messageRefs }:
       className={styles.node}
       data-minimap-node-active={activeIndex === node.index ? "true" : undefined}
       aria-current={activeIndex === node.index ? "true" : undefined}
-      aria-label={`跳转到第 ${node.index + 1} 条消息：${node.preview}`}
+      aria-label={t("roomUx.jumpMessage", { number: node.index + 1, preview: node.preview })}
       title={node.preview}
       onClick={() => scrollToNode(node)}
       style={{ top: `${node.topRatio * 100}%`, height: Math.max(14, positioned.gap) }}
@@ -249,8 +249,8 @@ export function RoomMessageNavigator({ messages, scrollContainer, messageRefs }:
     {previewOpen || previewPinned ? <><div data-minimap-preview-bridge="" className={styles.previewBridge} style={{ top: minimapPreviewTop(previewAnchor, previewHeight, height), height: previewHeight }} onMouseEnter={showPreview} /><div ref={previewBoxRef} className={styles.preview} style={{ top: minimapPreviewTop(previewAnchor, previewHeight, height) }} onMouseEnter={showPreview} onMouseLeave={scheduleHide} data-minimap-preview-box="" data-pinned={previewPinned ? "true" : undefined}>
       <div className={styles.previewHeader}>
         <div className={styles.previewHeading}>
-          <span className={styles.previewTitle}>群聊记录</span>
-          <span className={styles.previewCount}>{nodes.length} 条消息</span>
+          <span className={styles.previewTitle}>{t("roomUx.history")}</span>
+          <span className={styles.previewCount}>{t("roomUx.historyCount", { count: nodes.length })}</span>
         </div>
         <button
           type="button"

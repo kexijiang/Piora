@@ -7,10 +7,12 @@ import { sshRequest, SSHRequestError } from "@/lib/ssh/client";
 /** One SSE connection for both metadata and xterm. Only the session id is stored. */
 export function useSSHSession(scope: string, explicitId?: string | null) {
   const storageKey = `piora:ssh:v1:${scope}`;
+  const query = `?scope=${encodeURIComponent(scope)}`;
   const [snapshot, setSnapshot] = useState<SSHSessionSnapshot | null>(null);
   const [restoring, setRestoring] = useState(true);
   const [restoreError, setRestoreError] = useState(false);
   const [streamReady, setStreamReady] = useState(false);
+  const [streamError, setStreamError] = useState<string>();
   const [restoreAttempt, setRestoreAttempt] = useState(0);
   const current = useRef<SSHSessionSnapshot | null>(null);
   const listeners = useRef(new Set<(event: SSHSessionEvent) => void>());
@@ -19,11 +21,13 @@ export function useSSHSession(scope: string, explicitId?: string | null) {
     if (event.type === "snapshot") current.current = event.snapshot;
     else if (previous) {
       if (event.type === "output") current.current = { ...previous, output: (previous.output + event.data).slice(-500_000) };
-      else if (event.type === "status") current.current = { ...previous, connected: event.connected };
+      else if (event.type === "status") current.current = { ...previous, connected: event.connected, notice: event.notice };
       else if (event.type === "cwd") current.current = { ...previous, cwd: event.cwd };
       else if (event.type === "busy") current.current = { ...previous, busy: event.busy };
+      else if (event.type === "transfers") current.current = { ...previous, transfers: event.transfers };
       else if (event.type === "clear") current.current = { ...previous, output: "" };
     }
+    if (event.type === "status" || event.type === "snapshot") setStreamError(event.type === "status" ? event.error : undefined);
     if (event.type !== "output") setSnapshot(current.current ? { ...current.current, output: "" } : null);
     for (const listener of listeners.current) listener(event);
   }, []);
@@ -45,7 +49,7 @@ export function useSSHSession(scope: string, explicitId?: string | null) {
         let id: string | null = explicitId ?? null;
         if (explicitId === undefined) try { id = sessionStorage.getItem(storageKey); } catch { /* No saved session. */ }
         if (id) {
-          const result = await sshRequest<{ snapshot: SSHSessionSnapshot }>(`/api/ssh/sessions/${encodeURIComponent(id)}`, { signal: abort.signal });
+          const result = await sshRequest<{ snapshot: SSHSessionSnapshot }>(`/api/ssh/sessions/${encodeURIComponent(id)}${query}`, { signal: abort.signal });
           if (!abort.signal.aborted) receive({ type: "snapshot", snapshot: result.snapshot });
         }
       } catch (error) {
@@ -56,27 +60,29 @@ export function useSSHSession(scope: string, explicitId?: string | null) {
       } finally { if (!abort.signal.aborted) setRestoring(false); }
     })();
     return () => abort.abort();
-  }, [storageKey, explicitId, receive, remember, restoreAttempt]);
+  }, [storageKey, explicitId, receive, remember, restoreAttempt, query]);
   const id = snapshot?.id;
   useEffect(() => {
     if (!id) return;
     const abort = new AbortController();
-    const source = new EventSource(`/api/ssh/sessions/${encodeURIComponent(id)}/events`);
+    const source = new EventSource(`/api/ssh/sessions/${encodeURIComponent(id)}/events${query}`);
     source.onmessage = event => {
+      if (abort.signal.aborted) return;
       try { receive(JSON.parse(event.data) as SSHSessionEvent); setStreamReady(true); }
       catch { /* The next snapshot reconciles malformed frames. */ }
     };
     source.onerror = () => {
+      if (abort.signal.aborted) return;
       setStreamReady(false);
       // A restarted server has no session to resume; stop EventSource's endless
       // 404 retries but preserve the visible terminal until the user leaves it.
-      void sshRequest(`/api/ssh/sessions/${encodeURIComponent(id)}`, { signal: abort.signal }).catch(error => {
+      void sshRequest(`/api/ssh/sessions/${encodeURIComponent(id)}${query}`, { signal: abort.signal }).catch(error => {
         if (!abort.signal.aborted && error instanceof SSHRequestError && error.status === 404) {
           source.close(); receive({ type: "status", connected: false }); setStreamReady(true);
         }
       });
     };
     return () => { abort.abort(); source.close(); };
-  }, [id, receive]);
-  return { snapshot, restoring, restoreError, streamReady, remember, subscribe, retryRestore: () => setRestoreAttempt(value => value + 1) };
+  }, [id, receive, query]);
+  return { snapshot, restoring, restoreError, streamReady, streamError, remember, subscribe, retryRestore: () => setRestoreAttempt(value => value + 1) };
 }

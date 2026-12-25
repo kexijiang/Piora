@@ -1,5 +1,6 @@
 "use client";
 import { brandText } from "@/lib/branding";
+import { readInitialLocale } from "@/lib/i18n/locale";
 
 import { useEffect, useMemo, useState } from "react";
 import { copyText } from "@/lib/clipboard";
@@ -11,10 +12,7 @@ interface RuntimeErrorScreenProps {
 }
 
 export function RuntimeErrorScreen({ error, reset }: RuntimeErrorScreenProps) {
-  const chinese = useMemo(
-    () => typeof navigator !== "undefined" && navigator.language.toLowerCase().startsWith("zh"),
-    [],
-  );
+  const chinese = useMemo(() => readInitialLocale() === "zh-CN", []);
   const [report, setReport] = useState("");
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
   const reference = runtimeErrorReference(error);

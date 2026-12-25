@@ -2,7 +2,7 @@
 
 > Deterministically generated from the committed npm lockfile. Do not edit by hand; run `npm run licenses:generate`.
 
-Lockfile SHA-256: `16aecf02c98be67e87691fa439949baabf3ef90fbc51935c0d47099af06cd88a`
+Lockfile SHA-256: `cf57763dc901f9a8915910786fcbecb0da5e78c3f2d6e3b72a5cafcb79136601`
 
 Unique locked packages: **1269**. Runtime packages: **767**. Build/development-only packages: **502**.
 
@@ -120,26 +120,26 @@ Every locked package declares a license.
 | `@img/sharp-win32-x64` | `0.35.6` | Apache-2.0 AND LGPL-3.0-or-later | Yes |
 | `@isaacs/nonrecursive-glob-match` | `1.1.0` | BlueOak-1.0.0 | No |
 | `@js-sdsl/ordered-map` | `4.4.2` | MIT | No |
-| `@koromix/koffi-android-arm64` | `3.5.0` | MIT | Yes |
-| `@koromix/koffi-android-x64` | `3.5.0` | MIT | Yes |
-| `@koromix/koffi-darwin-arm64` | `3.5.0` | MIT | Yes |
-| `@koromix/koffi-darwin-x64` | `3.5.0` | MIT | Yes |
-| `@koromix/koffi-freebsd-arm64` | `3.5.0` | MIT | Yes |
-| `@koromix/koffi-freebsd-ia32` | `3.5.0` | MIT | Yes |
-| `@koromix/koffi-freebsd-x64` | `3.5.0` | MIT | Yes |
-| `@koromix/koffi-linux-arm` | `3.5.0` | MIT | Yes |
-| `@koromix/koffi-linux-arm64` | `3.5.0` | MIT | Yes |
-| `@koromix/koffi-linux-ia32` | `3.5.0` | MIT | Yes |
-| `@koromix/koffi-linux-loong64` | `3.5.0` | MIT | Yes |
-| `@koromix/koffi-linux-ppc64` | `3.5.0` | MIT | Yes |
-| `@koromix/koffi-linux-riscv64` | `3.5.0` | MIT | Yes |
-| `@koromix/koffi-linux-x64` | `3.5.0` | MIT | Yes |
-| `@koromix/koffi-openbsd-arm64` | `3.5.0` | MIT | Yes |
-| `@koromix/koffi-openbsd-ia32` | `3.5.0` | MIT | Yes |
-| `@koromix/koffi-openbsd-x64` | `3.5.0` | MIT | Yes |
-| `@koromix/koffi-win32-arm64` | `3.5.0` | MIT | Yes |
-| `@koromix/koffi-win32-ia32` | `3.5.0` | MIT | Yes |
-| `@koromix/koffi-win32-x64` | `3.5.0` | MIT | Yes |
+| `@koromix/koffi-android-arm64` | `3.5.1` | MIT | Yes |
+| `@koromix/koffi-android-x64` | `3.5.1` | MIT | Yes |
+| `@koromix/koffi-darwin-arm64` | `3.5.1` | MIT | Yes |
+| `@koromix/koffi-darwin-x64` | `3.5.1` | MIT | Yes |
+| `@koromix/koffi-freebsd-arm64` | `3.5.1` | MIT | Yes |
+| `@koromix/koffi-freebsd-ia32` | `3.5.1` | MIT | Yes |
+| `@koromix/koffi-freebsd-x64` | `3.5.1` | MIT | Yes |
+| `@koromix/koffi-linux-arm` | `3.5.1` | MIT | Yes |
+| `@koromix/koffi-linux-arm64` | `3.5.1` | MIT | Yes |
+| `@koromix/koffi-linux-ia32` | `3.5.1` | MIT | Yes |
+| `@koromix/koffi-linux-loong64` | `3.5.1` | MIT | Yes |
+| `@koromix/koffi-linux-ppc64` | `3.5.1` | MIT | Yes |
+| `@koromix/koffi-linux-riscv64` | `3.5.1` | MIT | Yes |
+| `@koromix/koffi-linux-x64` | `3.5.1` | MIT | Yes |
+| `@koromix/koffi-openbsd-arm64` | `3.5.1` | MIT | Yes |
+| `@koromix/koffi-openbsd-ia32` | `3.5.1` | MIT | Yes |
+| `@koromix/koffi-openbsd-x64` | `3.5.1` | MIT | Yes |
+| `@koromix/koffi-win32-arm64` | `3.5.1` | MIT | Yes |
+| `@koromix/koffi-win32-ia32` | `3.5.1` | MIT | Yes |
+| `@koromix/koffi-win32-x64` | `3.5.1` | MIT | Yes |
 | `@lezer/common` | `1.5.2` | MIT | No |
 | `@lezer/cpp` | `1.1.6` | MIT | No |
 | `@lezer/css` | `1.3.6` | MIT | No |
@@ -162,8 +162,8 @@ Every locked package declares a license.
 | `@mermaid-js/parser` | `2.0.1` | MIT | No |
 | `@microsoft/winappcli` | `0.8.0` | MIT | Yes |
 | `@mixmark-io/domino` | `2.2.0` | BSD-2-Clause | No |
-| `@modelcontextprotocol/sdk` | `1.32.2` | MIT | No |
-| `@next/env` | `16.5.1` | MIT | No |
+| `@modelcontextprotocol/sdk` | `1.32.3` | MIT | No |
+| `@next/env` | `16.5.3` | MIT | No |
 | `@next/safe-image-optimization` | `0.0.5` | MIT | No |
 | `@next/safe-image-optimization-darwin-arm64` | `0.0.5` | MIT | Yes |
 | `@next/safe-image-optimization-darwin-x64` | `0.0.5` | MIT | Yes |
@@ -176,14 +176,14 @@ Every locked package declares a license.
 | `@next/safe-image-optimization-webcontainers-wasm` | `0.0.5` | MIT | Yes |
 | `@next/safe-image-optimization-win32-arm64-msvc` | `0.0.5` | MIT | Yes |
 | `@next/safe-image-optimization-win32-x64-msvc` | `0.0.5` | MIT | Yes |
-| `@next/swc-darwin-arm64` | `16.5.1` | MIT | Yes |
-| `@next/swc-darwin-x64` | `16.5.1` | MIT | Yes |
-| `@next/swc-linux-arm64-gnu` | `16.5.1` | MIT | Yes |
-| `@next/swc-linux-arm64-musl` | `16.5.1` | MIT | Yes |
-| `@next/swc-linux-x64-gnu` | `16.5.1` | MIT | Yes |
-| `@next/swc-linux-x64-musl` | `16.5.1` | MIT | Yes |
-| `@next/swc-win32-arm64-msvc` | `16.5.1` | MIT | Yes |
-| `@next/swc-win32-x64-msvc` | `16.5.1` | MIT | Yes |
+| `@next/swc-darwin-arm64` | `16.5.3` | MIT | Yes |
+| `@next/swc-darwin-x64` | `16.5.3` | MIT | Yes |
+| `@next/swc-linux-arm64-gnu` | `16.5.3` | MIT | Yes |
+| `@next/swc-linux-arm64-musl` | `16.5.3` | MIT | Yes |
+| `@next/swc-linux-x64-gnu` | `16.5.3` | MIT | Yes |
+| `@next/swc-linux-x64-musl` | `16.5.3` | MIT | Yes |
+| `@next/swc-win32-arm64-msvc` | `16.5.3` | MIT | Yes |
+| `@next/swc-win32-x64-msvc` | `16.5.3` | MIT | Yes |
 | `@oozcitak/dom` | `1.15.10` | MIT | No |
 | `@oozcitak/infra` | `1.0.8` | MIT | No |
 | `@oozcitak/url` | `1.0.4` | MIT | No |
@@ -300,7 +300,7 @@ Every locked package declares a license.
 | `bowser` | `2.14.1` | MIT | No |
 | `brace-expansion` | `2.1.7` | MIT | No |
 | `brace-expansion` | `5.0.12` | MIT | No |
-| `brace-expansion` | `5.1.4` | MIT | No |
+| `brace-expansion` | `5.1.6` | MIT | No |
 | `buffer` | `6.0.3` | MIT | No |
 | `buffer-crc32` | `1.0.0` | MIT | No |
 | `buffer-equal-constant-time` | `1.0.1` | BSD-3-Clause | No |
@@ -472,7 +472,7 @@ Every locked package declares a license.
 | `hastscript` | `9.0.1` | MIT | No |
 | `highlight.js` | `10.7.3` | BSD-3-Clause | No |
 | `highlightjs-vue` | `1.0.0` | CC0-1.0 | No |
-| `hono` | `4.13.18` | MIT | No |
+| `hono` | `4.13.28` | MIT | No |
 | `hosted-git-info` | `9.0.3` | ISC | No |
 | `html-url-attributes` | `3.0.1` | MIT | No |
 | `html-void-elements` | `3.0.0` | MIT | No |
@@ -517,7 +517,7 @@ Every locked package declares a license.
 | `jws` | `4.0.1` | MIT | No |
 | `katex` | `0.19.1` | MIT | No |
 | `khroma` | `2.1.0` | MIT | No |
-| `koffi` | `3.5.0` | MIT | No |
+| `koffi` | `3.5.1` | MIT | No |
 | `layout-base` | `1.0.2` | MIT | No |
 | `layout-base` | `2.0.1` | MIT | No |
 | `lazy-val` | `1.0.5` | MIT | No |
@@ -559,7 +559,7 @@ Every locked package declares a license.
 | `mdast-util-to-markdown` | `2.1.2` | MIT | No |
 | `mdast-util-to-string` | `4.0.0` | MIT | No |
 | `media-typer` | `1.1.1` | MIT | No |
-| `mediabunny` | `1.66.7` | MPL-2.0 | No |
+| `mediabunny` | `1.66.8` | MPL-2.0 | No |
 | `merge-descriptors` | `2.0.0` | MIT | No |
 | `mermaid` | `12.4.1` | MIT | No |
 | `micromark` | `4.0.2` | MIT | No |
@@ -605,7 +605,7 @@ Every locked package declares a license.
 | `nan` | `2.28.0` | MIT | Yes |
 | `nanoid` | `3.3.20` | MIT | No |
 | `negotiator` | `1.1.0` | MIT | No |
-| `next` | `16.5.1` | MIT | No |
+| `next` | `16.5.3` | MIT | No |
 | `node-addon-api` | `7.1.1` | MIT | No |
 | `node-domexception` | `1.0.0` | MIT | No |
 | `node-fetch` | `3.3.2` | MIT | No |
@@ -634,7 +634,7 @@ Every locked package declares a license.
 | `picocolors` | `1.1.1` | ISC | No |
 | `pkce-challenge` | `5.0.1` | MIT | No |
 | `pkg-types` | `1.3.1` | MIT | No |
-| `playwright-core` | `1.66.0` | Apache-2.0 | No |
+| `playwright-core` | `1.66.1` | Apache-2.0 | No |
 | `points-on-curve` | `0.2.0` | MIT | No |
 | `points-on-path` | `0.2.1` | MIT | No |
 | `polished` | `4.3.1` | MIT | No |
@@ -720,7 +720,7 @@ Every locked package declares a license.
 | `style-to-object` | `1.0.14` | MIT | No |
 | `styled-jsx` | `5.1.6` | MIT | No |
 | `stylis` | `4.4.0` | MIT | No |
-| `tar` | `8.1.8` | BlueOak-1.0.0 | No |
+| `tar` | `8.1.10` | BlueOak-1.0.0 | No |
 | `tar-stream` | `3.2.1` | MIT | No |
 | `teen_process` | `2.3.3` | Apache-2.0 | No |
 | `teex` | `1.0.1` | MIT | No |
@@ -739,7 +739,7 @@ Every locked package declares a license.
 | `tweetnacl` | `0.14.5` | Unlicense | No |
 | `type-is` | `2.1.0` | MIT | No |
 | `typebox` | `1.3.27` | MIT | No |
-| `typebox` | `1.4.9` | MIT | No |
+| `typebox` | `1.4.10` | MIT | No |
 | `typescript` | `6.0.2` | Apache-2.0 | No |
 | `ufo` | `1.6.4` | MIT | No |
 | `underscore` | `1.13.8` | MIT | No |
@@ -767,7 +767,7 @@ Every locked package declares a license.
 | `which` | `2.0.2` | ISC | No |
 | `wrap-ansi` | `7.0.0` | MIT | No |
 | `wrappy` | `1.0.2` | ISC | No |
-| `ws` | `8.23.2` | MIT | No |
+| `ws` | `8.23.4` | MIT | No |
 | `xmlbuilder` | `10.1.1` | MIT | No |
 | `xmlbuilder2` | `3.1.1` | MIT | No |
 | `xmldom` | `0.9.12` | MIT | No |
@@ -850,7 +850,7 @@ Archive SHA-256: `02fe458be20493fbdf43f61ea20610b811ee6c738ab1676c61b9cfcd1a33c8
 | `@malept/flatpak-bundler` | `0.4.0` | MIT | No |
 | `@napi-rs/wasm-runtime` | `0.2.12` | MIT | Yes |
 | `@napi-rs/wasm-runtime` | `1.2.2` | MIT | Yes |
-| `@next/eslint-plugin-next` | `16.5.1` | MIT | No |
+| `@next/eslint-plugin-next` | `16.5.3` | MIT | No |
 | `@noble/hashes` | `1.4.0` | MIT | No |
 | `@noble/hashes` | `1.8.0` | MIT | No |
 | `@nodelib/fs.scandir` | `2.1.5` | MIT | No |
@@ -890,7 +890,7 @@ Archive SHA-256: `02fe458be20493fbdf43f61ea20610b811ee6c738ab1676c61b9cfcd1a33c8
 | `@types/keyv` | `3.1.4` | MIT | No |
 | `@types/node` | `24.19.2` | MIT | No |
 | `@types/proper-lockfile` | `4.1.4` | MIT | No |
-| `@types/react` | `19.3.3` | MIT | No |
+| `@types/react` | `19.3.4` | MIT | No |
 | `@types/react-dom` | `19.3.0` | MIT | No |
 | `@types/react-syntax-highlighter` | `15.5.13` | MIT | No |
 | `@types/responselike` | `1.0.3` | MIT | No |
@@ -1011,7 +1011,7 @@ Archive SHA-256: `02fe458be20493fbdf43f61ea20610b811ee6c738ab1676c61b9cfcd1a33c8
 | `dotenv-expand` | `11.0.7` | BSD-2-Clause | No |
 | `duplexer2` | `0.1.4` | BSD-3-Clause | No |
 | `ejs` | `3.1.10` | Apache-2.0 | No |
-| `electron` | `45.7.0` | MIT | No |
+| `electron` | `45.8.2` | MIT | No |
 | `electron-builder` | `26.18.0` | MIT | No |
 | `electron-publish` | `26.18.0` | MIT | No |
 | `electron-to-chromium` | `1.5.399` | ISC | No |
@@ -1028,7 +1028,7 @@ Archive SHA-256: `02fe458be20493fbdf43f61ea20610b811ee6c738ab1676c61b9cfcd1a33c8
 | `es6-error` | `4.1.1` | MIT | Yes |
 | `escape-string-regexp` | `4.0.0` | MIT | No |
 | `eslint` | `10.17.0` | MIT | No |
-| `eslint-config-next` | `16.5.1` | MIT | No |
+| `eslint-config-next` | `16.5.3` | MIT | No |
 | `eslint-import-resolver-node` | `0.3.9` | MIT | No |
 | `eslint-import-resolver-typescript` | `3.10.1` | ISC | No |
 | `eslint-module-utils` | `2.12.1` | MIT | No |
@@ -1047,7 +1047,7 @@ Archive SHA-256: `02fe458be20493fbdf43f61ea20610b811ee6c738ab1676c61b9cfcd1a33c8
 | `fast-glob` | `3.3.1` | MIT | No |
 | `fast-json-stable-stringify` | `2.1.0` | MIT | No |
 | `fast-levenshtein` | `2.0.6` | MIT | No |
-| `fastq` | `1.20.3` | ISC | No |
+| `fastq` | `1.20.5` | ISC | No |
 | `fdir` | `6.5.0` | MIT | No |
 | `fflate` | `0.8.3` | MIT | No |
 | `file-entry-cache` | `11.1.5` | MIT | No |
@@ -1176,7 +1176,7 @@ Archive SHA-256: `02fe458be20493fbdf43f61ea20610b811ee6c738ab1676c61b9cfcd1a33c8
 | `node-abi` | `4.40.0` | MIT | No |
 | `node-api-version` | `0.2.1` | MIT | No |
 | `node-exports-info` | `1.6.0` | MIT | No |
-| `node-forge` | `1.4.4` | (BSD-3-Clause OR GPL-2.0) | No |
+| `node-forge` | `1.4.5` | (BSD-3-Clause OR GPL-2.0) | No |
 | `node-gyp` | `12.4.0` | MIT | No |
 | `node-int64` | `0.4.0` | MIT | No |
 | `node-releases` | `2.0.51` | MIT | No |

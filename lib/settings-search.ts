@@ -69,6 +69,7 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
   { id: "laboratory", section: "laboratory", labelKey: "laboratory.title", descriptionKey: "laboratory.description", keywords: ["labs", "experimental", "实验室", "实验"] },
   { id: "laboratory.planGoal", section: "laboratory", labelKey: "laboratory.planGoal", descriptionKey: "laboratory.planGoalDescription", keywords: ["plan", "goal", "mode", "计划", "目标", "模式", "实验室"] },
   { id: "laboratory.turnFlow", section: "laboratory", labelKey: "laboratory.turnFlow", descriptionKey: "laboratory.turnFlowDescription", keywords: ["workflow", "canvas", "flowchart", "execution graph", "工作流", "流程图", "画布", "执行图", "工具调用"] },
+  { id: "laboratory.sshWorkbench", section: "laboratory", labelKey: "ssh.lab", descriptionKey: "ssh.labDescription", keywords: ["SSH", "SFTP", "terminal", "远程", "分屏", "端口映射", "终端"] },
   { id: "laboratory.browserPreview", section: "laboratory", labelKey: "browserPreview.setting", descriptionKey: "browserPreview.settingDescription", keywords: ["browser", "preview", "card", "take over", "浏览器", "预览", "小窗", "卡片", "接管"] },
   { id: "laboratory.designToHarmony", section: "laboratory", labelKey: "workspace.design", descriptionKey: "laboratory.designToHarmonyDescription", keywords: ["design to harmony", "设计转鸿蒙", "右侧面板"] },
   { id: "laboratory.sideChat", section: "laboratory", labelKey: "laboratory.sideChat", descriptionKey: "laboratory.sideChatDescription", keywords: ["side", "side chat", "parallel", "follow up", "侧边", "侧边对话", "并行", "追问", "实验室"] },

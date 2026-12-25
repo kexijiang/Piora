@@ -35,7 +35,7 @@ export interface FileContextMenuState {
   y: number;
 }
 
-export type OpenFileOptions = { sourceSessionId?: string | null; modeHint?: "diff" };
+export type OpenFileOptions = { preferBuiltIn?: boolean; sourceSessionId?: string | null; modeHint?: "diff" };
 export type OpenFileHandler = (filePath: string, fileName: string, options?: OpenFileOptions) => void;
 
 export interface FileExplorerProps {

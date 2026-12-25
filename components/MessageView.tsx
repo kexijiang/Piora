@@ -555,14 +555,14 @@ function AssistantMessageView({
             overflowWrap: "anywhere",
           }}
         >
-          {stopped ? t("chat.generationStopped") : t("chat.providerError", { reason: providerErrorSummary })}
-          {!stopped && (providerErrorDetail?.structured || timeout) && (
+          {stopped ? t("chat.generationStopped") : message.rpmCount ? t("chat.rpmCount", { count: message.rpmCount }) : t("chat.providerError", { reason: providerErrorSummary })}
+          {!stopped && (providerErrorDetail?.structured || timeout || message.rpmCount) && (
             <details>
               <summary>{t("chat.providerErrorDetails")}{providerErrorDetail?.code ? ` · ${providerErrorDetail.code}` : ""}</summary>
               <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", margin: "8px 0 0" }}>{providerError}</pre>
             </details>
           )}
-          {!stopped && (onRetry && retryPrompt || (hasToolProgress && onContinueInterrupted)) && (
+          {!stopped && !(message.rpmCount && intermediate) && (onRetry && retryPrompt || (hasToolProgress && onContinueInterrupted)) && (
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 8 }}>
               {hasToolProgress && onContinueInterrupted && (
                 <button

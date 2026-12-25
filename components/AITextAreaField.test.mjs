@@ -202,5 +202,13 @@ test("team settings fields explain their purpose and only replace text when the 
   await workspaceField.getByText(/^约定文件放哪里/).waitFor();
   await nav.getByRole("button", { name: "概览", exact: true }).click();
   assert.equal(await description.inputValue(), optimized, "the settings draft retains the adopted text across tabs");
+  await page.evaluate(() => window.dispatchEvent(new StorageEvent("storage", { key: "pi-locale", newValue: "en" })));
+  await page.getByRole("navigation", { name: "Group settings categories" }).waitFor();
+  await page.getByRole("button", { name: "Improve Team description with AI" }).waitFor();
+  assert.equal(await page.getByPlaceholder("For example, inspect the project, fix problems and submit a test report").inputValue(), optimized);
+  await page.getByRole("button", { name: "Agent", exact: true }).click();
+  await page.getByRole("button", { name: "Show advanced settings" }).click();
+  await page.getByLabel("Linked session", { exact: true }).waitFor();
+  assert.equal(await page.getByPlaceholder(/^For example, a writing partner/).inputValue(), memberDraft);
   assert.deepEqual(pageErrors, []);
 });

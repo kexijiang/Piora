@@ -134,10 +134,12 @@ function StatusPulse({ label, elapsedMs, idleMs, retryInfo, t, compact = false }
   label: string;
   elapsedMs: number;
   idleMs: number;
-  retryInfo: { attempt: number; maxAttempts: number; errorMessage?: string } | null;
+  retryInfo: import("@/lib/rpc/rpm-limit").RetryInfo | null;
   t: (key: string, params?: Record<string, string | number>) => string;
   compact?: boolean;
 }) {
+  // The composer owns the rate-limit countdown, including in side chats.
+  if (retryInfo?.retryAt) return null;
   const stalled = idleMs >= STATUS_STALL_AFTER_MS;
   return (
     <div className="py-2 text-text-muted" style={{ fontSize: compact ? "var(--text-sm)" : "var(--text-base)" }} role="status" aria-live="polite">
@@ -880,6 +882,7 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
       commandCatalog={commandCatalog}
       slashCommandsError={slashCommandsError}
       onAbort={handleAbort}
+      isStopping={agentPhase?.kind === "stopping"}
       onSteer={agentRunning ? handleSteer : undefined}
       onFollowUp={agentRunning ? handleFollowUp : undefined}
       onPromptWithStreamingBehavior={agentRunning ? handlePromptWithStreamingBehavior : undefined}

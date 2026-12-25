@@ -57,7 +57,10 @@ export const RunChangesPane = memo(function RunChangesPane({
         <span title={runChanges ? t("files.runScope") : undefined}>{runChanges?.status === "running" ? t("files.runRunning") : runChanges?.status === "aborted" ? t("files.runAborted") : runChanges?.status === "error" ? t("files.runError") : runChanges?.status === "unavailable" ? t("files.runUnavailable") : t("files.thisRun")}</span>
         <button type="button" onClick={onOpenReview}>{t("files.reviewAll")}</button>
       </div>
-      {runChanges?.partial ? <div className={styles.runNotice}>{t("files.runPartial")}</div> : null}
+      {runChanges?.partial ? <div className={styles.runNotice}>
+        {runChanges.uncheckedCount ? t("files.runUnchecked", { count: runChanges.uncheckedCount }) + " · " : null}
+        {t("files.runPartial")}
+      </div> : null}
       {runChanges?.files.length ? runChanges.files.map((file) => {
         const { name, directory } = formatRunFileDisplay(file.path, runChanges.cwd);
         const hasLineStats = (file.additions ?? 0) > 0 || (file.deletions ?? 0) > 0;
@@ -84,7 +87,7 @@ export const RunChangesPane = memo(function RunChangesPane({
             <small>{t(`files.run.${file.kind}`)}</small>
           </button>
         );
-      }) : <div className={styles.runEmpty}>{!runChanges ? t("files.runNever") : runChanges.status === "running" ? t("files.runPending") : runChanges.status === "unavailable" ? t("files.runUnavailable") : t("files.runEmpty")}</div>}
+      }) : <div className={styles.runEmpty}>{!runChanges ? t("files.runNever") : runChanges.status === "running" ? t("files.runPending") : runChanges.status === "unavailable" ? t("files.runUnavailable") : runChanges.partial ? t("files.runNoConfirmedChanges") : t("files.runEmpty")}</div>}
     </div>
   </>;
 });

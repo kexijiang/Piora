@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
+import { Socket } from "node:net";
 import { Client } from "ssh2";
 import type { SSHConnectionOptions } from "./types";
+import { readSSHSettings } from "./settings";
 
 declare global { var __pioraSSHTrustedHosts: Map<string, string> | undefined; }
 const trustedHosts = globalThis.__pioraSSHTrustedHosts ??= new Map<string, string>();
@@ -35,17 +37,19 @@ export function authenticateSSH(options: SSHConnectionOptions, signal?: AbortSig
   signal?.throwIfAborted();
   return new Promise((resolve, reject) => {
     const client = new Client();
+    const socket = new Socket();
     let fingerprint = "", settled = false;
     const identity = `${options.host}:${options.port ?? 22}`;
     const timer = setTimeout(() => fail(new Error("SSH connection timed out")), 20_000);
     const cleanup = () => { clearTimeout(timer); signal?.removeEventListener("abort", abort); };
     const fail = (error: Error) => {
       if (settled) return;
-      settled = true; cleanup(); client.destroy(); reject(error);
+      settled = true; cleanup(); socket.destroy(); client.destroy(); reject(error);
     };
     const abort = () => fail(new Error("SSH connection cancelled"));
     signal?.addEventListener("abort", abort, { once: true });
     client.on("error", fail);
+    socket.on("error", fail);
     client.once("close", () => fail(new Error("SSH connection closed before authentication completed")));
     client.once("ready", () => {
       if (settled) return;
@@ -53,7 +57,12 @@ export function authenticateSSH(options: SSHConnectionOptions, signal?: AbortSig
       resolve({ client, fingerprint });
     });
     try {
+      // SSH protocol probes and operating system TCP keepalive are independent.
+      const keepaliveInterval = readSSHSettings().keepaliveSeconds * 1000;
+      socket.connect({ host: options.host, port: options.port ?? 22 });
+      if (keepaliveInterval) socket.setKeepAlive(true, keepaliveInterval);
       client.connect({
+        sock: socket,
         host: options.host, port: options.port ?? 22, username: options.username,
         ...(options.auth.type === "password" ? { password: options.auth.password } : { privateKey: options.auth.privateKey, passphrase: options.auth.passphrase }),
         hostVerifier: (key: Buffer) => {
@@ -62,6 +71,8 @@ export function authenticateSSH(options: SSHConnectionOptions, signal?: AbortSig
           return !expected || expected === fingerprint;
         },
         readyTimeout: 15_000,
+        keepaliveInterval,
+        keepaliveCountMax: 3,
       });
     } catch (error) { fail(error instanceof Error ? error : new Error(String(error))); }
   });

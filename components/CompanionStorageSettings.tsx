@@ -71,20 +71,20 @@ export function CompanionStorageSettings({ compact = false, scope }: { compact?:
     <section className={`${styles.section}${compact ? ` ${styles.compact}` : ""}`} aria-labelledby={headingId}>
       <div className={styles.heading}>
         <div>
-          <h3 id={headingId}>{scope === "library" ? "中转站存储位置" : scope === "json" ? "JSON 草稿存储位置" : "随身舱其他数据"}</h3>
-          <p>{scope === "library" ? "图片单独存为文件，文字保存在 transfer.json。" : scope === "json" ? "所有标签和临时草稿自动保存到本地文件。" : "待办、专注、记忆与陪伴设置。"}</p>
+          <h3 id={headingId}>{scope === "library" ? t("pocketStorage.transfer") : scope === "json" ? t("pocketStorage.json") : t("pocketStorage.other")}</h3>
+          <p>{scope === "library" ? t("pocketStorage.transferHint") : scope === "json" ? t("pocketStorage.jsonHint") : t("pocketStorage.otherHint")}</p>
         </div>
       </div>
 
       <div className={styles.location}>
         <AliIcon name="folder-open" size={15} />
-        <code title={storage?.directory}>{storage?.directory || (status === "error" ? "位置读取失败" : "正在读取…")}</code>
+        <code title={storage?.directory}>{storage?.directory || (status === "error" ? t("pocketStorage.error") : t("pocketStorage.loading"))}</code>
         <button type="button" aria-expanded={editing} disabled={status === "saving" || !storage} onClick={() => {
           setEditing((current) => !current);
           setDirectory(storage?.directory ?? "");
           setError("");
           setStatus("idle");
-        }}>{editing ? "取消" : "更改"}</button>
+        }}>{editing ? t("pocketStorage.cancel") : t("pocketStorage.change")}</button>
       </div>
 
       {editing ? <div className={styles.editor}>
@@ -94,7 +94,7 @@ export function CompanionStorageSettings({ compact = false, scope }: { compact?:
             <input value={directory} onChange={(event) => { setDirectory(event.currentTarget.value); setStatus("idle"); }} />
           </span>
         </label>
-        <p>{scope ? "输入完整路径。已有内容会复制并校验，原目录保留备份。" : t("companion.storage.migrationHint")}</p>
+        <p>{scope ? t("pocketStorage.path") : t("companion.storage.migrationHint")}</p>
         <div className={styles.actions}>
           <button className={styles.primary} type="button" disabled={status === "saving" || !directory.trim() || directory.trim() === storage?.directory} onClick={() => void save(directory)}>{status === "saving" ? t("companion.storage.saving") : t("companion.storage.apply")}</button>
           {!scope && storage?.customized ? <button type="button" disabled={status === "saving"} onClick={() => void save(storage.defaultDirectory)}>{t("companion.storage.restoreDefault")}</button> : null}
@@ -102,7 +102,7 @@ export function CompanionStorageSettings({ compact = false, scope }: { compact?:
       </div> : null}
 
       {status === "saved" ? <p className={styles.success} role="status">{t("companion.storage.saved")}</p> : null}
-      {error ? <p className={styles.error} role="alert">{error}<button type="button" onClick={() => void load()}>重试</button></p> : null}
+      {error ? <p className={styles.error} role="alert">{error}<button type="button" onClick={() => void load()}>{t("pocketStorage.retry")}</button></p> : null}
     </section>
   );
 }

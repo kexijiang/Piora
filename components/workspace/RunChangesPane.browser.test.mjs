@@ -236,6 +236,12 @@ test("run file changes settle after Stop, keep their scope distinct from Git, an
     const review = page.locator("#workspace-review-fixture");
     const workspaceCount = review.getByText("工作区 3 个变更", { exact: true });
     await workspaceCount.waitFor();
+    const commitPanel = review.getByRole("region", { name: "提交或推送" });
+    assert.equal(await commitPanel.count(), 0, "opening review leaves the diff unobstructed");
+    await review.getByRole("button", { name: "提交或推送", exact: true }).first().click();
+    await commitPanel.waitFor();
+    await commitPanel.getByRole("button", { name: "收起提交区", exact: true }).click();
+    await commitPanel.waitFor({ state: "detached" });
     assert.ok(await workspaceCount.evaluate(count => count.getBoundingClientRect().top >= count.previousElementSibling.getBoundingClientRect().bottom),
       "the workspace count has its own line under the branch name");
     assert.equal(await summaryButton.isVisible(), true, "the run and workspace counts use separate labels and sources");
@@ -246,7 +252,6 @@ test("run file changes settle after Stop, keep their scope distinct from Git, an
     assert.equal(await folderLabel.evaluate(element => getComputedStyle(element).direction), "ltr");
     assert.ok(await folderLabel.evaluate(element => element.getBoundingClientRect().top >= element.previousElementSibling.getBoundingClientRect().bottom));
     if (capture) {
-      await review.getByRole("button", { name: "收起提交区", exact: true }).click();
       await nestedFile.screenshot({ path: path.join(capture, "633-review-path.png"), animations: "disabled" });
       await page.locator("#change-scope-evidence").screenshot({ path: path.join(capture, "595-workspace-and-run.png"), animations: "disabled" });
     }
@@ -330,9 +335,15 @@ test("run file changes settle after Stop, keep their scope distinct from Git, an
     await englishGitPopover.getByRole("button", { name: /^Workspace changes/ }).click();
     await review.getByText("3 workspace changes", { exact: true }).waitFor();
 
-    snapshot = { ...identity, runId: "run-mixed", startedAt: 5, status: "complete", files: [changedFile, pendingFile, binaryFile] };
+    snapshot = { ...identity, runId: "run-unchecked", startedAt: 5, status: "complete", partial: true, uncheckedCount: 2, files: [] };
     await page.reload();
-    const mixedSummary = summary.getByRole("button", { name: /Changed 3 files this run · 1 viewable · 1 on demand · 1 unavailable/ });
+    const unchecked = summary.getByRole("button", { name: /2 unchecked/ });
+    await unchecked.waitFor();
+    assert.doesNotMatch(await unchecked.innerText(), /Changed/);
+    await page.getByText("No file changes could be confirmed.", { exact: true }).waitFor();
+    snapshot = { ...identity, runId: "run-mixed", startedAt: 6, status: "complete", partial: true, uncheckedCount: 2, files: [changedFile, pendingFile, binaryFile] };
+    await page.reload();
+    const mixedSummary = summary.getByRole("button", { name: /Changed 3 files this run · 1 viewable · 1 on demand · 1 unavailable · 2 unchecked/ });
     await mixedSummary.waitFor();
     const filePanel = page.locator("#file-panel");
     const pending = filePanel.getByRole("button", { name: /later\.txt.*On demand/ });

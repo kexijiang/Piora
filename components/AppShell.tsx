@@ -1662,7 +1662,7 @@ export function AppShell() {
     }
     const modeHint = options?.modeHint ?? (shouldDefaultChatFileToPreview(reference.filePath, reference.line) ? "preview" : undefined);
     const openInBuiltIn = (preferBuiltIn = false) => handleOpenFile(reference.filePath, getFileName(reference.filePath), {
-      sourceSessionId: selectedSession?.id ?? null,
+      sourceSessionId: options?.sourceSessionId === undefined ? selectedSession?.id ?? null : options.sourceSessionId,
       ...(modeHint ? { modeHint } : {}),
       line: reference.line,
       column: reference.column,
@@ -1938,6 +1938,9 @@ export function AppShell() {
     };
   }, [currentProjectCwd, selectedRoom, taskControls?.disabled, explorerRefreshKey]);
   const [commitRequest, setCommitRequest] = useState<{ cwd: string; id: number } | null>(null);
+  useEffect(() => {
+    if (!rightPanelOpen || rightPanelTab !== "review" || commitRequest?.cwd !== workspaceCwd) setCommitRequest(null);
+  }, [commitRequest, rightPanelOpen, rightPanelTab, workspaceCwd]);
   // While restoring initial session from URL, don't show the placeholder
   const showPlaceholder = initialSessionRestored && !showConversation;
   const onboardingProjectPath = onboardingProjectCwd ?? currentProjectCwd;
@@ -3393,7 +3396,7 @@ export function AppShell() {
           onMentionLines={handleFileLineMention}
           selectedAutomationId={selectedAutomationId}
           contextHeader={selectedRoom ? <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", borderBottom: "1px solid var(--border)", fontSize: "var(--text-sm)" }}>
-            <span>团队工作区</span><select aria-label="查看成员的工作区" value={roomPanelMember?.binding.sessionId ?? ""}
+            <span>{translate("roomUx.teamWorkspace")}</span><select aria-label={translate("roomUx.memberWorkspace")} value={roomPanelMember?.binding.sessionId ?? ""}
               onChange={(event) => setRoomBrowser({ roomId: selectedRoom.id, sessionId: event.target.value, manual: true })}
               style={{ minWidth: 0, flex: 1, color: "var(--text)", background: "var(--bg-panel)", padding: 4 }}>
               {selectedRoom.members.map((member) => <option key={member.memberId} value={member.binding.sessionId}>{member.profile.name}</option>)}

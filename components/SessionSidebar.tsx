@@ -441,10 +441,6 @@ export const SessionSidebar = memo(forwardRef<SessionSidebarHandle, Props>(funct
     }
     await loadSessions();
   }, [loadSessions, onSelectSession, selectedSessionId]);
-  const pinnedProjectGroups = useMemo(
-    () => projectGroups.filter((group) => pinnedProjectRoots.has(group.projectRoot)),
-    [pinnedProjectRoots, projectGroups],
-  );
   const togglePinnedProject = useCallback((projectRoot: string) => {
     setPinnedProjectRoots((previous) => {
       const next = new Set(previous);
@@ -552,14 +548,9 @@ export const SessionSidebar = memo(forwardRef<SessionSidebarHandle, Props>(funct
         selectedCwd={selectedCwd}
         selectedCwdProp={selectedCwdProp}
         projectGroups={projectGroups}
-        pinnedProjectGroups={pinnedProjectGroups}
-        projectAliases={projectAliases}
-        setSelectedCwd={setSelectedCwd}
-        setCollapsedProjectKeys={setCollapsedProjectKeys}
         handleNewSessionInProject={handleNewSessionInProject}
         onRequestNewSession={onRequestNewSession}
         handleDefaultCwd={handleDefaultCwd}
-        togglePinnedProject={togglePinnedProject}
       />
       {activity.mounted && <SidebarActivityArea
         active={activity.open && sidebarVisible} catalog={allSessions} flags={sessionFlags} flagsReady={flagsReady}
