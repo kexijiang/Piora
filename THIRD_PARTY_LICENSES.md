@@ -2,7 +2,7 @@
 
 > Deterministically generated from the committed npm lockfile. Do not edit by hand; run `npm run licenses:generate`.
 
-Lockfile SHA-256: `16aecf02c98be67e87691fa439949baabf3ef90fbc51935c0d47099af06cd88a`
+Lockfile SHA-256: `291e24257109b0013e8321a4184cd633b0cdd2979ceeead8a6c1d665564ca882`
 
 Unique locked packages: **1269**. Runtime packages: **767**. Build/development-only packages: **502**.
 
@@ -472,7 +472,7 @@ Every locked package declares a license.
 | `hastscript` | `9.0.1` | MIT | No |
 | `highlight.js` | `10.7.3` | BSD-3-Clause | No |
 | `highlightjs-vue` | `1.0.0` | CC0-1.0 | No |
-| `hono` | `4.13.18` | MIT | No |
+| `hono` | `4.13.28` | MIT | No |
 | `hosted-git-info` | `9.0.3` | ISC | No |
 | `html-url-attributes` | `3.0.1` | MIT | No |
 | `html-void-elements` | `3.0.0` | MIT | No |

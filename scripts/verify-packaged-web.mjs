@@ -19,7 +19,7 @@ import { verifyBrandStartupAssets } from "./verify-brand-startup-assets.mjs";
 import { verifyPiEmbeddedDependencies } from "./verify-pi-embedded-dependencies.mjs";
 import { piNativeRuntimeProbe } from "./pi-native-runtime-probe.mjs";
 import { createVerificationTimings } from "./verification-timing.mjs";
-import { assertVerificationDirectory, verificationTempRoot } from "./verification-temp.mjs";
+import { assertVerificationDirectory, removeVerificationDirectory, verificationTempRoot } from "./verification-temp.mjs";
 
 const timings = createVerificationTimings("packaged-web");
 import {
@@ -1012,8 +1012,8 @@ async function main() {
   const inspectionDirectory = await mkdtemp(join(verificationTempRoot(), "piora-runtime-inspection-"));
   assertVerificationDirectory(inspectionDirectory);
   const runtimeWebRoot = join(inspectionDirectory, "web");
-  await timings.measure("extract-runtime-asar", () => extractAll(packagedRuntimeArchive, runtimeWebRoot), { runtimeWebRoot });
   try {
+  await timings.measure("extract-runtime-asar", () => extractAll(packagedRuntimeArchive, runtimeWebRoot), { runtimeWebRoot });
   for (const requiredPath of requiredPaths) {
     await assertFile(join(runtimeWebRoot, requiredPath));
   }
@@ -1478,10 +1478,10 @@ async function main() {
     }));
   } finally {
     if (child) await stopChild(child);
-    await timings.measure("cleanup-isolated-web", () => rm(temporaryDirectory, { recursive: true, force: true }));
+    await timings.measure("cleanup-isolated-web", () => removeVerificationDirectory(temporaryDirectory));
   }
   } finally {
-    await timings.measure("cleanup-extracted-runtime", () => rm(inspectionDirectory, { recursive: true, force: true }));
+    await timings.measure("cleanup-extracted-runtime", () => removeVerificationDirectory(inspectionDirectory));
   }
 }
 
