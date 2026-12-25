@@ -30,7 +30,7 @@ function pathArgument(args: string[]) {
 
 function describeSegment([raw, ...args]: string[]): Intent | undefined {
   const exe = raw.toLowerCase();
-  if (["cd", "set-location", "echo", "printf", "write-output"].includes(exe)) return;
+  if (["cd", "set-location", "sleep", "start-sleep", "echo", "printf", "write-output"].includes(exe)) return;
   if (["ls", "dir", "get-childitem", "tree"].includes(exe)) return { action: "list", name: pathArgument(args) };
   if (exe === "find" && !args.some(arg => /^-(?:delete|exec|ok|fprint|fls)/.test(arg))) return { action: "search" };
   if (["cat", "head", "tail", "wc", "get-content"].includes(exe)) return { action: "read", name: pathArgument(args) };
@@ -60,23 +60,46 @@ function describeSegment([raw, ...args]: string[]): Intent | undefined {
   return neutral;
 }
 
+const PIPELINE_FILTERS = new Set(["head", "tail", "wc", "grep", "rg", "select-string", "select-object", "sort", "uniq", "measure-object", "format-table", "out-string"]);
+
+function isSimpleFilter([raw, ...args]: string[]) {
+  const exe = raw.toLowerCase();
+  if (!PIPELINE_FILTERS.has(exe)) return false;
+  // Only common stdin filters. sort can write with -o or /O, uniq accepts
+  // an output operand, and rg can start an external preprocessor.
+  if (exe === "sort") return args.every(arg => /^-(?:[bdfghimnrsuv]+|descending|unique|stable)$/i.test(arg));
+  if (exe === "uniq") return args.every(arg => /^-[cdiuzD]+$/.test(arg));
+  if (exe === "rg" && args.some(arg => /^--(?:pre|hostname-bin)(?:=|$)/.test(arg))) return false;
+  return true;
+}
+
 /** Only recognize simple, complete commands. Never execute or expand shell syntax to derive a label. */
 function inferIntent(command: string): Intent {
-  if (command.length > 1024 || /[<>|\x60]|\$\(|&&\s*$/.test(command)) return neutral;
+  if (command.length > 1024 || /[<>\x60]|\$\(|&&\s*$/.test(command)) return neutral;
   const steps: Intent[] = [];
   const args: string[] = [];
-  const tokens = command.match(/"[^"\r\n]*"|'[^'\r\n]*'|&&|[;\n]|[^\s;"'&]+|\S/g) ?? [];
+  let afterPipe = false;
+  const tokens = command.match(/"[^"\r\n]*"|'[^'\r\n]*'|&&|[;\n|]|[^\s;"'&|]+|\S/g) ?? [];
   for (const token of [...tokens, ";"]) {
     if (token === "&" || token === "'" || token === '"') return neutral;
-    if (token !== "&&" && token !== ";" && token !== "\n") {
+    if (token !== "&&" && token !== ";" && token !== "\n" && token !== "|") {
+      if (afterPipe && !/^['"]/.test(token) && /[(){}]/.test(token)) return neutral;
       args.push(/^['"]/.test(token) ? token.slice(1, -1) : token);
       continue;
     }
-    if (!args.length) continue;
-    const step = describeSegment(args);
+    if (!args.length) {
+      if (afterPipe || token === "|" || token === "&&") return neutral;
+      continue;
+    }
+    if (afterPipe) {
+      if (!isSimpleFilter(args)) return neutral;
+    } else {
+      const step = describeSegment(args);
+      if (step?.action === "run" || (!step && token === "|")) return neutral;
+      if (step) steps.push(step);
+    }
     args.length = 0;
-    if (step?.action === "run") return neutral;
-    if (step) steps.push(step);
+    afterPipe = token === "|";
   }
   if (!steps.length) return neutral;
   if (steps.length === 1) return steps[0];
