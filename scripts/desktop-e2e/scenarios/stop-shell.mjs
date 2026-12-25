@@ -46,11 +46,10 @@ function createStopShell(shell) {
         if (!finished) {
           assert.ok(tools.includes(shell), `The real session must expose the ${shell} tool`);
           const schema = body.tools.find(tool => tool.function?.name === shell).function.parameters;
-          // Strict providers encode optional fields as a union with null.
           const field = schema.properties.description;
-          const stringField = (field?.anyOf ?? [field]).find(option => option?.type === 'string');
-          assert.ok(stringField, 'Shell schema must accept a description');
-          assert.match(stringField.description ?? field.description, locale === 'zh-CN' ? /in Simplified Chinese/ : /in English/,
+          assert.ok(schema.required.includes('description'), 'Shell calls must request a description');
+          assert.equal(field.type, 'string', 'The provider must receive a non-nullable shell description');
+          assert.match(field.description, locale === 'zh-CN' ? /in Simplified Chinese/ : /in English/,
             'Shell description instructions must follow the selected UI language');
         }
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });

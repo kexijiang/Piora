@@ -4,21 +4,27 @@ import type { Locale } from "../i18n/types";
 import { getActivePromptLocale } from "../prompt-run-registry.ts";
 
 function describeShellCall(tool: Tool, locale?: Locale): Tool {
-  const schema = tool.parameters as { properties?: Record<string, unknown> };
-  if (!schema.properties?.command || schema.properties.description) return tool;
+  const schema = tool.parameters as { properties?: Record<string, unknown>; required?: string[] };
+  if (!schema.properties?.command) return tool;
   const language = locale === "zh-CN" ? "Simplified Chinese (zh-CN), e.g. '解压附件 reports.zip'"
     : locale === "en" ? "English, e.g. 'Extract reports.zip'"
       : "the conversation's language, e.g. '解压附件 reports.zip'";
+  // Refresh earlier declarations and keep the label first for streaming previews.
+  const properties = { ...schema.properties };
+  delete properties.description;
   return {
     ...tool,
     parameters: {
       ...schema,
+      // Optional parameters become nullable on strict providers. Require the label
+      // only in the model request, never in the executable tool or saved history.
+      required: [...new Set([...(schema.required ?? []), "description"])],
       properties: {
         description: {
           type: "string",
-          description: `Give a short, user-facing action and target in ${language}. Describe what this command does, without reasoning, execution status, secrets, or raw command text.`,
+          description: `Always give a short, user-facing action and target in ${language}. Include it even if earlier calls omitted it. Omit reasoning, execution status, secrets, and raw command text.`,
         },
-        ...schema.properties,
+        ...properties,
       },
     },
   };
