@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nProvider } from "@/hooks/useI18n";
 import { useResizablePanel } from "@/hooks/useResizablePanel";
-import { getSidebarMaxWidth, observePanelMode, SIDEBAR_DEFAULT_WIDTH, SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH } from "@/lib/panel-layout";
+import { getSidebarMaxWidth, observePanelMode, SIDEBAR_DEFAULT_WIDTH, SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH, CHAT_MIN_WIDTH_WITH_RIGHT_PANEL, WORKSPACE_MIN_WIDTH } from "@/lib/panel-layout";
 import { ChatInput } from "@/components/ChatInput";
 import { ReplySuggestionBar } from "@/components/ReplySuggestionBar";
 import { RoomSidebarSection } from "@/components/RoomSidebarSection";
@@ -59,10 +59,13 @@ function Layout(){
     getMaxWidth, growthDirection:"right", minWidth:SIDEBAR_MIN_WIDTH,
     maxWidth:SIDEBAR_MAX_WIDTH, storageKey:"pi-sidebar-width", widthRef,
   });
-  useEffect(() => observePanelMode(window, noop), []);
+  const [overlay, setOverlay] = useState(false);
+  useEffect(() => observePanelMode(window, setOverlay), []);
   window.showPanels = setPanels;
   if (location.pathname === "/room") return <RoomWorkspace initialRoom={room} onRoomDeleted={noop} onOpenBrowser={noop}/>;
-  return <div className="app-shell" style={{display:"flex",height:"100dvh",overflow:"hidden",position:"relative"}}>
+  return <div className="app-shell" style={{display:"flex",height:"100dvh",overflow:"hidden",position:"relative",
+    "--workspace-min-width": (panels.right && !overlay ? CHAT_MIN_WIDTH_WITH_RIGHT_PANEL : WORKSPACE_MIN_WIDTH)+"px",
+    "--right-panel-width": "560px" }}>
     <aside ref={sidebar.panelRef} className={"sidebar-container sidebar-"+(panels.left?"open":"closed")}
       style={{zIndex:20,flexShrink:0,"--sidebar-width":sidebar.width+"px"}}>
       <div style={{height:"100%",background:"var(--bg-panel)",padding:12}}>

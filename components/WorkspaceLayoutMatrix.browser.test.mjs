@@ -105,6 +105,34 @@ test("workspace, room and modal layouts survive repeated width and height change
     await page.locator(left ? ".sidebar-open" : ".sidebar-closed").waitFor({state:"attached"});
     await page.locator(openRight ? ".right-panel-open" : ".right-panel-closed").waitFor({state:"attached"});
   };
+  for (const width of [1441,1440,1439,960,641,1439,1440]) {
+    await page.setViewportSize({width,height:640});
+    for (const openRight of [true,false]) {
+      await changePanels(true,openRight);
+      const split = openRight && width >= 1440;
+      await page.waitForFunction(min => document.querySelector(".app-shell")
+        .style.getPropertyValue("--workspace-min-width") === min, split ? "260px" : "640px");
+      const bounds = await page.evaluate(() => {
+        const shell = document.querySelector(".app-shell");
+        const main = document.querySelector(".workspace-main").getBoundingClientRect();
+        const panel = document.querySelector(".right-panel-container");
+        const rect = panel.getBoundingClientRect();
+        return {edge:shell.getBoundingClientRect().right-parseFloat(getComputedStyle(shell).paddingRight),
+          main:main.right,left:rect.left,right:rect.right,width:rect.width,overlay:getComputedStyle(panel).position==="absolute"};
+      });
+      const label = JSON.stringify({width,openRight,bounds});
+      assert.equal(bounds.overlay,width<1440,label);
+      if (!split) assert.ok(Math.abs(bounds.main-bounds.edge)<=1,label);
+      else assert.ok(bounds.main<=bounds.left,label);
+      if (!openRight) assert.ok(bounds.left>=bounds.edge-1,label);
+      else {
+        assert.ok(Math.abs(bounds.right-(split ? bounds.edge : width))<=1,label);
+        assert.equal(bounds.width,560,label);
+      }
+    }
+  }
+  // Save and restore the preference at the same viewport width.
+  await page.setViewportSize({width:1280,height:480});
   await changePanels(true,false);
   const handle = page.getByRole("separator",{name:"Resize sidebar"});
   await handle.press("End");

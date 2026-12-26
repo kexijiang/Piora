@@ -28,13 +28,17 @@ export function isRightPanelOverlayViewport(viewportWidth: number): boolean {
 export function observePanelMode(view: Window, change: (overlay: boolean) => void) {
   const root = view.document.documentElement;
   let timer: number | undefined;
-  let overlay = isRightPanelOverlayViewport(view.innerWidth);
+  // innerWidth rounds to whole pixels. Use the CSS viewport at fractional
+  // display scales so the overlay backdrop and the panel stay in sync.
+  const media = view.matchMedia?.(`(${MOBILE_MAX_WIDTH}px < width < ${SPLIT_PANEL_MIN_WIDTH}px)`);
+  const readMode = () => media?.matches ?? isRightPanelOverlayViewport(view.innerWidth);
+  let overlay = readMode();
   change(overlay);
   const resize = () => {
     root.setAttribute("data-window-resizing", "");
     view.clearTimeout(timer);
     timer = view.setTimeout(() => {
-      const next = isRightPanelOverlayViewport(view.innerWidth);
+      const next = readMode();
       if (next !== overlay) change(next);
       overlay = next;
       root.removeAttribute("data-window-resizing");

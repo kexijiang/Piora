@@ -5485,8 +5485,9 @@ span.linenumber {
   box-shadow: none !important;
 }
 
-/* Desktop sidebar: animate width */
-@media (min-width: 641px) {
+/* Fractional display scaling can put the viewport between integer breakpoints.
+   Keep each panel mode complementary to its neighbors. */
+@media (width > 640px) {
   .sidebar-overlay-backdrop {
     display: none !important;
   }
@@ -5546,7 +5547,7 @@ span.linenumber {
 }
 
 /* Compact desktop file panel: overlay the chat instead of collapsing it. */
-@media (min-width: 641px) and (max-width: 1439px) {
+@media (640px < width < 1440px) {
   /* The sidebar cannot shrink below 180px. Let the chat use the remaining
      space even when the viewport is narrower than 180px + 640px. */
   .workspace-main {
@@ -5600,7 +5601,7 @@ span.linenumber {
   }
 }
 
-@media (min-width: 641px) {
+@media (width > 640px) {
   .right-panel-container[data-subagent-panel] {
     --workspace-panel-width: var(--subagent-panel-width);
   }
@@ -5610,7 +5611,7 @@ span.linenumber {
   }
 }
 
-@media (max-width: 1439px) {
+@media (width < 1440px) {
   .app-shell.desktop-chrome .right-panel-container,
   .app-shell.desktop-chrome .right-panel-resize-handle,
   .app-shell.desktop-chrome .right-panel-overlay-backdrop {
