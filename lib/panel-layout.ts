@@ -13,6 +13,10 @@ export const RIGHT_PANEL_MIN_WIDTH = 420;
 export const RIGHT_PANEL_MAX_WIDTH = 3840;
 
 const DESKTOP_PANEL_GUTTER_RESERVE = 32;
+// At 960px the shell adds two 8px insets and one gap before the chat.
+// The floating file panel does not consume a second gap.
+const INSET_SHELL_MIN_WIDTH = 960;
+const OVERLAY_SIDEBAR_GUTTERS = 24;
 const SIDEBAR_MAX_VIEWPORT_RATIO = 0.66;
 
 export function isRightPanelOverlayViewport(viewportWidth: number): boolean {
@@ -64,7 +68,8 @@ export function getSidebarMaxWidth(options: {
 
   const overlay = isRightPanelOverlayViewport(viewportWidth);
   const visibleRightPanelWidth = !overlay && rightPanelOpen ? rightPanelWidth : 0;
-  const gutterReserve = overlay ? 0 : DESKTOP_PANEL_GUTTER_RESERVE;
+  const gutterReserve = !overlay ? DESKTOP_PANEL_GUTTER_RESERVE
+    : viewportWidth >= INSET_SHELL_MIN_WIDTH ? OVERLAY_SIDEBAR_GUTTERS : 0;
   const proportionalMaxWidth = Math.floor(viewportWidth * SIDEBAR_MAX_VIEWPORT_RATIO);
   return Math.min(
     SIDEBAR_MAX_WIDTH,

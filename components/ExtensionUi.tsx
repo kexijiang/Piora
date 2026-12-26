@@ -74,21 +74,26 @@ export function ExtensionDialog({
         aria-modal="true"
         style={{
           width: "min(560px, 100%)",
+          display: "flex",
+          flexDirection: "column",
+          maxHeight: "100%",
+          overflowWrap: "anywhere",
           border: "1px solid var(--border)",
           borderRadius: "var(--radius-panel)",
           background: "var(--bg)",
           boxShadow: "0 20px 60px rgba(0,0,0,0.28)",
-          overflow: "hidden",
+          overflowY: "auto",
+          overscrollBehavior: "contain",
         }}
       >
-        <div className="extension-prompt-header" style={{ padding: "12px 14px", borderBottom: "1px solid var(--border)" }}>
+        <div className="extension-prompt-header" style={{ flexShrink: 0, padding: "12px 14px", borderBottom: "1px solid var(--border)" }}>
           <div style={{ color: "var(--text)", fontSize: "var(--text-base)", fontWeight: 650 }}>{request.method === "confirm" && request.toolApproval ? `${t("permission.approval")} · ${request.title}` : request.title}</div>
           <div style={{ marginTop: 3, color: "var(--text-dim)", fontSize: "var(--text-xs)", fontFamily: "var(--font-mono)" }}>{t("chat.extensionRequest")}</div>
         </div>
 
-        <div className="extension-prompt-body" style={{ padding: 14 }}>
+        <div className="extension-prompt-body" style={{ padding: 14, overflowY: "auto", minHeight: "min(4em, 20vh)" }}>
           {request.method === "confirm" && (
-            <div style={{ color: "var(--text-muted)", fontSize: "var(--text-base)", lineHeight: 1.6, whiteSpace: "pre-wrap", maxHeight: "45vh", overflow: "auto", overflowWrap: "anywhere" }}>{request.message}</div>
+            <div style={{ color: "var(--text-muted)", fontSize: "var(--text-base)", lineHeight: 1.6, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{request.message}</div>
           )}
           {request.method === "select" && (
             <div style={{ display: "grid", gap: 8 }}>
@@ -165,7 +170,7 @@ export function ExtensionDialog({
           )}
         </div>
 
-        <div className="extension-prompt-footer" style={{ display: "flex", justifyContent: "flex-end", gap: 8, padding: "10px 14px", borderTop: "1px solid var(--border)", background: "var(--bg-panel)" }}>
+        <div className="extension-prompt-footer" style={{ display: "flex", flexShrink: 0, flexWrap: "wrap", justifyContent: "flex-end", gap: 8, padding: "10px 14px", borderTop: "1px solid var(--border)", background: "var(--bg-panel)" }}>
           {request.method === "confirm" && request.toolApproval && <button className="extension-prompt-button" type="button"
             onClick={() => onRespond(request, { value: "full" })}>{t("permission.allowChat")}</button>}
           <button

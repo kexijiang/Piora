@@ -46,7 +46,7 @@
   border-radius: var(--radius-surface, 10px);
   background: var(--bg-panel);
 }
-.sourceCard { display: flex; flex-direction: column; gap: 12px; padding: 14px; }
+.sourceCard { display: flex; flex-direction: column; gap: 12px; padding: 14px; container: skill-source / inline-size; }
 .sourceCopy { min-width: 0; overflow-wrap: anywhere; }
 .sourceCopy h3, .catalogTitle { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 0; }
 .sourceCopy p { margin: 3px 0; font-size: var(--text-xs); }
@@ -120,3 +120,16 @@
   border-color: var(--settings-accent, var(--accent));
 }
 .shell .cardButton:hover { background: var(--bg-hover); }
+
+@container skill-source (width < 16em) {
+  .sourceActions label { flex-basis: 100%; }
+}
+
+@container (width < 24em) {
+  .embedded { overflow-y: auto; }
+  .embedded .header { padding-block: 12px 6px; }
+  .embedded .tabs [role="tablist"] { flex-wrap: wrap; gap: 0 6px; }
+  .embedded .tabs [role="tab"] { max-width: 100%; overflow-wrap: anywhere; }
+  .embedded .body { flex: none; overflow: visible; }
+  .embedded .toolbar > * { max-width: 100%; overflow-wrap: anywhere; }
+}

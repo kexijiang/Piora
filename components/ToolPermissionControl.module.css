@@ -4,7 +4,8 @@
   .control { padding-inline: 6px; gap: 4px; }
 }
 .control.full, .option.full { color: #e77928; }
-.menu { padding: 5px; overflow-y: auto; }
+.menu { padding: 5px; overflow-y: auto; overscroll-behavior: contain; }
+.menu > * { flex-shrink: 0; overflow-wrap: anywhere; }
 .option { gap: 12px; padding: 9px 8px; }
 .option[aria-checked="true"] { background: var(--bg-hover); }
 .copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 4px; }

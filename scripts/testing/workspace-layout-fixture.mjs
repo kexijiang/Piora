@@ -1,8 +1,10 @@
 // Render production surfaces with local room events, a fixed model list and no desktop bridge.
 export const workspaceFixture = `
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nProvider } from "@/hooks/useI18n";
+import { useResizablePanel } from "@/hooks/useResizablePanel";
+import { getSidebarMaxWidth, observePanelMode, SIDEBAR_DEFAULT_WIDTH, SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH } from "@/lib/panel-layout";
 import { ChatInput } from "@/components/ChatInput";
 import { ReplySuggestionBar } from "@/components/ReplySuggestionBar";
 import { RoomSidebarSection } from "@/components/RoomSidebarSection";
@@ -48,15 +50,27 @@ const options = ["按计划继续","先确认修改范围","生成验收文档",
   ({id:"o"+i,label,insertText:label,evidence:label,recommended:false}));
 function Layout(){
   const [panels, setPanels] = useState({left:false,right:false});
+  const widthRef = useRef(SIDEBAR_DEFAULT_WIDTH);
+  const getMaxWidth = useCallback(() => getSidebarMaxWidth({
+    viewportWidth: window.innerWidth, rightPanelOpen:panels.right, rightPanelWidth:560,
+  }),[panels.right]);
+  const sidebar = useResizablePanel({
+    ariaLabel:"Resize sidebar", cssVariable:"--sidebar-width", defaultWidth:SIDEBAR_DEFAULT_WIDTH,
+    getMaxWidth, growthDirection:"right", minWidth:SIDEBAR_MIN_WIDTH,
+    maxWidth:SIDEBAR_MAX_WIDTH, storageKey:"pi-sidebar-width", widthRef,
+  });
+  useEffect(() => observePanelMode(window, noop), []);
   window.showPanels = setPanels;
   if (location.pathname === "/room") return <RoomWorkspace initialRoom={room} onRoomDeleted={noop} onOpenBrowser={noop}/>;
   return <div className="app-shell" style={{display:"flex",height:"100dvh",overflow:"hidden",position:"relative"}}>
-    <aside className={"sidebar-container sidebar-"+(panels.left?"open":"closed")} style={{zIndex:20}}>
+    <aside ref={sidebar.panelRef} className={"sidebar-container sidebar-"+(panels.left?"open":"closed")}
+      style={{zIndex:20,flexShrink:0,"--sidebar-width":sidebar.width+"px"}}>
       <div style={{height:"100%",background:"var(--bg-panel)",padding:12}}>
         <RoomSidebarSection sessions={[]} selectedSessionId={null} selectedRoomId={null}
           activeProjectRoot="F:/fixture" onSelectSession={noop} onSelectRoom={noop}/>
       </div>
     </aside>
+    {panels.left && <div className="panel-resize-handle sidebar-resize-handle" {...sidebar.separatorProps}/>}
     <main className="workspace-main" style={{flex:1,display:"flex",flexDirection:"column",overflow:"hidden",position:"relative"}}>
       <div style={{flex:1,minHeight:0,padding:22}}>已整理文档目录，下一步可以生成验收文档。</div>
       <div id="choices" style={{paddingInline:16}}>

@@ -28,6 +28,7 @@ import { BackgroundAgentPreview } from "./browser/BackgroundAgentPreview";
 import { BrowserControls } from "./browser/BrowserControls";
 import { BrowserHome, type BrowserHomeShortcut } from "./browser/BrowserHome";
 import { BrowserProfileControl } from "./browser/BrowserProfileControl";
+import { useTabStrip } from "./useTabStrip";
 import type { ToolsBridge } from "./browser/shared";
 import styles from "./WorkspacePanel.module.css";
 
@@ -217,9 +218,10 @@ export function BrowserPanel({ active, maximized, sessionId, workspace, homeShor
   const desktopLinked = agentBackend === "desktop" && desktopBridge !== null;
   const background = desktopBridge && !desktopLinked;
   const showingPreview = background && active && sessionId && sessionId === previewSession && !navigationRequest;
+  const backgroundNotice = t(showingPreview ? "browser.backgroundReadOnly" : "browser.backgroundProfileNotice");
   return <div className={styles.browserRoot}>
     {background && <div className={styles.browserAgentOperating} data-background-browser>
-      <span role="status">{t(showingPreview ? "browser.backgroundReadOnly" : "browser.backgroundProfileNotice")}</span>
+      <span role="status" title={backgroundNotice}>{backgroundNotice}</span>
       {sessionId && <button type="button" onClick={() => setPreviewSession(showingPreview ? null : sessionId)}>
         {t(showingPreview ? "browser.returnToTabs" : "browser.viewBackground")}
       </button>}
@@ -239,6 +241,7 @@ function DesktopBrowserPanel({ active, bridge, maximized, sessionId, workspace, 
   const { t } = useI18n();
   const [readySession, setReadySession] = useState<string | null | undefined>(undefined);
   const [state, setState] = useState<DesktopBrowserState | null>(null);
+  const stripRef = useTabStrip(state?.activeTabId, state?.tabs.length ?? 0);
   const [address, setAddress] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [bookmarkProfiles, setBookmarkProfiles] = useState<ImportedChromeBookmarkProfile[]>([]);
@@ -559,6 +562,7 @@ function DesktopBrowserPanel({ active, bridge, maximized, sessionId, workspace, 
     }
   };
   return <div className={styles.browserRoot} data-native-browser="true" data-browser-chrome={bridge.tools ? "menu" : undefined}>
+    <div className={styles.browserChrome}>
     {state?.loginNotice ? <div className={styles.browserAgentOperating} role="status" data-browser-login-notice={state.loginNotice}>
       <span>{t(LOGIN_NOTICES[state.loginNotice as keyof typeof LOGIN_NOTICES] ?? "browser.loginUnverified")}</span>
     </div> : null}
@@ -581,6 +585,7 @@ function DesktopBrowserPanel({ active, bridge, maximized, sessionId, workspace, 
       </> : <span>{t(agentRecovering ? "browser.agentRecovering" : "browser.agentOperating")}</span>}
     </div> : null}
     <div className={styles.browserTabs} role="tablist" aria-label={t("browser.tabs")}>
+      <div ref={stripRef} className={styles.browserTabStrip}>
       {state?.tabs.map((tab) => <button
         key={tab.id}
         type="button"
@@ -615,6 +620,7 @@ function DesktopBrowserPanel({ active, bridge, maximized, sessionId, workspace, 
           onClick={(event) => { event.stopPropagation(); void act({ action: "close_tab", tabId: tab.id }); }}
         ><AliIcon name="close" size={11} /></span>
       </button>)}
+      </div>
       <button
         className={styles.browserNewTab}
         data-home={emptyTabStrip ? "true" : undefined}
@@ -680,6 +686,7 @@ function DesktopBrowserPanel({ active, bridge, maximized, sessionId, workspace, 
     </div>}
     {error ? <div className={styles.browserError} role="alert">{error}</div> : null}
     <div ref={setToolSlot} style={{ flex: "0 1 auto", minHeight: 0, maxHeight: "55%", overflow: "auto" }} />
+    </div>
     <div ref={viewportRef} className={styles.browserViewport} data-browser-viewport="" data-busy={state?.loading ? "true" : undefined}>
       {!ready && !error && <div className={styles.browserLoading} role="status">{t("browser.starting")}</div>}
       {showHome && <BrowserHome
@@ -699,7 +706,7 @@ function DesktopBrowserPanel({ active, bridge, maximized, sessionId, workspace, 
     {(!showHome || download) && <div className={styles.browserPrivacy}>
       {download ? <button type="button" onClick={() => download.path && window.piDesktop?.revealPath?.(download.path)}>
         {downloadLabel}
-      </button> : t("browser.profileNotice")}
+      </button> : <span title={t("browser.profileNotice")}>{t("browser.profileNotice")}</span>}
     </div>}
   </div>;
 }
@@ -707,6 +714,7 @@ function DesktopBrowserPanel({ active, bridge, maximized, sessionId, workspace, 
 function ScreenshotBrowserPanel({ active, navigationRequest, onNavigationConsumed }: { active: boolean } & BrowserNavigationProps) {
   const { t } = useI18n();
   const [state, setState] = useState<BrowserState | null>(null);
+  const stripRef = useTabStrip(state?.activeTabIndex, state?.tabs.length ?? 0);
   const [address, setAddress] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -850,6 +858,7 @@ function ScreenshotBrowserPanel({ active, navigationRequest, onNavigationConsume
 
   return <div className={styles.browserRoot}>
     <div className={styles.browserTabs} role="tablist" aria-label={t("browser.tabs")}>
+      <div ref={stripRef} className={styles.browserTabStrip}>
       {state?.tabs.map((tab) => <button
         key={`${tab.index}-${tab.url}`}
         type="button"
@@ -866,6 +875,7 @@ function ScreenshotBrowserPanel({ active, navigationRequest, onNavigationConsume
           onClick={(event) => { event.stopPropagation(); void act({ action: "close_tab", tabIndex: tab.index }); }}
         ><AliIcon name="close" size={11} /></span>
       </button>)}
+      </div>
       <button className={styles.browserNewTab} type="button" aria-label={t("browser.newTab")} onClick={() => void act({ action: "new_tab" })}><AliIcon name="plus" size={14} /></button>
     </div>
     <div className={styles.browserToolbar}>

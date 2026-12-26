@@ -16,6 +16,8 @@ export function useAnchoredMenuPosition(
   open: boolean,
   preferredWidth?: number,
   preferredHeight?: number,
+  // A sibling may move the trigger without changing its own dimensions.
+  layoutKey?: number,
 ): MenuPosition | null {
   const [position, setPosition] = useState<MenuPosition | null>(null);
   useLayoutEffect(() => {
@@ -50,6 +52,8 @@ export function useAnchoredMenuPosition(
     update();
     const observer = new ResizeObserver(update);
     observer.observe(element);
+    const composer = element.closest(".composer-column, .chat-column");
+    if (composer) observer.observe(composer);
     window.addEventListener("resize", update);
     window.addEventListener("scroll", update, true);
     window.visualViewport?.addEventListener("resize", update);
@@ -61,6 +65,6 @@ export function useAnchoredMenuPosition(
       window.visualViewport?.removeEventListener("resize", update);
       window.visualViewport?.removeEventListener("scroll", update);
     };
-  }, [anchor, open, preferredWidth, preferredHeight]);
+  }, [anchor, open, preferredWidth, preferredHeight, layoutKey]);
   return open ? position : null;
 }

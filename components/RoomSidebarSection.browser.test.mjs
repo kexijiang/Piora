@@ -280,8 +280,27 @@ test("new group keeps selected people, search and both creation paths accessible
     }
     await picked.getByRole("button", { name: "取消选择 小研" }).click();
     assert.equal(await people.filter({ hasText: "小研" }).getAttribute("aria-pressed"), "false");
+    // The fixed heading and footer must leave room for a whole control after scrolling.
+    await page.setViewportSize({ width: 480, height: 320 });
+    await page.evaluate(() => document.documentElement.style.setProperty("--ui-font-size", "24px"));
+    const reachable = async target => {
+      await target.scrollIntoViewIfNeeded();
+      assert.ok(await target.evaluate(el => {
+        const rect = el.getBoundingClientRect();
+        const x = rect.left + rect.width / 2;
+        return [rect.top + 3, rect.bottom - 3].every(y => el.contains(document.elementFromPoint(x, y)));
+      }), "control is visible from top to bottom in the short window");
+    };
+    await reachable(people.filter({ hasText: "小研" }));
     await advanced.click();
-    await page.getByRole("dialog", { name: "高级建群" }).waitFor();
+    const setup = page.getByRole("dialog", { name: "高级建群" });
+    await setup.waitFor();
+    await reachable(setup.locator("textarea").first());
+    await setup.getByRole("button", { name: "添加成员" }).click();
+    await reachable(setup.locator("textarea").last());
+    await setup.locator("textarea").last().fill("核对交互需求，整理验证结果。");
+    await setup.getByRole("button", { name: "取消", exact: true }).click();
+    await setup.waitFor({ state: "hidden" });
     assert.equal(state.actions, undefined, "opening advanced setup must not create a room");
     assert.deepEqual(state.errors, []);
   } finally { await page.close(); }

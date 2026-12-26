@@ -128,12 +128,19 @@
 
 .rowControl {
   min-width: 0;
+  max-width: 100%;
   flex: 0 1 auto;
   display: flex;
   align-items: center;
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 8px 10px;
+}
+
+.rowControl .button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .switch {

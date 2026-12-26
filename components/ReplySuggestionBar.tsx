@@ -1,6 +1,7 @@
 "use client";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
+import { useAnchoredMenuPosition } from "@/hooks/useAnchoredMenuPosition";
 import { chooseReply, replySpanKey, type ReplyDraft, type ReplySpan } from "@/lib/reply-draft";
 import { REPLY_MAX_OPTIONS, type ReplyGroup, type ReplyOption, type ReplyResult } from "@/lib/reply-suggestions";
 import styles from "./ReplySuggestionBar.module.css";
@@ -20,6 +21,20 @@ function ReplyChoices({ sourceKey, result, error, loading, retry, preview, draft
   const menu = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const [visible, setVisible] = useState(REPLY_MAX_OPTIONS);
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const keyboardOpened = useRef(false);
+  const position = useAnchoredMenuPosition(moreButton, menuOpen, 304, 280, visible);
+  useLayoutEffect(() => {
+    const popup = menu.current;
+    if (!position || !keyboardOpened.current || !popup?.matches(":popover-open")) return;
+    // A previously hidden choice can move to the inline row while the menu is open.
+    const focused = popup.querySelector("button:focus");
+    if (focused) focused.scrollIntoView({ block: "nearest" });
+    else if (document.activeElement === document.body || document.activeElement === moreButton.current) {
+      popup.querySelector("button")?.focus();
+    }
+  }, [position, visible]);
   useLayoutEffect(() => {
     const holder = row.current, labels = measure.current;
     if (!holder || !labels) return;
@@ -35,6 +50,7 @@ function ReplyChoices({ sourceKey, result, error, loading, retry, preview, draft
         count++;
       }
       setVisible(count);
+      if (count === nodes.length) setMenuOpen(false);
     };
     fit();
     const observer = new ResizeObserver(fit);
@@ -81,17 +97,12 @@ function ReplyChoices({ sourceKey, result, error, loading, retry, preview, draft
     </div></div>
     <div className={styles.options} ref={row}>
       {choices.slice(0, visible).map(renderChoice)}
-      {visible < choices.length && <button type="button" className={styles.chip} popoverTarget={menuId}
-        onClick={event => {
-          const rect = event.currentTarget.getBoundingClientRect();
-          const popup = menu.current!;
-          popup.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - 320)) + "px";
-          const above = rect.top > window.innerHeight / 2;
-          popup.style.top = above ? "auto" : rect.bottom + 6 + "px";
-          popup.style.bottom = above ? window.innerHeight - rect.top + 6 + "px" : "auto";
-        }}>{moreLabel}</button>}
+      {visible < choices.length && <button type="button" ref={moreButton} className={styles.chip} popoverTarget={menuId}
+        onClick={event => { keyboardOpened.current = event.detail === 0; }}>{moreLabel}</button>}
     </div>
-    {visible < choices.length && <div ref={menu} id={menuId} popover="auto" className={styles.menu}>
+    {visible < choices.length && <div ref={menu} id={menuId} popover="auto" className={styles.menu}
+      onToggle={event => setMenuOpen(event.currentTarget.matches(":popover-open"))}
+      style={position ?? { visibility: "hidden" }}>
       {choices.slice(visible).map(renderChoice)}
     </div>}
     {conflict && currentConflict && <div className={styles.conflict} role="alert">

@@ -4,7 +4,7 @@
 .measure { height: 0; overflow: hidden; visibility: hidden; }
 .measure > div { display: flex; width: max-content; }
 .menu { max-height: 42vh; width: min(304px, calc(100vw - 16px)); margin: 0; box-sizing: border-box; padding: 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-panel); color: var(--text); box-shadow: 0 6px 24px rgb(0 0 0 / 16%); }
-.menu:popover-open { display: grid; gap: 6px; }
+.menu:popover-open { display: grid; grid-auto-rows: max-content; gap: 6px; inset: auto; overflow-y: auto; overscroll-behavior: contain; }
 .menu .chip { white-space: normal; overflow-wrap: anywhere; border-radius: 8px; }
 .action { border: 0; background: transparent; color: var(--text-muted); padding: 4px 6px; border-radius: var(--radius-control, 8px); cursor: pointer; font: inherit; }
 .action:hover { color: var(--text); background: var(--bg-hover); }

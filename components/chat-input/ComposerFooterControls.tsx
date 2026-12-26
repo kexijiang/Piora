@@ -2,6 +2,7 @@
 
 import React from "react";
 import { useI18n } from "@/hooks/useI18n";
+import { useAnchoredMenuPosition } from "@/hooks/useAnchoredMenuPosition";
 import { AliIcon } from "../AliIcon";
 
 export interface AttachmentAddMenuProps {
@@ -39,17 +40,39 @@ export function AttachmentAddMenu({
 }: AttachmentAddMenuProps) {
   const { t } = useI18n();
   const triggerRef = React.useRef<HTMLButtonElement>(null);
+  const position = useAnchoredMenuPosition(triggerRef, open, 330);
+  const focusOnOpen = React.useRef(false);
+  React.useLayoutEffect(() => {
+    if (!position) return;
+    if (!focusOnOpen.current) {
+      menuRef.current?.querySelector('[role="menu"] button:focus')?.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    focusOnOpen.current = false;
+    menuRef.current?.querySelector<HTMLButtonElement>('[role="menu"] button:enabled')?.focus();
+  }, [position, menuRef]);
   const canOpen = canAttachFiles || workflowEnabled || !!onOpenBackgroundTasks;
   return (
     <div ref={menuRef} className="composer-add-control" onKeyDown={(event) => {
-      if (event.key !== "Escape" || !open) return;
+      if (!open) return;
+      if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+        const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menu"] button:enabled'));
+        if (!buttons.length) return;
+        event.preventDefault();
+        const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+        const next = event.key === "Home" ? 0 : event.key === "End" || (index < 0 && event.key === "ArrowUp") ? buttons.length - 1
+          : (index + buttons.length + (event.key === "ArrowUp" ? -1 : 1)) % buttons.length;
+        buttons[next].focus();
+        return;
+      }
+      if (event.key !== "Escape") return;
       event.preventDefault();
       event.stopPropagation();
       onToggle();
       triggerRef.current?.focus();
     }}>
-      {open && (
-        <div className="composer-add-menu" role="menu" aria-label={t("chat.addMenu")}>
+      {open && position && (
+        <div className="composer-add-menu" role="menu" aria-label={t("chat.addMenu")} style={position}>
           {canAttachFiles && (
             <>
               <div className="composer-add-menu-title">{t("chat.add")}</div>
@@ -139,7 +162,10 @@ export function AttachmentAddMenu({
         type="button"
         className={`composer-add-trigger${open ? " is-open" : ""}${hasAttachments ? " has-attachments" : ""}`}
         data-testid="composer-add-trigger"
-        onClick={onToggle}
+        onClick={event => {
+          focusOnOpen.current = !open && event.detail === 0;
+          onToggle();
+        }}
         disabled={!canOpen}
         title={t("chat.add")}
         aria-label={t("chat.add")}

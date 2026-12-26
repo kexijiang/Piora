@@ -59,7 +59,7 @@ function TaskBar({ task, runningCount, foregroundBusy, onOpen }: {
       <span className={taskDotClass(task.status)} aria-hidden="true" />
       <span className={styles.lead} title={idleHint ? label + " · " + idleHint : label}>
         <span className={styles.fullLabel}>{label}</span>
-        <span className={styles.shortLabel}>{running ? t("activity.backgroundTasks") + " · " + runningCount : t(`backgroundTask.status.${task.status}`)}</span>
+        <span className={styles.shortLabel}>{running ? t("backgroundTask.pillCompact", { count: runningCount }) : t(`backgroundTask.status.${task.status}`)}</span>
         {idleHint && <span className={styles.idleHint}> · {idleHint}</span>}
       </span>
       <button type="button" className={styles.pill} onClick={onOpen}
@@ -67,7 +67,10 @@ function TaskBar({ task, runningCount, foregroundBusy, onOpen }: {
         {getTaskDisplayLabel(task)}
       </button>
       <button type="button" className={styles.barAction} onClick={onOpen} data-testid="bg-tasks-open-drawer">
-        {runningCount > 1 ? t("backgroundTask.pillMore", { count: runningCount - 1 }) : t("backgroundTask.pillOpen")}
+        {runningCount > 1 ? <>
+          <span className={styles.moreCount}>{t("backgroundTask.pillMore", { count: runningCount - 1 })}</span>
+          <span className={styles.moreCompact}>{t("backgroundTask.pillMoreCompact")}</span>
+        </> : t("backgroundTask.pillOpen")}
       </button>
       {!running && (
         <button type="button" className={styles.barIconBtn} data-testid="bg-tasks-dismiss-settled"

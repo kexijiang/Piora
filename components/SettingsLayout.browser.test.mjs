@@ -10,12 +10,19 @@ const repo = path.resolve(import.meta.dirname, "..");
 const artifacts = path.join(repo, ".verification/settings-layout-matrix");
 const widths = [1280, 1024, 900, 761, 760, 720, 700, 640, 521, 520, 420, 380];
 const heights = [600, 800, 1080];
+// Set PIORA_SETTINGS_LAYOUT_EXTENDED=1 for the full multilingual font/size sweep.
+const extended = process.env.PIORA_SETTINGS_LAYOUT_EXTENDED === "1";
+const stressCases = extended ? [
+  [320, 480], [360, 480], [519, 600], [520, 600], [521, 600], [599, 480], [600, 480], [601, 480],
+  [759, 480], [760, 480], [761, 480], [1024, 480], [1920, 1080], [2560, 1440],
+] : [[320, 480], [1920, 1080]];
 
 // Keep real CSS Modules and the settings portal. Only the data sources are fixtures.
 const entry = `
     import { createRoot } from "react-dom/client";
     import { useState } from "react";
-    import { I18nProvider } from "@/hooks/useI18n";
+    import { I18nProvider, useI18n } from "@/hooks/useI18n";
+    import { useFontPreferences } from "@/hooks/useFontPreferences";
     import { SettingsDialog } from "@/components/SettingsDialog";
     import { SkillsConfig } from "@/components/SkillsConfig";
     import { AutomationPanel } from "@/components/AutomationPanel";
@@ -25,6 +32,8 @@ const entry = `
     import extensions from "@/components/settings/EmbeddedSettingsPage.module.css";
     window.layoutClasses = { tasks, skills, extensions };
     function App() {
+      window.setLocale = useI18n().setLocale;
+      window.setSize = useFontPreferences().setSize;
       const [key, select] = useState("automations");
       return <SettingsDialog open onClose={() => {}} activeKey={key} onActiveKeyChange={select}
         desktop={{available:false}} conversation={{}} modelCwd="/workspace"
@@ -74,6 +83,7 @@ async function openSettings(page, root) {
       `<!doctype html><html lang="zh-CN" data-theme="light"><meta charset="utf-8"><style>${preflight}\n${global}</style>
       <div id="root"></div><script src="/bundle.js"></script></html>` });
     if (pathname.endsWith(".js")) return route.fulfill({ contentType: "text/javascript", path: path.join(root, path.basename(pathname)) });
+    if (pathname.startsWith("/fonts/inter/")) return route.fulfill({ contentType: "font/woff2", path: path.join(repo, "public/fonts/inter", path.basename(pathname)) });
     if (pathname === "/api/skills/search") {
       const { sourceId } = route.request().postDataJSON();
       return route.fulfill({ json: { pages: [{ sourceId, state: "ready", items: sourceId === "clawhub" ? items : [] }] } });
@@ -101,12 +111,17 @@ async function measure(page, name) {
     const errors = [];
     const check = (condition, note) => { if (!condition) errors.push(note); };
     const doc = document.documentElement;
+    const scroll = [body, body.parentElement].find(el => getComputedStyle(el).overflowY === "auto");
     check(doc.scrollWidth <= doc.clientWidth, "document overflow");
     for (const el of [nav, main, header, body, first]) {
       const b = box(el);
+      const inFlow = scroll.contains(el) && el !== scroll;
+      const end = inFlow ? box(scroll).top + scroll.scrollHeight : innerHeight;
       check(b.left >= -1 && b.right <= innerWidth + 1 && b.width > 0 && b.top >= -1
-        && b.bottom <= innerHeight + 1 && b.height > 0, el.className + " outside viewport " + JSON.stringify(b));
+        && b.bottom <= end + 1 && b.height > 0, el.className + " outside viewport or scroll range " + JSON.stringify(b));
     }
+    check(box(scroll).top >= 0 && box(scroll).bottom <= innerHeight + 1 && scroll.clientHeight > 64,
+      "scroll surface clipped");
     check(Math.abs(container.bottom - innerHeight) < 1, "stale content height");
     check(Math.abs(container.width - (innerWidth <= 760 ? innerWidth : innerWidth - box(nav).width)) < 1, "stale navigation");
     const style = getComputedStyle(body);
@@ -115,7 +130,9 @@ async function measure(page, name) {
       : Math.min(Math.max(26, Math.min(innerWidth * .0535, 86)), container.width * .065);
     check(getComputedStyle(main).containerType === "inline-size", "container units must use the settings column");
     check(Math.abs(left - expected) < 1 && left === parseFloat(style.paddingRight), "incorrect inline padding " + left);
-    check(Math.abs(box(header).left - container.left - left) < 1, "heading is misaligned");
+    const canvas = box(main.querySelector(".settings-embedded-section"));
+    check(Math.abs(canvas.left - container.left - (container.right - canvas.right)) < 1, "canvas isn't centered");
+    check(Math.abs(box(header).left - canvas.left - left) < 1, "heading is misaligned");
     check(Math.abs(box(first).left - box(header).left) < 1, "content is misaligned");
     if (name === "automations") {
       const title = main.querySelectorAll("." + tasks.listText + " strong")[1];
@@ -124,12 +141,16 @@ async function measure(page, name) {
         check(getComputedStyle(title).textOverflow === "ellipsis" && title.title === title.textContent,
           "truncated task title must expose the full name");
       }
-      check(box(title).right <= box(part(tasks.listStatus)).left, "title overlaps status switch");
+      const status = box(main.querySelectorAll("." + tasks.listStatus)[1]);
+      check(box(title).right <= status.left || box(title).bottom <= status.top, "title overlaps status switch");
     } else if (name === "sources") {
       for (const row of main.querySelectorAll("." + skills.sourceActions)) {
         // The label, text button and icon buttons have different intrinsic heights.
-        const centers = [...row.querySelectorAll("label,button")].map(el => box(el).top + box(el).height / 2);
-        check(centers.length === 5 && Math.max(...centers) - Math.min(...centers) < 1,
+        const centers = [...row.querySelectorAll("button")].map(el => box(el).top + box(el).height / 2);
+        const label = box(row.querySelector("label"));
+        const aligned = Math.abs(label.top + label.height / 2 - centers[0]) < 1;
+        check(centers.length === 4 && Math.max(...centers) - Math.min(...centers) < 1 &&
+          (aligned || (row.clientWidth < 16 * parseFloat(getComputedStyle(row).fontSize) && label.bottom <= centers[0])),
           "misaligned source controls " + centers.join(","));
       }
     } else if (name === "discover") {
@@ -143,10 +164,21 @@ async function measure(page, name) {
         check(el.scrollWidth <= el.clientWidth + 1, el.className + " horizontal overflow " + (el.scrollWidth - el.clientWidth));
       }
       if (el.matches("button,select,input,h3") && el.getClientRects().length) {
-        check(box(el).left >= -1 && box(el).right <= innerWidth + 1, el.className + " outside horizontal bounds");
+        const bounds = nav.contains(el) ? box(nav) : container;
+        check(box(el).left >= bounds.left - 1 && box(el).right <= bounds.right + 1, el.className + " outside horizontal bounds");
       }
     }
-    return { name, width: innerWidth, height: innerHeight, column: container.width, padding: left, errors };
+    const targets = [...body.querySelectorAll("button, summary")].filter(el => el.clientWidth > 0);
+    for (const el of [targets[0], targets.at(-1)]) {
+      const initial = box(el);
+      scroll.scrollTop += initial.top - box(scroll).top + (initial.height - scroll.clientHeight) / 2;
+      const b = box(el);
+      const hit = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+      check(el.contains(hit), "cannot reach " + el.className + " after scrolling");
+    }
+    scroll.scrollTop = 0;
+    return { name, width: innerWidth, height: innerHeight, column: container.width, padding: left,
+      locale: doc.lang, font: getComputedStyle(doc).fontSize, errors };
   }, name);
 }
 
@@ -169,6 +201,24 @@ test("settings navigation, embedded tasks, skills and extensions resize without 
           await page.screenshot({ path: path.join(artifacts, `${name}-${width}x${height}.png`), animations: "disabled" });
         }
       }
+      for (const locale of ["en", "zh-CN"]) {
+        await page.evaluate(locale => window.setLocale(locale), locale);
+        await page.waitForFunction(locale => document.documentElement.lang === locale, locale);
+        const sizes = extended ? [14, 20, 24, 32, 48] : [20];
+        for (const size of sizes) {
+          await page.evaluate(size => window.setSize(size), size);
+          for (const [width, height] of stressCases) {
+            await page.setViewportSize({ width, height });
+            const result = await measure(page, name);
+            assert.equal(result.font, size + "px");
+            results.push(result);
+            if (extended && [320, 360, 761, 1920].includes(width)) await page.screenshot({
+              path: path.join(artifacts, `${name}-${locale}-${size}-${width}x${height}.png`), animations: "disabled"
+            });
+          }
+        }
+      }
+      await page.evaluate(() => window.setSize(14));
       await page.setViewportSize({ width: 1280, height: 800 });
       results.push(await measure(page, name));
     };
@@ -197,6 +247,32 @@ test("settings navigation, embedded tasks, skills and extensions resize without 
     assert.equal(await directory.getAttribute("aria-expanded"), "false");
     results.push(await measure(page, "automations"));
     await writeFile(path.join(artifacts, "measurements.json"), JSON.stringify(results, null, 2));
+    // Use real controls after multiple resizes. Do not save anything to the fixture.
+    await page.setViewportSize({ width: 320, height: 480 });
+    await page.evaluate(() => { window.setSize(24); window.setLocale("en"); });
+    await page.waitForFunction(() => document.documentElement.lang === "en");
+    await page.locator('[data-settings-id="automations.new"]').click();
+    const main = page.locator(".settings-content");
+    await main.locator("input").first().fill(longName);
+    await main.locator("textarea").first().fill("Check the full report and update the status.");
+    await main.locator("select").nth(1).selectOption("custom");
+    await main.locator("textarea").nth(1).fill(automation.rrule);
+    await main.locator("footer button").last().click({ trial: true });
+    await page.screenshot({ path: path.join(artifacts, "schedule-editor-en-24-320x480.png") });
+    await main.locator("footer button").first().click();
+    await page.getByText(automation.name, { exact: true }).waitFor();
+    await directory.click();
+    await page.getByTestId("settings-skills").click();
+    await page.locator("#skills-tab-sources").click();
+    await page.getByRole("region", { name: "ClawHub", exact: true }).waitFor();
+    await page.locator("#skills-panel button").first().click();
+    const form = main.locator("form");
+    await form.locator("input").first().fill(longName);
+    await form.locator("button").last().scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(artifacts, "source-editor-en-24-320x480.png") });
+    assert.ok(await form.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await form.locator("button").last().click();
+    await form.waitFor({ state: "detached" });
     assert.deepEqual(errors, []);
     assert.deepEqual(results.filter(r => r.errors.length), []);
   } finally {

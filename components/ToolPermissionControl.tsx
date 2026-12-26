@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useAnchoredMenuPosition } from "@/hooks/useAnchoredMenuPosition";
 import { createPortal } from "react-dom";
 import { useI18n } from "@/hooks/useI18n";
 import type { PermissionMode, ToolPermissionState } from "@/lib/tool-permission-policy";
@@ -18,23 +19,19 @@ export function ToolPermissionControl({ state, saving, onChange }: {
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
-  const [position, setPosition] = useState<CSSProperties>({});
   const disabled = !state || saving;
+  const position = useAnchoredMenuPosition(trigger, open && ready && enabled && !disabled, 300);
   useLayoutEffect(() => {
-    if (!open || !ready || !enabled) return;
-    const place = () => {
-      const rect = trigger.current!.getBoundingClientRect();
-      const width = Math.min(300, window.innerWidth - 16);
-      const above = rect.top > window.innerHeight - rect.bottom;
-      setPosition({ position: "fixed", width, left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
-        ...(above ? { bottom: window.innerHeight - rect.top + 7 } : { top: rect.bottom + 7 }),
-        maxHeight: Math.max(80, (above ? rect.top : window.innerHeight - rect.bottom) - 15) });
-    };
-    place();
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
-    return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
-  }, [open, ready, enabled]);
+    const element = panel.current;
+    if (!open || !element) return;
+    // Reflowing the descriptions can move focus even if the trigger's size is unchanged.
+    const observer = new ResizeObserver(() => {
+      element.querySelector("button:focus")?.scrollIntoView({ block: "nearest" });
+    });
+    observer.observe(element);
+    for (const row of element.children) observer.observe(row);
+    return () => observer.disconnect();
+  }, [open, enabled, ready, disabled]);
   useEffect(() => {
     if (!open || !ready || !enabled) return;
     (panel.current?.querySelector<HTMLElement>('[aria-checked="true"]') ?? panel.current?.querySelector<HTMLElement>('button'))?.focus();
@@ -59,7 +56,7 @@ export function ToolPermissionControl({ state, saving, onChange }: {
     <span className="model-settings-trigger-label">{t(!state ? "permission.loading" : state.legacy ? "permission.legacy" : `permission.${state.mode}`)}</span>
   </button>
   {open && !disabled && createPortal(<div ref={panel} id={id} role="menu" aria-label={t("permission.label")}
-    className={`model-settings-popover ${styles.menu}`} style={position}
+    className={`model-settings-popover ${styles.menu}`} style={{position: "fixed", ...position}}
     onKeyDown={event => {
       if (event.key === "Tab") { setOpen(false); return; }
       if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;

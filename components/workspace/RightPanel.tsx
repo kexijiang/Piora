@@ -45,6 +45,7 @@ import type { RightPanelTab, RightPanelToolTab } from "@/hooks/useRightPanelLayo
 import { useRightPanelTools } from "@/hooks/useRightPanelTools";
 import { PANEL_TOOLS } from "@/lib/workspace/panel-tools";
 import { navigateToolMenu, PanelToolChecklist, PanelToolLabel } from "./PanelToolChecklist";
+import { useTabStrip } from "./useTabStrip";
 
 export type { RightPanelTab } from "@/hooks/useRightPanelLayout";
 export interface RightPanelHandle { focusActiveTab: () => void; focusFileSearch: () => void; }
@@ -390,10 +391,6 @@ export const RightPanel = memo(forwardRef<RightPanelHandle, Props>(function Righ
     });
   }
 
-  useEffect(() => {
-    activeTabRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [activeTab, openTools]);
-
   const closeTool = (tab: ToolTab | WorkflowSidePanelTab) => {
     if (isWorkflowSidePanelTab(tab)) {
       props.onCloseWorkflowTab();
@@ -429,6 +426,7 @@ export const RightPanel = memo(forwardRef<RightPanelHandle, Props>(function Righ
     : [];
   const shownTools = active && isWorkflowSidePanelTab(activeTab) ? [...openTools, activeTab] : openTools;
   const allRenderedTabs: RightPanelTab[] = [...shownTools, ...sideChatTabIds];
+  const stripRef = useTabStrip(activeTab, allRenderedTabs.join(","));
 
   const moveToolTabFocus = (event: React.KeyboardEvent<HTMLButtonElement>, tab: RightPanelTab) => {
     const currentIndex = allRenderedTabs.indexOf(tab);
@@ -450,7 +448,7 @@ export const RightPanel = memo(forwardRef<RightPanelHandle, Props>(function Righ
   return <div className={`${styles.root} right-panel-surface`} style={{ height: "100%", minHeight: 0, minWidth: 0, overflow: "hidden", display: "flex", flexDirection: "column" }}>
     {props.contextHeader}
     <div className={`${styles.panelChrome} right-panel-chrome`}>
-      <div className={styles.toolTabs} role="tablist" aria-label={t("workspace.panelTabs")}>
+      <div ref={stripRef} className={styles.toolTabs} role="tablist" aria-label={t("workspace.panelTabs")}>
         {shownTools.map((toolId) => {
           const tool = ALL_TOOLS.find((candidate) => candidate.id === toolId);
           if (!tool) return null;
@@ -485,7 +483,8 @@ export const RightPanel = memo(forwardRef<RightPanelHandle, Props>(function Righ
             }}
             onDragEnd={() => { setDraggedTool(null); setDropTargetTool(null); }}
           >
-            <button ref={selected ? activeTabRef : undefined} type="button" role="tab" aria-selected={selected} aria-controls={`workspace-${tool.id}`} id={`workspace-${tool.id}-tab`} tabIndex={selected ? 0 : -1} onClick={() => onActiveTabChange(tool.id)} onKeyDown={(event) => moveToolTabFocus(event, tool.id)}>
+            <button ref={selected ? activeTabRef : undefined} type="button" role="tab" aria-selected={selected} aria-controls={`workspace-${tool.id}`} id={`workspace-${tool.id}-tab`} tabIndex={selected ? 0 : -1} onClick={() => onActiveTabChange(tool.id)} onKeyDown={(event) => moveToolTabFocus(event, tool.id)}
+              title={t("labelKey" in tool ? tool.labelKey : `workspace.${tool.id}`)}>
               <AliIcon name={tool.icon} size={14} />
               <span>{t("labelKey" in tool ? tool.labelKey : `workspace.${tool.id}`)}</span>
             </button>

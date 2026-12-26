@@ -222,6 +222,7 @@ export function SettingsDialog({
               <span className={styles.backLabel}>{t("settings.back")}</span>
             </button>
             <button type="button" className={styles.directoryButton} aria-controls={directoryId}
+              aria-label={t("settings.directory")} title={t("settings.directory")}
               aria-expanded={showDirectory} onClick={() => { setSearchQuery(""); setShowDirectory((value) => !value); }}>
               <AliIcon name="layers" size={16} strokeWidth={1.7} />
               <span>{t("settings.directory")}</span>

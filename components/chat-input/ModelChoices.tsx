@@ -97,7 +97,7 @@ export function ModelChoices({ groups, model, showFilter, filter, onFilterChange
         return (
           <div key={provider}>
             {isFiltering ? (
-              <div id={nameId} className="model-settings-provider" aria-current={isCurrent || undefined}>{providerName}</div>
+              <div id={nameId} className="model-settings-provider" aria-current={isCurrent || undefined} title={providerName}>{providerName}</div>
             ) : (
               <button
                 id={nameId}

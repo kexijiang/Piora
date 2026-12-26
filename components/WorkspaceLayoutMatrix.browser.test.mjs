@@ -27,7 +27,7 @@ test("workspace, room and modal layouts survive repeated width and height change
   const errors = [];
   page.on("pageerror", e => { errors.push(e.message); t.diagnostic(e.stack); });
   page.setDefaultTimeout(12000);
-  await page.addInitScript(() => localStorage.setItem("pi-locale","zh-CN"));
+  await page.addInitScript(() => localStorage.setItem("pi-locale", location.search === "?en" ? "en" : "zh-CN"));
   await page.route("**/*", async route => {
     const url = new URL(route.request().url());
     if (url.hostname !== "layout.test") return route.abort();
@@ -105,6 +105,34 @@ test("workspace, room and modal layouts survive repeated width and height change
     await page.locator(left ? ".sidebar-open" : ".sidebar-closed").waitFor({state:"attached"});
     await page.locator(openRight ? ".right-panel-open" : ".right-panel-closed").waitFor({state:"attached"});
   };
+  await changePanels(true,false);
+  const handle = page.getByRole("separator",{name:"Resize sidebar"});
+  await handle.press("End");
+  const preference = await page.evaluate(() => localStorage.getItem("pi-sidebar-width"));
+  const clipped = [];
+  // With a wide saved project sidebar the document itself never overflows:
+  // the shell can clip the right edge of the conversation and its send button.
+  for (const width of [1280,1024,960,959,900,820,819,760,700,641,640,641,819,960,1280]) {
+    await page.setViewportSize({width,height:480});
+    const bounds = await page.evaluate(async () => {
+      for (let i=0; i<4; i++) await new Promise(requestAnimationFrame);
+      const shell = document.querySelector(".app-shell");
+      const main = document.querySelector(".workspace-main").getBoundingClientRect();
+      const editor = document.querySelector(".workspace-main textarea").getBoundingClientRect();
+      const padding = parseFloat(getComputedStyle(shell).paddingRight);
+      return {right:main.right, editor:editor.right, available:innerWidth-padding};
+    });
+    if (Math.abs(bounds.right-bounds.available)>1 || bounds.editor>bounds.available+1) {
+      clipped.push({width,...bounds});
+      await page.screenshot({path:path.join(captures,"sidebar-clipped-"+width+".png")});
+    } else if ([641,960,1280].includes(width)) {
+      await page.screenshot({path:path.join(captures,"sidebar-restored-"+width+".png")});
+    }
+  }
+  assert.deepEqual(clipped,[]);
+  assert.equal(await page.evaluate(() => localStorage.getItem("pi-sidebar-width")),preference);
+  assert.equal(await sidebar.evaluate(el => el.offsetWidth),Number(preference));
+  await handle.press("Enter");
   await sweep("left",[".sidebar-container","[aria-label='群聊']"], () => changePanels(true,false));
   const title = sidebar.locator("strong").first();
   assert.equal(await title.getAttribute("title"),await title.innerText());
@@ -120,6 +148,26 @@ test("workspace, room and modal layouts survive repeated width and height change
 
   await open("approve");
   await sweep("approval",["[role=dialog]",".extension-prompt-body",".extension-prompt-button"]);
+  for (const locale of ["zh-CN","en"]) {
+    if (locale === "en") await open("approve?en");
+    const dialog = page.getByRole("dialog");
+    const actions = dialog.getByRole("button");
+    assert.equal(await actions.count(),3);
+    for (const [width,height,font] of [[320,480,20],[480,320,20],[360,320,24],[640,360,24],[900,640,32],[1024,600,48],[320,480,48]]) {
+      await page.setViewportSize({width,height});
+      await page.evaluate(px => { document.documentElement.style.fontSize = px+"px"; },font);
+      await dialog.evaluate(el => {el.scrollTop=0;});
+      const label = "approval-"+locale+"-"+width+"x"+height+"-"+font;
+      await page.screenshot({path:path.join(captures,label+".png")});
+      assert.ok(await dialog.evaluate(el => {
+        const r = el.getBoundingClientRect();
+        return r.top>=0 && r.bottom<=innerHeight+1 && r.left>=0 && r.right<=innerWidth+1 &&
+          el.scrollWidth<=el.clientWidth+1;
+      }),label);
+      // Verify all choices are reachable without granting any tool permission.
+      for (const action of await actions.all()) await action.click({trial:true,timeout:5000});
+    }
+  }
   await open("empty");
   await show(true,false);
   const empty = "." + await page.evaluate(() => window.classes.empty);

@@ -91,15 +91,19 @@
   text-decoration: underline;
 }
 
-.shortLabel { display: none; }
-@container (max-width: 660px) {
+.shortLabel, .moreCompact { display: none; }
+@container (max-width: 10em) {
+  .moreCount { display: none; }
+  .moreCompact { display: inline; }
+}
+@container (max-width: 660px) or (max-width: 36em) {
   .idleHint { display: none; }
 }
-@container (max-width: 400px) {
+@container (max-width: 400px) or (max-width: 22em) {
   .pill { display: none; }
   .lead { flex: 0 1 auto; }
 }
-@container (max-width: 240px) {
+@container (max-width: 240px) or (max-width: 14em) {
   .fullLabel { display: none; }
   .shortLabel { display: inline; }
 }

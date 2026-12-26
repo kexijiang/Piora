@@ -6,7 +6,7 @@ const require = createRequire(import.meta.url);
 const { webpack } = require("next/dist/compiled/webpack/webpack.js");
 const repo = path.resolve(import.meta.dirname, "../..");
 
-export async function bundleLayout(root, entryText) {
+export async function bundleLayout(root, entryText, aliases = {}) {
   await writeFile(path.join(root, "ts.cjs"), `
     const ts = require(${JSON.stringify(require.resolve("typescript"))});
     module.exports = source => ts.transpileModule(source, { compilerOptions: {
@@ -24,7 +24,7 @@ export async function bundleLayout(root, entryText) {
   const compiler = webpack({
     mode: "development", target: "web", devtool: false, entry: path.join(root, "entry.tsx"),
     output: { path: root, filename: "bundle.js", publicPath: "/" },
-    resolve: { extensions: [".tsx", ".ts", ".js"], modules: [path.join(repo, "node_modules"), "node_modules"], alias: { "@": repo } },
+    resolve: { extensions: [".tsx", ".ts", ".js"], modules: [path.join(repo, "node_modules"), "node_modules"], alias: { "@": repo, ...aliases } },
     module: { rules: [
       { test: /\.tsx?$/, exclude: /node_modules/, use: path.join(root, "ts.cjs") },
       { test: /\.css$/, use: path.join(root, "css.cjs") },

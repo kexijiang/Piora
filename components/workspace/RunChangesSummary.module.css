@@ -5,7 +5,7 @@
   max-width: 100%;
   color: var(--text-muted);
 }
-.wrapper:not(:first-child) { max-width: 45%; }
+.wrapper:not(:first-child) { max-width: 50%; }
 
 .summary, .dismiss {
   min-height: 24px;

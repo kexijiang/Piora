@@ -333,6 +333,9 @@
   .panel .person { gap: 11px; }
   .row+.row::before { left: 66px; }
 }
+@media (max-height: 400px) {
+  .panel[data-group=true] .head, .panel[data-group=true] .foot { padding-block: 7px; }
+}
 @media (pointer: coarse) {
   .panel button, .panel button.icon { min-height: 42px; }
   .panel input { font-size: 1.143rem; }

@@ -185,7 +185,7 @@ test("turns long clipboard text into an editable material instead of filling the
   assert.match(chatInputSource, /pastedText\.length <= LARGE_PASTE_CHARACTER_THRESHOLD/);
   assert.match(chatInputSource, /kind: "paste" as const/);
   assert.match(chatInputSource, /restorePastedFile/);
-  assert.match(chatInputSource, /maxHeight: "min\(38vh, 360px\)"/);
+  assert.match(chatInputSource, /maxHeight: "min\(38vh, 360px, max\(48px, 100dvh - 272px\)\)"/);
 });
 
 test("offers a folder picker and keeps useful relative paths", () => {

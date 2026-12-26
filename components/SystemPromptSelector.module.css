@@ -1,7 +1,7 @@
 .control {
   min-width: 52px;
   max-width: min(200px, 28vw);
-  height: 28px;
+  min-height: max(28px, 1.35em);
   display: inline-flex;
   align-items: center;
   gap: 6px;

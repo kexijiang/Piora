@@ -190,3 +190,7 @@
   .dialogActions > span { flex: 1 0 100%; }
   .dialogActions > button { flex: 1; }
 }
+@media (max-height: 400px) {
+  .dialogHeader { padding-block: 8px; gap: 6px; }
+  .dialogActions { padding-block: 6px; }
+}

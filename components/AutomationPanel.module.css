@@ -65,7 +65,10 @@
 .editorFrame .editor { flex: 1; }
 .editorFrame .footer { flex-shrink: 0; flex-wrap: wrap; margin-top: 0; border-top: 1px solid var(--settings-rule, var(--border)); padding: 10px 16px; }
 .embedded { --automation-inline: var(--settings-inline, 30px); }
-.embedded .header { min-height: auto; padding: var(--settings-top, 28px) var(--automation-inline) 20px; border-bottom: 0; }
+.embedded .header { min-height: auto; padding: var(--automation-top, var(--settings-top, 28px)) var(--automation-inline) var(--automation-bottom, 20px); border-bottom: 0; flex-wrap: wrap; }
+.embedded .header > :first-child { flex: 1 1 min(100%, 20rem); min-width: 0; }
+.embedded .headerActions { max-width: 100%; flex-wrap: wrap; }
+.embedded .createButton { white-space: normal; }
 .embedded .error { margin-inline: var(--automation-inline); }
 .embedded .header h2 { font-size: var(--settings-title-size, calc(var(--text-lg) * 1.28)); font-weight: 650; }
 .embedded .header p { max-width: 640px; margin-top: 6px; }
@@ -74,7 +77,7 @@
 .embedded .empty { width: 100%; min-height: 80px; height: auto; margin: 0; padding: 12px 0; align-items: flex-start; text-align: start; }
 .embedded .empty > svg { display: none; }
 .embedded .listRow { position: relative; margin: 0; border-bottom: 1px solid var(--settings-rule, var(--border)); }
-.embedded .listItem { min-height: 70px; display: grid; grid-template-columns: minmax(0, 1fr) 126px 16px; gap: 10px; padding: 9px 0; margin: 0; border: 0; border-radius: 0; background: transparent; }
+.embedded .listItem { min-height: 70px; display: grid; grid-template-columns: minmax(0, 1fr) max(126px, 52px + 4em) 16px; gap: 10px; padding: 9px 0; margin: 0; border: 0; border-radius: 0; background: transparent; }
 .embedded .listItem:hover { background: var(--bg-hover); }
 .embedded .listText small { display: flex; align-items: center; gap: 6px; }
 .embedded .chevron { grid-column: 3; }
@@ -85,9 +88,24 @@
 .embedded :is(.row, .runSummary, .ruleField, .run, .noRuns) { padding-inline: 0; border: 0; border-bottom: 1px solid var(--settings-rule, var(--border)); border-radius: 0 !important; background: var(--bg); }
 .embedded .row { grid-template-columns: minmax(0, 1fr) minmax(120px, 220px); }
 .embedded .row > span { color: var(--text); }
-.embedded .row select, .embedded .row input { min-height: 33px; text-align: start; }
+.embedded .row select, .embedded .row input { min-height: max(33px, 1.5em); text-align: start; }
+.embedded .promptField input { min-height: 1.5em; min-width: 0; }
 .embedded .promptField > span { font-size: var(--text-sm); font-weight: 600; color: var(--text); }
 .embedded .promptField textarea { min-height: 105px; }
+
+/* If the heading and actions stack, the entire page needs to scroll together. */
+@container (width < 44em) {
+  .embedded { overflow-y: auto; --automation-top: 16px; --automation-bottom: 12px; }
+  .embedded :is(.header, .list, .editorFrame, .editor) { flex: none; overflow: visible; }
+}
+
+@container (width < 21em) {
+  .embedded .listItem { grid-template-columns: minmax(0, 1fr) 16px; }
+  .embedded .chevron { grid-column: 2; }
+  .embedded .listStatus { position: static; transform: none; padding-bottom: 10px; }
+  .embedded :is(.row, .runSummary) { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .embedded :is(.row, .runSummary) strong { text-align: start; white-space: normal; }
+}
 
 @media (min-width: 900px) {
   .embedded .promptField { display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: start; }

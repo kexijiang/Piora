@@ -2,14 +2,18 @@
 .panelChrome { position: relative; z-index: 30; min-height: 38px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 7px 3px; border-bottom: 1px solid color-mix(in srgb, var(--border) 76%, transparent); background: color-mix(in srgb, var(--bg-panel) 82%, var(--bg)); }
 .toolTabs { min-width: 0; overflow-x: auto; display: flex; flex: 1; align-items: center; gap: 2px; }
 .panelChrome { flex: 0 0 auto; }
-.activeToolTab { min-width: 46px; max-width: 190px; height: 30px; display: flex; flex: 1 1 110px; align-items: center; border-radius: var(--radius-control); background: transparent; }
-.activeToolTab[data-active="true"] { background: color-mix(in srgb, var(--bg-selected) 72%, var(--bg)); }
+.activeToolTab { container-type: inline-size; min-width: 64px; max-width: 190px; height: 30px; display: flex; flex: 1 1 110px; align-items: center; border-radius: var(--radius-control); background: transparent; }
+.activeToolTab[data-active="true"] { min-width: min(100%, 120px); background: color-mix(in srgb, var(--bg-selected) 72%, var(--bg)); }
 .activeToolTab:hover { background: var(--bg-hover); }
 .activeToolTab[data-dragging="true"] { opacity: .46; }
 .activeToolTab[data-drop-target="true"] { box-shadow: inset 2px 0 var(--accent); }
 .activeToolTab > button:first-child { min-width: 0; height: 100%; display: flex; flex: 1; align-items: center; gap: 7px; padding: 0 5px 0 9px; border: 0; background: transparent; color: var(--text-muted); cursor: pointer; font: inherit; font-size: var(--text-xs); }
 .activeToolTab[data-active="true"] > button:first-child { color: var(--text); }
 .activeToolTab > button:first-child span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@container (max-width: 94px) {
+  .activeToolTab > button:first-child { padding: 0; gap: 0; justify-content: center; }
+  .activeToolTab > button:first-child span { width: 0; }
+}
 .closeToolTab,.addToolButton,.panelChromeActions button { width: 27px; height: 27px; display: inline-grid; flex: 0 0 27px; place-items: center; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text-muted); cursor: pointer; }
 .closeToolTab:hover,.addToolButton:hover,.panelChromeActions button:hover { background: var(--bg-hover); color: var(--text); }
 .addToolWrap { position: relative; flex: 0 0 auto; }
@@ -310,10 +314,15 @@
 .browserAgentActions { display: flex; flex: 0 0 auto; gap: 6px; }
 .browserAgentOperating button { border: 1px solid #c5d4f7; background: #fff; color: #1f3f8a; border-radius: 6px; padding: 3px 10px; cursor: pointer; font: inherit; font-size: var(--text-xs); }
 .browserAgentMarker { margin-left: auto; padding: 0 4px; border-radius: 4px; background: #e7eeff; color: #1f3f8a; font-size: var(--text-xs); line-height: 16px; white-space: nowrap; }
-.browserTabs { min-height: 39px; display: flex; align-items: center; gap: 2px; overflow-x: auto; padding: 4px 7px; border-bottom: 1px solid #eceff3; background: #f8f9fb; scrollbar-width: none; }
-.browserTabs::-webkit-scrollbar { display: none; }
-.browserTabs > button { min-width: 0; height: 29px; display: inline-flex; align-items: center; gap: 6px; flex: 0 0 180px; padding: 0 8px; border: 0; border-radius: var(--radius-control); background: transparent; color: #6f737b; cursor: pointer; font: inherit; font-size: var(--text-xs); }
-.browserTabs > button[aria-selected="true"] { background: #fff; color: #24262b; box-shadow: 0 1px 2px rgba(15, 23, 42, .07); }
+/* Scroll the controls, never the native page. Reserve room for the page and
+   status line even with the sign-in profile and find form open together. */
+.browserChrome { flex: none; max-height: calc(100% - 72px); overflow: hidden auto; scrollbar-width: thin; container-type: inline-size; }
+.browserTabs { min-height: 39px; display: flex; align-items: center; gap: 2px; padding: 4px 7px; border-bottom: 1px solid #eceff3; background: #f8f9fb; }
+.browserTabStrip { min-width: 0; display: flex; gap: inherit; overflow-x: auto; scrollbar-width: none; }
+.browserTabStrip::-webkit-scrollbar { display: none; }
+.browserTabs button { min-width: 0; height: 29px; display: inline-flex; align-items: center; gap: 6px; flex: 0 0 180px; padding: 0 8px; border: 0; border-radius: var(--radius-control); background: transparent; color: #6f737b; cursor: pointer; font: inherit; font-size: var(--text-xs); }
+.browserTabStrip > button { min-width: 132px; flex-shrink: 1; }
+.browserTabStrip > button[aria-selected="true"] { background: #fff; color: #24262b; box-shadow: 0 1px 2px rgba(15, 23, 42, .07); }
 .browserTabs b { min-width: 0; flex: 1; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .browserTabClose { width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; color: var(--text-dim); }
 .browserTabClose:hover { background: #eef0f3; color: #202124; }
@@ -333,11 +342,11 @@
 .browserToolbar input { min-width: 0; width: 100%; border: 0; outline: 0; background: transparent; color: #202124; font: inherit; font-size: var(--text-xs); text-align: center; }
 .browserToolbar input:focus:enabled { outline: 0; }
 [data-browser-chrome="menu"] .browserTabs { background: var(--bg); border-color: var(--border-soft); }
-[data-browser-chrome="menu"] .browserTabs > button { color: var(--text-muted); font-size: var(--text-sm); }
-[data-browser-chrome="menu"] .browserTabs > button[aria-selected="true"] { background: var(--bg-hover); color: var(--text); box-shadow: none; }
+[data-browser-chrome="menu"] .browserTabs button { color: var(--text-muted); font-size: var(--text-sm); }
+[data-browser-chrome="menu"] .browserTabStrip > button[aria-selected="true"] { background: var(--bg-hover); color: var(--text); box-shadow: none; }
 [data-native-browser="true"] .browserTabs { min-height: 36px; gap: 4px; }
-[data-native-browser="true"] .browserTabs > button { text-align: start; }
-[data-native-browser="true"] .browserTabs > button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+[data-native-browser="true"] .browserTabs button { text-align: start; }
+[data-native-browser="true"] .browserTabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 [data-native-browser="true"] .browserTabs > .browserNewTab[data-home="true"] {
   width: auto; flex: 0 1 min(182px, 100%); justify-content: flex-start; padding-inline: 9px;
   background: var(--bg-hover); color: var(--text);
@@ -352,6 +361,11 @@
 [data-browser-chrome="menu"] .browserToolbar form { position: relative; height: 33px; max-width: 620px; margin: 0 auto; border-radius: 18px; border: 1px solid var(--border-soft); background: var(--bg); }
 [data-browser-chrome="menu"] .browserToolbar form:focus-within { border-color: color-mix(in srgb, var(--input-focus-color, var(--accent)) 60%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--input-focus-color, var(--accent)) 14%, transparent); }
 [data-browser-chrome="menu"] .browserToolbar input { font-size: var(--text-sm); color: var(--text); }
+@container (max-width: 380px) {
+  [data-browser-chrome="menu"] .browserToolbar { gap: 2px; padding-inline: 4px; }
+  [data-browser-chrome="menu"] .browserToolbar > button { width: 24px; }
+  [data-browser-chrome="menu"] .browserNavigation { padding-inline: 0; }
+}
 [data-browser-chrome="menu"] .browserToolbar form[data-domain] input { color: transparent; }
 .browserToolbar[data-home="true"] { justify-content: flex-end; min-height: 0; padding-block: 3px; }
 .browserToolbar[data-home="true"] .browserNavigation { margin-inline-end: auto; }
@@ -382,6 +396,7 @@
 .browserPrivacy { min-height: 24px; display: flex; align-items: center; justify-content: center; padding: 0 9px; border-top: 1px solid #f0f1f3; color: #9a9da3; background: #fff; font-size: var(--text-xs); }
 .browserPrivacy button { max-width: 100%; overflow: hidden; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; font: inherit; font-size: inherit; text-overflow: ellipsis; white-space: nowrap; }
 .browserPrivacy button:hover { color: #50545b; text-decoration: underline; }
+.browserPrivacy span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 780px) {
   .changeList { min-height: 0; }
   .reviewFilters { align-items: stretch; flex-direction: column; }
@@ -626,6 +641,10 @@
 .browserModeContent { flex: 1; min-height: 0; overflow: hidden; }
 .browserAgentOperating[data-background-browser] { flex-shrink: 0; }
 .browserAgentOperating[data-background-browser] button { flex-shrink: 0; }
+.browserRoot:has(> [data-background-browser]) { container-type: size; }
+@container (max-height: 450px) {
+  .browserAgentOperating[data-background-browser] span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+}
 .backgroundPreview { display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--bg-panel); color: var(--text-muted); }
 .backgroundPreview span { padding: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); }
 .backgroundPreview img { width: 100%; flex: 1; min-height: 0; object-fit: contain; }

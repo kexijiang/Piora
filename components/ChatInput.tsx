@@ -1843,7 +1843,8 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
               lineHeight: "var(--chat-line-height)",
               fontFamily: "inherit",
               minHeight: composerWorkflow.isGoalDrafting ? 80 : 24,
-              maxHeight: "min(38vh, 360px)",
+              // Preserve room for the notices, suggestion row and wrapped actions in short windows.
+              maxHeight: "min(38vh, 360px, max(48px, 100dvh - 272px))",
               overflow: "auto",
               transition: "min-height 180ms ease",
             }}
