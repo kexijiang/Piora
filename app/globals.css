@@ -134,7 +134,7 @@
   --overlay-scrim: rgba(22, 20, 19, 0.3);
   --ui-font-size: 14px;
   --ui-font-weight: 400;
-  --chat-inline-code-color: #7c3aed;
+  --chat-inline-code-color: color-mix(in srgb, var(--accent) 72%, var(--text));
   /* Inter is the default UI face (docs/PIORA_UI_STYLE_SPEC.md §3.1), bundled
      locally in /fonts/inter. Chinese falls back to YaHei/PingFang. */
   --ui-font-family: 'Inter', 'Microsoft YaHei UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
@@ -199,7 +199,6 @@ html[data-ui-font="consolas"] {
 
 html.dark {
   color-scheme: dark;
-  --chat-inline-code-color: #c4b5fd;
   --file-code-comment: #8592a4;
   --file-code-keyword: #c792ea;
   --file-code-string: #a5d992;
@@ -4451,9 +4450,9 @@ pre, code {
 .markdown-assistant-message {
   --chat-emphasis-color: var(--text);
   --chat-emphasis-primary: color-mix(in srgb, var(--text) 86%, var(--accent));
-  --chat-emphasis-secondary: color-mix(in srgb, var(--text) 88%, #7c3aed);
-  --chat-emphasis-tertiary: color-mix(in srgb, var(--text) 88%, #0e7490);
-  --chat-highlight-color: color-mix(in srgb, var(--text) 78%, var(--status-attention));
+  --chat-emphasis-secondary: color-mix(in srgb, var(--text) 66%, var(--accent));
+  --chat-emphasis-tertiary: color-mix(in srgb, var(--text) 48%, var(--accent-hover));
+  --chat-highlight-color: color-mix(in srgb, var(--text) 48%, var(--accent));
 }
 .markdown-assistant-message :is(h1, h2, h3, h4, h5, h6) {
   color: var(--chat-emphasis-color);

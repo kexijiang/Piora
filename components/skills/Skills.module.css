@@ -14,6 +14,7 @@
 .body { flex: 1; min-height: 0; overflow: auto; padding: 20px 28px 28px; }
 .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 20px; }
 .toolbar input { flex: 1; min-width: 160px; }
+.toolbar select { min-width: 0; max-width: 100%; }
 .group { margin-bottom: 24px; }
 .group h3 { margin: 0 0 10px; font-size: var(--text-md); }
 .grid { display: grid; min-width: 0; }
@@ -33,20 +34,62 @@
 .installedDetails > summary::-webkit-details-marker { display: none; }
 .installedDetails[open] > summary > svg { transform: rotate(90deg); }
 .installedDetails[open] { margin-top: 12px; padding-top: 4px; border-top: 1px solid var(--settings-rule, var(--border)); }
-.sourceCard { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(0, auto); gap: 12px; align-items: center; }
-.sourceCopy { min-width: 0; }
-.sourceCopy p { margin: 3px 0; font-size: var(--text-xs); }
-.sourceCard > .row { justify-content: flex-end; }
-@media (max-width: 840px) { .sourceCard { grid-template-columns: minmax(0, 1fr); } .sourceCard > .row { justify-content: flex-start; } }
-.shell button.cardButton { width: 100%; text-align: start; display: grid; grid-template-columns: 22px minmax(0, 1fr) minmax(0, 120px) 16px; align-items: center; gap: 10px; min-height: 68px; padding: 10px 2px; border: 0; border-bottom: 1px solid var(--settings-rule, var(--border)); border-radius: 0; background: transparent; }
-.catalogCopy { display: grid; min-width: 0; gap: 3px; overflow-wrap: anywhere; }
-.catalogCopy .description { font-size: var(--text-xs); -webkit-line-clamp: 2; }
-.catalogPublisher { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; color: var(--text-muted); overflow-wrap: anywhere; text-align: end; font-size: var(--text-xs); }
-@media (max-width: 620px) {
-  .shell button.cardButton { grid-template-columns: 22px minmax(0, 1fr) 16px; }
-  .catalogPublisher { grid-column: 2; grid-row: 2; justify-content: flex-start; text-align: start; }
-  .cardButton > svg:last-child { grid-column: 3; grid-row: 1; }
+.sourceGrid, .catalogGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(320px, (100% - 28px) / 3)), 1fr));
+  gap: 14px;
+  align-content: start;
 }
+.sourceCard, .shell button.cardButton {
+  min-width: 0;
+  border: 1px solid var(--settings-rule, var(--border));
+  border-radius: var(--radius-surface, 10px);
+  background: var(--bg-panel);
+}
+.sourceCard { display: flex; flex-direction: column; gap: 12px; padding: 14px; }
+.sourceCopy { min-width: 0; overflow-wrap: anywhere; }
+.sourceCopy h3, .catalogTitle { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 0; }
+.sourceCopy p { margin: 3px 0; font-size: var(--text-xs); }
+.sourceMetadata { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin-top: 10px; font-size: var(--text-xs); color: var(--text-muted); }
+.sourceState { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 12px; background: color-mix(in srgb, currentColor 9%, transparent); }
+.sourceState::before { content: ""; width: 6px; height: 6px; flex: none; border-radius: 50%; background: currentColor; }
+.sourceState[data-state=ready] { color: var(--status-ready, var(--accent)); }
+.sourceState[data-state=error] { color: var(--status-failed); }
+.sourceState[data-state=auth-required] { color: var(--status-attention, var(--accent)); }
+.sourceActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding-top: 10px;
+  margin-top: auto;
+  border-top: 1px solid var(--settings-rule, var(--border));
+}
+.sourceActions label { display: flex; align-items: center; gap: 5px; margin-inline-end: auto; font-size: var(--text-sm); }
+.sourceActions input { accent-color: var(--settings-accent, var(--accent)); }
+.shell .sourceActions button { min-height: 30px; padding: 4px 10px; }
+.shell .sourceActions .icon { display: grid; place-items: center; width: 30px; padding: 0; color: var(--text-muted); background: transparent; border-color: transparent; }
+.shell .sourceActions .icon:is(:hover, [aria-expanded=true]) { color: var(--text); background: var(--bg-hover); }
+.more { position: relative; }
+.shell .more .remove { position: absolute; bottom: calc(100% + 4px); inset-inline-end: 0; white-space: nowrap; background: var(--bg); color: var(--status-failed); box-shadow: var(--shadow-popover); z-index: 1; }
+.catalogGrid { margin-bottom: 12px; }
+.shell button.cardButton {
+  width: 100%;
+  text-align: start;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) 16px;
+  align-content: center;
+  column-gap: 10px;
+  min-height: 80px;
+  padding: 12px;
+}
+.cardButton > svg:first-child { color: var(--text-muted); }
+.cardButton > svg:last-child { grid-column: 3; grid-row: 1; align-self: center; color: var(--text-muted); }
+.catalogCopy { display: grid; min-width: 0; gap: 5px; overflow-wrap: anywhere; }
+.catalogTitle strong { font-weight: 650; min-width: 0; }
+.catalogCopy .description { font-size: var(--text-xs); -webkit-line-clamp: 2; }
+.catalogPublisher { grid-column: 2; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; color: var(--text-muted); overflow-wrap: anywhere; font-size: var(--text-xs); }
+.catalogPublisher:not(:empty) { margin-top: 4px; }
 .description { color: var(--text-muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.5; }
 .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .badge { font-size: var(--text-xs); color: var(--text-muted); border: 1px solid var(--border); padding: 2px 6px; border-radius: 4px; }
@@ -71,7 +114,6 @@
 .embedded .tabs { padding: 0 var(--settings-inline, 28px); }
 .embedded .body { padding: 18px var(--settings-inline, 28px) 34px; }
 .embedded .notice { margin-inline: var(--settings-inline, 28px); }
-.embedded .toolbar:has(> span:first-child) { justify-content: space-between; }
 .shell .toolbar > button[type="submit"], .shell .primary {
   background: var(--settings-accent, var(--btn-primary-bg));
   color: var(--settings-accent-ink, var(--btn-primary-fg));

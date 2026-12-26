@@ -12,7 +12,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { compilePattern, regexHelp } from '@/lib/harmony/log-library/vendor/log-query.mjs';
 import { LogApplicationFilter } from './LogApplicationFilter.jsx';
 import { useLogSearchHistory, LogSearchHistoryMenu } from './LogSearchHistory.jsx';
-import { historyKeyAction, isComposingKey, nextCursor } from '@/lib/harmony/log-library/vendor/log-search-menu.mjs';
+import { historyCursor, historyKeyAction, isComposingKey } from '@/lib/harmony/log-library/vendor/log-search-menu.mjs';
 import { exportFilteredLogs } from '@/lib/harmony-log-download';
 const viewerCache = new Map();
 const columnNames = { timestamp: '时间', pid: 'PID:TID', level: '级别', domain: 'DOMAIN', process: '包名 / 进程', tag: 'TAG', message: '消息' };
@@ -81,9 +81,10 @@ export function LogViewer({ url, exportUrl, visible = true, live = false, initia
     return () => clearTimeout(timer);
   }, [fullRow, focusSourceLine, focusSourceMatch]);
   useEffect(() => {
+    if (!visible) { setQueryHistoryOpen(false); setFindHistoryOpen(false); return; }
     function key(event) { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f' && root.current?.contains(document.activeElement)) { event.preventDefault(); setFindOpen(true); requestAnimationFrame(() => findInput.current?.focus()); } }
     document.addEventListener('keydown', key); return () => document.removeEventListener('keydown', key);
-  }, []);
+  }, [visible]);
   let pattern, findError;
   try { pattern = compilePattern(find, { regex: findRegex, caseSensitive: findCase }); } catch (e) { findError = e.message; }
   const matches = useMemo(() => {
@@ -122,7 +123,14 @@ export function LogViewer({ url, exportUrl, visible = true, live = false, initia
     if (isComposingKey(event)) return;
     const action = historyKeyAction(event, { open: queryHistoryOpen, cursor: queryCursor, count: queryHistory.entries.length, selected: querySelected });
     if (action === 'close') { event.preventDefault(); event.stopPropagation(); setQueryHistoryOpen(false); setQuerySelected(false); return; }
-    if (action === 'up' || action === 'down') { event.preventDefault(); setQuerySelected(true); setQueryCursor(value => nextCursor(value, action === 'up' ? -1 : 1, queryHistory.entries.length)); return; }
+    if (action === 'up' || action === 'down') {
+      if (!queryHistory.available) return;
+      event.preventDefault();
+      if (!queryHistoryOpen) openQueryHistory();
+      setQuerySelected(true);
+      setQueryCursor(value => historyCursor(value, action, queryHistory.entries.length, queryHistoryOpen));
+      return;
+    }
     if (action === 'apply') { event.preventDefault(); event.stopPropagation(); const entry = queryHistory.entries[queryCursor]; if (entry) applyQueryHistory(entry); setQueryHistoryOpen(false); setQuerySelected(false); return; }
     if (event.key === 'Enter') { event.preventDefault(); queryHistory.record(filters.query, filters.regex, filters.caseSensitive); setQueryHistoryOpen(false); setQuerySelected(false); }
   };
@@ -130,7 +138,14 @@ export function LogViewer({ url, exportUrl, visible = true, live = false, initia
     if (isComposingKey(event)) return;
     const action = historyKeyAction(event, { open: findHistoryOpen, cursor: findCursor, count: findHistory.entries.length, selected: findSelected });
     if (action === 'close') { event.preventDefault(); event.stopPropagation(); setFindHistoryOpen(false); setFindSelected(false); return; }
-    if (action === 'up' || action === 'down') { event.preventDefault(); setFindSelected(true); setFindCursor(value => nextCursor(value, action === 'up' ? -1 : 1, findHistory.entries.length)); return; }
+    if (action === 'up' || action === 'down') {
+      if (!findHistory.available) return;
+      event.preventDefault();
+      if (!findHistoryOpen) openFindHistory();
+      setFindSelected(true);
+      setFindCursor(value => historyCursor(value, action, findHistory.entries.length, findHistoryOpen));
+      return;
+    }
     if (action === 'apply') { event.preventDefault(); event.stopPropagation(); const entry = findHistory.entries[findCursor]; if (entry) applyFindHistory(entry); setFindHistoryOpen(false); setFindSelected(false); return; }
     if (event.key === 'Enter') { if (matches.length) { event.preventDefault(); move(event.shiftKey ? -1 : 1); } if (!findError && find.trim()) findHistory.record(find, findRegex, findCase); }
   };
@@ -140,14 +155,12 @@ export function LogViewer({ url, exportUrl, visible = true, live = false, initia
       <div className="log-search-anchor" data-history-anchor="filter" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setQueryHistoryOpen(false); }}>
       <input aria-label="日志关键词" placeholder="过滤关键词" value={filters.query} maxLength={256}
         onChange={e => { setQuerySelected(false); change('query', e.target.value); }}
-        onFocus={() => openQueryHistory()}
-        onBlur={event => { if (event.relatedTarget && event.currentTarget.closest('[data-history-anchor]')?.contains(event.relatedTarget)) return; window.setTimeout(() => {
-          setQueryHistoryOpen(false); setQuerySelected(false);
+        onBlur={event => { if (event.relatedTarget && event.currentTarget.closest('[data-history-anchor]')?.contains(event.relatedTarget)) return;
           // The filter applies as you type, so a keyword the person actually
           // looked at is history even without pressing Enter — same rule as the
           // live pane in dshHarmony.
           if (filters.query.trim()) queryHistory.record(filters.query, filters.regex, filters.caseSensitive);
-        }, 120); }}
+        }}
         onKeyDown={queryHistoryKey}/>
       {queryHistory.available && <button aria-label="过滤历史" aria-expanded={queryHistoryOpen} title="最近使用的筛选关键词" onClick={() => { if (queryHistoryOpen) { setQueryHistoryOpen(false); setQuerySelected(false); } else openQueryHistory(); }}>历史</button>}
     {queryHistoryOpen && queryHistory.available ? <LogSearchHistoryMenu entries={queryHistory.entries} cursor={queryCursor} onCursor={setQueryCursor}
@@ -167,8 +180,6 @@ export function LogViewer({ url, exportUrl, visible = true, live = false, initia
     </div>{exportError && <p role="alert" className="notice error">{exportError}</p>}{exportNotice && <p role="status" className="notice">{exportNotice}</p>}
     {findOpen && <div className="log-find" role="search"><div className="row"><div className="log-search-anchor" data-history-anchor="find" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFindHistoryOpen(false); }}><input ref={findInput} aria-label="查找本页日志" placeholder="本页查找，不改变过滤结果" value={find} maxLength={256}
       onChange={e => { setFindSelected(false); setFind(e.target.value); }}
-      onFocus={() => openFindHistory()}
-      onBlur={event => { if (event.relatedTarget && event.currentTarget.closest('[data-history-anchor]')?.contains(event.relatedTarget)) return; window.setTimeout(() => { setFindHistoryOpen(false); setFindSelected(false); }, 120); }}
       onKeyDown={e => {
         if (isComposingKey(e)) return;
         findHistoryKey(e);

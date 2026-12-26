@@ -190,7 +190,7 @@ export function ArchivedChatsSettings({ embedded = false, onChanged, onSessionDe
   }, [deletingAll, loadArchivedChats, onChanged, onSessionDeleted, sessions, t]);
 
   return (
-    <div className={embedded ? styles.embedded : styles.page} aria-busy={loading || deletingAll}>
+    <div className={embedded ? `${styles.embedded} settings-embedded-surface` : styles.page} aria-busy={loading || deletingAll}>
       {!embedded ? (
         <header className={styles.header}>
           <div>
@@ -251,10 +251,12 @@ export function ArchivedChatsSettings({ embedded = false, onChanged, onSessionDe
                       <div className={styles.rowTitle} title={sessionTitle(session)}>{sessionTitle(session)}</div>
                       <time dateTime={session.modified}>{dateFormatter.format(new Date(session.modified))}</time>
                     </div>
-                    <button className={styles.iconButton} type="button" disabled={busy} onClick={() => void deleteSession(session)} title={t("archive.delete")} aria-label={t("archive.deleteChat", { title: sessionTitle(session) })}>
-                      <AliIcon name="delete" size={14} />
-                    </button>
-                    <button className={styles.unarchiveButton} type="button" disabled={busy} onClick={() => void unarchive(session)}>{busy ? t("archive.working") : t("archive.unarchive")}</button>
+                    <div className={styles.actions}>
+                      <button className={styles.iconButton} type="button" disabled={busy} onClick={() => void deleteSession(session)} title={t("archive.delete")} aria-label={t("archive.deleteChat", { title: sessionTitle(session) })}>
+                        <AliIcon name="delete" size={14} />
+                      </button>
+                      <button className={styles.unarchiveButton} type="button" disabled={busy} onClick={() => void unarchive(session)}>{busy ? t("archive.working") : t("archive.unarchive")}</button>
+                    </div>
                   </article>
                 );
               })}

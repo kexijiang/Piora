@@ -60,7 +60,7 @@ export async function PUT(request: Request) {
     const body = await parseJsonWithinLimit(request, 8 * 1024) as Record<string, unknown>;
     const requested = readConfig(body);
     const cwd = await resolveModelRequestCwd(typeof body.cwd === "string" ? body.cwd : undefined);
-    if (requested.enabled) {
+    if (requested.enabled || requested.provider !== null || requested.modelId !== null) {
       const { models } = await listVisionAgentModels(cwd);
       const selected = models.some((model) => (
         model.provider === requested.provider && model.modelId === requested.modelId

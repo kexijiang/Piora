@@ -123,4 +123,4 @@ export function SearchHistoryMenu({ entries, cursor, onCursor, onPick, onRemove,
  * so dshE2E's session-log viewer and this live pane cannot disagree about when
  * Enter applies history or when an IME composition owns the key.
  */
-export { historyKeyAction, isComposingKey, nextCursor, filterHistoryEntries } from "@/lib/harmony/log-library/vendor/log-search-menu.mjs";
+export { historyCursor, historyKeyAction, isComposingKey, nextCursor, filterHistoryEntries } from "@/lib/harmony/log-library/vendor/log-search-menu.mjs";

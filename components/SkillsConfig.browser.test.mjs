@@ -43,6 +43,10 @@ test("skill settings browse partial sources, ignore old searches, install global
         searches.push(data);
         if (data.query === "old") await new Promise(r => setTimeout(r, 300));
         const items = data.sourceId === "clawhub" ? [{ ...skill, name: data.query || skill.name, id: data.cursor ? "@alice/second" : skill.id }] : [];
+        if (data.sourceId === "clawhub" && data.query === "catalog") items.push(
+          { ...skill, id: "lint", name: "Lint", category: "编码", calls: 12 },
+          { ...skill, id: "docs", name: "Docs", category: "文档", calls: 23 },
+        );
         const result = { sourceId: data.sourceId, state: data.sourceId === "skills-sh" ? "error" : data.sourceId === "skillhub" ? "auth-required" : "ready", items, nextCursor: data.cursor ? undefined : "next", fetchedAt: new Date().toISOString(), error: data.sourceId === "skills-sh" ? "offline" : undefined };
         try { await route.fulfill({ json: { pages: [result] } }); } catch { /* aborted old query */ } return;
       }
@@ -66,6 +70,15 @@ test("skill settings browse partial sources, ignore old searches, install global
     await page.getByLabel("API Key / Bearer Token", { exact: true }).fill("unsaved-key");
     await page.getByRole("button", { name: "取消", exact: true }).click();
     assert.equal(sourceWrites.length, 0);
+    const sourceCard = page.getByRole("region", { name: "ClawHub", exact: true });
+    const controls = await sourceCard.locator(".sourceActions button").evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().top));
+    assert.equal(controls.length, 4);
+    assert.ok(Math.max(...controls) - Math.min(...controls) < 5);
+    await sourceCard.getByRole("button", { name: "更多操作" }).click();
+    const restore = sourceCard.getByRole("button", { name: "恢复默认" });
+    await restore.waitFor();
+    await page.keyboard.press("Escape");
+    await restore.waitFor({ state: "hidden" });
     await page.getByRole("tab", { name: "发现", exact: true }).click();
     await page.getByRole("tab", { name: "来源管理" }).click();
     assert.equal(await page.getByLabel("API Key / Bearer Token", { exact: true }).count(), 0);
@@ -73,6 +86,16 @@ test("skill settings browse partial sources, ignore old searches, install global
     await page.getByRole("region", { name: "skills.sh", exact: true }).getByRole("button", { name: "配置", exact: true }).click();
     assert.equal(await page.getByLabel("名称", { exact: true }).inputValue(), "skills.sh");
     await page.getByRole("tab", { name: "发现", exact: true }).click();
+    await page.getByRole("button", { name: /Demo A reusable/ }).waitFor();
+    await page.getByRole("textbox", { name: "搜索技能" }).fill("catalog");
+    await page.getByRole("button", { name: "搜索技能", exact: true }).click();
+    await page.getByLabel("已加载技能排序").selectOption({ label: "按调用次数排序" });
+    assert.equal(await page.locator(".catalogTitle strong").first().textContent(), "Docs");
+    await page.getByLabel("全部分类").selectOption({ label: "编码" });
+    assert.deepEqual(await page.locator(".catalogTitle strong").allTextContents(), ["Lint"]);
+    const cardBox = await page.locator(".cardButton").boundingBox();
+    assert.ok(cardBox.height >= 80 && cardBox.height < 150);
+    await page.getByRole("button", { name: "清空", exact: true }).click();
     await page.getByRole("button", { name: /Demo A reusable/ }).waitFor();
     await Promise.all([
       page.waitForResponse(response => response.url().endsWith("/search") && response.request().postDataJSON().refresh === true),

@@ -17,7 +17,10 @@ function item(source: SkillSource, raw: Record<string, unknown>): CatalogSkill {
   const slug = string(raw.slug);
   const id = source.kind === "skills-sh" ? string(raw.id) || `${string(raw.source)}/${slug || string(raw.name)}` : source.kind === "clawhub" && owner ? `@${owner.replace(/^@/, "")}/${slug}` : slug;
   validateId(id);
-  return { sourceId: source.id, id, name: string(raw.displayName) || string(raw.name) || slug,
+  const calls = raw.calls ?? raw.callCount;
+  return { sourceId: source.id, id, name: string(raw.displayName).trim() || string(raw.name).trim() || slug || id,
+    category: string(raw.category).trim() || undefined,
+    calls: typeof calls === "number" && Number.isSafeInteger(calls) && calls >= 0 ? calls : undefined,
     description: string(raw.summary) || string(raw.description) || undefined, publisher: owner || string(raw.source) || undefined,
     version: string(raw.version) || string(object(raw.latestVersion).version) || string(object(raw.tags).latest) || undefined,
     downloads: typeof raw.downloads === "number" ? raw.downloads : typeof raw.installs === "number" ? raw.installs : undefined,

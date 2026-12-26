@@ -6,7 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 import { nativeMenuAcceptance } from "../browser-menu-native.mjs";
-import { openChatBrowser } from "../open-chat-browser.mjs";
+import { chooseSharedBrowserLogin, openChatBrowser } from "../open-chat-browser.mjs";
 
 let fixture;
 const word = "纸上星河";
@@ -334,6 +334,7 @@ export const browserMenu = {
         : page
       ).locator('[data-profile-section="' + section + '"]');
     await step("select-the-fixture-chat-and-open-its-browser", openPanel);
+    if (native) await step("opt-in-to-shared-login-for-vault-and-cookie-backup", () => chooseSharedBrowserLogin(page));
     await step("navigate-to-the-fixture-page", () => navigate("/book"));
     if (appearance) {
       await step("native-menu-import-window-and-browser-settings", async () => {

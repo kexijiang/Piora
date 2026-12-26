@@ -120,6 +120,25 @@ test.after(async () => {
   if (directory) await rm(directory, { recursive: true, force: true });
 });
 
+test("identity rows do not redisplay the first prompt on restoring an agent name", { timeout: 90000 }, async () => {
+  const page1Sessions = ["Luna", "Luna1", ""].map((name, index) => ({
+    id: "agent-" + index, name, identity: { name: "Luna", tone: "blue" },
+    firstMessage: "DISPATCH_FAILED: Steer request", messageCount: 4,
+    path: "F:/fixture/agent-" + index + ".jsonl", cwd: "F:/fixture", projectRoot: "F:/fixture",
+    created: "2026-11-20T01:00:00Z", modified: "2026-11-21T01:00:00Z",
+  }));
+  const { page, errors } = await setupSidebarPage({ page1Sessions });
+  try {
+    for (const session of page1Sessions) {
+      const row = page.locator('[data-session-drag-id="' + session.id + '"]');
+      await row.waitFor();
+      assert.equal(await row.getByText(session.name || "Luna", {exact:true}).count(), 1);
+      assert.doesNotMatch(await row.innerText(), /DISPATCH_FAILED/);
+    }
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+});
+
 async function setupSidebarPage(options = {}) {
   const page = await browser.newPage({ viewport: { width: 900, height: 900 } });
   const errors = [];

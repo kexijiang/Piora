@@ -12,6 +12,7 @@ import type {
   UpdateAutomationInput,
 } from "./automation-types";
 import { writePrivateFileAtomicSync } from "./atomic-file";
+import { mergeFailureNotifications, settleAutomationFailure } from "./automations/failures";
 
 interface AutomationStateFile {
   version: 1;
@@ -90,6 +91,7 @@ export class AutomationStore {
     try {
       const parsed = JSON.parse(readFileSync(this.filePath, "utf8")) as AutomationStateFile;
       if (parsed.version !== 1 || !Array.isArray(parsed.automations) || !Array.isArray(parsed.runs) || !Array.isArray(parsed.notifications)) throw new Error("unsupported state");
+      parsed.notifications = mergeFailureNotifications(parsed.notifications);
       return parsed;
     } catch (error) {
       throw new Error(`Automation state is invalid: ${error instanceof Error ? error.message : String(error)}`);
@@ -203,6 +205,11 @@ export class AutomationStore {
           ? (scheduleChanged ? nextAutomationOccurrence(normalized.rrule, now, current.createdAt, normalized.timezone) : current.nextRunAt)
           : null,
       };
+      if (updated.status === "ACTIVE" || updated.target.type !== "session" ||
+          current.target.type !== "session" || updated.target.sessionId !== current.target.sessionId) {
+        delete updated.pauseReason;
+        if (current.pauseReason) state.notifications = state.notifications.filter(item => item.automationId !== id || !item.pauseReason);
+      }
       state.automations[index] = updated;
       return { ...updated };
     });
@@ -279,10 +286,20 @@ export class AutomationStore {
       const run = state.runs.find((item) => item.id === runId);
       if (!run) throw new Error("Automation run not found.");
       Object.assign(run, patch, { id: run.id, automationId: run.automationId });
-      if (notice && !state.notifications.some(item => item.runId === run.id)) {
-        state.notifications = [notice, ...state.notifications].slice(0, MAX_NOTIFICATIONS);
-      }
       const automationRuns = state.runs.filter((item) => item.automationId === run.automationId).sort((a, b) => b.createdAt - a.createdAt);
+      const job = state.automations.find(item => item.id === run.automationId);
+      if (job && patch.status === "failed") {
+        notice = settleAutomationFailure(job, run, automationRuns, notice);
+      }
+      if (job && notice && !state.notifications.some(item => item.runId === run.id)) {
+        const previous = automationRuns[1];
+        // Acknowledged repeats of the same failure update the counter without another desktop alert.
+        if (notice.status === "failed" && !notice.pauseReason && previous?.status === "failed" &&
+            previous.definitionRevision === run.definitionRevision && previous.error === run.error) {
+          notice.deliveredAt = state.notifications.find(item => item.runId === previous.id)?.deliveredAt;
+        }
+        state.notifications = mergeFailureNotifications([notice, ...state.notifications]).slice(0, MAX_NOTIFICATIONS);
+      }
       const keep = new Set(automationRuns.slice(0, MAX_RUNS_PER_AUTOMATION).map((item) => item.id));
       state.runs = state.runs.filter((item) => item.automationId !== run.automationId || keep.has(item.id));
       return { ...run };
@@ -319,7 +336,7 @@ export class AutomationStore {
   async addNotification(notification: AutomationNotification): Promise<void> {
     await this.mutate((state) => {
       if (!state.notifications.some((item) => item.id === notification.id)) state.notifications.push(notification);
-      state.notifications = state.notifications.sort((a, b) => b.createdAt - a.createdAt).slice(0, MAX_NOTIFICATIONS);
+      state.notifications = mergeFailureNotifications(state.notifications.sort((a, b) => b.createdAt - a.createdAt)).slice(0, MAX_NOTIFICATIONS);
     });
   }
 

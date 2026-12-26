@@ -162,7 +162,15 @@ createRoot(document.getElementById("root")!).render(<I18nProvider><Fixture /></I
       error || stats.hasErrors() ? reject(error || new Error(stats.toString({ all: false, errors: true }))) : resolve()
     ))));
 
-    const diskHtml = "<!doctype html><html><head><title>Disk Report</title></head><body><h1>Hello Disk HTML</h1></body></html>";
+    const diskHtml = `<!doctype html><html><head><title>Disk Report</title>
+      <link rel="stylesheet" href="样式 表/gcov.css?v=1"></head>
+      <body><h1>Hello Disk HTML</h1><h2>覆盖率报告</h2>
+        <table><thead><tr><th>目录</th><th>行覆盖率</th><th>已覆盖</th></tr></thead>
+        <tbody><tr><td>src / viewer</td><td><img src="emerald.png" width="124" height="16"></td><td>96%</td></tr>
+          <tr><td>src / workspace</td><td><img src="子目录/进度%20条.png" width="96" height="16"></td><td>74%</td></tr>
+          <tr><td>src / parser</td><td><img src="./emerald.png" width="117" height="16"></td><td>91%</td></tr>
+        </tbody></table></body></html>`;
+    const requestedAssets = [];
     const css = (await Promise.all([
       "app/globals.css",
       "components/FileEditor.module.css",
@@ -239,6 +247,21 @@ createRoot(document.getElementById("root")!).render(<I18nProvider><Fixture /></I
         });
       }
       if (url.pathname.startsWith("/api/files/")) {
+        const asset = url.searchParams.get("htmlAsset");
+        if (asset) {
+          requestedAssets.push(asset);
+          if (asset === "样式 表/gcov.css") return route.fulfill({ body: `
+            body {font:15px system-ui;margin:32px;color:#223c56}
+            h1 {font-size:18px;color:#396681} h2 {font-size:26px}
+            table {border-collapse:collapse;width:100%} td,th {text-align:left;padding:14px 8px}
+            th {background:#e7eff6} td {border-bottom:1px solid #dce6ed}
+            img {background-image:url("../glass.png");filter:brightness(0) saturate(100%) invert(58%) sepia(87%) saturate(360%) hue-rotate(113deg);border-radius:4px}
+          `, contentType: "application/octet-stream" });
+          if (["emerald.png", "glass.png", "子目录/进度 条.png"].includes(asset)) {
+            return route.fulfill({ body: pngFixture, contentType: "application/octet-stream" });
+          }
+          return route.fulfill({ status: 404 });
+        }
         return route.fulfill({ json: { content: diskHtml, language: "html", size: diskHtml.length, version: "v1", mtime: "2026-12-09T00:00:00Z" } });
       }
       if (url.pathname.startsWith("/api/")) {
@@ -440,6 +463,17 @@ createRoot(document.getElementById("root")!).render(<I18nProvider><Fixture /></I
     assert.equal(await activePanel.locator(".cm-content").count(), 0);
     assert.equal(await activePanel.getByRole("button", { name: "预览", exact: true }).getAttribute("aria-pressed"), "true");
     assert.match(await rightFrame.getAttribute("srcdoc") ?? "", /Hello Disk HTML/);
+    assert.equal(await rightFrame.getAttribute("sandbox"), "allow-scripts");
+    const report = rightFrame.contentFrame();
+    await report.locator("tbody img").first().waitFor();
+    await report.locator("tbody img").evaluateAll(images => Promise.all(images.map(image => image.decode())));
+    assert.deepEqual(await report.locator("tbody img").evaluateAll(images => images.map(image => image.naturalWidth)), [1, 1, 1]);
+    assert.match(await report.locator("tbody img").first().evaluate(image => getComputedStyle(image).backgroundImage), /data:image\/png/);
+    assert.equal(await report.locator("body").evaluate(body => getComputedStyle(body).color), "rgb(34, 60, 86)");
+    assert.deepEqual(requestedAssets.sort(), ["emerald.png", "glass.png", "子目录/进度 条.png", "样式 表/gcov.css"].sort());
+    if (process.env.PIORA_HTML_PREVIEW_SCREENSHOT) {
+      await activePanel.screenshot({ path: process.env.PIORA_HTML_PREVIEW_SCREENSHOT });
+    }
 
     // 4. Switching the open .html tab to edit mode and clicking the chat link again switches back to preview.
     await activePanel.getByRole("button", { name: "直接编辑文件", exact: true }).click();

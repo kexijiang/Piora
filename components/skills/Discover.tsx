@@ -41,6 +41,8 @@ export function SkillDiscovery({
   const [query, setQuery] = useState(""), [submitted, setSubmitted] = useState(""), [sourceId, setSourceId] = useState("");
   const [pages, setPages] = useState<Record<string, CatalogPage>>({}), [loading, setLoading] = useState<Set<string>>(new Set());
   const [generation, setGeneration] = useState(0), epoch = useRef(0);
+  const [category, setCategory] = useState("");
+  const [sortByCalls, setSortByCalls] = useState(false);
   const refreshedGeneration = useRef(0);
   const [selection, setSelection] = useState<CatalogSkill | null>(null), [detail, setDetail] = useState<SkillDetail | null>(null);
   const [detailError, setDetailError] = useState<{ error: unknown; tooLarge?: boolean } | null>(null);
@@ -50,7 +52,7 @@ export function SkillDiscovery({
     const refresh = generation !== refreshedGeneration.current;
     refreshedGeneration.current = generation;
     const selected = sourceId ? sources.filter(s => s.id === sourceId) : sources;
-    setPages({}); setLoading(new Set(selected.map(s => s.id)));
+    setPages({}); setCategory(""); setLoading(new Set(selected.map(s => s.id)));
     for (const source of selected) {
       void skillsRequest<{ pages: CatalogPage[] }>("/search", { catalog: true, sourceId: source.id, query: submitted, refresh }, "POST", controller.signal).then(data => {
         if (epoch.current === current) setPages(p => ({ ...p, [source.id]: data.pages[0] }));
@@ -184,6 +186,9 @@ export function SkillDiscovery({
       </>}
     </div>;
   }
+  const loaded = Object.values(pages).flatMap(page => page.items);
+  const categories = [...new Set(loaded.flatMap(item => item.category ? [item.category] : []))].sort();
+  const canSortByCalls = loaded.some(item => item.calls !== undefined);
   return <>
     <form className={styles.toolbar} onSubmit={e => { e.preventDefault(); setSubmitted(query.trim()); }}>
       <input
@@ -199,11 +204,21 @@ export function SkillDiscovery({
       />
       {(query || submitted) && <button type="button" onClick={() => { setQuery(""); setSubmitted(""); }}>{t("skills.clearSearch")}</button>}
       <select aria-label={t("skills.source")} value={sourceId} onChange={e => setSourceId(e.target.value)}><option value="">{t("skills.allSources")}</option>{sources.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+      {canSortByCalls && <select aria-label={t("skills.sort")} value={sortByCalls ? "calls" : "default"} onChange={e => setSortByCalls(e.target.value === "calls")}>
+        <option value="default">{t("skills.sort.default")}</option>
+        <option value="calls">{t("skills.sort.calls")}</option>
+      </select>}
+      {categories.length > 0 && <select aria-label={t("skills.allCategories")} value={category} onChange={e => setCategory(e.target.value)}>
+        <option value="">{t("skills.allCategories")}</option>
+        {categories.map(name => <option key={name} value={name}>{name}</option>)}
+      </select>}
       <button className={styles.primary}>{t("skills.search")}</button><button type="button" onClick={() => { setSubmitted(query.trim()); setGeneration(n => n + 1); }}>{t("skills.refresh")}</button>
       <button type="button" onClick={() => onConfigureSource(null)}>{t("skills.addSource")}</button>
     </form>
     {(sourceId ? sources.filter(s => s.id === sourceId) : sources).map(source => {
       const page = pages[source.id];
+      const items = page?.items.filter(item => !category || item.category === category) ?? [];
+      if (sortByCalls && canSortByCalls) items.sort((a, b) => (b.calls ?? -1) - (a.calls ?? -1));
       return <section className={styles.group} key={source.id} aria-label={source.name}>
         <h3>{source.name}</h3>{loading.has(source.id) && <p role="status" className={styles.muted}>{t("skills.loading")}</p>}
         {page && page.state !== "ready" && <div className={styles.row}>
@@ -211,12 +226,18 @@ export function SkillDiscovery({
           <button type="button" onClick={() => onConfigureSource(source.id)}>{t(page.state === "auth-required" ? "skills.auth-required" : "skills.configure")}</button>
         </div>}
         {page?.fetchedAt && <p className={styles.muted}>{page.stale ? `${t("skills.cached")} · ` : ""}{t("skills.updatedAt")}: {new Date(page.fetchedAt).toLocaleString()}</p>}
-        {page?.state === "ready" && !page.items.length && <p className={styles.muted}>{t("skills.empty")}</p>}
-        <div className={styles.grid}>{page?.items.map(item => {
+        {page?.state === "ready" && !items.length && <p className={styles.muted}>{t("skills.empty")}</p>}
+        <div className={styles.catalogGrid}>{items.map(item => {
           const match = matchInstalledSkill(item, installed, managedInstalls, updates);
           return <button key={item.id} type="button" className={styles.cardButton} onClick={() => setSelection(item)}>
             <AliIcon name="file" size={19} strokeWidth={1.7} />
-            <span className={styles.catalogCopy}><strong>{item.name}</strong>{item.description && <span className={styles.description}>{item.description}</span>}</span>
+            <span className={styles.catalogCopy}>
+              <span className={styles.catalogTitle}>
+                <strong>{item.name.trim() || item.id}</strong>
+                {item.category && <span className={styles.badge}>{item.category}</span>}
+              </span>
+              {item.description && <span className={styles.description}>{item.description}</span>}
+            </span>
             <span className={styles.catalogPublisher}>
               {item.publisher}
               {match.kind === "updatable" && match.hasUpdate ? (

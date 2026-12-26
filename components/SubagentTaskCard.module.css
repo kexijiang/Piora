@@ -671,15 +671,16 @@
 }
 
 .toolCallSummary {
-  display: inline-flex;
+  display: flex;
+  width: 100%;
   align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
   margin-top: 4px;
   min-width: 0;
 }
 .toolArgPill {
-  display: inline-block;
+  flex: 0 1 auto;
+  min-width: 0;
+  box-sizing: border-box;
   max-width: 100%;
   padding: 2px 8px;
   border-radius: var(--radius-control);

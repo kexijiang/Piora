@@ -218,7 +218,7 @@ node --test lib/desktop-e2e.test.mjs
 
 `npm run test:desktop:e2e -- --scenario browser-persistence --step-timeout-ms 180000` 使用两条独立准备的合成会话和仅监听 loopback 的测试站点。选中对话、打开浏览器、地址导航、登录及保存站点数据均通过真实 UI 执行；读取存储和会话绑定仅用于核对结果。测试不调用模型，也不复制真实浏览器 profile 或网站凭据。
 
-场景先在对话 A 登录并写入站点数据，然后在对话 B 核对 HttpOnly 会话 cookie、localStorage 和 IndexedDB。确认独立 profile 中的加密 cookie 快照已写入后，运行器终止本次拥有的开发进程树，保留隔离 profile 再启动，重新核对三个存储边界。该重启是受控进程终止，不代表正常菜单退出、系统注销或突然断电。
+场景核对两个对话均默认独立登录，分别在首次导航前从浏览器配置界面选择共享登录。先在对话 A 登录并写入站点数据，再在对话 B 核对 HttpOnly 会话 cookie、localStorage 和 IndexedDB。确认测试 profile 中的加密 cookie 快照已写入后，运行器终止本次拥有的开发进程树，保留测试 profile 再启动，核对共享登录选择和三项站点数据。该重启是受控进程终止，不代表正常菜单退出、系统注销或突然断电。
 
 `browser-persistence-evidence.json` 记录各阶段的合成数据核对；`result.json` 记录启动和重启 PID、每一步及清理结果。首个启动失败、重测和通过分别保留；没有运行到的阶段不能算通过。本场景不验证原 issue #275 的特定网站、企业 SSO、远端模型操控或发布包。特定网站复现需要单独记录是否为服务端过期、主动注销或身份策略导致。
 

@@ -1,0 +1,25 @@
+.center { max-width: 960px; margin-inline: auto; padding: 24px; color: var(--text); font-size: var(--text-sm); }
+.center h2 { font-size: 20px; margin: 0 0 8px; }
+.center p { line-height: 1.6; color: var(--text-muted); margin: 0 0 16px; }
+.controls, .actions, .list li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.controls { margin: 20px 0 12px; }
+.controls input { min-width: 0; flex: 1 1 180px; }
+.center input, .center select, .center button {
+  max-width: 100%; font: inherit; color: inherit; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--bg-panel); padding: 7px 10px;
+}
+.center button { cursor: pointer; }
+.center button:disabled { cursor: wait; opacity: .6; }
+.center button:hover:not(:disabled) { background: var(--bg-hover); border-color: var(--accent); }
+.list { list-style: none; padding: 0; margin: 0; }
+.list li { padding: 16px 0; border-top: 1px solid var(--border-soft); gap: 12px; }
+.info { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; color: var(--text-muted); font-size: var(--text-xs); }
+.info strong { font-size: var(--text-sm); display: block; color: var(--text); margin-bottom: 6px; }
+.info span { display: inline-block; max-width: 100%; margin-right: 10px; line-height: 1.6; }
+.actions { justify-content: flex-end; }
+.actions button { font-size: var(--text-xs); padding: 5px 8px; }
+.health { font-size: var(--text-xs); color: var(--text-muted); }
+.health::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: currentColor; }
+.health[data-health="loaded"] { color: var(--status-ready); }
+.health[data-health="configured"] { color: var(--accent); }
+.health[data-health="failed"], .health[data-health="unavailable"], .center [role="alert"] { color: var(--status-failed); }

@@ -1,8 +1,14 @@
 .bar { container-type: inline-size; min-width: 0; padding: 8px 0 12px; color: var(--text); font-size: var(--text-sm); }
-.actions, .options, .footer { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.actions, .footer { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.options { display: flex; align-items: center; flex-wrap: nowrap; min-width: 0; gap: 8px; overflow: clip; overflow-clip-margin: 4px; }
+.measure { height: 0; overflow: hidden; visibility: hidden; }
+.measure > div { display: flex; width: max-content; }
+.menu { max-height: 42vh; width: min(304px, calc(100vw - 16px)); margin: 0; box-sizing: border-box; padding: 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-panel); color: var(--text); box-shadow: 0 6px 24px rgb(0 0 0 / 16%); }
+.menu:popover-open { display: grid; gap: 6px; }
+.menu .chip { white-space: normal; overflow-wrap: anywhere; border-radius: 8px; }
 .action { border: 0; background: transparent; color: var(--text-muted); padding: 4px 6px; border-radius: var(--radius-control, 8px); cursor: pointer; font: inherit; }
 .action:hover { color: var(--text); background: var(--bg-hover); }
-.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; max-width: 100%; border: 1px solid var(--border); border-radius: 999px; padding: 6px 14px; color: var(--text); background: var(--surface-muted, var(--bg-panel)); cursor: pointer; text-align: start; font: inherit; line-height: 1.4; overflow-wrap: anywhere; }
+.chip { display: block; box-sizing: border-box; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 32px; max-width: 100%; border: 1px solid var(--border); border-radius: 999px; padding: 6px 14px; color: var(--text); background: var(--surface-muted, var(--bg-panel)); cursor: pointer; text-align: start; font: inherit; line-height: 1.4; }
 .chip:hover { background: var(--bg-hover); }
 .chip[aria-pressed="true"] { background: var(--accent-subtle); border-color: var(--accent); }
 .chip:focus-visible, .action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

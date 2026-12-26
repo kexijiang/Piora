@@ -125,10 +125,7 @@ export const TaskRow = memo(function TaskRow({
     fallbackRuntime: isRunning ? "running" : "idle",
   });
   const taskStatusPresentationKey = getTaskStatusPresentationKey(taskStatus);
-  const title = session.name || session.firstMessage || t("sidebar.newConversation");
-  const topic = session.identity && session.messageCount > 0 && session.name === session.identity.name
-    ? session.firstMessage.trim().split("\n")[0] : "";
-  const displayTitle = topic ? title + " · " + topic : title;
+  const displayTitle = session.name || session.identity?.name || session.firstMessage || t("sidebar.newConversation");
 
   useEffect(() => {
     const viewport = titleViewportRef.current;
@@ -379,7 +376,7 @@ export const TaskRow = memo(function TaskRow({
           onClose={onCloseMenu}
         />
       )}
-      {renaming && <TaskRenameDialog sessionId={session.id} title={title} onRenamed={onRenamed} onClose={() => setRenaming(false)} />}
+      {renaming && <TaskRenameDialog sessionId={session.id} title={displayTitle} onRenamed={onRenamed} onClose={() => setRenaming(false)} />}
     </>
   );
 });

@@ -10,6 +10,7 @@ import { createAgentSessionServices, getAgentDir, ModelRegistry } from "@earendi
 import { writePrivateFileAtomicSync } from "./atomic-file";
 import { isBase64ImageWithinLimits } from "./image-attachments";
 import { modelSupportsImages } from "./model-capabilities";
+import { readRemovedProviders } from "./removed-providers";
 import type { ModelProviderDisplay } from "./model-catalog-client";
 import { readProviderNamesForDisplay, resolveProviderDisplayName } from "./models/provider-names";
 import { completeVisionRequest, VISION_REQUEST_TIMEOUT_MS } from "./vision-request";
@@ -119,10 +120,11 @@ export function writeVisionAgentConfig(config: VisionAgentConfig, baseDir?: stri
 
 export async function listVisionAgentModels(cwd = process.cwd()): Promise<{ models: VisionAgentModelOption[]; error?: string }> {
   const registry = await createVisionModelRegistry(cwd);
+  const removed = new Set(readRemovedProviders());
   const providerNames = readProviderNamesForDisplay();
   const runtimeWithProvider = registry as { getProvider?: (id: string) => { name?: string } | undefined };
   const models = registry.getAll()
-    .filter((model) => modelSupportsImages(model) && registry.hasConfiguredAuth(model))
+    .filter((model) => !removed.has(model.provider) && modelSupportsImages(model) && registry.hasConfiguredAuth(model))
     .map((model) => ({
       provider: model.provider,
       modelId: model.id,
@@ -160,6 +162,8 @@ export async function analyzeImagesWithVisionModel(options: {
   }
 
   const registry = options.modelRegistry ?? await createVisionModelRegistry(options.cwd ?? process.cwd());
+  // A live session can still have a registered model after its provider was removed.
+  if (readRemovedProviders().includes(config.provider)) throw new Error("The visual model provider has been removed.");
   const loadError = registry.getError();
   if (loadError) throw new Error(loadError);
   const model = registry.find(config.provider, config.modelId);

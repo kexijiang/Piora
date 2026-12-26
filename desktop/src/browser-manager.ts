@@ -301,6 +301,7 @@ export class DesktopBrowserManager {
   private requestedVisible = false;
   private nextTabId = 1;
   private readonly profiles = new Map<string, BrowserStorageProfile>();
+  private readonly closingProfiles = new Map<string, Promise<void>>();
   private proxy: ProxyConfig | undefined;
   private destroyed = false;
   private agentControl: BrowserAgentBinding | null = null;
@@ -323,6 +324,7 @@ export class DesktopBrowserManager {
     this.configureDownloads();
     this.tools = new BrowserTools({
       window, profile: () => this.getProfile(this.displayedSessionId), trusted: isTrustedSender,
+      releaseProfile: profile => this.releaseUnusedProfile(profile),
       locate: target => this.locatePage(target),
       empty: target => Boolean(target && target.sessionId === this.displayedSessionId && target.tabId === "" && !this.activeTab(this.displayedSessionId)),
       zoom: (target, action) => this.changeZoom(this.locatePage(target).tab, action),
@@ -389,6 +391,7 @@ export class DesktopBrowserManager {
       profile.session.off("will-download", this.handleDownload);
       profile.close();
     }
+    this.profiles.clear();
     for (const tab of this.tabs.splice(0)) {
       this.settleNavigation(tab, new Error("Browser tab is closed."));
       // Discarded tabs retain their view record after Electron releases its contents.
@@ -402,7 +405,7 @@ export class DesktopBrowserManager {
   }
 
   async flushStorage(): Promise<void> {
-    await Promise.all([...this.profiles.values()].map(profile => profile.flush()));
+    await Promise.all([...this.closingProfiles.values(), ...Array.from(this.profiles.values(), profile => profile.flush())]);
   }
 
   async applyProxy(config: ProxyConfig): Promise<void> {
@@ -445,6 +448,20 @@ export class DesktopBrowserManager {
     }
   }
 
+  // Active partitions already share the tab cap and idle-agent LRU. Keep the
+  // manual partition, but never retain a conversation solely for its cookies.
+  private releaseUnusedProfile(profile: BrowserStorageProfile): void {
+    const { id } = profile;
+    if (!id || this.profiles.get(id) !== profile || this.tabs.some(tab => tab.profile === profile)) return;
+    if (!this.tools.releaseProfile(profile)) return;
+    this.profiles.delete(id);
+    profile.session.off("will-download", this.handleDownload);
+    profile.close();
+    const pending = profile.flush().catch(error => this.log.warn("Unable to flush closed browser profile", error))
+      .finally(() => { if (this.closingProfiles.get(id) === pending) this.closingProfiles.delete(id); });
+    this.closingProfiles.set(id, pending);
+  }
+
   private getProfile(sessionId: string): BrowserStorageProfile {
     const key = conversationProfileId(sessionId);
     const id = sessionId !== MANUAL_BROWSER_SESSION_ID && this.preferences.profile(key).isolated ? key : "";
@@ -468,7 +485,7 @@ export class DesktopBrowserManager {
         return { decision: answer.response === 2 ? null : answer.response === 0, remember: answer.checkboxChecked };
       },
       warn: error => this.log.warn("Unable to persist browser permissions", error),
-    }, (message, error) => this.log.warn(message, error));
+    }, (message, error) => this.log.warn(message, error), this.closingProfiles.get(id));
     this.profiles.set(id, profile);
     if (this.proxy) void profile.setProxy(this.proxy);
     const directory = this.preferences.downloads(this.defaultDownloadDirectory).effectiveDirectory;
@@ -754,11 +771,7 @@ export class DesktopBrowserManager {
       this.stopProtectedWatch(tab.id);
       if (tab.view === view) this.settleNavigation(tab, new Error("Browser tab is closed."));
       if (this.destroyed || tab.view !== view || tab.discarding) return;
-      if (!this.tabs.includes(tab)) return;
-      if (tab.attached && !this.window.isDestroyed()) this.window.contentView.removeChildView(tab.view);
-      this.tabs.splice(this.tabs.indexOf(tab), 1);
-      this.updateVisibility();
-      this.sendState();
+      this.closeTab(tab.id, tab.sessionId);
     });
     contents.on("will-navigate", (event, url) => {
       if (!isBrowserUrl(url)) {
@@ -961,7 +974,13 @@ export class DesktopBrowserManager {
     if (!value || typeof value !== "object") return;
     const input = value as DesktopBrowserAction;
     if (input.action === "set_session") {
+      const previous = this.displayedSessionId;
       this.displayedSessionId = normalizeBrowserSessionId(input.sessionId);
+      // Privacy and import tools can open a partition without opening a tab.
+      if (previous !== this.displayedSessionId) {
+        const profile = this.profiles.get(conversationProfileId(previous));
+        if (profile) this.releaseUnusedProfile(profile);
+      }
       // Selecting a conversation is read-only. Only explicit navigation or
       // an agent browser action may create a tab for that conversation.
       this.updateVisibility();
@@ -970,7 +989,10 @@ export class DesktopBrowserManager {
     }
     if (input.action === "set_profile") {
       if (input.sessionId !== this.displayedSessionId || this.displayedSessionId === MANUAL_BROWSER_SESSION_ID) throw new Error("Browser conversation changed");
-      this.preferences.setProfile(conversationProfileId(input.sessionId), input.profile, this.tabs.some(tab => tab.sessionId === input.sessionId));
+      const id = conversationProfileId(input.sessionId);
+      this.preferences.setProfile(id, input.profile, this.tabs.some(tab => tab.sessionId === input.sessionId));
+      const previous = this.profiles.get(id);
+      if (previous && !this.preferences.profile(id).isolated) this.releaseUnusedProfile(previous);
       this.sendState();
       return;
     }
@@ -993,7 +1015,7 @@ export class DesktopBrowserManager {
     if (input.action === "close_tab" && typeof input.tabId === "string") {
       const closing = this.findTab(input.tabId);
       if (closing?.sessionId === this.displayedSessionId) this.abandonLogin(closing);
-      this.closeTab(input.tabId, this.displayedSessionId, true);
+      this.closeTab(input.tabId, this.displayedSessionId);
       return;
     }
     if (input.action === "switch_tab" && typeof input.tabId === "string") {
@@ -1082,25 +1104,17 @@ export class DesktopBrowserManager {
     menu.popup({ window: this.window });
   }
 
-  private closeTab(tabId: string, sessionId: string, force = false): void {
+  private closeTab(tabId: string, sessionId: string): void {
     const sessionTabs = this.tabs.filter((tab) => tab.sessionId === sessionId);
     const index = this.tabs.findIndex((tab) => tab.id === tabId && tab.sessionId === sessionId);
     if (index < 0) return;
-    if (sessionTabs.length === 1 && !force) {
-      const tab = sessionTabs[0]!;
-      if (!this.liveContents(tab)) return;
-      tab.title = "";
-      tab.savedUrl = "about:blank";
-      tab.view.webContents.navigationHistory.clear();
-      void tab.view.webContents.loadURL("about:blank");
-      return;
-    }
     const [tab] = this.tabs.splice(index, 1);
     if (!tab) return;
     this.tools.devices.forget(tabId);
     if (tab.attached && !this.window.isDestroyed()) this.window.contentView.removeChildView(tab.view);
     tab.attached = false;
-    if (this.liveContents(tab)) tab.view.webContents.close();
+    this.liveContents(tab)?.close();
+    this.releaseUnusedProfile(tab.profile);
     if (this.activeTabIds.get(sessionId) === tabId) {
       const remaining = this.tabs.filter((candidate) => candidate.sessionId === sessionId);
       const next = remaining[Math.min(Math.max(sessionTabs.indexOf(tab), 0), Math.max(0, remaining.length - 1))];
@@ -1283,7 +1297,7 @@ export class DesktopBrowserManager {
           if (observed !== contents && parent) {
             this.setLoginNotice(parent, tab.loginNotice ?? "saved");
             this.agentControl?.replaceLoginTab(tab.id, parent.id);
-            if (!contents.isDestroyed()) this.closeTab(tab.id, tab.sessionId, true);
+            if (!contents.isDestroyed()) this.closeTab(tab.id, tab.sessionId);
           } else if (tab.vaultProtected) this.finishProtectedLogin(tab.id);
         } else if (state?.challenge) {
           this.setLoginNotice(tab, "challenge");
@@ -1319,7 +1333,7 @@ export class DesktopBrowserManager {
     }
     const url = tab.view.webContents.getURL();
     const notice = tab.loginNotice;
-    this.closeTab(tab.id, tab.sessionId, true);
+    this.closeTab(tab.id, tab.sessionId);
     const next = this.createTab(url, false, tab.sessionId);
     if (notice) next.loginNotice = notice;
     const replacement = next.id;
@@ -1472,7 +1486,7 @@ export class DesktopBrowserManager {
     const sessionId = this.displayedSessionId;
     for (const tab of [...this.tabs]) if (tab.sessionId === sessionId && tab.vaultProtected) {
       this.abandonLogin(tab);
-      this.closeTab(tab.id, sessionId, true);
+      this.closeTab(tab.id, sessionId);
     }
     this.updateVisibility();
     this.sendState();
@@ -1570,7 +1584,7 @@ export class DesktopBrowserManager {
       },
       closeTab: (tabId: string) => {
         const tab = this.findTab(tabId);
-        if (tab) this.closeTab(tabId, tab.sessionId, true);
+        if (tab) this.closeTab(tabId, tab.sessionId);
       },
       loadURL: (tabId: string, url: string) => this.loadTabUrl(this.requireLiveTab(tabId), url),
       goBack: async (tabId: string) => {

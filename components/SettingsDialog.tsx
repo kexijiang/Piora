@@ -10,6 +10,7 @@ import { BrowserSettings } from "./BrowserSettings";
 import { LaboratorySettings } from "./LaboratorySettings";
 import { NetworkProxySettings } from "./NetworkProxySettings";
 import { ConversationSettingsPage } from "./settings/ConversationSettingsPage";
+import { CapabilityCenter } from "./settings/CapabilityCenter";
 import { DataSettingsPage } from "./settings/DataSettingsPage";
 import { GeneralSettingsPage } from "./settings/GeneralSettingsPage";
 import { PromptsSettingsPage } from "./settings/PromptsSettingsPage";
@@ -171,7 +172,7 @@ export function SettingsDialog({
   }))), []);
 
   const availableEntries = useMemo(() => detailEntries.filter((entry) => entry.key === "data" || entry.key === "browser" ? desktop.available : (
-    ["general", "network", "conversation", "prompts", "laboratory"].includes(entry.key)
+    ["general", "network", "conversation", "prompts", "laboratory", "capabilities"].includes(entry.key)
     || sections[entry.key] !== undefined
   )), [desktop.available, detailEntries, sections]);
 
@@ -301,6 +302,9 @@ export function SettingsDialog({
                 <DataSettingsPage open={open} desktopAvailable={desktop.available} />
               ) : activeKey === "network" ? (
                 <div data-settings-id="general.proxy"><NetworkProxySettings /></div>
+              ) : activeKey === "capabilities" ? (
+                <CapabilityCenter key={modelCwd ?? ""} cwd={modelCwd} sessionId={conversation.sessionId}
+                  onManage={key => onActiveKeyChange(key)} />
               ) : activeKey === "conversation" ? (
                 <ConversationSettingsPage
                   modelCwd={modelCwd}

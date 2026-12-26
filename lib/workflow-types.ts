@@ -12,6 +12,8 @@ export type WorkflowStatus = "planning" | "awaiting_approval" | "running" | "com
 export interface WorkflowCriterion { id: string; text: string; evidence: string; status: "pending" | "verified" }
 export type WorkflowTodoStepStatus = "pending" | "in_progress" | "completed";
 export interface WorkflowTodoStep {
+  stage?: string;
+  stageHint?: string;
   id: string;
   label: string;
   status: WorkflowTodoStepStatus;

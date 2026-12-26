@@ -1,8 +1,8 @@
 "use client";
-import { useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import { chooseReply, replySpanKey, type ReplyDraft, type ReplySpan } from "@/lib/reply-draft";
-import type { ReplyGroup, ReplyOption, ReplyResult } from "@/lib/reply-suggestions";
+import { REPLY_MAX_OPTIONS, type ReplyGroup, type ReplyOption, type ReplyResult } from "@/lib/reply-suggestions";
 import styles from "./ReplySuggestionBar.module.css";
 
 interface Props { sourceKey: string; result?: ReplyResult; error?: string; loading?: boolean; retry?: () => void; draft: ReplyDraft; onChange: (draft: ReplyDraft, caret?: number) => void; preview?: boolean }
@@ -15,6 +15,33 @@ function ReplyChoices({ sourceKey, result, error, loading, retry, preview, draft
   const { t } = useI18n();
   const [conflict, setConflict] = useState<{ span: ReplySpan; group: ReplyGroup; option: ReplyOption } | null>(null);
   const pointer = useRef(false);
+  const row = useRef<HTMLDivElement>(null);
+  const measure = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+  const [visible, setVisible] = useState(REPLY_MAX_OPTIONS);
+  useLayoutEffect(() => {
+    const holder = row.current, labels = measure.current;
+    if (!holder || !labels) return;
+    const fit = () => {
+      const nodes = Array.from(labels.children);
+      const more = nodes.pop()!;
+      const gap = parseFloat(getComputedStyle(holder).columnGap) || 0;
+      let width = 0, count = 0;
+      for (const label of nodes.slice(0, REPLY_MAX_OPTIONS)) {
+        width += label.getBoundingClientRect().width + (count ? gap : 0);
+        const reserve = count + 1 === nodes.length ? 0 : gap + more.getBoundingClientRect().width;
+        if (width + reserve > holder.clientWidth) break;
+        count++;
+      }
+      setVisible(count);
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(holder);
+    observer.observe(labels);
+    return () => observer.disconnect();
+  }, [result, error, loading, t]);
   const currentConflict = conflict && draft.spans.find((s) => s.key === conflict.span.key);
   const choose = (group: ReplyGroup, option: ReplyOption, mouse = false, force = false) => {
     const next = chooseReply(draft, sourceKey, group, option, force);
@@ -29,25 +56,44 @@ function ReplyChoices({ sourceKey, result, error, loading, retry, preview, draft
   if (loading) return null;
   if (!result?.groups.length) return null;
   const choices = result.groups.flatMap((group) => group.options.map((option) => ({ group, option })));
-  return <section className={styles.bar} aria-label={t("reply.title")}>
-    <div className={styles.options}>
-      {choices.map(({ group, option }, index) => {
+  const renderChoice = ({ group, option }: typeof choices[number], index: number) => {
         const checked = draft.spans.some((s) => s.key === replySpanKey(sourceKey, option));
         return <button type="button" key={option.id} className={styles.chip} aria-pressed={checked}
           title={option.insertText}
           onPointerDown={(event) => { pointer.current = event.pointerType === "mouse"; }}
-          onClick={(event) => { choose(group, option, event.detail > 0 && pointer.current); pointer.current = false; }}
+          onClick={(event) => { menu.current?.hidePopover(); choose(group, option, event.detail > 0 && pointer.current); pointer.current = false; }}
           onKeyDown={(event) => {
             pointer.current = false;
             if (!["ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
             event.preventDefault();
-            const next = event.key === "Home" ? 0 : event.key === "End" ? choices.length - 1 : (index + (["ArrowRight", "ArrowDown"].includes(event.key) ? 1 : -1) + choices.length) % choices.length;
+            const count = event.currentTarget.parentElement!.childElementCount;
+            const next = event.key === "Home" ? 0 : event.key === "End" ? count - 1 : (index + (["ArrowRight", "ArrowDown"].includes(event.key) ? 1 : -1) + count) % count;
             (event.currentTarget.parentElement?.children[next] as HTMLElement | undefined)?.focus();
           }}>
           {option.label}
         </button>;
-      })}
+  };
+  const moreLabel = t("reply.more", { count: choices.length - visible });
+  return <section className={styles.bar} aria-label={t("reply.title")}>
+    <div className={styles.measure} aria-hidden="true"><div ref={measure}>
+      {choices.map(({ option }) => <span key={option.id} className={styles.chip}>{option.label}</span>)}
+      <span className={styles.chip}>{t("reply.more", { count: choices.length })}</span>
+    </div></div>
+    <div className={styles.options} ref={row}>
+      {choices.slice(0, visible).map(renderChoice)}
+      {visible < choices.length && <button type="button" className={styles.chip} popoverTarget={menuId}
+        onClick={event => {
+          const rect = event.currentTarget.getBoundingClientRect();
+          const popup = menu.current!;
+          popup.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - 320)) + "px";
+          const above = rect.top > window.innerHeight / 2;
+          popup.style.top = above ? "auto" : rect.bottom + 6 + "px";
+          popup.style.bottom = above ? window.innerHeight - rect.top + 6 + "px" : "auto";
+        }}>{moreLabel}</button>}
     </div>
+    {visible < choices.length && <div ref={menu} id={menuId} popover="auto" className={styles.menu}>
+      {choices.slice(visible).map(renderChoice)}
+    </div>}
     {conflict && currentConflict && <div className={styles.conflict} role="alert">
       <strong>{t("reply.edited")}</strong><p>{draft.value.slice(currentConflict.start, currentConflict.end)}</p>
       {currentConflict.optionId !== conflict.option.id && <><span>{t("reply.replacement")}</span><p>{conflict.option.insertText}</p></>}

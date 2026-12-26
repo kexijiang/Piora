@@ -40,6 +40,7 @@ export function FilePreviewPane({
     return (
       <HtmlPreviewPane
         html={live ? debouncedHtml : content}
+        filePath={filePath}
         title={filePath ? getFileName(filePath) : undefined}
         compact={live}
         active={active}

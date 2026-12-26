@@ -248,11 +248,13 @@ export function AutomationPanel({ automationId, sessionId, sessionName, cwd, emb
         const status = t(active ? "automations.active" : "automations.paused");
         const schedule = scheduleLabel(item.rrule, t);
         return <div className={styles.listRow} key={item.id}>
-          <button className={styles.listItem} type="button" aria-label={`${item.name} · ${status} · ${schedule}`} onClick={() => select(item.id)} disabled={saving}>
+          <button className={styles.listItem} type="button" aria-label={[item.name, status, schedule, item.pauseReason && t("automations.missingSession")].filter(Boolean).join(" · ")} onClick={() => select(item.id)} disabled={saving}>
             {!embedded && <span className={styles.clock}><AliIcon name="calendar" size={16} /></span>}
             <span className={styles.listText}><strong>{item.name}</strong><small>
               {embedded ? <AliIcon name="calendar" size={14} strokeWidth={1.7} /> : `${status} · `}{schedule}
-            </small></span>
+            </small>
+              {item.pauseReason === "missing-session" && <small className={styles.missing}><AliIcon name="alert" size={14} />{t("automations.missingSession")}</small>}
+            </span>
             <AliIcon name="chevron-right" size={16} strokeWidth={1.7} className={styles.chevron} />
           </button>
           {embedded && <span className={styles.listStatus}>
@@ -262,6 +264,7 @@ export function AutomationPanel({ automationId, sessionId, sessionName, cwd, emb
         </div>;
       })}
     </div> : !creating && !detailReady ? <div className={styles.state} role="status">{!error ? t("automations.loading") : null}</div> : <div className={styles.editorFrame}><div className={styles.editor}>
+      {!creating && detail?.automation.pauseReason === "missing-session" && <p className={styles.missing} role="status">{t("automations.missingSession")}</p>}
       <label className={styles.promptField}>
         <span>{t("automations.name")}</span>
         <input value={draft.name} maxLength={200} onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))} placeholder={t("automations.namePlaceholder")} />

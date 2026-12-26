@@ -212,7 +212,10 @@ createRoot(document.getElementById("root")).render(location.search.includes("flo
         return route.fulfill({json:{thinking:"历史完整思考内容"}});
       }
       if (pathname.endsWith("/subagents")) return route.fulfill({ json: searchParams.get("transcript") ? {
-        records: [{ agentId: "child", attempt: 1 }], transcript: { before: null, entries: [{id:"sub1",role:"assistant",text:"子代理记录已载入"}] },
+        records: [{ agentId: "child", attempt: 1 }], transcript: { before: null, entries: [
+          {id:"sub1",role:"assistant",text:"子代理记录已载入"},
+          {id:"sub2",role:"toolCall",toolName:"bash",toolSummary:"npm run test -- " + "long-".repeat(24)},
+        ] },
       } : { records: [] } });
       if (pathname.startsWith("/api/")) return route.fulfill({ json: { success: true, data: {} } });
       if (pathname.endsWith(".js")) return route.fulfill({ contentType: "text/javascript", body: await readFile(path.join(directory, path.basename(pathname))) });
@@ -325,6 +328,12 @@ createRoot(document.getElementById("root")).render(location.search.includes("flo
     assert.equal(await inspector.getByText("12s", { exact: true }).count(), 1);
     await inspector.locator("[data-flow-transcript]").click();
     await inspector.getByText("子代理记录已载入").waitFor();
+    assert.ok(await inspector.locator(".toolArgPill").evaluate(pill => {
+      const list = pill.closest(".timelineList");
+      return pill.scrollWidth > pill.clientWidth && pill.title === pill.textContent
+        && getComputedStyle(pill).textOverflow === "ellipsis" && list.scrollWidth <= list.clientWidth
+        && pill.getBoundingClientRect().right <= pill.closest(".entryCard").getBoundingClientRect().right;
+    }), "long tool arguments must truncate inside the subagent card and preserve the tooltip");
     assert.ok(await graph.locator("[data-flow-viewport]").evaluate(el => {
       const bounds = el.getBoundingClientRect();
       return [...el.querySelectorAll("[data-flow-kind]")].every(node => {

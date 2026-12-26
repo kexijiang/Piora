@@ -44,3 +44,13 @@ test("settings keeps scheduled-task management embedded for editing and deletion
   assert.match(panel, /method:\s*"PATCH"/);
   assert.match(panel, /method:\s*"DELETE"/);
 });
+
+test("embedded automations share the host inset across list, editor, footer and errors", () => {
+  const styles = fs.readFileSync(new URL("./AutomationPanel.module.css", import.meta.url), "utf8");
+  assert.match(styles, /--automation-inline: var\(--settings-inline, 30px\)/);
+  for (const selector of ["header", "list", "editor", "editorFrame .footer", "error"]) {
+    const rules = styles.split(".embedded ." + selector + " {").slice(1);
+    assert.equal(rules.length, 1, selector);
+    assert.match(rules[0].split("}")[0], /var\(--automation-inline\)/);
+  }
+});

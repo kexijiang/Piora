@@ -4,9 +4,11 @@ import { isCommandToolName } from "./command-execution";
 import type { ChatCommandView } from "./chat-command-types";
 import { isSubagentTool } from "./subagent-types";
 import { WORKFLOW_GOAL_CONTINUE_CUSTOM_TYPE } from "./workflow/goal-continuation";
+import { BACKGROUND_COMPLETION_TYPE } from "./background-tasks/completion-display";
 
 export function startsChatTurn(message: AgentMessage): boolean {
-  return message.role === "user" || message.followsDeletedPrompt === true;
+  return message.role === "user" || message.followsDeletedPrompt === true
+    || (message.role === "custom" && message.customType === BACKGROUND_COMPLETION_TYPE);
 }
 
 export function isChatTurnAnchor(message: AgentMessage): boolean {
@@ -107,7 +109,7 @@ export function layoutChatResponseRows(rows: ChatHistoryRow[], messages: import(
   let active = busy;
   for (let index = messages.length - 1; index >= start; index--) {
     const message = messages[index];
-    // Compaction can happen inside one response; only a new user prompt ends it.
+    // Compaction can happen mid-response. A background follow-up starts its own response.
     if (message.role === "assistant" && (getDisplayableAssistantBlocks(message).length || hasAssistantNotice(message))) {
       if (!laterAssistant && !active) responseEnds.add(index);
       laterAssistant = true;

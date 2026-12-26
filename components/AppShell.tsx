@@ -2,6 +2,7 @@
 import { SettingsProjectEmpty } from "./settings/SettingsProjectEmpty";
 import { brandText, APP_DISPLAY_NAME } from "@/lib/branding";
 import { requestGitStatus } from "@/lib/git-status-client";
+import type { AutomationNotification } from "@/lib/automation-types";
 
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import dynamic from "next/dynamic";
@@ -222,7 +223,7 @@ export function AppShell() {
       try {
         const response = await fetch("/api/automations/notifications", { cache: "no-store" });
         if (!response.ok || stopped) return;
-        const payload = await response.json() as { notifications?: Array<{ id: string; title: string; status: "succeeded" | "failed" | "interrupted"; sessionId?: string }> };
+        const payload = await response.json() as { notifications?: AutomationNotification[] };
         const notifications = Array.isArray(payload.notifications) ? payload.notifications : [];
         const delivered: string[] = [];
         const sessionIds = notifications.flatMap(notification => notification.sessionId ? [notification.sessionId] : []);
@@ -234,7 +235,10 @@ export function AppShell() {
             delivered.push(notification.id);
             continue;
           }
-          if (await notifyAutomation(notification.title, notification.status, notification.sessionId)) delivered.push(notification.id);
+          const reason = notification.pauseReason === "missing-session" ? translate("automations.missingSession")
+            : (notification.failureCount ?? 0) > 1 ? translate("automations.failures", { count: notification.failureCount! }) : "";
+          if (await notifyAutomation(reason ? reason + " · " + notification.title : notification.title,
+            notification.status, notification.pauseReason ? undefined : notification.sessionId)) delivered.push(notification.id);
         }
         if (delivered.length > 0 && !stopped) {
           await fetch("/api/automations/notifications", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: delivered }) });
@@ -244,7 +248,7 @@ export function AppShell() {
     void poll();
     const timer = setInterval(() => void poll(), 10_000);
     return () => { stopped = true; clearInterval(timer); };
-  }, [mutedProjectRoots, notificationEnabled, notifyAutomation]);
+  }, [mutedProjectRoots, notificationEnabled, notifyAutomation, translate]);
   const isMobile = useIsMobile();
   const [selectedSession, setSelectedSession] = useState<SessionInfo | null>(null);
   const selectedSessionIdRef = useRef<string | null>(null);

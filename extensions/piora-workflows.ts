@@ -13,6 +13,8 @@ import {
 } from "../lib/workflow/goal-continuation.ts";
 
 const TodoStepSchema = Type.Object({
+  stage: Type.Optional(Type.String({ minLength: 1, maxLength: 100, description: "Stage name. Use the same name for consecutive steps in one pipeline stage." })),
+  stageHint: Type.Optional(Type.String({ minLength: 1, maxLength: 160, description: "Optional note for the stage, e.g. human review required." })),
   id: Type.String({ minLength: 1, maxLength: 100 }),
   label: Type.String({ minLength: 1, maxLength: 500 }),
   status: Type.Union([Type.Literal("pending"), Type.Literal("in_progress"), Type.Literal("completed")]),
@@ -189,7 +191,7 @@ export function createWorkflowExtension(options: { store?: WorkflowStore } = {})
       },
     }));
     api.registerTool(defineTool({
-      name: "piora_update_steps", label: "Update steps", description: "Update the live step checklist displayed above the composer (pending, in_progress, completed). Use during multi-step Plan execution or Goal runs so the user can track real-time step progress.",
+      name: "piora_update_steps", label: "Update steps", description: "Update the live step checklist displayed above the composer (pending, in_progress, completed). For multi-stage work, group consecutive steps with a shared stage name to show a progress pipeline. Preserve stage and stageHint when updating steps.",
       executionMode: "sequential",
       parameters: Type.Object({
         steps: Type.Array(TodoStepSchema, { minItems: 0, maxItems: 50 }),

@@ -33,3 +33,11 @@ export async function openChatBrowser(page, sessionId, waitUntil, { useLauncher 
   );
   return address;
 }
+
+/** Shared cookies and credential vault access require an explicit UI opt-in. */
+export async function chooseSharedBrowserLogin(page) {
+  await page.getByRole("button", { name: /^(浏览器配置，独立登录|Browser profile, Isolated sign-in)$/ }).click();
+  await page.getByRole("combobox", { name: /^(登录配置|Sign-in profile)$/ }).selectOption("shared");
+  await page.getByRole("button", { name: /^(保存配置|Save profile)$/ }).click();
+  await page.getByRole("button", { name: /^(浏览器配置，共享登录|Browser profile, Shared sign-in)$/ }).waitFor();
+}

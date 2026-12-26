@@ -18,6 +18,7 @@ import {
   getFileExt,
 } from "@/lib/file-types";
 import { previewWorkbook, WorkbookError } from "@/lib/file-preview/xlsx-parser";
+import { readHtmlAsset } from "@/lib/file-preview/html-asset";
 import { parsePresentationPreview, PresentationTooLargeError } from "@/lib/file-preview/pptx-parser";
 import { canOpenResolvedFileWithSystemApp } from "@/lib/file-preview/system-open-file";
 import { resolveDirentIsDirectory } from "@/lib/file-dirent";
@@ -577,6 +578,12 @@ export async function GET(
     if (type === "read") {
       if (!stat.isFile()) {
         return NextResponse.json({ error: "Not a file" }, { status: 400 });
+      }
+      const asset = request.nextUrl.searchParams.get("htmlAsset");
+      if (asset !== null) {
+        // A session reference grants access to a single file, never its siblings.
+        if (!allowedByRoot || !isExistingFilePathAllowed(path.dirname(filePath), allowedRoots)) return workspaceDenied();
+        return readHtmlAsset(filePath, asset);
       }
       if (viewer === "image" && stat.size > IMAGE_PREVIEW_MAX_BYTES) {
         return NextResponse.json({ error: "Image too large (>10MB)", code: "PREVIEW_TOO_LARGE" }, { status: 413 });

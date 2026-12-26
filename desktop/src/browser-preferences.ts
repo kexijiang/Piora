@@ -4,7 +4,7 @@ import type { BrowserProfilePreference } from "./browser/profiles.js";
 
 export interface BrowserDownloadPreferences { directory: string; askEachTime: boolean; effectiveDirectory: string }
 type Preferences = { directory: string; askEachTime: boolean; zoom: Record<string, number>; profiles: Record<string, BrowserProfilePreference> };
-const sharedProfile = { isolated: false, label: "" };
+const defaultConversationProfile = { isolated: true, label: "" };
 
 function normalizeProfile(input: unknown): BrowserProfilePreference {
   if (!input || typeof input !== "object") throw new Error("Invalid browser profile");
@@ -38,14 +38,15 @@ export class BrowserPreferences {
     } catch { /* A new or malformed profile uses browser defaults. */ }
   }
   profile(id: string): BrowserProfilePreference {
-    return this.value.profiles[id] ?? sharedProfile;
+    return this.value.profiles[id] ?? defaultConversationProfile;
   }
   setProfile(id: string, input: unknown, hasTabs: boolean): void {
     const next = normalizeProfile(input);
     const current = this.profile(id);
     if (current.isolated !== next.isolated && hasTabs) throw new Error("Close this conversation's browser tabs before changing its profile.");
     const profiles = { ...this.value.profiles };
-    if (next.isolated || next.label) profiles[id] = next;
+    // An explicit opt-in to shared login must survive even without a label.
+    if (!next.isolated || next.label) profiles[id] = next;
     else delete profiles[id];
     this.save({ ...this.value, profiles });
   }

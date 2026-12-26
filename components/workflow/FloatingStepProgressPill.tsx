@@ -12,6 +12,7 @@ import {
 import type { WorkflowTodoStep } from "@/lib/workflow-types";
 import { AliIcon } from "../AliIcon";
 import styles from "./Workflow.module.css";
+import { StepPipeline } from "./StepPipeline";
 
 export interface FloatingStepProgressPillProps {
   steps: WorkflowTodoStep[];
@@ -127,6 +128,7 @@ export function FloatingStepProgressPill({
   if (!visible) return null;
 
   const total = steps.length;
+  const staged = steps.some(step => step.stage);
   const completedCount = steps.filter((step) => step.status === "completed").length;
   const inProgressIndex = steps.findIndex((step) => step.status === "in_progress");
   const activeStep = inProgressIndex >= 0
@@ -155,6 +157,7 @@ export function FloatingStepProgressPill({
           role="region"
           aria-label={t("workflow.steps.popoverTitle")}
           className={styles.stepPopover}
+          data-pipeline={staged || undefined}
           data-testid="step-progress-popover"
         >
           <div className={styles.stepPopoverHeader}>
@@ -173,7 +176,7 @@ export function FloatingStepProgressPill({
               </button>
             </span>
           </div>
-          <ol className={styles.stepPopoverList}>
+          {staged ? <StepPipeline steps={steps} /> : <ol className={styles.stepPopoverList}>
             {steps.map((step) => (
               <li key={step.id} className={styles.stepPopoverItem} data-status={step.status}>
                 <span className={styles.stepStatusGlyph} aria-hidden="true">
@@ -188,7 +191,7 @@ export function FloatingStepProgressPill({
                 <span>{step.label}</span>
               </li>
             ))}
-          </ol>
+          </ol>}
         </div>
       )}
 

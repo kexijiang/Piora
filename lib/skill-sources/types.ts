@@ -33,6 +33,8 @@ export interface CatalogSkill {
   url?: string;
   version?: string;
   downloads?: number;
+  calls?: number;
+  category?: string;
 }
 export interface SkillDetail extends CatalogSkill {
   readme: string;

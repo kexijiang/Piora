@@ -3,7 +3,7 @@
 "use client";
 import { saveLogSnapshot } from "@/lib/harmony-log-download";
 
-import { useContext, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LogSessionContext, saveSessionLog } from './log-session';
 import { LogApplicationPicker } from './LogApplicationPicker';
 import { ResizableLogDetails } from './ResizableLogDetails';
@@ -11,7 +11,7 @@ import { createLogMatcher, createLogTimeRange, logHighlightParts } from "@/lib/h
 import { LogRingBuffer } from "@/lib/harmony/log-buffer";
 import { logApplicationPids, logBelongsToApplication } from "@/lib/harmony/log-application";
 import { AliIcon } from "../../../AliIcon";
-import { SearchHistoryMenu, historyKeyAction, isComposingKey, nextCursor, useLogSearchHistory } from "./LiveLogSearchHistory";
+import { SearchHistoryMenu, historyCursor, historyKeyAction, isComposingKey, useLogSearchHistory } from "./LiveLogSearchHistory";
 import styles from "./RealtimeLogs.module.css";
 
 type LogLevel = "debug" | "info" | "warn" | "error" | "fatal" | "unknown";
@@ -240,19 +240,25 @@ export function RealtimeLogs({ active, visible = true, serial, online, copy, onS
     if (!visible || pausedRef.current) return;
     setEntries(buffered.snapshot());
   }, [visible]);
-  useEffect(() => { if (findOpen && visible) findRef.current?.focus(); }, [findOpen, visible]);
+  const focusFind = useCallback(() => {
+    setFindOpen(true);
+    requestAnimationFrame(() => { if (visibleRef.current) findRef.current?.focus(); });
+  }, []);
+  useEffect(() => {
+    if (!visible || !active) { setFindHistoryOpen(false); setFilterHistoryOpen(false); }
+  }, [active, visible]);
   useEffect(() => {
     if (!active) return;
     const handle = (event: KeyboardEvent) => {
       if (!visibleRef.current) return;
       const scope = rootRef.current?.closest('[data-harmony-panel]') ?? rootRef.current;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f" && scope?.contains(event.target as Node)) {
-        event.preventDefault(); event.stopPropagation(); setFindOpen(true); findRef.current?.focus();
+        event.preventDefault(); event.stopPropagation(); focusFind();
       }
     };
     document.addEventListener("keydown", handle, true);
     return () => document.removeEventListener("keydown", handle, true);
-  }, [active]);
+  }, [active, focusFind]);
   const jumpFind = (delta: number) => {
     if (!findRows.length || !outputRef.current) return;
     const next = findIndex < 0 ? (delta > 0 ? 0 : findRows.length - 1) : (findIndex + delta + findRows.length) % findRows.length;
@@ -339,13 +345,18 @@ export function RealtimeLogs({ active, visible = true, serial, online, copy, onS
       <label className={styles.logSearch}>
         <AliIcon name="search" size={13} />
         <input value={query} onChange={(event) => { setFilterSelected(false); setQuery(event.target.value); }} placeholder={copy("筛选日志", "Filter logs")} aria-label={copy("筛选日志", "Filter logs")}
-          onFocus={() => openFilterHistory()}
-          onBlur={event => { if (event.relatedTarget && event.currentTarget.closest('[data-history-anchor]')?.contains(event.relatedTarget as Node)) return; window.setTimeout(() => { setFilterHistoryOpen(false); setFilterSelected(false); if (visibleRef.current) commitFilterHistory(); }, 120); }}
+          onBlur={event => { if (event.relatedTarget && event.currentTarget.closest('[data-history-anchor]')?.contains(event.relatedTarget as Node)) return; if (visibleRef.current) commitFilterHistory(); }}
           onKeyDown={(event) => {
             if (isComposingKey(event)) return;
             const action = historyKeyAction(event, { open: filterHistoryOpen, cursor: filterCursor, count: filterHistory.entries.length, selected: filterSelected });
             if (action === "close") { event.preventDefault(); event.stopPropagation(); setFilterHistoryOpen(false); setFilterSelected(false); return; }
-            if (action === "up" || action === "down") { event.preventDefault(); setFilterSelected(true); setFilterCursor(current => nextCursor(current, action === "up" ? -1 : 1, filterHistory.entries.length)); return; }
+            if (action === "up" || action === "down") {
+              event.preventDefault();
+              if (!filterHistoryOpen) openFilterHistory();
+              setFilterSelected(true);
+              setFilterCursor(current => historyCursor(current, action, filterHistory.entries.length, filterHistoryOpen));
+              return;
+            }
             if (action === "apply") { event.preventDefault(); const entry = filterHistory.entries[filterCursor]; if (entry) applyFilterHistory(entry); setFilterHistoryOpen(false); setFilterSelected(false); return; }
             if (event.key === "Enter") { event.preventDefault(); commitFilterHistory(); setFilterHistoryOpen(false); setFilterSelected(false); }
           }} />
@@ -374,7 +385,7 @@ export function RealtimeLogs({ active, visible = true, serial, online, copy, onS
       <small>{copy("设备时钟；可填 MM-DD HH:mm:ss，起止格式一致。", "Device clock; optional MM-DD prefix, same format for both limits.")}</small>
     </div></details>
     <div className={styles.logActions}>
-      {!findOpen ? <button type="button" onClick={() => setFindOpen(true)}>{copy("查找 · Ctrl+F", "Find · Ctrl+F")}</button> : null}
+      {!findOpen ? <button type="button" onClick={focusFind}>{copy("查找 · Ctrl+F", "Find · Ctrl+F")}</button> : null}
       <button type="button" disabled={!logSession.sessionId} onClick={() => onShowSessionLogs?.()}>{copy('会话日志', 'Session logs')}</button>
       <button type="button" disabled={saving || !visibleEntries.length} onClick={() => void saveLogs(false)}>{copy('保存日志', 'Save logs')}</button>
       <button type="button" disabled={saving || !visibleEntries.length || !logSession.sessionId} onClick={() => void saveLogs(true)}>{saving ? copy('保存中…', 'Saving…') : copy('保存到当前会话', 'Save to session')}</button>
@@ -392,13 +403,17 @@ export function RealtimeLogs({ active, visible = true, serial, online, copy, onS
     {findOpen ? <div className={styles.logFind}>
       <div className={styles.logSearchAnchor} data-history-anchor="find" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setFindHistoryOpen(false); }}>
       <input ref={findRef} value={findText} onChange={event => { setFindSelected(false); setFindText(event.target.value); }} aria-label={copy("查找保留的筛选结果", "Find in retained filtered logs")} placeholder={copy("查找 · Ctrl+F（不改变筛选）", "Find · Ctrl+F (without filtering)")}
-        onFocus={() => openFindHistory()}
-        onBlur={event => { if (event.relatedTarget && event.currentTarget.closest('[data-history-anchor]')?.contains(event.relatedTarget as Node)) return; window.setTimeout(() => { setFindHistoryOpen(false); setFindSelected(false); }, 120); }}
         onKeyDown={event => {
           if (isComposingKey(event)) return;
           const action = historyKeyAction(event, { open: findHistoryOpen, cursor: findCursor, count: findHistory.entries.length, selected: findSelected });
           if (action === "close") { event.preventDefault(); event.stopPropagation(); setFindHistoryOpen(false); setFindSelected(false); return; }
-          if (action === "up" || action === "down") { event.preventDefault(); setFindSelected(true); setFindCursor(current => nextCursor(current, action === "up" ? -1 : 1, findHistory.entries.length)); return; }
+          if (action === "up" || action === "down") {
+            event.preventDefault();
+            if (!findHistoryOpen) openFindHistory();
+            setFindSelected(true);
+            setFindCursor(current => historyCursor(current, action, findHistory.entries.length, findHistoryOpen));
+            return;
+          }
           if (action === "apply") { event.preventDefault(); const entry = findHistory.entries[findCursor]; if (entry) { setFindText(entry.query); setFindRegex(entry.regex); setFindCase(entry.caseSensitive); findHistory.record(entry.query, entry.regex, entry.caseSensitive); } setFindHistoryOpen(false); setFindSelected(false); return; }
           if (event.key === "Enter") { event.preventDefault(); jumpFind(event.shiftKey ? -1 : 1); if (!findMatcher.error && findText.trim()) findHistory.record(findText, findRegex, findCase); }
           // Escape closes the history first, then the find bar; it never closes the workbench.

@@ -121,7 +121,7 @@ export function VisionAgentDetail({ cwd }: { cwd?: string }) {
           >
             <option value="">{t("models.visualModelSelect")}</option>
             {staleSelected && (
-              <option value={visualModelValue(staleSelected)}>{modelProviderDisplayName(staleSelected, models)} · {staleSelected.modelId} ({staleSelected.name})</option>
+              <option disabled value={visualModelValue(staleSelected)}>{modelProviderDisplayName(staleSelected, models)} · {staleSelected.modelId} ({staleSelected.name})</option>
             )}
             {models.map((model) => (
               <option key={visualModelValue(model)} value={visualModelValue(model)}>
@@ -144,7 +144,7 @@ export function VisionAgentDetail({ cwd }: { cwd?: string }) {
         <button
           type="button"
           onClick={() => void save()}
-          disabled={saving || saved || (config.enabled && (!selectedValue || !selectedIsAvailable))}
+          disabled={saving || saved || !!staleSelected || (config.enabled && !selectedIsAvailable)}
           className={styles.buttonPrimary}
         >
           {saved ? t("i18n.saved") : saving ? t("i18n.saving") : t("models.visualAgentSave")}

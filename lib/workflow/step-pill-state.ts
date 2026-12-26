@@ -71,7 +71,9 @@ export function buildStepsSignature(
   sessionId: string | null | undefined,
   steps: readonly WorkflowTodoStep[],
 ): string {
-  return `${sessionId ?? ""}:${steps.map((step) => `${step.id}:${step.status}:${step.label}`).join("|")}`;
+  return `${sessionId ?? ""}:${steps.map((step) =>
+    `${step.id}:${step.status}:${step.label}` + (step.stage ? JSON.stringify([step.stage, step.stageHint]) : "")
+  ).join("|")}`;
 }
 
 export function hasActiveWorkflowRun(snapshot: WorkflowSnapshot | null): boolean {

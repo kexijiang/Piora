@@ -57,7 +57,9 @@ function normalizeTodoSteps(steps: readonly WorkflowTodoStep[]): WorkflowTodoSte
       throw new WorkflowError("Invalid workflow step item", "INVALID_WORKFLOW", 400);
     }
     ids.add(id);
-    return { id, label, status: step.status };
+    const stage = step.stage === undefined ? undefined : text(step.stage, 100).trim();
+    const stageHint = stage && step.stageHint !== undefined ? text(step.stageHint, 160).trim() : undefined;
+    return { id, label, status: step.status, ...(stage && { stage }), ...(stageHint && { stageHint }) };
   });
 }
 function requireLaboratoryEnabled(): void {

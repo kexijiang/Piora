@@ -9,7 +9,7 @@ import { VirtualRowStateContext } from "../VirtualRowState";
 import { ChatDisclosure } from "../ChatDisclosure";
 import { RenderErrorBoundary } from "../RenderErrorBoundary";
 import { ToolResultImages } from "../message-view/ToolResultImages";
-import { toolResultImages } from "@/lib/message-images";
+import { summarizeDiagnosticImage, toolResultImages } from "@/lib/message-images";
 import { AliIcon } from "../AliIcon";
 import { useVirtualRowToggle } from "../VirtualRowState";
 
@@ -54,7 +54,7 @@ function EntryContent({ node, detail, error, selected, sessionId, version, cwd, 
   </ChatDisclosure><ToolResultImages images={toolResultImages(message)} /></>;
   else if (detail.raw && detail.raw.type !== "compaction" && detail.raw.type !== "custom_message") content = <ChatDisclosure label={t(`history.event.${detail.raw.type}`) === `history.event.${detail.raw.type}` ? detail.raw.type : t(`history.event.${detail.raw.type}`)} icon="file"
     description={node.preview} expanded={expanded} onExpandedChange={setExpanded}>
-    <pre className="chat-disclosure-diagnostics">{JSON.stringify(detail.raw, null, 2)}</pre>
+    <pre className="chat-disclosure-diagnostics">{JSON.stringify(detail.raw, summarizeDiagnosticImage, 2)}</pre>
   </ChatDisclosure>;
   else if (message) content = <MessageView mode="history" historyVersion={version} message={message} toolResults={tools} sessionId={sessionId} entryId={node.id} cwd={cwd}
     showTimestamp={false} onOpenFile={onOpenFile} onOpenCommandExecution={onOpenCommand} />;

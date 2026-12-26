@@ -36,14 +36,28 @@ export function messageImageUrl(block: unknown): string {
 
 export function toolResultImages(result?: ToolResultMessage): ImageContent[] {
   if (!Array.isArray(result?.content)) return [];
-  return result.content.filter((block): block is ImageContent => block?.type === "image" && !!getMessageImageSource(block));
+  const images = result.content.filter((block): block is ImageContent => block?.type === "image" && !!getMessageImageSource(block));
+  if (images.length < 2) return images;
+  // Some tools return the same image in both SDK and provider formats.
+  // Keep separate tool calls independent, even when their screenshots match.
+  const seen = new Set<string>();
+  return images.filter(block => {
+    const url = messageImageUrl(block);
+    if (seen.has(url)) return false;
+    seen.add(url);
+    return true;
+  });
 }
 
 /** Keep diagnostic JSON readable without copying image bytes into the text. */
 export function summarizeDiagnosticImage(_key: string, value: unknown) {
   const source = getMessageImageSource(value);
   if (!source) return value;
-  if (source.type === "url" && !source.url?.startsWith("data:")) return value;
+  if (source.type === "url" && !source.url?.startsWith("data:")) {
+    // A projected URL can coexist with the provider's original inline bytes.
+    const image = record(value);
+    return { type: "image", mimeType: image?.mimeType, bytes: image?.bytes, source };
+  }
   const data = source.data ?? source.url?.split(",", 2)[1] ?? "";
   const mimeType = source.media_type ?? source.url?.match(/^data:([^;,]+)/)?.[1];
   const bytes = Math.max(0, Math.floor(data.length * 3 / 4) - (data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0));

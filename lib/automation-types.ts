@@ -32,6 +32,7 @@ export interface AutomationDefinition {
   createdAt: number;
   updatedAt: number;
   nextRunAt: number | null;
+  pauseReason?: "missing-session";
   lastRunAt?: number;
 }
 
@@ -63,6 +64,8 @@ export interface AutomationNotification {
   status: "succeeded" | "failed" | "interrupted";
   createdAt: number;
   deliveredAt?: number;
+  failureCount?: number;
+  pauseReason?: "missing-session";
 }
 
 export interface CreateAutomationInput {

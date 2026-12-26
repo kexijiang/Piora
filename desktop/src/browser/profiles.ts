@@ -25,12 +25,14 @@ export class BrowserStorageProfile {
   private proxyReady: Promise<void> = Promise.resolve();
   private writes: Promise<unknown> = Promise.resolve();
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private closed = false;
 
   constructor(
     private readonly directory: string,
     readonly id: string,
     host: BrowserPermissionHost,
     private readonly warn: (message: string, error: unknown) => void,
+    previousFlush?: Promise<void>,
   ) {
     this.partition = id ? `${BROWSER_PARTITION}-${id}` : BROWSER_PARTITION;
     this.session = session.fromPartition(this.partition, { cache: true });
@@ -38,7 +40,10 @@ export class BrowserStorageProfile {
     this.permissions.install(this.session);
     this.session.allowNTLMCredentialsForDomains(this.loginHosts().join(","));
     this.cookieStore = new BrowserCookieStore(join(directory, "browser-session-cookies.enc"), this.session.cookies, safeStorage);
-    this.storageReady = this.cookieStore.restore().catch(error => this.warn("Unable to restore browser session cookies", error));
+    // Reopening immediately after logout must not replay an older cookie snapshot.
+    const restore = () => this.cookieStore.restore();
+    this.storageReady = (previousFlush ? previousFlush.then(restore) : restore())
+      .catch(error => this.warn("Unable to restore browser session cookies", error));
     this.session.cookies.on("changed", this.onCookieChange);
   }
 
@@ -71,7 +76,7 @@ export class BrowserStorageProfile {
   private readonly onCookieChange = (): void => this.scheduleFlush();
 
   scheduleFlush(): void {
-    if (this.timer) return;
+    if (this.closed || this.timer) return;
     this.timer = setTimeout(() => {
       this.timer = undefined;
       void this.flush().catch(error => this.warn("Unable to persist browser state", error));
@@ -100,9 +105,13 @@ export class BrowserStorageProfile {
   }
 
   close(): void {
+    this.closed = true;
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
     this.session.cookies.off("changed", this.onCookieChange);
+    // Electron owns persistent partitions. Drop handlers retaining the host window.
+    this.session.setPermissionCheckHandler(null);
+    this.session.setPermissionRequestHandler(null);
   }
 
   loginHosts(): string[] {

@@ -143,6 +143,10 @@ export const workflowsEn = {
   "workflow.steps.oneFileChanged": "1 file changed",
   "workflow.steps.popoverTitle": "Task progress",
   "workflow.steps.dismiss": "Dismiss task progress",
+  "workflow.stage.untitled": "Other steps",
+  "workflow.stage.pending": "Pending",
+  "workflow.stage.in_progress": "Running",
+  "workflow.stage.completed": "Completed",
 
   // Inline user input card & transcript Q&A history disclosure
   "userInput.askingQuestions": "Asking question(s)…",
@@ -303,6 +307,10 @@ export const workflowsZh: Record<keyof typeof workflowsEn, string> = {
   "workflow.steps.oneFileChanged": "1 个文件已修改",
   "workflow.steps.popoverTitle": "任务步骤进度",
   "workflow.steps.dismiss": "关闭任务进度",
+  "workflow.stage.untitled": "其他步骤",
+  "workflow.stage.pending": "待执行",
+  "workflow.stage.in_progress": "运行中",
+  "workflow.stage.completed": "已完成",
 
   // 内联问答卡与对话历史问答折叠块
   "userInput.askingQuestions": "正在向你提问…",

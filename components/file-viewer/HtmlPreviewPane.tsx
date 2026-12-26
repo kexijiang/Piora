@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { prepareHtmlPreview } from "@/lib/file-preview/html-assets-client";
 import { useI18n } from "@/hooks/useI18n";
 import {
   extractHtmlDocumentTitle,
@@ -13,6 +14,7 @@ import styles from "./HtmlPreviewPane.module.css";
 
 export interface HtmlPreviewPaneProps {
   html: string;
+  filePath?: string;
   title?: string;
   compact?: boolean;
   active?: boolean;
@@ -26,6 +28,7 @@ export interface HtmlPreviewPaneProps {
 
 export function HtmlPreviewPane({
   html,
+  filePath,
   title,
   compact = false,
   active = true,
@@ -39,6 +42,19 @@ export function HtmlPreviewPane({
   const { t } = useI18n();
   const [internalViewport, setInternalViewport] = useState<"full" | "mobile">("full");
   const [reloadCount, setReloadCount] = useState(0);
+  const [prepared, setPrepared] = useState<{ html: string; filePath: string; key: string; source: string }>();
+  const key = String(reloadKey) + ":" + reloadCount;
+  const resolveAssets = Boolean(filePath && /<(?:img|link)\b|url\(/i.test(html));
+  useEffect(() => {
+    if (!active || !filePath || !resolveAssets) return;
+    const controller = new AbortController();
+    void prepareHtmlPreview(html, filePath, controller.signal).catch(() => html).then(source => {
+      if (!controller.signal.aborted) setPrepared({ html, filePath, key, source });
+    });
+    return () => controller.abort();
+  }, [active, filePath, html, key, resolveAssets]);
+  const source = !resolveAssets ? html
+    : prepared?.html === html && prepared.filePath === filePath && prepared.key === key ? prepared.source : undefined;
   const resolvedTitle = title || extractHtmlDocumentTitle(html) || t("i18n.htmlPreview");
   const viewport = controlledViewport ?? internalViewport;
   const setViewport = onViewportChange ?? setInternalViewport;
@@ -101,10 +117,10 @@ export function HtmlPreviewPane({
       ) : null}
       <div className={styles.stage} data-viewport={mobile ? "mobile" : "full"} data-resizing={resizing ? "true" : undefined}>
         <div className={styles.frameWrap} style={mobile ? { width: HTML_PREVIEW_MOBILE_WIDTH } : undefined}>
-          {active && (
+          {active && source !== undefined && (
             <iframe
-              key={`${reloadKey}:${reloadCount}`}
-              srcDoc={html}
+              key={key}
+              srcDoc={source}
               sandbox={HTML_PREVIEW_SANDBOX}
               className={styles.iframe}
               title={resolvedTitle}

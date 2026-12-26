@@ -25,14 +25,23 @@
 .embedded .projectFilter { width: min(100%, 190px); background: var(--bg); }
 .embedded .deleteAllButton { margin-inline-start: auto; }
 .embedded .groupHeading {
-  padding: 7px 10px;
-  border-radius: var(--settings-control-radius, var(--radius-control));
-  background: var(--bg-panel);
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 0 8px 8px;
+  border-bottom: 1px solid var(--settings-rule, var(--border));
+  color: var(--text-muted);
+}
+.embedded .groupHeading h3 { color: inherit; font-size: var(--text-xs); }
+.embedded .groupHeading span {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-muted) 12%, transparent);
 }
 .embedded .list { border: 0; border-radius: 0; background: transparent; }
 .embedded .row { padding-inline: 8px; border-bottom: 1px solid var(--settings-rule, var(--border)); }
 .embedded .row + .row { border-top: 0; }
-.embedded .unarchiveButton { border: 1px solid var(--settings-control-border, var(--border)); background: var(--bg); }
+.embedded .row:is(:hover, :focus-within) { background: var(--bg-hover); }
+.embedded .unarchiveButton { border: 1px solid var(--settings-control-border, var(--border)); background: transparent; }
 .embedded .trashRow { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr) max-content; }
 .embedded .trashRow .rowCopy > div + div { margin-top: 3px; color: var(--text-muted); font-size: var(--text-xs); }
 .embedded .trashProject { color: var(--text-muted); font-size: var(--text-xs); }
@@ -198,7 +207,7 @@
 .row {
   min-height: 61px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 30px auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 9px;
   padding: 8px 12px 8px 14px;
@@ -222,6 +231,8 @@
 .rowCopy {
   min-width: 0;
 }
+
+.actions { display: flex; align-items: center; gap: 8px; }
 
 .rowTitle {
   overflow: hidden;
@@ -314,6 +325,6 @@
 @media (max-width: 520px) {
   .header { align-items: stretch; flex-direction: column; }
   .deleteAllButton { align-self: flex-start; }
-  .row:not(.trashRow) { grid-template-columns: minmax(0, 1fr) 28px; }
-  .row:not(.trashRow) .unarchiveButton { grid-column: 1 / -1; justify-self: stretch; }
+  .row:not(.trashRow) { grid-template-columns: minmax(0, 1fr); }
+  .actions { justify-content: flex-end; }
 }

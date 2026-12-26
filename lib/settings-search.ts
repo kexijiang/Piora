@@ -1,7 +1,7 @@
 import { filterFileEntries } from "./file-fuzzy.ts";
 import type { AliIconName } from "../components/AliIcon";
 
-export type SettingsKey = "browser" | "laboratory" | "desktopExtensions" | "general" | "data" | "network" | "conversation" | "prompts" | "shortcuts" | "speech" | "automations" | "models" | "modelRuntime" | "shell" | "tools" | "extensions" | "skills" | "plugins" | "appearance" | "companion" | "usage" | "archived" | "trash";
+export type SettingsKey = "browser" | "laboratory" | "desktopExtensions" | "general" | "data" | "network" | "conversation" | "prompts" | "shortcuts" | "speech" | "automations" | "models" | "modelRuntime" | "shell" | "capabilities" | "tools" | "extensions" | "skills" | "plugins" | "appearance" | "companion" | "usage" | "archived" | "trash";
 
 export interface SettingsPage {
   key: SettingsKey;
@@ -25,6 +25,7 @@ export const SETTINGS_GROUPS: readonly { labelKey: string; pages: readonly Setti
     { key: "speech", labelKey: "speech.title", descriptionKey: "speech.description", icon: "microphone" },
   ] },
   { labelKey: "settings.group.capabilities", pages: [
+    { key: "capabilities", labelKey: "capCenter.title", descriptionKey: "capCenter.desc", icon: "layers" },
     { key: "tools", labelKey: "projectTools.title", descriptionKey: "projectTools.description", icon: "folder" },
     { key: "extensions", labelKey: "settings.extensions", descriptionKey: "settings.manageExtensionsDescription", icon: "settings-puzzle" },
     { key: "plugins", labelKey: "common.plugins", descriptionKey: "settings.pluginsDescription", icon: "plug" },
@@ -139,6 +140,7 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
   { id: "speech.location", section: "speech", labelKey: "speech.locationTitle", descriptionKey: "speech.locationDescription", keywords: ["folder", "storage", "路径", "文件夹"] },
 
   { id: "automations", section: "automations", labelKey: "automations.title", descriptionKey: "automations.description", keywords: ["schedule", "cron", "rrule", "定时", "计划"] },
+  { id: "capabilities", section: "capabilities", labelKey: "capCenter.title", descriptionKey: "capCenter.desc", keywords: ["mcp", "global", "capabilities", "能力面板", "全局", "跨会话", "连接器", "知识库"] },
   { id: "automations.new", section: "automations", labelKey: "automations.new", descriptionKey: "automations.description", keywords: ["create", "repeat", "新建", "重复"] },
   { id: "automations.notifications", section: "automations", labelKey: "automations.notifications", descriptionKey: "automations.description", keywords: ["notify", "failed", "通知", "失败"] },
 

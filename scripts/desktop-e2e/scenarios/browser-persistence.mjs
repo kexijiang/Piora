@@ -3,12 +3,13 @@ import { createServer } from 'node:http';
 import { mkdir, writeFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { chooseSharedBrowserLogin } from '../open-chat-browser.mjs';
 
 let fixture;
 export const browserPersistence = {
   id: 'browser-persistence',
   scope: 'real Electron browser, two prepared chats, controlled loopback login and isolated-profile process restart',
-  coverage: ['UI navigation and login', 'HttpOnly session cookie across chats', 'localStorage and IndexedDB across chats and restart', 'real Electron encrypted cookie recovery'],
+  coverage: ['UI navigation and login', 'explicit shared profile selection', 'HttpOnly session cookie across chats', 'localStorage and IndexedDB across chats and restart', 'real Electron encrypted cookie recovery'],
   limits: ['original reported site and enterprise SSO', 'remote model-controlled browsing', 'packaged release', 'graceful OS logout or power loss'],
   async prepare({ paths, directory, registerCleanup, report }) {
     const server = createServer((request, response) => {
@@ -45,7 +46,7 @@ export const browserPersistence = {
     let page = initialPage;
     let loginAt = 0;
     const observations = [];
-    async function open(name) {
+    async function open(name, { afterRestart = false } = {}) {
       await page.getByText(name, { exact: true }).first().click();
       await page.getByText('Controlled browser persistence fixture', { exact: true }).waitFor();
       // Selecting a chat focuses its composer. Application shortcuts are
@@ -56,6 +57,11 @@ export const browserPersistence = {
       const address = page.getByRole('combobox', { name: /^(Address|地址)$/ });
       const target = `${fixture.origin}/${name.endsWith("A") ? "chat-a" : "chat-b"}`;
       await waitUntil(async () => (await page.evaluate(() => window.piDesktop.browser.getState())).sessionId === fixture.sessionIds[name], 'selected chat browser binding');
+      if (!afterRestart) {
+        assert.equal((await page.evaluate(() => window.piDesktop.browser.getState())).profile.isolated, true);
+        await chooseSharedBrowserLogin(page);
+      }
+      assert.equal((await page.evaluate(() => window.piDesktop.browser.getState())).profile.isolated, false);
       await address.fill(target); await address.press('Enter');
       return waitUntil(() => getBrowser().contexts().flatMap(context => context.pages()).find(candidate => candidate.url() === target), 'controlled site native browser target');
     }
@@ -82,7 +88,7 @@ export const browserPersistence = {
         await waitUntil(async () => { try { const saved = await stat(join(fixture.profile,'browser-session-cookies.enc')); return saved.size > 0 && saved.mtimeMs >= loginAt; } catch { return false; } }, 'encrypted session-cookie snapshot');
       });
       await step('restart-same-profile', async () => { page = await restart(); });
-      await step('restart-retains-login', async () => { await verify(await open('Persistence chat A'),'restarted'); await screenshot('browser-restarted.png'); });
+      await step('restart-retains-login', async () => { await verify(await open('Persistence chat A', { afterRestart: true }),'restarted'); await screenshot('browser-restarted.png'); });
     } finally { await writeFile(join(directory,'browser-persistence-evidence.json'),JSON.stringify(observations,null,2)); }
   },
 };

@@ -176,7 +176,7 @@
   position: absolute;
   bottom: calc(100% + 8px);
   left: 50%;
-  transform: translateX(-50%);
+  translate: -50% 0;
   width: min(384px, calc(100vw - 32px));
   max-height: min(320px, 46vh);
   display: flex;
@@ -228,6 +228,11 @@
 .stepPillDismissBtn:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
+}
+.stepPopover[data-pipeline] {
+  container-type: inline-size;
+  width: min(1050px, 100%, calc(100vw - 32px));
+  max-height: min(500px, 55vh);
 }
 .stepPopoverList {
   list-style: none;

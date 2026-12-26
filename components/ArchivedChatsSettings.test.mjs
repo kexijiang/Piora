@@ -21,3 +21,11 @@ test("archived sessions are absent from the project task tree", () => {
   assert.match(sidebar, /indexTaskTree/);
   assert.doesNotMatch(sidebar, /sidebar\.archivedTasks/);
 });
+
+test("embedded archived chats use the same content width as settings with inline actions", () => {
+  assert.match(settings, /styles\.embedded\} settings-embedded-surface/);
+  assert.match(settings, /styles\.actions\}>[\s\S]*?styles\.iconButton[\s\S]*?styles\.unarchiveButton[\s\S]*?<\/div>/);
+  assert.match(styles, /\.embedded \.groupHeading \{[^}]*justify-content: flex-start;[^}]*border-bottom: 1px solid var\(--settings-rule/);
+  assert.doesNotMatch(styles, /\.embedded \.groupHeading \{[^}]*background:/);
+  assert.match(styles, /\.embedded \.row:is\(:hover, :focus-within\)/);
+});

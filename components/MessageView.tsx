@@ -54,6 +54,8 @@ import {
 import { ThinkingBlock } from "./message-view/ThinkingBlock";
 import { ToolCallBlock } from "./message-view/ToolCallBlock";
 import { ToolResultImages } from "./message-view/ToolResultImages";
+import { BackgroundCompletion } from "./message-view/BackgroundCompletion";
+import { BACKGROUND_COMPLETION_TYPE } from "@/lib/background-tasks/completion-display";
 import { toolResultImages } from "@/lib/message-images";
 import { UserMessageView } from "./message-view/UserMessageView";
 import { DeferredEntryContent } from "./message-view/DeferredEntryContent";
@@ -228,6 +230,9 @@ const MessageContent = memo(function MessageContent({
     return <ToolResultImages images={toolResultImages(message)} />;
   }
   if (message.role === "custom") {
+    if (message.customType === BACKGROUND_COMPLETION_TYPE) {
+      return <BackgroundCompletion message={message} actions={messageActions} />;
+    }
     if ((message as CustomMessage).customType === WORKFLOW_INCOMPLETE_RESUME_CUSTOM_TYPE) return null;
     if ((message as CustomMessage).customType === "compaction") {
       return <div className="message-row"><CompactionMessageView message={message as CustomMessage} /><div className="message-hover-actions">{messageActions}</div></div>;

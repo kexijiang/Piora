@@ -44,6 +44,7 @@ export interface LocatedPage {
 interface Host {
   window: BrowserWindow;
   profile(): BrowserStorageProfile;
+  releaseProfile(profile: BrowserStorageProfile): void;
   trusted(event: IpcMainInvokeEvent): boolean;
   locate(target: BrowserTarget): LocatedPage;
   empty(target: BrowserTarget): boolean;
@@ -63,6 +64,7 @@ export class BrowserTools {
   private readonly modal = new BrowserModal();
   private readonly contacts: BrowserContacts;
   private readonly siteServices = new Map<BrowserStorageProfile, { imports: BrowserProfileImport; privacy: BrowserPrivacy }>();
+  private readonly modalProfiles = new Map<BrowserStorageProfile, number>();
   private menuOwner: BrowserTarget | undefined;
   private registering = false;
   private closed = false;
@@ -91,6 +93,12 @@ export class BrowserTools {
     const services = { imports, privacy };
     this.siteServices.set(profile, services);
     return services;
+  }
+  releaseProfile(profile: BrowserStorageProfile): boolean {
+    if (this.modalProfiles.has(profile)) return false;
+    this.siteServices.get(profile)?.imports.close();
+    this.siteServices.delete(profile);
+    return true;
   }
   bindTab(contents: WebContents, target: BrowserTarget, host: TabToolHost) {
     bindTabTools(contents, target, host, this.library, this.pages, (event) => this.notify(event));
@@ -145,12 +153,21 @@ export class BrowserTools {
           (action, args, dialog) => this.dispatch(action as keyof BrowserEndpoints, args, dialog),
           { x: Number(input.x), y: Number(input.y) },
         );
-      case "modal":
+      case "modal": {
         if (value !== "import" && value !== "privacy") throw new Error("Invalid dialog");
-        profile = this.host.profile();
-        return this.modal.show(this.host.window, value, (action, input, dialog) =>
-          this.dispatch(action as keyof BrowserEndpoints, input, dialog, profile),
-        );
+        const target = this.host.profile();
+        this.modalProfiles.set(target, (this.modalProfiles.get(target) ?? 0) + 1);
+        try {
+          return await this.modal.show(this.host.window, value, (action, input, dialog) =>
+            this.dispatch(action as keyof BrowserEndpoints, input, dialog, target),
+          );
+        } finally {
+          const remaining = (this.modalProfiles.get(target) ?? 1) - 1;
+          if (remaining) this.modalProfiles.set(target, remaining);
+          else this.modalProfiles.delete(target);
+          this.host.releaseProfile(target);
+        }
+      }
       case "menu": {
         const opened = this.host.empty(target) ? undefined : page();
         if (!Number.isFinite(input.x) || !Number.isFinite(input.y)) throw new Error("Invalid menu anchor");
