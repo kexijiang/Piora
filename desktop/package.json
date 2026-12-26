@@ -34,15 +34,15 @@
   "devDependencies": {
     "@types/node": "26.6.12",
     "@typescript/native": "npm:typescript@7.0.2",
-    "electron": "45.7.0",
+    "electron": "45.8.2",
     "electron-builder": "26.18.0",
     "typescript": "npm:@typescript/typescript6@6.0.2"
   },
   "dependencies": {
     "electron-updater": "6.8.11",
-    "koffi": "3.5.0",
+    "koffi": "3.5.1",
     "semver": "7.8.6",
-    "tar": "8.1.8",
+    "tar": "8.1.12",
     "undici": "8.14.1"
   }
 }
