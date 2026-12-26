@@ -5,6 +5,7 @@ import { useI18n } from "@/hooks/useI18n";
 import { copyText } from "@/lib/clipboard";
 import type { CommandExecutionData } from "@/lib/command-execution";
 import { parseCompactionSummary } from "@/lib/compaction-summary";
+import { formatModelFallback, readModelFallback } from "@/lib/model-change-notices";
 import type { BashExecutionMessage, CustomMessage } from "@/lib/types";
 import { WORKFLOW_GOAL_CONTINUE_CUSTOM_TYPE } from "@/lib/workflow/goal-continuation";
 import { AliIcon } from "../AliIcon";
@@ -94,6 +95,13 @@ export function CustomMessageView({
   const [detailsExpanded, setDetailsExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
   const [openImageIndex, setOpenImageIndex] = useState<number | null>(null);
+  const fallback = message.customType === "piora-model-fallback" && readModelFallback(message.details);
+  if (fallback) return (
+    <div data-model-fallback={fallback.attempt} role="status"
+      style={{ margin: "16px 0", padding: "8px 12px", borderInlineStart: "2px solid var(--accent)", fontSize: "var(--text-sm)", overflowWrap: "anywhere" }}>
+      {formatModelFallback(fallback, t)}
+    </div>
+  );
   const text = getMessageText(message.content);
   const images = getMessageImages(message.content);
   const isGoalAutoContinue = message.customType === WORKFLOW_GOAL_CONTINUE_CUSTOM_TYPE;

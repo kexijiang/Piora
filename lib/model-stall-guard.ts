@@ -221,6 +221,16 @@ export function guardAssistantStream(
     settled = true;
     clear();
     userSignal?.removeEventListener("abort", onAbort);
+    // streamSimple's argument is the request identity. A transport exception
+    // may lack it, and a proxy can return its own deployment name instead.
+    const request = options.model as { provider?: string; id?: string } | undefined;
+    if (event.type === "error" && request?.provider && request.id) {
+      const error = event.error;
+      event = { ...event, error: {
+        ...error, provider: request.provider, model: request.id,
+        ...(error.model && error.model !== request.id ? { providerModelId: error.model } : {}),
+      } };
+    }
     if (event.type === "error" && event.reason === "error" && isRpmLimit(event.error.errorMessage)) {
       options.cooldown?.record();
       // A bare proxy code isn't recognized by the SDK's transient error classifier.

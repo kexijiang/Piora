@@ -11,6 +11,7 @@ import { ChatCommandActivityTracker } from "../chat-command-activity";
 import type { ChatCommandPhase } from "../chat-command-types";
 import { mergeCommandOutputDetails } from "../command-execution";
 import type { Locale } from "../i18n/types";
+import type { ModelFallbackNotice } from "../model-change-notices";
 import type { NativeMcpController } from "../native-mcp";
 import type { AgentSessionLike, ExtensionUiContextLike } from "../pi-types";
 import type { ProjectToolSettingsRecord } from "../project-tool-settings";
@@ -113,6 +114,7 @@ export class AgentSessionWrapper {
   readonly notesOnly: boolean;
   private listeners: EventListener[] = [];
   private promptRunning = false;
+  private modelChangePending = false;
   // Synchronous admission guard shared by UI and routed prompts. The guard is
   // set before the async SDK call so two callers cannot both observe idle.
   private promptAdmissionBusy = false;
@@ -143,6 +145,8 @@ export class AgentSessionWrapper {
   private onDestroyCallbacks = new Set<() => void>();
   private unsubscribeWorkflow?: () => void;
   private activePromptRun: PromptRunIdentity | undefined;
+  private readonly allowModelFallback: boolean;
+  private modelFallbacks: ModelFallbackNotice[] = [];
   private readonly promptInputEnrichment = new PromptInputEnrichment();
   private activeCommandId: string | undefined;
   private runtimeToolCalls = new Map<string, { toolName: string; args: unknown; runId?: string; outputDetails?: Record<string, unknown> }>();
@@ -161,6 +165,7 @@ export class AgentSessionWrapper {
       toolNameCeiling?: readonly string[];
       projectRoot?: string;
       projectManaged?: boolean;
+      allowModelFallback?: boolean;
       readOnlyTeam?: boolean;
       nativeMcp?: NativeMcpController;
       /** Host-only dependency injection for deterministic integration tests. Never a model/API option. */
@@ -170,6 +175,7 @@ export class AgentSessionWrapper {
     } = {},
   ) {
     this.permissionParent = capabilityOptions.subagentParent;
+    this.allowModelFallback = capabilityOptions.allowModelFallback !== false;
     this.backgroundCompletions = new BackgroundCompletions(inner, () => this._alive && !this.isForegroundRunning() && !this.activePromptRun);
     this.nativeMcp = capabilityOptions.nativeMcp;
     this.sideChatMeta = capabilityOptions.sideChatMeta ?? readSideChatMetaFromEntries(inner.sessionManager.getEntries());
@@ -1074,8 +1080,12 @@ export class AgentSessionWrapper {
 
   /** Pure in-memory runtime snapshot for initial SSE connect/reconnect frames. */
   getStreamConnectState() {
+    const model = this.inner.model;
     return {
       ...this.getRuntimeState("progress"),
+      model: model ? { provider: model.provider, id: model.id } : undefined,
+      thinkingLevel: this.inner.agent.state?.thinkingLevel,
+      ...(this.modelFallbacks.length ? { modelFallbacks: this.modelFallbacks.slice(), runId: this.activePromptRun?.runId } : {}),
       activeTools: Array.from(this.runtimeToolCalls, ([id, tool]) => ({ id, name: tool.toolName })),
       pendingApproval: this.uiBridge.hasPendingApproval(),
       queuedMessages: {
@@ -1103,6 +1113,8 @@ export class AgentSessionWrapper {
       get subagents() { return wrapper.subagents; },
       get hasPermissionParent() { return Boolean(wrapper.permissionParent); },
       get lastAssistantResponse() { return wrapper.lastAssistantResponse; },
+      get allowModelFallback() { return wrapper.allowModelFallback; },
+      get modelFallbacks() { return wrapper.modelFallbacks; },
       get cachedSessionTitle() { return wrapper.cachedSessionTitle; },
       get forceEmptySystemPrompt() { return wrapper.systemPromptReloader.forceEmptySystemPrompt; },
 
@@ -1129,7 +1141,10 @@ export class AgentSessionWrapper {
       get fallbackTaskTitle() { return wrapper.fallbackTaskTitle; },
       set fallbackTaskTitle(value) { wrapper.fallbackTaskTitle = value; },
       get activePromptRun() { return wrapper.activePromptRun; },
-      set activePromptRun(value) { wrapper.activePromptRun = value; },
+      set activePromptRun(value) {
+        wrapper.activePromptRun = value;
+        wrapper.modelFallbacks = [];
+      },
       get activeCommandId() { return wrapper.activeCommandId; },
       set activeCommandId(value) { wrapper.activeCommandId = value; },
       get abortedQueuedMessages() { return wrapper.abortedQueuedMessages; },
@@ -1188,9 +1203,13 @@ export class AgentSessionWrapper {
     recheckCommandSession(type, this.sessionId, this._alive);
 
     const host = AgentSessionWrapper.buildCommandHost(this);
+    if (this.modelChangePending && (type === "set_model" || type === "prompt")) {
+      throw new Error("Cannot change model or send a prompt while the session is busy changing models");
+    }
     if (type === "prompt" || type === "steer" || type === "follow_up") {
       const preflight = preflightPromptOrQueueCommand(host, type, command, abortGeneration);
       if (preflight) await preflight;
+      if (type === "prompt" && this.modelChangePending) throw new Error("Cannot send a prompt while the session is busy changing models");
     }
 
     switch (type) {
@@ -1206,7 +1225,10 @@ export class AgentSessionWrapper {
       case "prompt": return handlePromptCommand(host, command, abortGeneration);
       case "abort": return handleAbortCommand(host, command);
       case "get_state": return this.getRuntimeState(parseRuntimeStateView(command.view));
-      case "set_model": return handleSetModelCommand(host, command);
+      case "set_model":
+        this.modelChangePending = true;
+        try { return await handleSetModelCommand(host, command); }
+        finally { this.modelChangePending = false; }
       case "fork": return handleForkCommand(host, command);
       case "navigate_tree": return handleNavigateTreeCommand(host, command);
       case "set_thinking_level": return handleSetThinkingLevelCommand(host, command);

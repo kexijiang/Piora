@@ -2,6 +2,7 @@ import type { AsyncLocalStorage } from "node:async_hooks";
 import type { AgentPhase } from "../../agent-phase";
 import type { AgentRuntimeProfile } from "../../agent-runtime-profile";
 import type { AgentSessionLike } from "../../pi-types";
+import type { ModelFallbackNotice } from "../../model-change-notices";
 import type { PromptInputEnrichment } from "../../prompt-input-enrichment";
 import type { PromptRunIdentity } from "../../prompt-run-registry";
 import type { SessionRpcCommand } from "../../session-command-policy";
@@ -33,6 +34,8 @@ export interface RpcCommandHost {
   readonly subagents: SubagentRuntime | undefined;
   readonly hasPermissionParent: boolean;
   readonly lastAssistantResponse: unknown;
+  readonly allowModelFallback: boolean;
+  readonly modelFallbacks: ModelFallbackNotice[];
   readonly cachedSessionTitle: string | null;
   readonly forceEmptySystemPrompt: boolean;
 

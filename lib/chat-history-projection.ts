@@ -55,7 +55,7 @@ export function prepareChatHistoryStructure(
   // recovery identities and make the previous turn look like the latest turn.
   const preparedPrefix = prepareCompactChatHistoryRows(saved, ids, false, -1, compact, direct,
     { start: 0, end: start, results: toolResults });
-  const extras = insertModelChangeRows(insertCommandHistoryRows([], saved, ids, operations), ids, notices);
+  const extras = insertModelChangeRows(insertCommandHistoryRows([], saved, ids, operations), ids, notices, saved);
   const user = saved[lastUser];
   const userRowKey = user?.role === "user" ? "message:" + (ids[lastUser] || user.clientPromptId || lastUser) : undefined;
   return { saved, ids, compact, direct, start, preparedPrefix, userRowKey, prefixToolCalls, operations, notices,
@@ -89,7 +89,7 @@ export function projectChatHistoryTail(base: ReturnType<typeof prepareChatHistor
   if (live?.role === "toolResult" && base.prefixToolCalls.has(live.toolCallId)) {
     const complete = [...base.saved, live];
     const plan = buildCompactChatHistoryRows(messages, base.ids, busy, base.choices, base.saved.length, base.compact, base.direct);
-    const rows = insertModelChangeRows(layoutChatResponseRows(insertCommandHistoryRows(plan.rows, complete, base.ids, base.operations), messages, busy), base.ids, base.notices);
+    const rows = insertModelChangeRows(layoutChatResponseRows(insertCommandHistoryRows(plan.rows, complete, base.ids, base.operations), messages, busy), base.ids, base.notices, complete);
     return { messages, rows: joinedRows([], rows), liveRows: rows, toolResults, entryRows: plan.entryRows, entryGroups: plan.entryGroups, stableKeys: NO_STABLE_KEYS };
   }
   const tail = buildCompactChatHistoryRows(messages, base.ids, busy, base.choices,

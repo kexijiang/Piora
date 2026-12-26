@@ -5,16 +5,34 @@ import { applyConfiguredImageInput } from "./model-capabilities";
 import { resolveVisibleModels } from "./model-scope";
 import { omitHistoricalImages } from "./image-context";
 import { logRunEvent } from "./rpc/run-telemetry";
+import type { ModelFallbackNotice } from "./model-change-notices";
 
 export const MAX_MODEL_FALLBACKS = 3;
 
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
 
-/** Only provider availability failures; never replay a refusal or an invalid request. */
-export function isModelUnavailable(error: unknown): boolean {
+/** Only expose a bounded status/category, never a provider body, in model context or switch events. */
+function fallbackReason(error: unknown): string | undefined {
   const text = errorText(error);
-  if (/abort|cancel|context.{0,25}(length|window|limit)|too many tokens|content.?filter|safety|policy|invalid.{0,20}(schema|tool|parameter)|unsupported.{0,20}(image|tool|parameter)/i.test(text)) return false;
-  return /\b(401|402|403|404|408|429|5\d\d)\b|rate.?limit|too many requests|overload|service unavailable|temporarily unavailable|capacity|quota|insufficient.{0,20}(credit|balance|fund)|credit balance|billing|no api key|invalid.{0,10}api.?key|authentication|unauthorized|token.{0,10}expired|model.{0,60}(not found|does not exist|unavailable|not available|not supported|decommissioned|deprecated)|no model selected|fetch failed|network error|connection (error|reset|refused)|ECONNRESET|ECONNREFUSED|ETIMEDOUT|timed? ?out|限流|额度|余额不足|模型.{0,20}(不可用|不存在)|服务不可用/i.test(text);
+  // A gateway can wrap a non-retryable upstream response in HTTP 500.
+  if (/abort|cancel|content.?filter|safety|policy|refusal|拒绝生成|已取消/i.test(text)) return;
+  if (/context.{0,25}(length|window|limit|overflow)|(?:input|prompt|request|payload).{0,20}too[_ -](?:long|large)|max(?:imum)?[_ -]input[_ -]length|too many tokens|(?:maximum (?:number of )?tokens|token limit).{0,20}exceed|InferSrv\.[\d.]+\.413\b|(?:上下文|输入).{0,16}(?:过长|超限|超出|超过)/i.test(text)) return;
+  if (/bad[_ -]?request|invalid.{0,20}(request|argument|input|schema|tool|parameter|json|payload|message)|unsupported.{0,20}(image|tool|parameter|input)|validation[_ -](?:error|failed)|unprocessable entity|请求参数错误/i.test(text)) return;
+  // Bare numbers in usage, request IDs or model names are not status codes.
+  const statuses = Array.from(text.matchAll(/(?:^\s*|\b(?:http(?:\/[\d.]+)?|status(?:[_ ]?code)?|error(?: code)?|code)["':=\s(]+)([45]\d\d)\b/gi), match => match[1]);
+  if (statuses.some(status => /^(400|413|415|422)$/.test(status))) return;
+  const status = statuses.find(value => /^(401|402|403|404|408|429|5\d\d)$/.test(value));
+  if (status) return "HTTP " + status;
+  if (/rate.?limit|too many requests|限流/i.test(text)) return "rateLimit";
+  if (/quota|insufficient.{0,20}(credit|balance|fund)|credit balance|billing|额度不足|余额不足/i.test(text)) return "quota";
+  if (/no api key|invalid.{0,10}api.?key|authentication|unauthorized|token.{0,10}expired/i.test(text)) return "auth";
+  if (/ETIMEDOUT|timed? ?out/i.test(text)) return "timeout";
+  if (/fetch failed|network error|connection (error|reset|refused)|ECONNRESET|ECONNREFUSED/i.test(text)) return "network";
+  if (/overload|service unavailable|temporarily unavailable|at capacity|insufficient capacity|model.{0,60}(not found|does not exist|unavailable|not available|not supported|decommissioned|deprecated)|no model selected|模型.{0,20}(不可用|不存在)|服务不可用/i.test(text)) return "unavailable";
+}
+
+export function isModelUnavailable(error: unknown): boolean {
+  return fallbackReason(error) !== undefined;
 }
 
 const key = (model: { provider: string; id: string }) => `${model.provider}/${model.id}`;
@@ -53,7 +71,7 @@ export async function runPromptWithModelFallback(options: {
   prompt: (admitted: () => void) => Promise<void>;
   assertActive: () => void;
   images?: boolean;
-  onSwitch: (from: string, to: string) => void;
+  onSwitch: (notice: ModelFallbackNotice) => void;
   lastAssistant?: () => unknown;
 }): Promise<void> {
   const { session, assertActive } = options;
@@ -86,7 +104,8 @@ export async function runPromptWithModelFallback(options: {
       else if (!admitted && /no api key|no model selected|authentication|invalid.{0,10}api.?key|model.{0,50}(not found|not available)/i.test(errorText(error))) failure = error;
       else throw error;
     }
-    if (!options.enabled() || !isModelUnavailable(failure) || switches >= MAX_MODEL_FALLBACKS) {
+    const reason = fallbackReason(failure);
+    if (!options.enabled() || !reason || switches >= MAX_MODEL_FALLBACKS) {
       if (options.enabled() && switches >= MAX_MODEL_FALLBACKS) {
         logRunEvent("warn", {
           sessionId: session.sessionId,
@@ -155,12 +174,13 @@ export async function runPromptWithModelFallback(options: {
       model: to,
       extra: { from, to, attempt: switches },
     });
-    options.onSwitch(from, to);
+    const details = { from, to, attempt: switches, reason };
+    options.onSwitch(details);
     const notice = {
       customType: "piora-model-fallback",
       content: `Model automatically switched: ${from} → ${to}. Continue the current task using the existing conversation and tool results. Check completed actions before taking further action; do not restart the task or repeat completed operations.`,
       display: true,
-      details: { from, to, attempt: switches },
+      details,
     };
     if (admitted) {
       // A custom continuation avoids resubmitting the user prompt or discarding

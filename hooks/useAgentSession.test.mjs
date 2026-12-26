@@ -16,6 +16,7 @@ const { createChatCommandCatalog, persistentChatInputOptions } = await createJit
 const { resolveSlashCommandCatalog } = await createJiti(import.meta.url).import("../lib/commands.ts");
 const { PromptErrorNotices } = await createJiti(import.meta.url).import("../lib/prompt-error-notices.ts");
 const { getAssistantErrorMessage } = await createJiti(import.meta.url).import("../lib/message-display.ts");
+const { formatModelFallback, readModelFallback } = await createJiti(import.meta.url).import("../lib/model-change-notices.ts");
 const { interruptionFromCommandState } = await createJiti(import.meta.url).import("../lib/prompt-interruption.ts");
 const { classifyWorkflowLoadException, parseWorkflowLoadResponseError } = await createJiti(import.meta.url).import("../lib/workflow-client-error.ts");
 const { clearWorkflowSnapshotCache, mergeWorkflowSnapshot } = await createJiti(import.meta.url).import("../lib/workflow/client-cache.ts");
@@ -662,6 +663,27 @@ test("workflow admission tracks its receipt until terminal and fences cancelled 
     assert.deepEqual(late.calls, before, "late preparation cannot close or hydrate the new view");
     if (change === "cancel") assert.equal(late.env.agentRunningRef.current, false);
   }
+});
+
+test("fallback events update only their active prompt and identify the failed request in the notice", () => {
+  const notices = [], models = [];
+  const h = promptSubmissionHarness({
+    formatModelFallback, readModelFallback, translateRef: { current: (key, values) => key + JSON.stringify(values) },
+    addNotice: notice => notices.push(notice), setCurrentModelOverride: model => models.push(model),
+  });
+  h.env.agentRunningRef.current = true;
+  h.env.promptSubmissionRef.current = { commandId: "cmd-current" };
+  const event = { type: "model_fallback", sessionId: "session-a", runId: "server-run", commandId: "cmd-current",
+    from: "one/B", to: "two/C", model: { provider: "two", id: "C" }, attempt: 1, reason: "HTTP 503" };
+  h.handleAgentEvent({ ...event, sessionId: "other" });
+  h.handleAgentEvent({ ...event, commandId: "old" });
+  h.handleAgentEvent(event);
+  assert.deepEqual(models, [{ provider: "two", modelId: "C" }]);
+  assert.equal(notices.length, 1);
+  assert.match(notices[0].message, /one\/B.*two\/C.*HTTP 503/);
+  h.env.cancelledPromptRunIdRef.current = h.env.promptRunIdRef.current;
+  h.handleAgentEvent(event);
+  assert.equal(models.length, 1);
 });
 
 test("the actual event handler shows one terminal error and retires it when the failed reply arrives", () => {

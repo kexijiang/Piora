@@ -25,7 +25,7 @@ import type {
   SessionTreeNode,
 } from "@/lib/types";
 import { normalizeToolCalls } from "@/lib/normalize";
-import type { ModelChangeNotice } from "@/lib/model-change-notices";
+import { formatModelFallback, readModelFallback, type ModelChangeNotice, type ModelFallbackNotice } from "@/lib/model-change-notices";
 import { AgentCommandError, createAgentSessionRequest, sendAgentCommand } from "@/lib/agent-client";
 import type { DispatchReceipt } from "@/lib/session-message-types";
 import { setDraft, type ChatDraft } from "@/lib/draft-store";
@@ -147,6 +147,8 @@ interface LastAssistantTextResponse {
 type AgentStateResponse = {
   stats?: SessionStatsInfo;
   model?: { provider: string; id: string };
+  modelFallbacks?: ModelFallbackNotice[];
+  runId?: string;
   contextUsage?: ContextUsage | null;
   systemPrompt?: string;
   systemPromptBinding?: SessionSystemPromptBinding | null;
@@ -1867,7 +1869,9 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           )));
         }
         const notice = promptErrorNoticesRef.current.record(`${sessionIdRef.current}:${promptRunIdRef.current}`, message, "notice");
-        if (notice.show) addNotice({ id: notice.id, type: "error", message });
+        const request = event.requestModel as { provider?: string; modelId?: string } | undefined;
+        if (notice.show) addNotice({ id: notice.id, type: "error", message: request?.provider && request.modelId
+          ? translateRef.current("chat.requestModel", { model: request.provider + "/" + request.modelId }) + "\n" + message : message });
         break;
       }
       case "extension_error":
@@ -2011,9 +2015,14 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         break;
       }
       case "model_fallback": {
+        const commandId = promptSubmissionRef.current?.commandId;
+        if (!agentRunningRef.current || (event.sessionId && event.sessionId !== sessionIdRef.current)
+          || (commandId && event.commandId && commandId !== event.commandId)) break;
         const model = event.model as { provider?: string; id?: string } | undefined;
         if (model?.provider && model.id) setCurrentModelOverride({ provider: model.provider, modelId: model.id });
         if (typeof event.thinkingLevel === "string") setThinkingLevel(event.thinkingLevel as ThinkingLevelOption);
+        const notice = readModelFallback(event);
+        if (notice) addNotice({ id: "fallback-" + event.runId + "-" + notice.attempt, message: formatModelFallback(notice, translateRef.current) });
         break;
       }
       case "system_prompt_reloaded":
@@ -2071,6 +2080,13 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   applyConnectedStateRef.current = (sid, state) => {
     if (!state || sessionIdRef.current !== sid) return;
     if (cancelledPromptRunIdRef.current === promptRunIdRef.current) return;
+    if (state.isPromptRunning || state.isStreaming) {
+      if (state.model) setCurrentModelOverride({ provider: state.model.provider, modelId: state.model.id });
+      if (state.thinkingLevel) setThinkingLevel(state.thinkingLevel as ThinkingLevelOption);
+      for (const notice of state.modelFallbacks ?? []) {
+        addNotice({ id: "fallback-" + state.runId + "-" + notice.attempt, message: formatModelFallback(notice, translateRef.current) });
+      }
+    }
     if (state.runtime && state.runtime !== "idle") restoreStatusClock(state);
     const compacting = Boolean(state.isCompacting);
     setIsCompacting(compacting);
@@ -2943,6 +2959,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
             await loadSession(sid, true).catch(() => undefined);
             throw error;
           }
+          if (sessionIdRef.current !== sid) return;
           setCurrentModelOverride({ provider, modelId });
           // Re-read the persisted model_change metadata only after selection succeeds.
           // Keep the conversation visible while its lightweight divider is hydrated.

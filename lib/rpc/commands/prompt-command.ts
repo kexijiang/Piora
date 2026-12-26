@@ -345,12 +345,14 @@ export async function handlePromptCommand(
     if (streamingBehavior) return prompt(() => {});
     return runPromptWithModelFallback({
       session: host.inner,
-      enabled: () => readModelFallbackConfig().enabled && (!teamExecution || getRoom(teamExecution.roomId).members
+      enabled: () => host.allowModelFallback && readModelFallbackConfig().enabled && (!teamExecution || getRoom(teamExecution.roomId).members
         .find((member) => member.memberId === teamExecution.memberId)?.profile.modelPolicy.mode === "session"),
       assertActive: assertNotAborted,
       lastAssistant: () => host.lastAssistantResponse,
       images: Boolean(images?.length),
-      onSwitch: (from, to) => {
+      onSwitch: (notice) => {
+        const { from, to } = notice;
+        host.modelFallbacks.push(notice);
         host.capabilities.reapplySessionCapabilities();
         invalidateModelsCache();
         invalidateSessionListCache();
@@ -360,9 +362,8 @@ export async function handlePromptCommand(
           sessionId: host.sessionId,
           commandId,
           runId: promptRun.runId,
-          from,
-          to,
-          model: host.inner.model,
+          ...notice,
+          model: host.inner.model ? { provider: host.inner.model.provider, id: host.inner.model.id } : undefined,
           thinkingLevel: host.inner.agent.state?.thinkingLevel,
         });
       },
@@ -540,8 +541,12 @@ export async function handlePromptCommand(
           ? (error as { code: string }).code
           : undefined;
         const errorDetails = extractErrorDetails(error);
+        const failed = host.lastAssistantResponse as { provider?: string; model?: string; stopReason?: string } | undefined;
+        const requestModel = failed !== priorAssistant && failed?.stopReason === "error" && failed.provider && failed.model
+          ? { provider: failed.provider, modelId: failed.model } : undefined;
         host.emit({
           type: "prompt_error",
+          ...(requestModel ? { requestModel } : {}),
           sessionId: host.sessionId,
           commandId,
           runId: promptRun.runId,

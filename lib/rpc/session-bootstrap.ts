@@ -327,18 +327,14 @@ export async function startRpcSession(
       environment: process.env,
     });
     const pendingModel = readPendingSessionModel(sessionId);
-    // Room isolation persists a file before any prompt. Opening that file
-    // is not the same as restoring conversation history: without an explicit
-    // model the SDK would use its legacy defaults outside Piora's visible scope.
+    // set_model can persist an ordinary chat before its first prompt. The SDK
+    // only restores the branch selection when it already contains messages.
     const firstEntry = sessionFile ? sessionManager.getEntries()[0] : undefined;
     const identity = firstEntry?.type === "custom" && firstEntry.customType === "piora-identity-chat";
-    const managedBranch = sessionFile && !pendingModel && (options.initializeEmptyManagedModel || identity)
-      ? sessionManager.getBranch()
-      : undefined;
-    const initializeEmptyManagedModel = managedBranch
-      && !managedBranch.some((entry) => entry.type === "message");
-    const recordedModel = initializeEmptyManagedModel
-      ? managedBranch.findLast((entry) => entry.type === "model_change")
+    const branch = sessionFile && !pendingModel ? sessionManager.getBranch() : undefined;
+    const empty = branch && !branch.some((entry) => entry.type === "message");
+    const recordedModel = empty
+      ? branch.findLast((entry) => entry.type === "model_change")
       : undefined;
     // Preserve a valid pre-prompt choice; an old or removed channel is not a pin.
     const availableRecordedModel = recordedModel
@@ -346,7 +342,8 @@ export async function startRpcSession(
       ? { provider: recordedModel.provider, modelId: recordedModel.modelId }
       : undefined;
     const requestedModel = pendingModel ?? initialModel ?? availableRecordedModel;
-    const initial = sessionFile && !pendingModel && !initializeEmptyManagedModel
+    const initializeEmptyModel = empty && (options.initializeEmptyManagedModel || identity || availableRecordedModel);
+    const initial = sessionFile && !pendingModel && !initializeEmptyModel
       ? { scopedModels: [...scope.scopedModels] }
       : selectInitialModelScope(scope, {
           allowUnavailableRequestedModel: options.allowModelFallback !== false && readModelFallbackConfig().enabled,
@@ -431,7 +428,7 @@ export async function startRpcSession(
         customType: "piora-model-fallback",
         content: `Requested model ${initialModel.provider}/${initialModel.modelId} is unavailable. Starting this task with ${inner.model.provider}/${inner.model.id}.`,
         display: true,
-        details: { from: `${initialModel.provider}/${initialModel.modelId}`, to: `${inner.model.provider}/${inner.model.id}`, attempt: 1 },
+        details: { from: `${initialModel.provider}/${initialModel.modelId}`, to: `${inner.model.provider}/${inner.model.id}`, attempt: 1, reason: "unavailable" },
       }, { triggerTurn: false });
     }
     const realSessionFile = inner.sessionFile as string | undefined;
@@ -446,6 +443,7 @@ export async function startRpcSession(
       policy: restoredPolicy,
       projectRoot,
       projectManaged: Boolean(projectToolRecord),
+      allowModelFallback: options.allowModelFallback,
       nativeMcp,
       readOnlyTeam: options.readOnlyTeam,
       subagentParent: options.subagentParent,

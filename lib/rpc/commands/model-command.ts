@@ -67,6 +67,9 @@ export async function handleSetModelCommand(host: RpcCommandHost, command: Sessi
   }
   await host.inner.setModel(applyConfiguredImageInput(model));
   host.capabilities.reapplySessionCapabilities();
+  if (!host.isAlive() || host.inner.model?.provider !== provider || host.inner.model.id !== modelId) {
+    throw new Error("The requested model was not selected");
+  }
   host.persistSessionFile();
   clearPendingSessionModel(host.sessionId);
   markDirectModelChoice(host.sessionId);
