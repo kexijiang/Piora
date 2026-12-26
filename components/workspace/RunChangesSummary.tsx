@@ -17,7 +17,7 @@ export function RunChangesSummary({ snapshot, expanded, onToggle }: {
     try { return window.sessionStorage.getItem(dismissalKey) === snapshot.runId; }
     catch { return false; }
   });
-  if (dismissed || (!snapshot.files.length && !snapshot.uncheckedCount)) return null;
+  if (dismissed || !snapshot.uncheckedCount || snapshot.uncheckedCount < 1) return null;
   const totals = snapshot.files.reduce((total, file) => ({
     additions: total.additions + (file.additions ?? 0),
     deletions: total.deletions + (file.deletions ?? 0),
@@ -32,25 +32,25 @@ export function RunChangesSummary({ snapshot, expanded, onToggle }: {
     if (pending) labels.push(t("files.runDiffCountPending", { count: pending }));
     if (unavailable) labels.push(t("files.runDiffCountUnavailable", { count: unavailable }));
   }
-  if (snapshot.uncheckedCount) labels.push(t("files.runUnchecked", { count: snapshot.uncheckedCount }));
+  labels.push(t("files.runUnchecked", { count: snapshot.uncheckedCount }));
   const label = labels.join(" · ");
   const actionLabel = t(expanded ? "files.closeRunChanges" : "files.openRunChanges");
 
+  const stats = [
+    totals.additions > 0 ? `+${totals.additions}` : "",
+    totals.deletions > 0 ? `−${totals.deletions}` : "",
+  ].filter(Boolean).join(" ");
+  const details = stats ? `${label}\n${t("files.runTextStats")} ${stats}` : label;
   return <div className={styles.wrapper} data-run-changes-summary>
-    <div className={styles.pill}>
-      <button type="button" className={styles.summary} aria-expanded={expanded} title={actionLabel} onClick={onToggle}>
-        <span>{label}</span>
-        {totals.additions > 0 || totals.deletions > 0 ? <span className={styles.stats} title={t("files.runTextStats")}>
-          {totals.additions > 0 && <span className={styles.additions}>+{totals.additions}</span>}
-          {totals.deletions > 0 && <span className={styles.deletions}>−{totals.deletions}</span>}
-        </span> : null}
-        <AliIcon name="chevron-right" size={12} className={styles.chevron} />
-      </button>
-      <button type="button" className={styles.dismiss} title={t("files.dismissRunChanges")} aria-label={t("files.dismissRunChanges")}
-        onClick={() => {
-          setDismissed(true);
-          try { window.sessionStorage.setItem(dismissalKey, snapshot.runId); } catch { /* local session ends on reload */ }
-        }}><AliIcon name="close" size={13} /></button>
-    </div>
+    <button type="button" className={styles.summary} aria-expanded={expanded}
+      aria-label={label} title={`${actionLabel}\n${details}`} onClick={onToggle}>
+      <span className={styles.prefix}>{t("files.thisRun")} · </span>
+      {t("files.runUnchecked", { count: snapshot.uncheckedCount })}
+    </button>
+    <button type="button" className={styles.dismiss} title={t("files.dismissRunChanges")} aria-label={t("files.dismissRunChanges")}
+      onClick={() => {
+        setDismissed(true);
+        try { window.sessionStorage.setItem(dismissalKey, snapshot.runId); } catch { /* local session ends on reload */ }
+      }}><AliIcon name="close" size={13} /></button>
   </div>;
 }

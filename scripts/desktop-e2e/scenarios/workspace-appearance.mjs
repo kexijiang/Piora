@@ -60,7 +60,7 @@ export const workspaceAppearance = {
     const finishedAt = Date.now();
     await writeFile(join(runDirectory, `${runKey}.json`), JSON.stringify({
       sessionId, runId: randomUUID(), cwd: source, startedAt: finishedAt - 100,
-      finishedAt, status: "complete", partial: false,
+      finishedAt, status: "complete", partial: true, uncheckedCount: 1,
       files: [{
         path: join(source, "appearance.ts"), kind: "modified", additions: 1, deletions: 1,
         patchRevision: createHash("sha256").update(patch).digest("hex"), patch,
@@ -267,7 +267,7 @@ export const workspaceAppearance = {
       await capture("file-source");
 
       const summary = page.locator("[data-run-changes-summary]");
-      await summary.getByRole("button", { name: /^(?:Changed 1 file this run|本轮已更改 1 个文件)/ }).click();
+      await summary.getByRole("button", { name: /^(?:Changed 1 file this run · 1 unchecked|本轮已更改 1 个文件 · 1 个未检查)$/ }).click();
       const runChanges = filePanel.locator("[data-run-file-diff]");
       await runChanges.getByRole("button", { name: exact("Unified", "合并视图") }).click();
       const changedLine = runChanges.locator("[data-diff-line]").filter({ hasText: "0x1234" });

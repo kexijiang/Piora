@@ -24,14 +24,14 @@ export interface Catalog {
   tools?: { enabled: string[]; revision: number };
 }
 interface McpEntry {
-  name: string; scope: string; enabled: boolean; state: string; resources?: boolean;
+  name: string; scope: string; enabled?: boolean; state: string; resources?: boolean;
 }
 interface Inventory {
   tools: { capabilities: SessionCapabilitiesState };
   extensions: ExtensionsResponse;
   plugins: PluginsResponse;
   skills: SkillsResponse;
-  mcp: { servers: McpEntry[] };
+  mcp: { enabled: boolean; servers: McpEntry[] };
   models: { modelList: { id: string; name: string; provider: string }[]; modelError?: string };
   automations: { automations: AutomationSummary[] };
 }
@@ -65,13 +65,18 @@ export function catalogSection(data: Partial<Inventory>): Capability[] {
       ref: skill.filePath, package: install?.package,
       actions: install?.canCheckForUpdates ? ["toggle", "check"] : ["toggle"] });
   }
+  const mcpEnabled = data.mcp?.enabled !== false;
   for (const server of data.mcp?.servers ?? []) {
     const scope = server.scope === "global" ? "global" : server.scope === "project" ? "project" : "session";
-    const health = !server.enabled ? "disabled" : server.state === "connected" ? "loaded"
-      : ["failed", "error", "disconnected"].includes(server.state) ? "failed" : "configured";
-    items.push({ kind: "mcp", name: server.name, enabled: server.enabled, scope, health, ref: server.name,
-      actions: scope === "session" ? [] : ["toggle", "remove"] });
-    if (server.resources) items.push({ kind: "knowledge", name: server.name, enabled: server.enabled, scope, health, actions: [] });
+    // A saved per-server option is not effective while integration is off.
+    // Extension-registered servers supply live state without a saved option.
+    const enabled = mcpEnabled && (server.enabled ?? server.state !== "disabled");
+    const health = !enabled ? "disabled" : server.state === "connected" ? "loaded"
+      : ["failed", "error", "disconnected"].includes(server.state) ? "failed"
+      : ["disabled", "approval-required", "needs-auth", "closed"].includes(server.state) ? "unavailable" : "configured";
+    items.push({ kind: "mcp", name: server.name, enabled, scope, health, ref: server.name,
+      actions: scope === "session" ? [] : mcpEnabled ? ["toggle", "remove"] : ["remove"] });
+    if (server.resources) items.push({ kind: "knowledge", name: server.name, enabled, scope, health, actions: [] });
   }
   for (const model of data.models?.modelList ?? []) {
     items.push({ kind: "models", name: model.provider + " / " + (model.name || model.id), enabled: true,

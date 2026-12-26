@@ -2,7 +2,7 @@ import { statSync } from "node:fs";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { entryToUiMessage, listAllSessions, resolveSessionIdByPath, resolveSessionPath } from "./session-reader";
 import { restorePromptMaterialDisplay } from "./prompt-materials";
-import { getMessageImageSource } from "./message-images";
+import { historyImageResolver } from "./read-runtime/history-payload.mjs";
 import { buildHistoryIndex, historyMessage, historyPath, pairHistoryTools, type HistoryDetail, type HistoryIndex } from "./session-history";
 import type { AgentMessage, SessionEntry, SessionHeader, ToolResultMessage } from "./types";
 
@@ -69,11 +69,12 @@ export function restoreHistoryEntry(entry: SessionEntry): SessionEntry {
 function lazyHistoryMessage(snapshot: Snapshot, entry: SessionEntry): AgentMessage | null {
   const message = entryToUiMessage(entry, { deferThinking: true });
   if (!message || !("content" in message) || !Array.isArray(message.content)) return message;
+  const resolveImage = historyImageResolver(message);
   return { ...message, content: message.content.map((block, blockIndex) => {
     if (block.type !== "image") return block;
-    const source = getMessageImageSource(block);
-    if (source?.type !== "base64") return block;
-    const query = new URLSearchParams({ entryId: entry.id, block: String(blockIndex), version: snapshot.index.version });
+    const image = resolveImage(block, blockIndex);
+    if (!image) return block;
+    const query = new URLSearchParams({ entryId: entry.id, block: String(image.index), version: snapshot.index.version });
     return { type: "image", source: { type: "url", url: `/api/sessions/${encodeURIComponent(snapshot.header.id)}/history/media?${query}` } };
   }) } as AgentMessage;
 }

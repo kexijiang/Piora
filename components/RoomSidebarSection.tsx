@@ -492,7 +492,7 @@ export function RoomSidebarSection({ sessions, selectedSessionId, selectedRoomId
               <svg width="32" height="32" viewBox="0 0 40 40" fill="currentColor" aria-hidden="true">{roomMarks[mark]}</svg>
               {unread ? <i className={styles.unreadDot} aria-label={t("roomUx.unread")} /> : null}
             </span>
-            <span className={styles.roomCopy}><strong>{room.name}</strong><small>{summary?.pending ? t("roomUx.preparing") : attention ? `${t("roomUx.attention")} · ${t(`roomUx.phase.${summary?.phase}`)}` : summary?.lastMessage ? `${summary.lastMessage.author}：${summary.lastMessage.content.replace(/\s+/gu, " ")}` : t("roomUx.noPreview")}</small></span>
+            <span className={styles.roomCopy}><strong title={room.name}>{room.name}</strong><small>{summary?.pending ? t("roomUx.preparing") : attention ? `${t("roomUx.attention")} · ${t(`roomUx.phase.${summary?.phase}`)}` : summary?.lastMessage ? `${summary.lastMessage.author}：${summary.lastMessage.content.replace(/\s+/gu, " ")}` : t("roomUx.noPreview")}</small></span>
             {attention ? <i className={styles.attentionDot} /> : summary?.phase ? <span className={styles.workingDot} /> : null}
           </button>
           <button type="button" className={`${styles.pinButton}${pins.includes(room.id) ? ` ${styles.pinned}` : ""}`} aria-label={`${t(pins.includes(room.id) ? "roomUx.unpin" : "roomUx.pin")} ${room.name}`} onClick={() => togglePin(room.id)}><AliIcon name="bookmark" size={12} /></button>

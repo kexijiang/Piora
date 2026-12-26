@@ -16,6 +16,7 @@ export interface AttachmentAddMenuProps {
   onToggle: () => void;
   onAttachFiles: () => void;
   onAttachFolder: () => void;
+  onOpenBackgroundTasks?: () => void;
   onTogglePlanWorkflow?: () => void;
   onStartGoalWorkflow?: () => void;
 }
@@ -32,12 +33,13 @@ export function AttachmentAddMenu({
   onToggle,
   onAttachFiles,
   onAttachFolder,
+  onOpenBackgroundTasks,
   onTogglePlanWorkflow,
   onStartGoalWorkflow,
 }: AttachmentAddMenuProps) {
   const { t } = useI18n();
   const triggerRef = React.useRef<HTMLButtonElement>(null);
-  const canOpen = canAttachFiles || workflowEnabled;
+  const canOpen = canAttachFiles || workflowEnabled || !!onOpenBackgroundTasks;
   return (
     <div ref={menuRef} className="composer-add-control" onKeyDown={(event) => {
       if (event.key !== "Escape" || !open) return;
@@ -118,6 +120,17 @@ export function AttachmentAddMenu({
                 </button>
               )}
             </>
+          )}
+          {onOpenBackgroundTasks && (
+            <button type="button" role="menuitem" className="composer-add-option"
+              onClick={() => {
+                onToggle();
+                triggerRef.current?.focus();
+                onOpenBackgroundTasks();
+              }}>
+              <span className="composer-add-option-icon"><AliIcon name="terminal" size={15} /></span>
+              <span className="composer-add-option-copy"><strong>{t("backgroundTask.drawerTitle")}</strong></span>
+            </button>
           )}
         </div>
       )}

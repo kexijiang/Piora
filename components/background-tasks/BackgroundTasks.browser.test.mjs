@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -36,14 +36,24 @@ test("background tasks floating pill and drawer show live status, streaming logs
       import { createRoot } from "react-dom/client";
       import { I18nProvider } from "@/hooks/useI18n";
       import { BackgroundTasksPill, openBackgroundTasksDrawer } from "@/components/background-tasks/BackgroundTasksPill";
+      import { RunChangesSummary } from "@/components/workspace/RunChangesSummary";
+      import { AttachmentAddMenu } from "@/components/chat-input/ComposerFooterControls";
 
       (window as unknown as { openBgDrawer?: () => void }).openBgDrawer = () => openBackgroundTasksDrawer("session-bg-1");
+      function ComposerControls() {
+        const [open, setOpen] = React.useState(false);
+        const menuRef = React.useRef(null);
+        return <div style={{ padding: 16 }}>
+          <BackgroundTasksPill sessionId="session-bg-1" foregroundBusy={false}>
+            <RunChangesSummary snapshot={{ sessionId: "session-bg-1", runId: "run-1", files: [], uncheckedCount: 24 }}
+              expanded={false} onToggle={() => {}} />
+          </BackgroundTasksPill>
+          <AttachmentAddMenu menuRef={menuRef} open={open} onToggle={() => setOpen(!open)}
+            canAttachFiles={false} hasAttachments={false} onOpenBackgroundTasks={() => openBackgroundTasksDrawer("session-bg-1")} />
+        </div>;
+      }
       createRoot(document.getElementById("root")!).render(
-        <I18nProvider>
-          <div style={{ padding: 20 }}>
-            <BackgroundTasksPill sessionId="session-bg-1" foregroundBusy={false} />
-          </div>
-        </I18nProvider>
+        <I18nProvider><ComposerControls /></I18nProvider>
       );
       `,
     );
@@ -76,7 +86,8 @@ test("background tasks floating pill and drawer show live status, streaming logs
       ),
     );
 
-    const css = (await readFile(path.join(repo, "app/globals.css"), "utf8")).replace(/^@import.*$/gm, "");
+    const css = await readFile(path.join(repo, "node_modules/tailwindcss/preflight.css"), "utf8")
+      + (await readFile(path.join(repo, "app/globals.css"), "utf8")).replace(/^@import.*$/gm, "");
     browser = await chromium.launch({
       channel: process.platform === "win32" ? "msedge" : "chromium",
       headless: true,
@@ -258,7 +269,7 @@ test("background tasks floating pill and drawer show live status, streaming logs
         return route.fulfill({ json: { task: { id: "bg_managed_1", dismissed: true } } });
       }
       return route.fulfill({
-        body: `<html><meta charset="utf-8"><style>${css}</style><div id="root"></div><script src="/bundle.js"></script></html>`,
+        body: `<!DOCTYPE html><meta charset="utf-8"><style>${css}#root{margin-top:120px}</style><div id="root"></div><script src="/bundle.js"></script>`,
         contentType: "text/html",
       });
     });
@@ -273,6 +284,27 @@ test("background tasks floating pill and drawer show live status, streaming logs
     await pill.waitFor();
     assert.match(await pill.innerText(), /2 个后台任务运行中/);
     assert.match(await pill.innerText(), /对话已空闲 · 后台仍在运行/);
+    assert.doesNotMatch(await pill.innerText(), /\d+:\d\d/);
+    assert.equal(await pill.getByTestId("bg-tasks-open-drawer").innerText(), "更多 (1)");
+    const capture = process.env.PIORA_COMPOSER_NOTICE_SCREENSHOTS;
+    if (capture) {
+      await mkdir(capture, { recursive: true });
+      await page.setViewportSize({ width: 960, height: 720 });
+      await page.screenshot({ path: path.join(capture, "872.png"), clip: { x: 0, y: 120, width: 960, height: 54 } });
+    }
+    for (const width of [280, 380, 520, 640, 760, 1280]) {
+      await page.setViewportSize({ width, height: 840 });
+      if (capture && width === 380) {
+        await page.screenshot({ path: path.join(capture, "872-narrow.png"), clip: { x: 0, y: 120, width, height: 54 } });
+      }
+      assert.equal(await pill.evaluate(bar => {
+        const row = bar.parentElement;
+        const summary = row.querySelector("[data-run-changes-summary]");
+        const bottom = bar.getBoundingClientRect().bottom;
+        return bar.scrollWidth <= bar.clientWidth && row.scrollWidth <= row.clientWidth
+          && summary.getBoundingClientRect().top < bottom && row.clientHeight < 36;
+      }), true, `single-line, no overflow at ${width}px`);
+    }
 
     // 2. Clicking the managed task chip opens the drawer with command, PID, status, and live logs.
     await page.getByTestId("bg-task-chip-bg_managed_1").click();
@@ -338,6 +370,42 @@ test("background tasks floating pill and drawer show live status, streaming logs
     });
     await page.waitForFunction(() => document.querySelector('[data-testid="bg-task-exit-code"]')?.textContent === "0", undefined, { timeout: 8_000 });
     assert.doesNotMatch(await page.getByTestId("bg-task-status").innerText(), /运行中/);
+    await pill.getByText("后台任务 · 已完成", { exact: true }).waitFor();
+    assert.equal(await pill.locator('[data-testid^="bg-task-chip-"]').count(), 1);
+    assert.equal(await pill.getByTestId("bg-task-chip-bg_detached_2").count(), 1);
+    await pill.waitFor({ state: "detached", timeout: 7000 });
+    assert.ok(Date.now() - tasks[0].endedAt >= 4900, "the latest completion stays available for five seconds after exit");
+    assert.equal(await drawer.isVisible(), true, "timing out a notice leaves the detail drawer open");
+    assert.deepEqual(dismissCalls, ["bg_managed_1"]);
+    await page.keyboard.press("Escape");
+    await drawer.waitFor({ state: "detached" });
+
+    // An old result stays out of the composer after a reload and is still in the monitor.
+    const reloaded = page.waitForResponse(response => response.url().endsWith("/background-tasks"));
+    await page.reload();
+    await reloaded;
+    await page.getByTestId("composer-add-trigger").click();
+    const monitor = page.getByRole("menuitem", { name: "后台任务监控" });
+    await monitor.waitFor();
+    assert.equal(await pill.count(), 0);
+    await monitor.click();
+    await drawer.waitFor();
+    await drawer.getByRole("tab", { name: /nohup node background-worker/ }).waitFor();
+    await drawer.getByRole("tab", { name: /重定向编译/ }).waitFor();
+    assert.equal(await pill.count(), 0);
+    if (capture) await drawer.screenshot({ path: path.join(capture, "872-history.png"), animations: "disabled" });
+    await page.keyboard.press("Escape");
+    await drawer.waitFor({ state: "detached" });
+
+    const refresh = () => page.evaluate(() => window.dispatchEvent(new Event("online")));
+    tasks.push({ ...tasks[0], id: "latest", command: "node latest.js", endedAt: Date.now() });
+    await refresh();
+    await page.getByTestId("bg-task-chip-latest").waitFor();
+    tasks.push({ ...tasks[0], id: "new", command: "node long-task.js", endedAt: undefined, status: "running" });
+    await refresh();
+    await page.getByTestId("bg-task-chip-new").waitFor();
+    assert.equal(await page.getByTestId("bg-task-chip-latest").count(), 0);
+    assert.deepEqual(dismissCalls, ["bg_managed_1"], "only an explicit dismissal in the drawer removes a task");
     assert.deepEqual(pageErrors, []);
   } finally {
     await browser?.close();

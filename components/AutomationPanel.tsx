@@ -250,7 +250,7 @@ export function AutomationPanel({ automationId, sessionId, sessionName, cwd, emb
         return <div className={styles.listRow} key={item.id}>
           <button className={styles.listItem} type="button" aria-label={[item.name, status, schedule, item.pauseReason && t("automations.missingSession")].filter(Boolean).join(" · ")} onClick={() => select(item.id)} disabled={saving}>
             {!embedded && <span className={styles.clock}><AliIcon name="calendar" size={16} /></span>}
-            <span className={styles.listText}><strong>{item.name}</strong><small>
+            <span className={styles.listText}><strong title={item.name}>{item.name}</strong><small>
               {embedded ? <AliIcon name="calendar" size={14} strokeWidth={1.7} /> : `${status} · `}{schedule}
             </small>
               {item.pauseReason === "missing-session" && <small className={styles.missing}><AliIcon name="alert" size={14} />{t("automations.missingSession")}</small>}

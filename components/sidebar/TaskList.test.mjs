@@ -51,10 +51,11 @@ test("memoizes task rows with stable tree-item callbacks", () => {
 });
 
 test("opens a modal rename dialog with explicit save and AI title suggestions", () => {
-  assert.match(rowSource, /const title = session\.name \|\| session\.firstMessage \|\| t\("sidebar\.newConversation"\)/);
-  assert.match(rowSource, /const displayTitle = topic \? title \+ " · " \+ topic : title/);
+  assert.match(rowSource, /const displayTitle = session\.name \|\| session\.identity\?\.name \|\| session\.firstMessage \|\| t\("sidebar\.newConversation"\);/);
+  assert.doesNotMatch(rowSource, /session\.name === session\.identity\.name|session\.firstMessage\.trim\(\)\.split/);
+  assert.match(rowSource, /title=\{displayTitle\}/);
   assert.match(rowSource, /className=\{styles\.titleText\}>\{displayTitle\}<\/span>/);
-  assert.match(rowSource, /<TaskRenameDialog sessionId=\{session\.id\} title=\{title\}/);
+  assert.match(rowSource, /<TaskRenameDialog sessionId=\{session\.id\} title=\{displayTitle\}/);
   assert.match(renameDialog, /dialog\.showModal\(\)/);
   assert.match(renameDialog, /const \[name, setName\] = useState\(title\)/);
   assert.match(renameDialog, /readSessionTitlePrompt/);

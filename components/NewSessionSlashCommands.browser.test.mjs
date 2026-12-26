@@ -271,6 +271,18 @@ createRoot(document.getElementById("root")!).render(<App />);`,
     await page.mouse.click(20, 20);
     await menu.waitFor({ state: "detached" });
 
+    // A prose request naming a skill is still ordinary input. Preserve each line and backslash.
+    const { query } = await import("../scripts/desktop-e2e/scenarios/multiline-new-task.mjs");
+    await textarea.fill(query);
+    assert.equal(await textarea.inputValue(), query);
+    assert.equal(await menu.count(), 0);
+    await textarea.press("Enter");
+    await page.waitForFunction(() => window.launches.length === 2);
+    const prose = await page.evaluate(() => window.launches[1]);
+    assert.equal(prose.cwd, projectCwd);
+    assert.equal(prose.prompt.message, query);
+    assert.equal(prose.prompt.commandInput?.commandKey, undefined);
+    assert.notEqual(prose.prompt.id, launch.prompt.id);
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();

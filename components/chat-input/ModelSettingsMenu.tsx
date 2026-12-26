@@ -30,9 +30,8 @@ export interface ModelSettingsMenuProps {
   modelFilter: string;
   onModelFilterChange: (next: string) => void;
   dropdownOpen: boolean;
-  dropdownRect: { top: number; left: number; width: number } | null;
   menuSection: ModelMenuSection;
-  onToggleDropdown: (rect: { top: number; left: number; width: number }) => void;
+  onToggleDropdown: () => void;
   onCloseDropdown: () => void;
   onSelectSection: (section: ModelMenuSection) => void;
   onSelectModel: (provider: string, modelId: string, isActive: boolean) => void;
@@ -60,7 +59,6 @@ export function ModelSettingsMenu({
   modelFilter,
   onModelFilterChange,
   dropdownOpen,
-  dropdownRect,
   menuSection,
   onToggleDropdown,
   onCloseDropdown,
@@ -76,6 +74,23 @@ export function ModelSettingsMenu({
 }: ModelSettingsMenuProps) {
   const { t } = useI18n();
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const [dropdownRect, setDropdownRect] = React.useState<DOMRect | null>(null);
+  useLayoutEffect(() => {
+    const trigger = triggerRef.current;
+    if (!dropdownOpen || !trigger) return;
+    const measure = () => setDropdownRect(trigger.getBoundingClientRect());
+    const observer = new ResizeObserver(measure);
+    observer.observe(trigger);
+    const workspace = trigger.closest(".workspace-main");
+    if (workspace) observer.observe(workspace);
+    window.addEventListener("resize", measure);
+    window.visualViewport?.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+      window.visualViewport?.removeEventListener("resize", measure);
+    };
+  }, [dropdownOpen]);
   const focusOnOpen = useRef(false);
   const canChangeReasoning = Boolean(onThinkingLevelChange && !isAutoModelSelection);
   const section = canChangeReasoning && menuSection === "reasoning" ? "reasoning" : "models";
@@ -100,8 +115,8 @@ export function ModelSettingsMenu({
         className={`model-settings-trigger${dropdownOpen ? " is-open" : ""}`}
         onClick={(event) => {
           focusOnOpen.current = !dropdownOpen && event.detail === 0;
-          const rect = event.currentTarget.getBoundingClientRect();
-          onToggleDropdown({ top: rect.top, left: rect.left, width: rect.width });
+          setDropdownRect(event.currentTarget.getBoundingClientRect());
+          onToggleDropdown();
         }}
         disabled={isStreaming}
         aria-haspopup="menu"

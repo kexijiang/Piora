@@ -1,5 +1,5 @@
 .center { max-width: 960px; margin-inline: auto; padding: 24px; color: var(--text); font-size: var(--text-sm); }
-.center h2 { font-size: 20px; margin: 0 0 8px; }
+.center h2 { font-size: var(--text-xl); margin: 0 0 8px; }
 .center p { line-height: 1.6; color: var(--text-muted); margin: 0 0 16px; }
 .controls, .actions, .list li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .controls { margin: 20px 0 12px; }

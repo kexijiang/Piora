@@ -1,15 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useI18n } from "@/hooks/useI18n";
-import {
-  dismissBackgroundTask,
-  useSessionBackgroundTasks,
-} from "@/hooks/useBackgroundTasks";
+import { useSessionBackgroundTasks } from "@/hooks/useBackgroundTasks";
 import type { BackgroundTaskStatus, BackgroundTaskSummary } from "@/lib/background-tasks/types";
 import { AliIcon } from "../AliIcon";
 import { BackgroundTasksDrawer } from "./BackgroundTasksDrawer";
-import { formatTaskDuration, getTaskDisplayLabel } from "./format";
+import { getTaskDisplayLabel } from "./format";
 import styles from "./BackgroundTasks.module.css";
 
 export const OPEN_BACKGROUND_TASKS_EVENT = "piora:open-background-tasks";
@@ -19,14 +16,6 @@ export function openBackgroundTasksDrawer(sessionId?: string): void {
   window.dispatchEvent(new CustomEvent(OPEN_BACKGROUND_TASKS_EVENT, { detail: { sessionId } }));
 }
 
-function settledDotClass(tasks: readonly BackgroundTaskSummary[]): string {
-  const hasFailed = tasks.some((item) => item.status === "failed" || item.status === "interrupted");
-  if (hasFailed) return `${styles.dot} ${styles.dotFailed}`;
-  const hasCompleted = tasks.some((item) => item.status === "completed");
-  if (hasCompleted) return `${styles.dot} ${styles.dotCompleted}`;
-  return `${styles.dot} ${styles.dotNeutral}`;
-}
-
 function taskDotClass(status: BackgroundTaskStatus): string {
   if (status === "running") return styles.dot;
   if (status === "completed") return `${styles.dot} ${styles.dotCompleted}`;
@@ -34,149 +23,112 @@ function taskDotClass(status: BackgroundTaskStatus): string {
   return `${styles.dot} ${styles.dotNeutral}`;
 }
 
+const SETTLED_NOTICE_MS = 5_000;
+
+function TaskBar({ task, runningCount, foregroundBusy, onOpen }: {
+  task: BackgroundTaskSummary;
+  runningCount: number;
+  foregroundBusy: boolean;
+  onOpen: () => void;
+}) {
+  const { t } = useI18n();
+  const running = task.status === "running";
+  // Anchor the deadline to the actual exit, even on a reload or a late polling response.
+  const [notice] = useState(() => {
+    if (running) return null;
+    const now = Date.now();
+    const deadline = Math.min(task.endedAt ?? 0, now) + SETTLED_NOTICE_MS;
+    return { deadline, expired: deadline <= now, animationDelay: Math.max(0, deadline - now - 180) + "ms" };
+  });
+  const [hidden, setHidden] = useState(notice?.expired ?? false);
+  useEffect(() => {
+    if (!notice || hidden) return;
+    const timer = setTimeout(() => setHidden(true), Math.max(0, notice.deadline - Date.now()));
+    return () => clearTimeout(timer);
+  }, [notice, hidden]);
+
+  if (hidden) return null;
+  const label = running
+    ? t(runningCount === 1 ? "backgroundTask.pillRunning" : "backgroundTask.pillRunningPlural", { count: runningCount })
+    : t("activity.backgroundTasks") + " · " + t(`backgroundTask.status.${task.status}`);
+  const idleHint = running && !foregroundBusy ? t("backgroundTask.pillIdleHint") : null;
+  return (
+    <div className={styles.bar} role="status" data-testid="background-tasks-pill"
+      style={notice ? { animationDelay: notice.animationDelay } : undefined}
+      data-background-tasks-running={running ? "true" : "false"}>
+      <span className={taskDotClass(task.status)} aria-hidden="true" />
+      <span className={styles.lead} title={idleHint ? label + " · " + idleHint : label}>
+        <span className={styles.fullLabel}>{label}</span>
+        <span className={styles.shortLabel}>{running ? t("activity.backgroundTasks") + " · " + runningCount : t(`backgroundTask.status.${task.status}`)}</span>
+        {idleHint && <span className={styles.idleHint}> · {idleHint}</span>}
+      </span>
+      <button type="button" className={styles.pill} onClick={onOpen}
+        title={task.command} data-testid={`bg-task-chip-${task.id}`}>
+        {getTaskDisplayLabel(task)}
+      </button>
+      <button type="button" className={styles.barAction} onClick={onOpen} data-testid="bg-tasks-open-drawer">
+        {runningCount > 1 ? t("backgroundTask.pillMore", { count: runningCount - 1 }) : t("backgroundTask.pillOpen")}
+      </button>
+      {!running && (
+        <button type="button" className={styles.barIconBtn} data-testid="bg-tasks-dismiss-settled"
+          onClick={() => setHidden(true)} aria-label={t("backgroundTask.drawerClose")} title={t("backgroundTask.drawerClose")}>
+          <AliIcon name="close" size={13} />
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function BackgroundTasksPill({
   sessionId,
   foregroundBusy = false,
+  children,
 }: {
   sessionId?: string;
   foregroundBusy?: boolean;
+  children?: ReactNode;
 }) {
-  const { t } = useI18n();
-  const { tasks, runningCount, refresh } = useSessionBackgroundTasks(sessionId, "session", Boolean(sessionId));
+  const { tasks } = useSessionBackgroundTasks(sessionId, "session", Boolean(sessionId));
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [selectedTaskKey, setSelectedTaskKey] = useState<string | null>(null);
-  const [collapsed, setCollapsed] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     setDrawerOpen(false);
     setSelectedTaskKey(null);
-  }, [sessionId]);
-
-  useEffect(() => {
     if (!sessionId) return;
     const handler = (event: Event) => {
       const targetId = (event as CustomEvent<{ sessionId?: string }>).detail?.sessionId;
       if (targetId && targetId !== sessionId) return;
+      setSelectedTaskKey(null);
       setDrawerOpen(true);
     };
     window.addEventListener(OPEN_BACKGROUND_TASKS_EVENT, handler);
     return () => window.removeEventListener(OPEN_BACKGROUND_TASKS_EVENT, handler);
   }, [sessionId]);
 
-  useEffect(() => {
-    if (runningCount <= 0) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1_000);
-    return () => clearInterval(timer);
-  }, [runningCount]);
-
-  const openForTask = useCallback((task?: BackgroundTaskSummary) => {
-    setSelectedTaskKey(task ? `${task.sessionId}:${task.id}` : null);
-    setDrawerOpen(true);
-  }, []);
-
-  const dismissSettled = useCallback(async () => {
-    const finished = tasks.filter((item) => item.status !== "running");
-    if (!finished.length) return;
-    await Promise.allSettled(finished.map((item) => dismissBackgroundTask(item.sessionId, item.id)));
-    refresh();
-  }, [refresh, tasks]);
-
-  if (!sessionId || (tasks.length === 0 && !drawerOpen)) return null;
-
-  const running = tasks.filter((item) => item.status === "running");
-  const isRunning = running.length > 0;
-  const visibleChips = (isRunning ? running : tasks).slice(0, 3);
-  const leadLabel = isRunning
-    ? t(running.length === 1 ? "backgroundTask.pillRunning" : "backgroundTask.pillRunningPlural", {
-      count: running.length,
-    })
-    : t(tasks.length === 1 ? "backgroundTask.pillSettled" : "backgroundTask.pillSettledPlural", {
-      count: tasks.length,
-    });
-
+  if (!sessionId) return null;
+  const current = tasks.filter(item => item.sessionId === sessionId);
+  const running = current.filter(item => item.status === "running");
+  const task = running[0] ?? current.reduce<BackgroundTaskSummary | undefined>(
+    (latest, item) => (item.endedAt ?? 0) > (latest?.endedAt ?? 0) ? item : latest, undefined,
+  );
   return (
     <>
-      {tasks.length > 0 && (
-        <div
-          className={`${styles.bar} ${isRunning ? "" : styles.barSettled}`}
-          role="status"
-          data-testid="background-tasks-pill"
-          data-background-tasks-running={isRunning ? "true" : "false"}
-        >
-          <span className={styles.lead}>
-            <span className={isRunning ? styles.dot : settledDotClass(tasks)} aria-hidden="true" />
-            <AliIcon name="terminal" size={13} />
-            <span>{leadLabel}</span>
-            {isRunning && !foregroundBusy && (
-              <span className={styles.idleHint}>· {t("backgroundTask.pillIdleHint")}</span>
-            )}
-          </span>
-
-          {!collapsed && visibleChips.length > 0 && (
-            <div className={styles.pills}>
-              {visibleChips.map((task) => {
-                const elapsed = (task.endedAt ?? now) - task.startedAt;
-                return (
-                  <button
-                    key={`${task.sessionId}:${task.id}`}
-                    type="button"
-                    className={styles.pill}
-                    onClick={() => openForTask(task)}
-                    title={task.command}
-                    data-testid={`bg-task-chip-${task.id}`}
-                  >
-                    {!isRunning && <span className={taskDotClass(task.status)} aria-hidden="true" />}
-                    <span className={styles.pillTitle}>{getTaskDisplayLabel(task)}</span>
-                    <span className={styles.pillTime}>{formatTaskDuration(elapsed)}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          <div className={styles.barActions}>
-            <button
-              type="button"
-              className={styles.barAction}
-              data-testid="bg-tasks-open-drawer"
-              onClick={() => openForTask(visibleChips[0])}
-            >
-              {t("backgroundTask.pillOpen")}
-            </button>
-            <button
-              type="button"
-              className={styles.barIconBtn}
-              onClick={() => setCollapsed((prev) => !prev)}
-              aria-expanded={!collapsed}
-              aria-label={t(collapsed ? "backgroundTask.pillExpand" : "backgroundTask.pillCollapse")}
-              title={t(collapsed ? "backgroundTask.pillExpand" : "backgroundTask.pillCollapse")}
-            >
-              <AliIcon name={collapsed ? "chevron-right" : "chevron-down"} size={13} />
-            </button>
-            {!isRunning && (
-              <button
-                type="button"
-                className={styles.barIconBtn}
-                data-testid="bg-tasks-dismiss-settled"
-                onClick={() => void dismissSettled()}
-                aria-label={t("backgroundTask.action.dismiss")}
-                title={t("backgroundTask.action.dismiss")}
-              >
-                <AliIcon name="close" size={13} />
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
-      <BackgroundTasksDrawer
+      <div className={styles.notices}>
+        {task && <TaskBar key={`${sessionId}:${task.id}:${task.status}:${task.endedAt}`}
+          task={task} runningCount={running.length} foregroundBusy={foregroundBusy}
+          onOpen={() => {
+            setSelectedTaskKey(`${sessionId}:${task.id}`);
+            setDrawerOpen(true);
+          }} />}
+        {children}
+      </div>
+      {drawerOpen && <BackgroundTasksDrawer
         sessionId={sessionId}
         open={drawerOpen}
         initialTaskKey={selectedTaskKey}
         onClose={() => setDrawerOpen(false)}
-      />
+      />}
     </>
   );
 }

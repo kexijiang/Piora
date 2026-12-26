@@ -128,6 +128,7 @@ interface Props {
   modelError?: string | null;
   onModelChange?: (provider: string, modelId: string) => Promise<boolean>;
   onOpenModels?: (target?: ModelSettingsFocusTarget) => void;
+  onOpenBackgroundTasks?: () => void;
   onCompact?: () => void;
   onAbortCompaction?: () => void;
   isCompacting?: boolean;
@@ -220,7 +221,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
   hasActiveGoal = false, hasPausedGoal = false, workflowAutoContinuing = false,
   onWorkflowModeChange, onRequestGoalReplace, onRequestPausedGoalResume,
   toolPermission, permissionSaving, onToolPermissionChange, onCharacterActivity,
-  surfacePlacement = "main", sideChatEnabled = false, canOpenSideChat = false, onOpenSideChat,
+  surfacePlacement = "main", sideChatEnabled = false, canOpenSideChat = false, onOpenSideChat, onOpenBackgroundTasks,
   replySource = null,
   predictionActive = true,
 }: Props, ref) {
@@ -282,7 +283,6 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
   const [hydratedDraftKey, setHydratedDraftKey] = useState<string | undefined>(undefined);
   const [draftStorageError, setDraftStorageError] = useState(false);
   const [modelDropdownOpen, setModelDropdownOpen] = useState(false);
-  const [modelDropdownRect, setModelDropdownRect] = useState<{ top: number; left: number; width: number } | null>(null);
   const [modelMenuSection, setModelMenuSection] = useState<ModelMenuSection>(null);
   const [modelFilter, setModelFilter] = useState("");
   const [attachmentMenuOpen, setAttachmentMenuOpen] = useState(false);
@@ -1872,6 +1872,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
               goalWorkflowActive={composerWorkflow.isGoalDrafting || hasActiveGoal}
               workflowDisabled={isStreaming || workflowBusy}
               onToggle={() => setAttachmentMenuOpen((open) => !open)}
+              onOpenBackgroundTasks={onOpenBackgroundTasks}
               onAttachFiles={() => {
                 setAttachmentMenuOpen(false);
                 fileInputRef.current?.click();
@@ -1943,10 +1944,8 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
                 modelFilter={modelFilter}
                 onModelFilterChange={setModelFilter}
                 dropdownOpen={modelDropdownOpen}
-                dropdownRect={modelDropdownRect}
                 menuSection={modelMenuSection}
-                onToggleDropdown={(rect) => {
-                  setModelDropdownRect(rect);
+                onToggleDropdown={() => {
                   setModelDropdownOpen((open) => {
                     if (!open) setModelMenuSection(null);
                     else {

@@ -187,7 +187,7 @@ test("run file changes settle after Stop, keep their scope distinct from Git, an
     await page.getByRole("button", { name: "Stop fixture" }).click();
     assert.equal((await (await staleRead).json()).status, "running", "the first read after Stop still sees an unfinished change snapshot");
     assert.equal(await running.isVisible(), true);
-    snapshot = { ...identity, status: "aborted", files: [changedFile, deletedFile] };
+    snapshot = { ...identity, status: "aborted", partial: true, uncheckedCount: 24, files: [changedFile, deletedFile] };
 
     await page.getByText("本轮已停止", { exact: true }).waitFor({ timeout: 6000 });
     const changed = page.getByRole("button", { name: /changed\.txt/ });
@@ -201,8 +201,10 @@ test("run file changes settle after Stop, keep their scope distinct from Git, an
     const summary = page.locator("[data-run-changes-summary]");
     const summaryButton = summary.getByRole("button", { name: /^本轮已更改 2 个文件/ });
     const detail = page.getByRole("region", { name: "本轮文件差异" });
-    assert.match(await summaryButton.locator(":scope > :first-child").textContent(), /^本轮已更改 2 个文件$/);
-    assert.match(await summaryButton.textContent(), /\+2.*−2/);
+    assert.equal(await summaryButton.getAttribute("aria-label"), "本轮已更改 2 个文件 · 24 个未检查");
+    assert.match(await summaryButton.getAttribute("title"), /\+2.*−2/);
+    assert.equal(await summaryButton.innerText(), "本轮结果 · 24 个未检查");
+    assert.equal(await summaryButton.evaluate(button => getComputedStyle(button).borderTopWidth), "0px");
     assert.equal(await summaryButton.getAttribute("aria-expanded"), "true");
     await detail.getByText("new line", { exact: true }).waitFor();
     const lineNumbers = await detail.locator("[data-diff-line]").evaluateAll(lines => lines.map(line =>
@@ -303,7 +305,7 @@ test("run file changes settle after Stop, keep their scope distinct from Git, an
     await page.getByRole("button", { name: "Next run" }).click();
     await changed.waitFor({ state: "hidden" });
     assert.equal(await detail.count(), 0, "the previous run is hidden while its replacement is starting");
-    snapshot = { ...identity, runId: "run-next", startedAt: 2, status: "running", files: [changedFile] };
+    snapshot = { ...identity, runId: "run-next", startedAt: 2, status: "running", partial: true, uncheckedCount: 1, files: [changedFile] };
     const nextSummary = summary.getByRole("button", { name: /^本轮已更改 1 个文件/ });
     await nextSummary.waitFor({ timeout: 7000 });
     await detail.getByText("new line", { exact: true }).waitFor();
@@ -326,7 +328,8 @@ test("run file changes settle after Stop, keep their scope distinct from Git, an
     await page.evaluate(() => localStorage.setItem("pi-locale", "en"));
     snapshot = { ...identity, runId: "run-english", startedAt: 4, status: "complete", files: [changedFile, deletedFile] };
     await page.reload();
-    await summary.getByRole("button", { name: /^Changed 2 files this run/ }).waitFor();
+    await page.getByRole("tab", { name: "This run 2" }).waitFor();
+    assert.equal(await summary.count(), 0, "a complete run stays in the file panel without a composer notice");
     const englishGitTrigger = page.getByRole("button", { name: "Git tools", exact: true });
     assert.equal(await englishGitTrigger.getAttribute("title"), "Workspace Git changes (shared across all chats in this directory)");
     await englishGitTrigger.click();
