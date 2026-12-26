@@ -84,6 +84,8 @@ export interface UserMessage extends DeferredHistoryContent {
 
 export interface AssistantMessage extends DeferredHistoryContent {
   role: "assistant";
+  /** A differing upstream identity is diagnostic only, never a session selection. */
+  providerModelId?: string;
   /** Display-only count for consecutive empty rate-limit responses. */
   rpmCount?: number;
   deferredAssistantBlocks?: boolean;

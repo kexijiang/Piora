@@ -57,7 +57,7 @@ export interface RpcSessionStartOptions {
   subagentParent?: AgentSessionWrapper;
   subagentSystemPrompt?: string;
   subagentDirectory?: string;
-  /** Pinned Team profiles prohibit startup model fallback. */
+  /** Pinned Team profiles prohibit both startup and in-prompt model fallback. */
   allowModelFallback?: boolean;
   /** A pre-created Team session without history still needs Piora's initial model selection. */
   initializeEmptyManagedModel?: boolean;

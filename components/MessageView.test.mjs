@@ -417,6 +417,28 @@ test("renders a provider error when the assistant message has no content", () =>
   assert.doesNotMatch(html, /已停止生成/);
 });
 
+test("the failed attempt owns its model label, while proxy diagnostics remain verbatim", () => {
+  const message = { role: "assistant", provider: "local-proxy", model: "B", content: [], stopReason: "error" };
+  const diagnostic = "input too long [InferSrv.003002008.413] modelId: internal-alias-1214;";
+  const html = renderMessage({ ...message, errorMessage: diagnostic });
+  assert.match(html, /本次请求模型.*local-proxy\/B/);
+  assert.match(html, /服务商返回的 modelId.*internal-alias-1214/);
+  assert.ok(html.includes(diagnostic));
+  const same = renderMessage({ ...message, errorMessage: "modelId: B;" });
+  assert.doesNotMatch(same, /data-provider-model/);
+  const stopped = renderMessage({ ...message, stopReason: "aborted", errorMessage: diagnostic });
+  assert.doesNotMatch(stopped, /data-request-model|data-provider-model/);
+});
+
+test("automatic fallback history shows provider, model and cause without leaking continuation instructions", () => {
+  const details = { from: "one/B", to: "two/C", attempt: 1 };
+  const message = { role: "custom", customType: "piora-model-fallback", content: "Continue the current task", display: true };
+  const html = renderMessage({ ...message, details: { ...details, reason: "HTTP 503" } });
+  assert.match(html, /one\/B.*HTTP 503.*已自动切换到 two\/C/);
+  assert.doesNotMatch(html, /Continue the current task/);
+  assert.match(renderMessage({ ...message, details }), /未记录原因/);
+});
+
 test("renders the authoritative task total in the final reply instead of response latency", () => {
   const html = renderMessage({
     role: "assistant",

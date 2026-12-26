@@ -1,5 +1,6 @@
 import { companionScaling } from "./desktop-e2e/scenarios/companion-scaling.mjs";
 import { sendPredictionNavigation } from "./desktop-e2e/scenarios/send-prediction-navigation.mjs";
+import { modelRouting } from "./desktop-e2e/scenarios/model-routing.mjs";
 import { browserSessionNavigation } from "./desktop-e2e/scenarios/browser-session-navigation.mjs";
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -35,7 +36,7 @@ import { activityView } from './desktop-e2e/scenarios/activity-view.mjs';
 
 const scenarios = [sendPredictionNavigation, companionScaling, settingsTheme, stopShell, stopBash, desktopExtensions, browserHome, browserPersistence, browserMenu, browserMenuNative, browserMenuAppearance, browserLogin, browserUpload, browserSettings, harmonyMirror, companionPanel, harmonyLogs, planGoal, usageDashboard, identityAgents, subagents, subagentsReal, chatContextMenu, chatHistoryFull, workspaceIssueFixes, worktreeChatLayout];
 
-scenarios.push(browserSessionNavigation, browserActivityCard, workspaceAppearance, trashRestore, activityView, chatTimelineNavigation, speechManualImport, intelligentUi);
+scenarios.push(browserSessionNavigation, browserActivityCard, workspaceAppearance, trashRestore, activityView, chatTimelineNavigation, speechManualImport, intelligentUi, modelRouting);
 
 export function parseOptions(args) {
   const options = { scenario: 'settings-theme' };

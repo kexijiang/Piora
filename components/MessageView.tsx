@@ -17,6 +17,7 @@ import {
 import { modelTimeoutDisplay } from "@/lib/model-timeout-display";
 import { processTimeRange } from "@/lib/process-duration";
 import { summarizeProviderError } from "@/lib/provider-payload";
+import { reportedModelId } from "@/lib/model-change-notices";
 import { formatStatusDuration } from "@/lib/status-duration";
 import { isSubagentTool, hasSubagentProjection, projectSubagentDetail, type SubagentDetail } from "@/lib/subagent-types";
 import { taskElapsedMs, type TaskTiming } from "@/lib/task-timing";
@@ -390,6 +391,7 @@ function AssistantMessageView({
   const hideFooter = intermediate || isStreaming || blocks.some((block) => block.type === "toolCall");
   const providerError = getAssistantErrorMessage(message, { isStreaming });
   const providerErrorDetail = providerError ? summarizeProviderError(providerError) : null;
+  const reportedModel = providerError && (message.providerModelId || reportedModelId(providerError));
   const timeout = providerError ? modelTimeoutDisplay(providerError) : null;
   const providerErrorSummary = timeout
     ? t(timeout.key, "seconds" in timeout ? { seconds: timeout.seconds } : undefined)
@@ -555,6 +557,12 @@ function AssistantMessageView({
             overflowWrap: "anywhere",
           }}
         >
+          {!stopped && message.provider && message.model && (
+            <div data-request-model style={{ fontWeight: 600 }}>{t("chat.requestModel", { model: message.provider + "/" + message.model })}</div>
+          )}
+          {!stopped && reportedModel && reportedModel !== message.model && (
+            <div data-provider-model style={{ color: "var(--text-muted)" }}>{t("chat.reportedModel", { model: reportedModel })}</div>
+          )}
           {stopped ? t("chat.generationStopped") : message.rpmCount ? t("chat.rpmCount", { count: message.rpmCount }) : t("chat.providerError", { reason: providerErrorSummary })}
           {!stopped && (providerErrorDetail?.structured || timeout || message.rpmCount) && (
             <details>

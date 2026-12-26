@@ -1,6 +1,11 @@
 export class ModelChangeCoordinator {
   private pending: Promise<boolean> | null = null;
 
+  /** Start RPCs in click order. An older auth/compaction must not finish after a newer selection. */
+  enqueue(change: () => Promise<boolean>): void {
+    this.track(this.pending ? this.pending.then(change) : change());
+  }
+
   track(change: Promise<boolean>): void {
     // Normalize unexpected rejections into a failed transition so a click
     // handler that intentionally does not await this Promise cannot create an
@@ -22,7 +27,7 @@ export class ModelChangeCoordinator {
 
       // A newer user selection supersedes this result. Wait for that model
       // transition before deciding whether the prompt may be sent.
-      if (this.pending !== pending) continue;
+      if (this.pending && this.pending !== pending) continue;
       this.pending = null;
       return succeeded;
     }

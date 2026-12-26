@@ -1967,7 +1967,9 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
                   setModelMenuSection(null);
                   setModelFilter("");
                   if (!isActive || isAutoModelSelection) {
-                    modelChangeCoordinatorRef.current!.track(onModelChange(provider, modelId));
+                    const target = draftKeyRef.current;
+                    modelChangeCoordinatorRef.current!.enqueue(() => target === draftKeyRef.current
+                      ? onModelChange(provider, modelId) : Promise.resolve(false));
                   }
                 }}
                 activeThinkingLevel={activeThinkingLevel}
