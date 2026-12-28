@@ -1,5 +1,8 @@
+import { CHUHUA_THEMES } from "./character-wallpaper/chuhua/themes.ts";
+
 /** Bundled artwork identities; no provider, prompt or agent settings are changed. */
 export const CHARACTER_THEME_GROUPS = [
+  { id: "chuhua", zh: "出画", en: "Chuhua" },
   {
     "id": "whale",
     "zh": "鲸鱼娘",
@@ -63,6 +66,7 @@ export const CHARACTER_THEME_GROUPS = [
 ] as const;
 
 export const CHARACTER_THEMES = [
+  ...CHUHUA_THEMES,
   {
     "id": "character-glm-ink",
     "group": "glm",

@@ -12,9 +12,11 @@ import { ThreeCustomScriptHost } from "./ThreeCustomScriptHost";
 
 /** Mount once near the application root so saved backgrounds apply at startup. */
 export function BackgroundBootstrap() {
-  const { preference } = useBackground();
+  const { preference, hydrated, generated } = useBackground();
   useInterfaceTransparency();
   const motionEnabled = preference.motionEnabled !== false;
+  const customMotion = motionEnabled && preference.source !== "none"
+    && (preference.source !== "generated" || Boolean(generated));
 
   let builtinMotion: React.ReactNode = null;
   if (preference.source === "builtin" && motionEnabled) {
@@ -44,12 +46,15 @@ export function BackgroundBootstrap() {
       {builtinMotion}
       <ThreeCustomScriptHost
         presetId={preference.source === "builtin" ? preference.presetId : null}
-        motionEnabled={motionEnabled && preference.source !== "none"}
+        motionEnabled={customMotion}
+        generated={generated}
       />
-      <StartupRenderReadyReporter
-        preference={preference}
-        motionEnabled={motionEnabled}
-      />
+      {hydrated && (
+        <StartupRenderReadyReporter
+          preference={preference}
+          customMotion={customMotion && !generated}
+        />
+      )}
     </>
   );
 }

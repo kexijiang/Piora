@@ -69,7 +69,7 @@ function readFolderRecord(raw: unknown): string | null {
 }
 
 /** Commit the source and its enabled flag in the same IndexedDB transaction. */
-async function transact<T>(
+export async function transactThreeScripts<T>(
   mode: IDBTransactionMode,
   run: (store: IDBObjectStore, finish: (result: T) => void) => void,
 ): Promise<T> {
@@ -88,14 +88,14 @@ async function transact<T>(
 }
 
 export function readCustomThreeScript(): Promise<StoredCustomThreeScript | null> {
-  return transact("readonly", (store, finish) => {
+  return transactThreeScripts("readonly", (store, finish) => {
     const request = store.get(ACTIVE_KEY);
     request.onsuccess = () => finish(readRecord(request.result));
   });
 }
 
 export function readCustomThreeScriptState(): Promise<StoredCustomThreeScriptState> {
-  return transact("readonly", (store, finish) => {
+  return transactThreeScripts("readonly", (store, finish) => {
     let record: StoredCustomThreeScript | null = null;
     let folderDirectory: string | null = null;
     let completed = 0;
@@ -118,7 +118,7 @@ export function readCustomThreeScriptState(): Promise<StoredCustomThreeScriptSta
 
 export function saveCustomThreeFolder(directory: string | null): Promise<string | null> {
   const clean = typeof directory === "string" ? directory.trim() : "";
-  return transact("readwrite", (store, finish) => {
+  return transactThreeScripts("readwrite", (store, finish) => {
     if (!clean) {
       store.delete(FOLDER_KEY);
       finish(null);
@@ -136,7 +136,7 @@ export function saveCustomThreeScript(name: string, source: string): Promise<Sto
     updatedAt: Date.now(),
     enabled: false,
   };
-  return transact("readwrite", (store, finish) => {
+  return transactThreeScripts("readwrite", (store, finish) => {
     store.put(record);
     finish(record);
   });
@@ -157,7 +157,7 @@ export function saveCustomThreeFolderScript(input: {
     ...(input.title?.trim() ? { title: input.title.trim() } : {}),
     ...(input.directory.trim() ? { sourceDirectory: input.directory.trim() } : {}),
   };
-  return transact("readwrite", (store, finish) => {
+  return transactThreeScripts("readwrite", (store, finish) => {
     store.put(record);
     if (input.directory.trim()) {
       store.put({ id: FOLDER_KEY, directory: input.directory.trim(), updatedAt: record.updatedAt });
@@ -170,7 +170,7 @@ export function setCustomThreeScriptEnabled(
   enabled: boolean,
   expected: Pick<StoredCustomThreeScript, "source" | "updatedAt">,
 ): Promise<StoredCustomThreeScript | null> {
-  return transact("readwrite", (store, finish) => {
+  return transactThreeScripts("readwrite", (store, finish) => {
     const request = store.get(ACTIVE_KEY);
     request.onsuccess = () => {
       const current = readRecord(request.result);
@@ -186,7 +186,7 @@ export function setCustomThreeScriptEnabled(
 }
 
 export function deleteCustomThreeScript(): Promise<null> {
-  return transact("readwrite", (store, finish) => {
+  return transactThreeScripts("readwrite", (store, finish) => {
     store.delete(ACTIVE_KEY);
     finish(null);
   });

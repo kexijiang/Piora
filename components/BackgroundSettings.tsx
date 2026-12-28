@@ -7,6 +7,7 @@ import { getBackgroundMotionKind, getBackgroundPreset, SUPPORTED_BACKGROUND_MIME
 import type { BackgroundStorageErrorCode } from "@/lib/background-storage";
 import { getCharacterMotionFailure, getServerCharacterMotionFailure, subscribeCharacterMotionFailure } from "@/lib/character-wallpaper/motion-status";
 import { CustomThreeScriptSettings } from "./CustomThreeScriptSettings";
+import { GeneratedThemeLibrary } from "./three-theme/GeneratedThemeLibrary";
 import styles from "./BackgroundSettings.module.css";
 
 const ERROR_KEYS: Record<BackgroundStorageErrorCode, string> = {
@@ -18,6 +19,12 @@ const ERROR_KEYS: Record<BackgroundStorageErrorCode, string> = {
   "storage-unavailable": "background.error.storageUnavailable",
   "unsupported-type": "background.error.unsupportedType",
 };
+
+const MOTION_LABELS = {
+  character: "background.characterMotion",
+  flagship: "background.flagshipMotion",
+  glacier: "background.motion",
+} as const;
 
 export interface BackgroundSettingsProps {
   compact?: boolean;
@@ -38,6 +45,7 @@ export function BackgroundSettings({ compact = false, className }: BackgroundSet
     busy,
     hasStoredCustom,
     customName,
+    generatedPreviewUrl,
     error,
     presets,
     setNone,
@@ -61,6 +69,7 @@ export function BackgroundSettings({ compact = false, className }: BackgroundSet
     ? selectedPreset.artworkStatus === "available"
       ? `url("${selectedPreset.asset}"), ${selectedPreset.fallback}`
       : selectedPreset.fallback
+    : generatedPreviewUrl ? `url("${generatedPreviewUrl}")`
     : preference.source === "custom"
       ? "linear-gradient(135deg, color-mix(in srgb, var(--accent) 25%, var(--bg)), var(--bg-panel))"
       : "linear-gradient(135deg, var(--bg), var(--bg-panel))";
@@ -170,7 +179,9 @@ export function BackgroundSettings({ compact = false, className }: BackgroundSet
         </div>
       </div>
 
-      {motion && (
+      {!compact && <GeneratedThemeLibrary />}
+
+      {(motion || preference.source === "generated") && (
         <label className={styles.motionToggle}>
           <input
             type="checkbox"
@@ -178,11 +189,7 @@ export function BackgroundSettings({ compact = false, className }: BackgroundSet
             disabled={!hydrated || busy}
             onChange={(event) => setMotionEnabled(event.currentTarget.checked)}
           />
-          {t(motion === "flagship"
-            ? "background.flagshipMotion"
-            : motion === "character"
-              ? "background.characterMotion"
-              : "background.motion")}
+          {t(motion ? MOTION_LABELS[motion] : "themeMaker.motion")}
         </label>
       )}
 
@@ -289,6 +296,7 @@ export function BackgroundSettings({ compact = false, className }: BackgroundSet
       {!compact ? (
         <CustomThreeScriptSettings
           hasBackground={preference.source !== "none"}
+          generatedSelected={preference.source === "generated"}
           motionEnabled={preference.motionEnabled !== false}
         />
       ) : null}

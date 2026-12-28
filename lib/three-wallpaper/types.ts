@@ -241,7 +241,7 @@ export interface ThreeWallpaperEffectPlugin {
 
 export interface ThreeWallpaperDebugSnapshot {
   readonly presetId: string;
-  readonly tier: ThreeWallpaperStagePreset["tier"];
+  readonly tier: ThreeWallpaperStagePreset["tier"] | "canvas-2d";
   readonly focusX: number;
   readonly viewportWidth: number;
   readonly viewportHeight: number;

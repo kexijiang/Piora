@@ -659,10 +659,194 @@ html[data-theme="character-kitty-moon"] {
   --radius-panel: 18px;
 }
 
+html[data-theme="character-chuhua-whale"] {
+  color-scheme: dark;
+  --bg: #0C172B;
+  --bg-panel: #17304C;
+  --bg-hover: #223F5D;
+  --bg-selected: #2D506F;
+  --border: #3A536F;
+  --border-strong: #647E9A;
+  --text: #EEEFFF;
+  --text-muted: #C7D8F2;
+  --text-dim: #A5BADB;
+  --accent: #9BDEFF;
+  --accent-hover: #BCEBFF;
+  --accent-subtle: #25405F;
+  --btn-primary-bg: #9BDEFF;
+  --btn-primary-fg: #0A263A;
+  --btn-primary-bg-hover: #BCEBFF;
+  --bg-subtle: #193955;
+}
+
+html[data-theme="character-chuhua-phoenix"] {
+  color-scheme: dark;
+  --bg: #1A1016;
+  --bg-panel: #35212A;
+  --bg-hover: #4A2931;
+  --bg-selected: #5A3436;
+  --border: #69404C;
+  --border-strong: #996673;
+  --text: #FFF1E5;
+  --text-muted: #F5D6C3;
+  --text-dim: #D8B5AB;
+  --accent: #FFBD74;
+  --accent-hover: #FFD3A4;
+  --accent-subtle: #54302C;
+  --btn-primary-bg: #FFBD74;
+  --btn-primary-fg: #30190D;
+  --btn-primary-bg-hover: #FFD3A4;
+  --bg-subtle: #40212C;
+}
+
+html[data-theme="character-chuhua-sword"] {
+  color-scheme: dark;
+  --bg: #0C1625;
+  --bg-panel: #1B304A;
+  --bg-hover: #243954;
+  --bg-selected: #334E6C;
+  --border: #3B526C;
+  --border-strong: #67829B;
+  --text: #EFF5FF;
+  --text-muted: #CADEEC;
+  --text-dim: #A6BDDA;
+  --accent: #BCDFFF;
+  --accent-hover: #D5EDFF;
+  --accent-subtle: #2A425F;
+  --btn-primary-bg: #BCDFFF;
+  --btn-primary-fg: #10253C;
+  --btn-primary-bg-hover: #D5EDFF;
+  --bg-subtle: #21334B;
+}
+
+html[data-theme="character-chuhua-eclipse"] {
+  color-scheme: dark;
+  --bg: #120D1C;
+  --bg-panel: #2E203F;
+  --bg-hover: #3D284C;
+  --bg-selected: #50345D;
+  --border: #563966;
+  --border-strong: #816198;
+  --text: #F7F1FF;
+  --text-muted: #E3CDEB;
+  --text-dim: #C6A7D5;
+  --accent: #EFB4FF;
+  --accent-hover: #F7D3FF;
+  --accent-subtle: #482E55;
+  --btn-primary-bg: #EFB4FF;
+  --btn-primary-fg: #301537;
+  --btn-primary-bg-hover: #F7D3FF;
+  --bg-subtle: #362347;
+}
+
+html[data-theme="character-chuhua-train"] {
+  color-scheme: dark;
+  --bg: #141426;
+  --bg-panel: #29263C;
+  --bg-hover: #38314A;
+  --bg-selected: #4C3952;
+  --border: #51445C;
+  --border-strong: #816985;
+  --text: #FAF2FE;
+  --text-muted: #F1D4CD;
+  --text-dim: #D2AFAF;
+  --accent: #FFB283;
+  --accent-hover: #FFCCA7;
+  --accent-subtle: #493345;
+  --btn-primary-bg: #FFB283;
+  --btn-primary-fg: #351B16;
+  --btn-primary-bg-hover: #FFCCA7;
+  --bg-subtle: #352B42;
+}
+
+html[data-theme="character-chuhua-spring"] {
+  color-scheme: light;
+  --bg: #FCF8F0;
+  --bg-panel: #E7F1E9;
+  --bg-hover: #D9E7DE;
+  --bg-selected: #C6DFD3;
+  --border: #B6CAC1;
+  --border-strong: #8EADA2;
+  --text: #203931;
+  --text-muted: #39594F;
+  --text-dim: #47645B;
+  --accent: #126357;
+  --accent-hover: #0B5046;
+  --accent-subtle: #D1E8DD;
+  --btn-primary-bg: #126357;
+  --btn-primary-fg: #FFFFFF;
+  --btn-primary-bg-hover: #0B5046;
+  --bg-subtle: #E2EEE6;
+}
+
+html[data-theme^="character-chuhua-"] {
+  --user-bg: var(--accent-subtle);
+  --assistant-bg: var(--bg-panel);
+  --tool-bg: var(--bg-panel);
+  --surface-glass: color-mix(in srgb, var(--bg) 86%, transparent);
+  --surface-highlight: color-mix(in srgb, var(--bg-panel) 72%, transparent);
+  --ambient-primary: transparent;
+  --ambient-secondary: transparent;
+  --radius-control: 10px;
+  --radius-surface: 14px;
+  --radius-panel: 18px;
+}
+
 /* Keep character focal points visible in narrow windows without intercepting input. */
 html[data-app-background-preset^="character-"] body::before,
 html[data-app-background-preset^="character-"] .settings-backdrop::before {
   background-position: 80% center;
+}
+
+/* Chuhua draws only highlights and moving objects over the original plate.
+   Keep the reading gradients on the still, including during reduced motion. */
+html[data-app-background-preset="character-chuhua-whale"] { --chuhua-position: 68.7% 37%; }
+html[data-app-background-preset="character-chuhua-phoenix"] { --chuhua-position: 73.5% 34%; }
+html[data-app-background-preset="character-chuhua-sword"] { --chuhua-position: 71.6% 40%; }
+html[data-app-background-preset="character-chuhua-eclipse"] { --chuhua-position: 84% 37%; }
+html[data-app-background-preset="character-chuhua-train"] { --chuhua-position: 75.8% 38%; }
+html[data-app-background-preset="character-chuhua-spring"] { --chuhua-position: 66.5% 40%; }
+
+html[data-app-background-preset^="character-chuhua-"] {
+  --chuhua-side: linear-gradient(90deg, #070b162e, #070b1657 22%, #070b1670 42%, #070b1669 53.5%, #070b1614 66%, #070b1603 76%, #070b1605);
+  --chuhua-bottom: linear-gradient(transparent 67%, #070b1663);
+}
+
+html[data-app-background-preset="character-chuhua-spring"] {
+  --chuhua-side: linear-gradient(90deg, #fffaf21f, #fffaf233 25%, #fffaf252 46%, #fffaf205 64%, transparent);
+  --chuhua-bottom: linear-gradient(transparent 67%, #fffaf263);
+}
+
+html[data-app-background-active="true"][data-app-background-preset^="character-chuhua-"] body::before,
+html[data-app-background-active="true"][data-app-background-preset^="character-chuhua-"] .settings-backdrop::before {
+  background-position: var(--chuhua-position);
+  background-image: var(--chuhua-bottom), var(--chuhua-side), var(--app-background-image, none), var(--app-background-fallback, none);
+}
+
+/* The empty launcher can expose the artwork above the prompt. The full
+   reading wash returns as soon as a conversation replaces the launcher. */
+@media (min-width: 621px) and (min-height: 600px) {
+  html[data-app-background-preset^="character-chuhua-"] body:has(> .app-shell .workspace-main [data-composer-variant="launcher"])::before {
+    background-image: var(--chuhua-bottom), var(--app-background-image, none), var(--app-background-fallback, none);
+  }
+
+  html:is([data-app-background-preset^="character-chuhua-"], [data-app-background-source="generated"]) body:has(> .app-shell .workspace-main [data-composer-variant="launcher"])::after {
+    mask-image: linear-gradient(#0007 45%, #000 76%);
+  }
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) {
+    html:is([data-app-background-preset^="character-chuhua-"], [data-app-background-source="generated"]):not([data-interface-transparency-override="true"]) [data-composer-variant="launcher"] {
+      --composer-background: linear-gradient(125deg, color-mix(in srgb, var(--bg-panel) 56%, transparent), color-mix(in srgb, var(--bg) 44%, transparent));
+      --composer-border: color-mix(in srgb, var(--text) 26%, transparent);
+    }
+
+    html:is([data-app-background-preset^="character-chuhua-"], [data-app-background-source="generated"]) [data-new-session-project-bar] {
+      background: var(--composer-background);
+      backdrop-filter: var(--composer-filter);
+    }
+  }
 }
 
 /* Content surfaces use the same shared wallpaper rules as every other theme. */

@@ -36,6 +36,11 @@ export const FIRST_PARTY_EXTENSIONS: readonly FirstPartyExtensionDescriptor[] = 
     profiles: ["normal"], required: true,
   },
   {
+    id: "piora:theme", fileName: "piora-theme.ts", name: `${APP_DISPLAY_NAME} Theme`,
+    description: "Use /Theme followed by a description to generate, preview and install a Three.js wallpaper.",
+    profiles: ["normal"],
+  },
+  {
     id: "piora:meme", fileName: "piora-meme.ts", name: `${APP_DISPLAY_NAME} Memes`,
     description: "Bridge the pinned DSH Meme desktop plugin for search, sending, learning and library maintenance.",
     profiles: ["normal"],

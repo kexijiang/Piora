@@ -23,6 +23,7 @@ export interface ChatCommandCatalog {
 }
 
 export interface ChatCommandResult {
+  theme?: import("./three-wallpaper/generated/contract").GeneratedTheme;
   title: string;
   message?: string;
   details?: string[];

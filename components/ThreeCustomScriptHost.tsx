@@ -2,8 +2,9 @@
 
 import { useEffect } from "react";
 import { reportCustomThreeScriptRuntimeStatus, useCustomThreeScript } from "@/hooks/useCustomThreeScript";
-import { resolveThreeWallpaperPreset } from "@/lib/three-wallpaper/presets";
+import { hexToRgb, resolveThreeWallpaperPreset } from "@/lib/three-wallpaper/presets";
 import type { RGBTuple } from "@/lib/three-wallpaper/types";
+import type { InstalledTheme } from "@/lib/three-wallpaper/generated/storage";
 
 const DEFAULT_DARK_ACCENT: RGBTuple = [0.72, 0.64, 0.96];
 const DEFAULT_LIGHT_ACCENT: RGBTuple = [0.36, 0.56, 0.88];
@@ -11,11 +12,17 @@ const DEFAULT_LIGHT_ACCENT: RGBTuple = [0.36, 0.56, 0.88];
 export function ThreeCustomScriptHost({
   presetId,
   motionEnabled,
+  generated,
 }: {
   presetId: string | null;
   motionEnabled: boolean;
+  generated?: InstalledTheme;
 }) {
-  const { hydrated, enabled, source, updatedAt } = useCustomThreeScript();
+  const custom = useCustomThreeScript();
+  const hydrated = Boolean(generated) || custom.hydrated;
+  const enabled = Boolean(generated) || custom.enabled;
+  const source = generated?.source ?? custom.source;
+  const updatedAt = generated?.installedAt ?? custom.updatedAt;
 
   useEffect(() => {
     if (!hydrated || !enabled || !source || !motionEnabled) {
@@ -40,10 +47,10 @@ export function ThreeCustomScriptHost({
       stop = () => controller.abort();
 
       const stagePreset = resolveThreeWallpaperPreset(presetId);
-      const isDark = stagePreset
-        ? stagePreset.isDark
-        : document.documentElement.dataset.themeMode === "dark";
-      const accentColor = stagePreset?.accentColor ?? (isDark ? DEFAULT_DARK_ACCENT : DEFAULT_LIGHT_ACCENT);
+      const isDark = generated ? generated.mode === "dark"
+        : stagePreset?.isDark ?? document.documentElement.dataset.themeMode === "dark";
+      const accentColor = generated ? hexToRgb(generated.accent)
+        : stagePreset?.accentColor ?? (isDark ? DEFAULT_DARK_ACCENT : DEFAULT_LIGHT_ACCENT);
       const secondaryColor = stagePreset?.secondaryColor ?? accentColor;
 
       void import("@/lib/three-wallpaper/custom-script/mount-custom-script")
@@ -75,7 +82,7 @@ export function ThreeCustomScriptHost({
       motionQuery.removeEventListener("change", syncMount);
       stop?.();
     };
-  }, [enabled, hydrated, motionEnabled, presetId, source, updatedAt]);
+  }, [enabled, generated, hydrated, motionEnabled, presetId, source, updatedAt]);
 
   return null;
 }

@@ -1,7 +1,55 @@
 {
-  "method": "Codex built-in image_gen with character references; WebP encoding only",
+  "method": "Codex built-in ImageGen; original and reference-guided artworks encoded as WebP",
   "date": "2026-10-30",
   "artwork": [
+    {
+      "id": "character-chuhua-whale",
+      "date": "2026-12-27",
+      "method": "Original fictional adult character generated from text with Codex built-in ImageGen, encoded as WebP",
+      "originalSha256": "1f048aecd976b5dad4faed59ce8b247301d309581a03cc3ae52065cd25e35874",
+      "outputSha256": "bc5e7a8956dc44fb07cb9e49110a3b5fb7b3ff4cb58c85bea5604b3a724bc093",
+      "artDirection": "A silver-haired woman leans toward a starlit whale emerging from a tear above the sea."
+    },
+    {
+      "id": "character-chuhua-phoenix",
+      "date": "2026-12-27",
+      "method": "Original fictional adult character generated from text with Codex built-in ImageGen, encoded as WebP",
+      "originalSha256": "69e87ba4d94193f3a0afaacd317d636e4a4fd2d7f70fbbdbd4a2e43e569a9fae",
+      "outputSha256": "b1e33e006d566906fbd58af746dfefbff09a1032f650852cfa4635231889df82",
+      "artDirection": "A red-robed empress lifts a beaded curtain beside a golden phoenix, seen from below."
+    },
+    {
+      "id": "character-chuhua-sword",
+      "date": "2026-12-27",
+      "method": "Original fictional adult character generated from text with Codex built-in ImageGen, encoded as WebP",
+      "originalSha256": "6ac2121e20f8fbdd8fb9e62e1b31df302d76f2865905018c4be96a6877a11d3b",
+      "outputSha256": "a330ea5d0934f3ce552c932704355248ea6c9bfc73a0b8b3fe459cdcc64f9a01",
+      "artDirection": "A swordswoman strikes through a frozen blizzard and scattered plum blossoms."
+    },
+    {
+      "id": "character-chuhua-eclipse",
+      "date": "2026-12-27",
+      "method": "Original fictional adult character generated from text with Codex built-in ImageGen, encoded as WebP",
+      "originalSha256": "179449e1b304ed1da0aad15e2a0abb20e24a90b1a05985cab0b3436bf963952c",
+      "outputSha256": "0a7afc7a894aa3fb081ae4f17aac1f9bea8425c3767bf944faa9fb27812e09d5",
+      "artDirection": "A violet-haired woman holds a miniature eclipse above one gloved fingertip."
+    },
+    {
+      "id": "character-chuhua-train",
+      "date": "2026-12-27",
+      "method": "Original fictional adult character generated from text with Codex built-in ImageGen, encoded as WebP",
+      "originalSha256": "49538a8e806cd53e2d5a23ed3f5883de42a38f0feabd09fae3440d9badd04d59",
+      "outputSha256": "f97926adc8601203eab72a231b999d6493f2c868eeee2fe1047d13d881960951",
+      "artDirection": "A woman looks back in a sunset train carriage as folded tickets fly past an inverted skyline."
+    },
+    {
+      "id": "character-chuhua-spring",
+      "date": "2026-12-27",
+      "method": "Original fictional adult character generated from text with Codex built-in ImageGen, encoded as WebP",
+      "originalSha256": "abfc8796fbde9b9298c578762445a3545b43666a815c692c46fd6514bfcadf95",
+      "outputSha256": "753c939ca94ef255e3d2086a53cd524117c0c0e9b7fd6ac626a3a318f816fdd5",
+      "artDirection": "A smiling painter holds a round silk fan as a kingfisher escapes the painted hills."
+    },
     {
       "id": "character-claude-rainlight",
       "date": "2026-12-04",

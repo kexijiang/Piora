@@ -236,7 +236,7 @@ async function handleHostMessage(event) {
       instance = created;
 
       // Paint one initial frame immediately so readiness is observable.
-      if (!reducedMotion) {
+      if (!reducedMotion || msg.capturePoster) {
         instance.update({
           elapsed: 0.016,
           delta: 0.016,
@@ -254,7 +254,28 @@ async function handleHostMessage(event) {
         });
       }
 
-      send({ type: "ready" });
+      let poster;
+      if (msg.capturePoster) {
+        // Copy synchronously before WebGL clears the drawing buffer. Encode only
+        // an actual canvas image, never arbitrary URLs supplied by a script.
+        if (!canvas.width || !canvas.height || canvas.width * canvas.height > 6_000_000) {
+          throw new Error("Invalid theme canvas size");
+        }
+        const still = new OffscreenCanvas(canvas.width, canvas.height);
+        const ctx = still.getContext("2d");
+        ctx.drawImage(canvas, 0, 0);
+        const probe = new OffscreenCanvas(32, 18).getContext("2d");
+        probe.drawImage(still, 0, 0, 32, 18);
+        const pixels = probe.getImageData(0, 0, 32, 18).data;
+        let variation = 0;
+        for (let i = 4; i < pixels.length; i += 4) {
+          if (pixels[i + 3] > 0) variation = Math.max(variation,
+            Math.abs(pixels[i] - pixels[0]), Math.abs(pixels[i + 1] - pixels[1]), Math.abs(pixels[i + 2] - pixels[2]));
+        }
+        if (variation < 3) throw new Error("The theme rendered a blank frame");
+        poster = await still.convertToBlob({ type: "image/webp", quality: 0.93 });
+      }
+      send({ type: "ready", poster });
       syncLoop();
     } catch (err) {
       send({ type: "error", message: safeErrorText(err) });
@@ -411,7 +432,7 @@ html, body, canvas {
         if (data.type === "ready") {
           isReady = true;
           startHeartbeat();
-          notifyHost({ type: "ready" });
+          notifyHost({ type: "ready", poster: data.poster });
           return;
         }
         if (data.type === "error") {
@@ -441,6 +462,7 @@ html, body, canvas {
           reducedMotion: msg.reducedMotion,
           threeRuntimeBuffer: msg.threeRuntimeBuffer,
           userScriptSource: msg.userScriptSource,
+          capturePoster: msg.capturePoster === true,
         }, [offscreen, msg.threeRuntimeBuffer]);
       } catch (err) {
         fail("error", err && err.message ? err.message : "Failed to transfer OffscreenCanvas to Worker");

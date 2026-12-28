@@ -4,6 +4,7 @@ import { useEffect, useId, useState } from "react";
 import { CHARACTER_THEMES, CHARACTER_THEME_GROUPS, type CharacterThemeGroup } from "@/lib/character-themes";
 import { parsePreviousCharacterAppearance, PREVIOUS_CHARACTER_APPEARANCE_KEY, type PreviousCharacterAppearance } from "@/lib/character-appearance";
 import { useTheme } from "@/hooks/useTheme";
+import { readGeneratedTheme } from "@/lib/three-wallpaper/generated/storage";
 import { useBackground } from "@/hooks/useBackground";
 import { useI18n } from "@/hooks/useI18n";
 import { AliIcon } from "./AliIcon";
@@ -13,7 +14,7 @@ export function CharacterThemeLooks() {
   const titleId = useId();
   const { t } = useI18n();
   const { theme, setThemeWithAction } = useTheme();
-  const { preference, hydrated, busy, hasStoredCustom, applyBuiltinPreset, selectStoredCustom, setNone } = useBackground();
+  const { preference, hydrated, busy, hasStoredCustom, applyBuiltinPreset, applyGeneratedTheme, selectStoredCustom, setNone } = useBackground();
   const [group, setGroup] = useState<CharacterThemeGroup | "all">("all");
   const [previous, setPrevious] = useState<PreviousCharacterAppearance | null>(null);
   useEffect(() => {
@@ -29,11 +30,19 @@ export function CharacterThemeLooks() {
     try { localStorage.setItem(PREVIOUS_CHARACTER_APPEARANCE_KEY, JSON.stringify(value)); } catch { /* In-memory restore remains available. */ }
   };
 
-  const restore = () => {
+  const restore = async () => {
     if (!previous) return;
     const saved = previous;
+    const generated = saved.background.source === "generated" && saved.background.presetId
+      ? await readGeneratedTheme(saved.background.presetId).catch(() => null) : null;
+    if (saved.background.source === "generated" && !generated) {
+      setPrevious(null);
+      return;
+    }
     setThemeWithAction(saved.theme, () => {
-      if (saved.background.source === "builtin" && saved.background.presetId) {
+      if (generated) {
+        applyGeneratedTheme(generated, saved.background);
+      } else if (saved.background.source === "builtin" && saved.background.presetId) {
         applyBuiltinPreset(saved.background.presetId, saved.background);
       } else if (saved.background.source === "custom") {
         void selectStoredCustom(saved.background);
@@ -45,15 +54,18 @@ export function CharacterThemeLooks() {
   };
 
   return <section className={styles.section} aria-labelledby={titleId}>
-    <div className={styles.heading}>
-      <div><h3 id={titleId}>{t("appearance.characters.title")} <span>{CHARACTER_THEMES.length}</span></h3><p>{t("appearance.characters.hint")}</p></div>
+    <div className={styles.heading} data-settings-id="appearance.characters">
+      <div>
+        <h3 id={titleId}>{t("appearance.characters.title")} <span>{CHARACTER_THEMES.length}</span></h3>
+        <p>{t(group === "chuhua" ? "appearance.characters.chuhuaHint" : "appearance.characters.hint")}</p>
+      </div>
       {previous && <button type="button" className={styles.restore} onClick={restore} disabled={!hydrated || busy || (previous.background.source === "custom" && !hasStoredCustom)}>{t("appearance.characters.restore")}</button>}
     </div>
     <div className={styles.groups} role="group" aria-label={t("appearance.characters.title")}>
       <button type="button" aria-pressed={group === "all"} onClick={() => setGroup("all")}>{t("appearance.characters.all")}</button>
       {CHARACTER_THEME_GROUPS.map(({ id }) => <button type="button" key={id} aria-pressed={group === id} data-character-group={id} onClick={() => setGroup(id)}>{t(`appearance.characters.group.${id}`)}</button>)}
     </div>
-    <div className={styles.grid} role="group" aria-label={t("appearance.characters.title")}>
+    <div className={styles.grid} data-group={group} role="group" aria-label={t("appearance.characters.title")}>
       {CHARACTER_THEMES.filter(look => group === "all" || look.group === group).map(look => {
         const selected = theme === look.id && preference.source === "builtin" && preference.presetId === look.id
           && preference.overlay === look.overlay && preference.blur === look.blur

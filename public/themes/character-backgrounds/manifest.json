@@ -13,6 +13,54 @@
   },
   "presets": [
     {
+      "id": "character-chuhua-whale",
+      "nameKey": "background.preset.character-chuhua-whale",
+      "asset": "/themes/character-backgrounds/chuhua-whale.webp",
+      "artworkStatus": "available",
+      "appearance": "dark",
+      "fallback": "linear-gradient(135deg, #0C172B, #17304C)"
+    },
+    {
+      "id": "character-chuhua-phoenix",
+      "nameKey": "background.preset.character-chuhua-phoenix",
+      "asset": "/themes/character-backgrounds/chuhua-phoenix.webp",
+      "artworkStatus": "available",
+      "appearance": "dark",
+      "fallback": "linear-gradient(135deg, #1A1016, #35212A)"
+    },
+    {
+      "id": "character-chuhua-sword",
+      "nameKey": "background.preset.character-chuhua-sword",
+      "asset": "/themes/character-backgrounds/chuhua-sword.webp",
+      "artworkStatus": "available",
+      "appearance": "dark",
+      "fallback": "linear-gradient(135deg, #0C1625, #1B304A)"
+    },
+    {
+      "id": "character-chuhua-eclipse",
+      "nameKey": "background.preset.character-chuhua-eclipse",
+      "asset": "/themes/character-backgrounds/chuhua-eclipse.webp",
+      "artworkStatus": "available",
+      "appearance": "dark",
+      "fallback": "linear-gradient(135deg, #120D1C, #2E203F)"
+    },
+    {
+      "id": "character-chuhua-train",
+      "nameKey": "background.preset.character-chuhua-train",
+      "asset": "/themes/character-backgrounds/chuhua-train.webp",
+      "artworkStatus": "available",
+      "appearance": "dark",
+      "fallback": "linear-gradient(135deg, #141426, #29263C)"
+    },
+    {
+      "id": "character-chuhua-spring",
+      "nameKey": "background.preset.character-chuhua-spring",
+      "asset": "/themes/character-backgrounds/chuhua-spring.webp",
+      "artworkStatus": "available",
+      "appearance": "light",
+      "fallback": "linear-gradient(135deg, #FCF8F0, #E7F1E9)"
+    },
+    {
       "id": "character-glm-ink",
       "nameKey": "background.preset.character-glm-ink",
       "asset": "/themes/character-backgrounds/glm-ink.webp",

@@ -16,9 +16,10 @@ EXPORT = """
 const {createJiti} = require('jiti');
 const jiti = createJiti(process.cwd()+'/package.json');
 const {getCharacterPerformance,partBounds} = jiti('./lib/character-wallpaper-parts.ts');
-const {presets} = require('./public/themes/character-backgrounds/manifest.json');
-const result = presets.map(({id,asset}) => ({id,asset,parts:
-  getCharacterPerformance(id).parts.map(p=>({...p,bounds:partBounds(p)}))}));
+const {CHARACTER_THEMES} = jiti('./lib/character-themes.ts');
+const result = CHARACTER_THEMES.filter(({group}) => group !== 'chuhua')
+  .map(({id,asset}) => ({id,asset,parts:
+    getCharacterPerformance(id).parts.map(p=>({...p,bounds:partBounds(p)}))}));
 process.stdout.write(JSON.stringify(result));
 """
 

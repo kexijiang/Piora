@@ -1,5 +1,6 @@
 import { filterFileEntries } from "./file-fuzzy.ts";
 import { createChatCommandCatalog } from "./chat-command-input.ts";
+import { isThemeCommand } from "./three-wallpaper/generated/contract.ts";
 import type { ChatCommandCatalog, ChatCommandDescriptor } from "./chat-command-types";
 
 export type CommandGroup = "navigate" | "session" | "model" | "panel" | "settings" | "git";
@@ -148,6 +149,7 @@ export function buildSlashCommandRegistry(commands: PiSlashCommand[], busy: bool
 }
 
 export function getSlashCommandDescription(command: SlashCommandPaletteItem, t: (key: string) => string): string {
+  if (isThemeCommand(command)) return t("themeMaker.description");
   return command.source === "builtin" ? t(command.description) : command.description ?? "";
 }
 

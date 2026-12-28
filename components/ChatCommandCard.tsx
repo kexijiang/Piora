@@ -5,6 +5,8 @@ import { clearDraft, setDraft } from "@/lib/draft-store";
 import { useI18n } from "@/hooks/useI18n";
 import type { ChatCommandView } from "@/lib/chat-command-types";
 import { AliIcon } from "./AliIcon";
+import { isGeneratedTheme, isThemeCommand } from "@/lib/three-wallpaper/generated/contract";
+import { GeneratedThemeCard } from "./three-theme/GeneratedThemeCard";
 import styles from "./ChatCommandCard.module.css";
 
 export interface ChatCommandCardActions {
@@ -59,7 +61,11 @@ export function ChatCommandCard({ record, actions }: { record: ChatCommandView; 
       {result?.warnings?.map((warning, index) => <p key={index} className={styles.warning}>{warning}</p>)}
       {result?.clientAction && !finished && <button type="button" disabled={pending} onClick={() => void run(() => actions.copy(record))} className={styles.primary}><AliIcon name="copy" size={13} />{t("chatCommands.copy")} · {t("chatCommands.copyCharacters", { count: result.clientAction.characters })}</button>}
     </div>}
-    {!expanded && result && <div className={styles.result}>
+    {stepComplete && isThemeCommand(operation.command) && isGeneratedTheme(result?.theme) && (
+      <GeneratedThemeCard key={record.commandId} theme={result.theme} completedAt={step.completedAt}
+        onEdit={finished && !pending ? () => void run(() => actions.restore(record)) : undefined} />
+    )}
+    {!expanded && result && !result.theme && <div className={styles.result}>
       {result.rename ? <span>{result.rename.before ? `${result.rename.before} → ` : ""}{result.rename.after}</span>
         : result.resources ? <span>{t("chatCommands.extensions", { count: result.resources.extensions })} · {t("chatCommands.skills", { count: result.resources.skills })} · {t("chatCommands.prompts", { count: result.resources.prompts })}</span>
         : result.compact?.tokensBefore !== undefined ? <span>{result.compact.tokensBefore.toLocaleString()} → {result.compact.tokensAfter?.toLocaleString() ?? "—"} tokens</span>

@@ -26,9 +26,11 @@ const ERROR_KEYS: Record<CustomThreeScriptErrorCode, string> = {
 
 export function CustomThreeScriptSettings({
   hasBackground = true,
+  generatedSelected = false,
   motionEnabled,
 }: {
   hasBackground?: boolean;
+  generatedSelected?: boolean;
   motionEnabled: boolean;
 }) {
   const { locale, t } = useI18n();
@@ -61,7 +63,7 @@ export function CustomThreeScriptSettings({
   } = useCustomThreeScript();
 
   const status = !hasScript ? "empty" : !enabled ? "disabled"
-    : !hasBackground || !motionEnabled ? "paused" : runtimeStatus;
+    : !hasBackground || !motionEnabled || generatedSelected ? "paused" : runtimeStatus;
 
   async function handleChooseFolder() {
     if (!hydrated || busy) return;
@@ -238,7 +240,8 @@ export function CustomThreeScriptSettings({
         </label>
       ) : null}
 
-      {enabled && (!motionEnabled || !hasBackground) ? (
+      {enabled && generatedSelected ? <p className={styles.hint}>{t("themeMaker.scriptPaused")}</p>
+        : enabled && (!motionEnabled || !hasBackground) ? (
         <p className={styles.hint}>
           {t(hasBackground ? "background.customScript.motionOff" : "background.customScript.chooseBackground")}
         </p>
@@ -248,7 +251,7 @@ export function CustomThreeScriptSettings({
         <p className={styles.error} role="alert">{t(ERROR_KEYS[storageError])}</p>
       ) : null}
 
-      {enabled && runtimeMessage ? (
+      {enabled && !generatedSelected && runtimeMessage ? (
         <p className={styles.error} role="alert" data-custom-three-error="true">
           {runtimeMessage}
         </p>

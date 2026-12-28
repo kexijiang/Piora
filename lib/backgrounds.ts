@@ -6,7 +6,7 @@ import {
   isFlagshipTheme,
 } from "./appearance/flagship-themes";
 import { CHARACTER_THEMES } from "./character-themes";
-import { getCharacterWallpaperRig } from "./character-wallpaper-rigs";
+import { isGeneratedThemeId } from "./three-wallpaper/generated/contract.ts";
 
 export type BackgroundAppearance = "light" | "dark";
 export type BackgroundArtworkStatus = "planned" | "available";
@@ -74,7 +74,7 @@ export const SUPPORTED_BACKGROUND_MIME_TYPES: readonly SupportedBackgroundMime[]
   "image/webp",
 ] as const;
 
-export type BackgroundSource = "none" | "builtin" | "custom";
+export type BackgroundSource = "none" | "builtin" | "custom" | "generated";
 
 export interface BackgroundPreference {
   schemaVersion: 1;
@@ -214,7 +214,7 @@ export type BackgroundMotionKind = "character" | "glacier" | "flagship";
 export function getBackgroundMotionKind(id: string | null | undefined): BackgroundMotionKind | undefined {
   if (FLAGSHIP_THEMES_ENABLED && isFlagshipTheme(id)) return "flagship";
   if (id === GLACIER_MOTION_BACKGROUND_ID) return "glacier";
-  return getCharacterWallpaperRig(id) ? "character" : undefined;
+  return CHARACTER_THEMES.some((look) => look.id === id) ? "character" : undefined;
 }
 
 function clampInteger(value: unknown, fallback: number, min: number, max: number): number {
@@ -242,6 +242,9 @@ export function normalizeBackgroundPreference(value: unknown): BackgroundPrefere
 
   if (value.source === "builtin" && typeof value.presetId === "string" && getBackgroundPreset(value.presetId)) {
     return { ...settings, source: "builtin", presetId: value.presetId };
+  }
+  if (value.source === "generated" && isGeneratedThemeId(value.presetId)) {
+    return { ...settings, source: "generated", presetId: value.presetId };
   }
   if (value.source === "custom") {
     return { ...settings, source: "custom", presetId: null };

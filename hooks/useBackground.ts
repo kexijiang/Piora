@@ -19,6 +19,7 @@ import {
   type BackgroundStorageErrorCode,
   type StoredCustomBackground,
 } from "@/lib/background-storage";
+import { readGeneratedTheme, type InstalledTheme } from "@/lib/three-wallpaper/generated/storage";
 
 const CUSTOM_BACKGROUND_FALLBACK =
   "radial-gradient(circle at 78% 20%, rgba(96, 165, 250, 0.24), transparent 28%), linear-gradient(140deg, #172033, #24324a)";
@@ -29,6 +30,7 @@ export interface BackgroundState {
   busy: boolean;
   hasStoredCustom: boolean;
   customName: string | null;
+  generated?: InstalledTheme;
   error: BackgroundStorageErrorCode | null;
 }
 
@@ -54,7 +56,7 @@ function emit(): void {
 }
 
 function setState(next: BackgroundState): void {
-  state = next;
+  state = next.preference.source !== "generated" && next.generated ? { ...next, generated: undefined } : next;
   applyBackgroundToDocument(next.preference);
   emit();
 }
@@ -67,7 +69,7 @@ function applyBackgroundToDocument(preference: BackgroundPreference): void {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
   const preset = preference.source === "builtin" ? getBackgroundPreset(preference.presetId) : undefined;
-  const customAvailable = preference.source === "custom" && Boolean(customObjectUrl);
+  const customAvailable = (preference.source === "custom" || preference.source === "generated") && Boolean(customObjectUrl);
   const active = Boolean(preset) || customAvailable;
 
   if (!active) {
@@ -122,22 +124,26 @@ function persistPreference(preference: BackgroundPreference): void {
   }
 }
 
-function replaceCustomObjectUrl(record: StoredCustomBackground | null): void {
+function replaceCustomObjectUrl(record: { blob: Blob } | null): void {
   if (customObjectUrl) URL.revokeObjectURL(customObjectUrl);
   customObjectUrl = record ? URL.createObjectURL(record.blob) : null;
 }
 
 async function hydrateBackground(force = false): Promise<void> {
+  if (!force && state.hydrated) return;
   if (hydratePromise && !force) return hydratePromise;
   const startingRevision = operationRevision;
   const task = (async () => {
     const preference = readPreference();
-    const custom = await readCustomBackground();
+    const [custom, generated] = await Promise.all([
+      readCustomBackground(),
+      preference.source === "generated" && preference.presetId ? readGeneratedTheme(preference.presetId) : null,
+    ]);
     if (startingRevision !== operationRevision) return;
 
     storedCustom = custom;
-    replaceCustomObjectUrl(preference.source === "custom" ? custom : null);
-    const missingCustom = preference.source === "custom" && !custom;
+    replaceCustomObjectUrl(generated ? { blob: generated.poster } : preference.source === "custom" ? custom : null);
+    const missingCustom = (preference.source === "custom" && !custom) || (preference.source === "generated" && !generated);
     const effectivePreference = missingCustom
       ? { ...preference, source: "none" as const, presetId: null }
       : preference;
@@ -148,6 +154,7 @@ async function hydrateBackground(force = false): Promise<void> {
       busy: false,
       hasStoredCustom: Boolean(custom),
       customName: custom?.name ?? null,
+      generated: generated ?? undefined,
       error: missingCustom ? "missing-custom" : null,
     });
   })().catch(() => {
@@ -225,6 +232,17 @@ export function useBackground() {
     replaceCustomObjectUrl(null);
     commitPreference({ ...snapshot.preference, ...options, source: "none", presetId: null });
   }, [snapshot.preference]);
+
+  const applyGeneratedTheme = useCallback((record: InstalledTheme, saved?: BackgroundPreference) => {
+    const preference: BackgroundPreference = {
+      ...(saved ?? { ...state.preference, overlay: 36, blur: 0 }),
+      source: "generated", presetId: record.id,
+    };
+    operationRevision += 1;
+    replaceCustomObjectUrl({ blob: record.poster });
+    persistPreference(preference);
+    setState({ ...state, preference, generated: record, hydrated: true, busy: false, error: null });
+  }, []);
 
   const setBuiltin = useCallback((presetId: string) => {
     if (!getBackgroundPreset(presetId)) return;
@@ -375,7 +393,9 @@ export function useBackground() {
 
   return {
     ...snapshot,
-    customPreviewUrl: customObjectUrl,
+    customPreviewUrl: snapshot.preference.source === "custom" ? customObjectUrl : null,
+    generatedPreviewUrl: snapshot.generated ? customObjectUrl : null,
+    applyGeneratedTheme,
     presets: BACKGROUND_PRESETS,
     setNone,
     setBuiltin,

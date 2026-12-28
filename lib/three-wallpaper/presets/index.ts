@@ -6,7 +6,7 @@ import { GEMINI_PRISM_PRESET } from "./gemini-prism";
 /**
  * The 3 Claude themes ship with dedicated hand-drawn multi-frame face & part
  * atlases (`claude-live/*`), so they remain on `puppet-wallpaper.ts`.
- * All other 19 bundled character themes use the Three.js stage engine.
+ * Chuhua paints its effects in Canvas 2D. All remaining characters use Three.js.
  */
 export const CLAUDE_PUPPET_PRESET_IDS = new Set<string>([
   "character-claude-paper",
@@ -45,9 +45,11 @@ const BESPOKE_PRESETS = new Map<string, ThreeWallpaperStagePreset>([
   [GEMINI_PRISM_PRESET.id, GEMINI_PRISM_PRESET],
 ]);
 
-const CHARACTER_BY_ID = new Map(CHARACTER_THEMES.map((theme) => [theme.id as string, theme]));
+const CHARACTER_BY_ID = new Map(CHARACTER_THEMES
+  .filter((theme) => theme.group !== "chuhua")
+  .map((theme) => [theme.id as string, theme]));
 
-function hexToRgb(hex: string): RGBTuple {
+export function hexToRgb(hex: string): RGBTuple {
   const cleaned = hex.replace(/^#/, "");
   if (cleaned.length !== 6) return [0.72, 0.68, 0.92];
   const r = Number.parseInt(cleaned.slice(0, 2), 16) / 255;
@@ -394,5 +396,5 @@ export function resolveThreeWallpaperPreset(presetId: string | null | undefined)
 }
 
 export const THREE_CHARACTER_WALLPAPER_IDS: readonly string[] = Object.freeze(
-  CHARACTER_THEMES.map((theme) => theme.id).filter((id) => !CLAUDE_PUPPET_PRESET_IDS.has(id)),
+  CHARACTER_THEMES.map((theme) => theme.id).filter(isThreeCharacterWallpaper),
 );

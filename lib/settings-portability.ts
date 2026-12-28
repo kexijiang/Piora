@@ -175,13 +175,14 @@ export function readPortableSettingsPreferences(
     ?? "light";
   const background = parseStoredBackgroundPreference(storage.getItem(BACKGROUND_PREFERENCE_STORAGE_KEY));
   const excluded: PortableSettingsExclusion[] = [];
-  if (background.source === "custom") excluded.push("customBackgroundImage");
+  const localBackground = background.source === "custom" || background.source === "generated";
+  if (localBackground) excluded.push("customBackgroundImage");
 
   return {
     excluded,
     preferences: {
       theme,
-      ...(background.source !== "custom" ? { background } : {}),
+      ...(!localBackground ? { background } : {}),
       font: parseStoredFontPreference(storage.getItem(FONT_PREFERENCE_STORAGE_KEY)),
       interfaceTransparency: parseInterfaceTransparency(storage.getItem(INTERFACE_TRANSPARENCY_STORAGE_KEY)),
       locale: isLocale(storage.getItem(LOCALE_STORAGE_KEY)) ? storage.getItem(LOCALE_STORAGE_KEY) as Locale : currentLocale,

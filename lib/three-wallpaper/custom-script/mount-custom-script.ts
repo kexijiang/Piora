@@ -21,6 +21,8 @@ export interface MountCustomThreeScriptOptions {
   readonly accentColor: RGBTuple;
   readonly secondaryColor: RGBTuple;
   readonly signal: AbortSignal;
+  /** A confined preview never attaches to the wallpaper or changes its status. */
+  readonly preview?: { container: HTMLElement; onPoster: (poster: Blob) => void };
   readonly onStatus?: (status: CustomThreeScriptRuntimeStatus, message?: string | null) => void;
 }
 
@@ -73,6 +75,7 @@ export async function mountCustomThreeScript(options: MountCustomThreeScriptOpti
     accentColor,
     secondaryColor,
     signal,
+    preview,
     onStatus,
   } = options;
 
@@ -93,7 +96,12 @@ export async function mountCustomThreeScript(options: MountCustomThreeScriptOpti
 
   const token = createSessionToken();
   const iframe = document.createElement("iframe");
-  iframe.className = "three-custom-script-layer";
+  if (preview) {
+    iframe.dataset.themePreview = "true";
+    iframe.style.cssText = "display:block;width:100%;height:100%;border:0;pointer-events:none;color-scheme:only light";
+  } else {
+    iframe.className = "three-custom-script-layer";
+  }
   iframe.setAttribute("sandbox", "allow-scripts");
   iframe.setAttribute("referrerpolicy", "no-referrer");
   iframe.setAttribute("aria-hidden", "true");
@@ -106,6 +114,7 @@ export async function mountCustomThreeScript(options: MountCustomThreeScriptOpti
   let bridgeReady = false;
   let workerReady = false;
   let initSent = false;
+  let sentSize = "";
   let disposed = false;
 
   let width = Math.max(1, window.innerWidth || 1280);
@@ -128,6 +137,8 @@ export async function mountCustomThreeScript(options: MountCustomThreeScriptOpti
   }
 
   function renderScale(): number {
+    // Capture a useful still even when the chat card is narrower than the desktop.
+    if (preview) return Math.min(4, Math.sqrt(1_440_000 / (width * height)));
     return Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(1_000_000 / (width * height)));
   }
 
@@ -165,25 +176,35 @@ export async function mountCustomThreeScript(options: MountCustomThreeScriptOpti
     }
     // Clone the cached ArrayBuffer because transferring detaches the sent buffer.
     const transferableBuffer = runtimeBuffer.slice(0);
+    const dpr = renderScale();
+    sentSize = [width, height, dpr].join("/");
     postToBridge(
       {
         type: "init",
         width,
         height,
-        dpr: renderScale(),
+        dpr,
         isDark,
         accentColor,
         paused: isPaused(),
         reducedMotion: reducedMotionQuery.matches,
         threeRuntimeBuffer: transferableBuffer,
         userScriptSource: source,
+        capturePoster: Boolean(preview),
       },
       [transferableBuffer],
     );
   }
 
   function pushResize() {
-    if (workerReady) postToBridge({ type: "resize", width, height, dpr: renderScale() });
+    if (!workerReady) return;
+    // An unnecessary setSize() clears the first WebGL frame, notably when
+    // reduced motion pauses the worker before its next animation frame.
+    const dpr = renderScale();
+    const size = [width, height, dpr].join("/");
+    if (sentSize === size) return;
+    sentSize = size;
+    postToBridge({ type: "resize", width, height, dpr });
   }
 
   function pushState() {
@@ -224,7 +245,7 @@ export async function mountCustomThreeScript(options: MountCustomThreeScriptOpti
     if (disposed) return;
     const body = document.body;
     const settings = body.querySelector(":scope > .settings-backdrop");
-    const host = settings ?? (body.querySelector(":scope > .app-shell") ? body : null);
+    const host = preview?.container ?? settings ?? (body.querySelector(":scope > .app-shell") ? body : null);
     if (!host) {
       if (iframe.isConnected) {
         resetBridge();
@@ -265,6 +286,15 @@ export async function mountCustomThreeScript(options: MountCustomThreeScriptOpti
       return;
     }
     if (data.type === "ready") {
+      if (workerReady) return;
+      if (preview) {
+        if (!(data.poster instanceof Blob) || !["image/webp", "image/png"].includes(data.poster.type)
+          || !data.poster.size || data.poster.size > 6 * 1024 * 1024) {
+          fail("error", "Missing or invalid theme preview");
+          return;
+        }
+        preview.onPoster(data.poster);
+      }
       if (bridgeTimer !== null) clearTimeout(bridgeTimer);
       bridgeTimer = null;
       workerReady = true;
@@ -283,7 +313,7 @@ export async function mountCustomThreeScript(options: MountCustomThreeScriptOpti
   }
 
   function onPointerMove(event: PointerEvent) {
-    if (event.pointerType === "touch") return;
+    if (event.pointerType === "touch" || (preview && !preview.container.contains(event.target as Node))) return;
     const bounds = iframe.getBoundingClientRect();
     if (bounds.width <= 0 || bounds.height <= 0) return;
     aimX = Math.max(-1, Math.min(1, ((event.clientX - bounds.left) / bounds.width) * 2 - 1));
@@ -292,7 +322,7 @@ export async function mountCustomThreeScript(options: MountCustomThreeScriptOpti
   }
 
   function onPointerUp(event: PointerEvent) {
-    if (event.button !== 0 || !event.isPrimary) return;
+    if (event.button !== 0 || !event.isPrimary || (preview && !preview.container.contains(event.target as Node))) return;
     if (event.target instanceof Element && event.target.closest(INTERACTIVE_SELECTOR)) return;
     const now = performance.now();
     if (now - lastGreetAt < 3_000) return;
@@ -329,7 +359,7 @@ export async function mountCustomThreeScript(options: MountCustomThreeScriptOpti
   window.addEventListener("pointermove", onPointerMove, { passive: true });
   window.addEventListener("pointerup", onPointerUp, { passive: true });
   document.documentElement.addEventListener("pointerleave", onPointerLeave);
-  surfaceObserver.observe(document.body, { childList: true });
+  if (!preview) surfaceObserver.observe(document.body, { childList: true });
   sizeObserver.observe(iframe);
   attachToVisibleSurface();
 

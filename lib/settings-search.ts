@@ -1,4 +1,5 @@
 import { filterFileEntries } from "./file-fuzzy.ts";
+import { CHARACTER_THEMES, CHARACTER_THEME_GROUPS } from "./character-themes.ts";
 import type { AliIconName } from "../components/AliIcon";
 
 export type SettingsKey = "browser" | "laboratory" | "desktopExtensions" | "general" | "data" | "network" | "conversation" | "prompts" | "shortcuts" | "speech" | "automations" | "models" | "modelRuntime" | "shell" | "capabilities" | "tools" | "extensions" | "skills" | "plugins" | "appearance" | "companion" | "usage" | "archived" | "trash";
@@ -155,8 +156,17 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
   { id: "appearance", section: "appearance", labelKey: "appearance.title", descriptionKey: "appearance.description", keywords: ["ui", "style", "界面", "外观"] },
   { id: "appearance.theme", section: "appearance", labelKey: "appearance.theme", descriptionKey: "appearance.themeHint", keywords: ["light", "dark", "亮色", "深色", "主题"] },
   { id: "appearance.looks", section: "appearance", labelKey: "appearance.looks", descriptionKey: "appearance.looksHint", keywords: ["style", "preset", "风格", "配色"] },
+  {
+    id: "appearance.characters", section: "appearance",
+    labelKey: "appearance.characters.title", descriptionKey: "appearance.characters.hint",
+    keywords: [
+      "角色主题", "动漫壁纸", "character themes",
+      ...CHARACTER_THEME_GROUPS.flatMap(({ zh, en }) => [zh, en]),
+      ...CHARACTER_THEMES.flatMap(({ nameZh, nameEn }) => [nameZh, nameEn]),
+    ],
+  },
   { id: "appearance.font", section: "appearance", labelKey: "appearance.font.title", descriptionKey: "appearance.font.hint", keywords: ["size", "code", "diff", "family", "weight", "bold", "字体", "字号", "代码字号", "代码字体", "粗细", "加粗"] },
-  { id: "appearance.background", section: "appearance", labelKey: "background.title", descriptionKey: "settings.appearanceDescription", keywords: ["wallpaper", "image", "背景", "图片"] },
+  { id: "appearance.background", section: "appearance", labelKey: "background.title", descriptionKey: "settings.appearanceDescription", keywords: ["wallpaper", "image", "背景", "图片", "动态背景", "/Theme", "Three.js", "我的主题", "生成主题", "动态主题", "generated themes"] },
   { id: "appearance.transparency", section: "appearance", labelKey: "appearance.transparency.title", descriptionKey: "appearance.transparency.hint", keywords: ["transparency", "opacity", "glass", "透明", "毛玻璃", "输入框", "搜索框", "浮层"] },
   { id: "language", section: "appearance", labelKey: "common.language", descriptionKey: "settings.languageDescription", keywords: ["locale", "english", "chinese", "语言", "中文", "英文"] },
 

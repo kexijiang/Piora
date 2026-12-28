@@ -1,7 +1,8 @@
 # Character theme artwork / 角色主题素材署名
 
-These images are generated fan interpretations, not official brand mascots.
-The application's MIT code license does not grant rights to these character assets.
+This collection includes original illustrations and unofficial fan interpretations.
+The applicable source and attribution notes are listed by collection below.
+The application's MIT code license does not grant rights to the characters depicted in the fan interpretations.
 
 The `motion/` atlases are derived from the corresponding bundled paintings.
 Their alpha channels trace the animated parts. Their color channels reconstruct
@@ -20,6 +21,21 @@ are registered to the original artwork. Only exposed pixels appear in use.
 Plate names match the wallpaper; a suffix such as `-2` selects its second
 moving part. Run `python scripts/prepare-character-motion.py` to bake the
 atlases from the registered plates, outlines and original paintings.
+
+## 出画 / Chuhua (6 images)
+
+- 泪落成鲸 / A Whale from One Tear — `chuhua-whale.webp`
+- 凤醒珠帘 / The Phoenix Awakes — `chuhua-phoenix.webp`
+- 一剑停雪 / A Blade Stills the Snow — `chuhua-sword.webp`
+- 指间日蚀 / Eclipse at Her Fingertips — `chuhua-eclipse.webp`
+- 纸燕末班车 / Last Train of Paper Swallows — `chuhua-train.webp`
+- 春山出画 / Spring Beyond the Fan — `chuhua-spring.webp`
+
+These six original illustrations of fictional adult characters were generated
+from text with Codex built-in ImageGen on 2026-12-27. No third-party artwork
+or photographs were supplied to the generator. Scene descriptions and the
+original PNG and encoded WebP hashes are recorded in `provenance.json`.
+The light, weather and prop effects are drawn at runtime over the stills.
 
 ## AI characters (17 images)
 

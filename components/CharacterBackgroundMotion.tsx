@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import type { BackgroundPreset } from "@/lib/backgrounds";
 import { CLAUDE_PUPPET_PRESET_IDS, isThreeCharacterWallpaper } from "@/lib/three-wallpaper/presets";
 import { setCharacterMotionFailure } from "@/lib/character-wallpaper/motion-status";
+import { findChuhuaTheme } from "@/lib/character-wallpaper/chuhua/themes";
 
 export function CharacterBackgroundMotion({ preset }: { preset: BackgroundPreset }) {
   const { id, asset } = preset;
@@ -10,7 +11,8 @@ export function CharacterBackgroundMotion({ preset }: { preset: BackgroundPreset
     if (document.documentElement.classList.contains("desktop-pet-document")) return;
     const isPuppet = CLAUDE_PUPPET_PRESET_IDS.has(id);
     const isThreeStage = isThreeCharacterWallpaper(id);
-    if (!isPuppet && !isThreeStage) return;
+    const chuhua = findChuhuaTheme(id);
+    if (!isPuppet && !isThreeStage && !chuhua) return;
 
     const motion = window.matchMedia("(prefers-reduced-motion: no-preference)");
     let stop: (() => void) | undefined;
@@ -29,6 +31,15 @@ export function CharacterBackgroundMotion({ preset }: { preset: BackgroundPreset
         const action = isPuppet ? "load character puppet wallpaper" : "mount dynamic character wallpaper";
         console.warn(`[piora] Failed to ${action} (${id}):`, error);
       };
+
+      if (chuhua) {
+        void import("@/lib/character-wallpaper/chuhua/stage")
+          .then(({ mountChuhuaWallpaper }) => {
+            if (!controller.signal.aborted) mountChuhuaWallpaper(chuhua, controller.signal);
+          })
+          .catch(reportFailure);
+        return;
+      }
 
       if (isPuppet) {
         void import("@/lib/character-wallpaper/puppet-wallpaper")

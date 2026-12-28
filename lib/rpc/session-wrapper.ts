@@ -19,7 +19,7 @@ import { beginPromptFileChanges, finishPromptFileChanges } from "../prompt-file-
 import { PromptInputEnrichment } from "../prompt-input-enrichment";
 import type { PromptMaterialReference } from "../prompt-material-format";
 import { buildPromptWithMaterials, resolvePromptMaterialReferences } from "../prompt-materials";
-import { beginPromptRun, finishPromptRun, type PromptRunIdentity } from "../prompt-run-registry";
+import { beginPromptRun, finishPromptRun, type PromptRunIdentity, type ThemeReceiver } from "../prompt-run-registry";
 import { assertNotesSessionCommand, isLegacyNotesSession } from "../notes-session";
 import { getRoom, listRooms } from "../room-store";
 import { noteRoomReplyAttempt } from "../rooms/active-control";
@@ -375,6 +375,7 @@ export class AgentSessionWrapper {
 
   async executeChatCommand(commandId: string, message: string, onPhase: (phase: ChatCommandPhase) => void = () => {}, activity?: {
     execute?(): Promise<void>; source?: SessionMessageSourceKind; uiLocale?: Locale;
+    receiveTheme?: ThemeReceiver;
   }): Promise<void> {
     assertNotesSessionCommand(this.notesOnly, { type: "prompt", message });
     await this.waitForExtensionsBound();
@@ -389,7 +390,15 @@ export class AgentSessionWrapper {
     let caughtError: unknown;
     this.inputAdmissions++;
     notifyRunningChange();
-    const execution = this.chatCommandActivities.run(commandId, activity?.execute ?? (() => this.inner.prompt(message, { source: "rpc", streamingBehavior: "steer" })), {
+    const execution = this.chatCommandActivities.run(commandId, activity?.execute ?? (() => {
+      // /Theme calls the selected model directly inside the extension. Own its
+      // run before dispatch so Stop can abort it without starting a chat turn.
+      if (activity?.receiveTheme) {
+        if (this.activePromptRun) throw new Error("Another prompt is already running");
+        this.chatCommandActivities.phase("model");
+      }
+      return this.inner.prompt(message, { source: "rpc", streamingBehavior: "steer" });
+    }), {
       onPhase: phase => {
         if (phase === "model" && !this.activePromptRun) {
           this.activity.beginRun("prompt", compactTaskActivityText(message) || "Extension request", "waiting_model");
@@ -398,7 +407,9 @@ export class AgentSessionWrapper {
           this.lastAbortReason = undefined;
           this.lastAbortDetail = undefined;
           this.lastRunInterruption = null;
-          ownedRun = beginPromptRun(this.sessionId, { source: activity?.source ?? "ui", uiLocale: activity?.uiLocale });
+          ownedRun = beginPromptRun(this.sessionId, {
+            source: activity?.source ?? "ui", uiLocale: activity?.uiLocale, receiveTheme: activity?.receiveTheme,
+          });
           this.activePromptRun = ownedRun;
           this.activeCommandId = commandId;
           fileChangeCapture = beginPromptFileChanges(ownedRun, this.cwd);
@@ -410,7 +421,7 @@ export class AgentSessionWrapper {
         if (!this._alive || this.stopping || abortGeneration !== this.abortGeneration) throw new Error("Command cancelled");
       },
       waitForIdle: async () => {
-        if (!this.chatCommandActivities.hasModelWork) return;
+        if (!this.chatCommandActivities.hasModelWork || activity?.receiveTheme) return;
         await this.inner.waitForIdle?.();
         const response = this.lastAssistantResponse as { stopReason?: string; errorMessage?: string } | undefined;
         if (response?.stopReason === "error" || response?.stopReason === "aborted") throw new Error(response.errorMessage || `Command model ${response.stopReason}`);

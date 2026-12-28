@@ -14,26 +14,25 @@ const RENDER_READY_FALLBACK_MS = 9_000;
  */
 export function StartupRenderReadyReporter({
   preference,
-  motionEnabled,
+  customMotion,
 }: {
   preference: BackgroundPreference;
-  motionEnabled: boolean;
+  customMotion: boolean;
 }) {
   const { hydrated, enabled, source, runtimeStatus } = useCustomThreeScript();
   const reportedRef = useRef(false);
 
-  const hasBackground = preference.source !== "none";
   const expectsCustomScript = hydrated
     && enabled
     && Boolean(source)
-    && motionEnabled
-    && hasBackground;
+    && customMotion;
   const customScriptReady = !expectsCustomScript
     || (runtimeStatus !== "loading" && runtimeStatus !== "idle");
 
-  const expectsThreeCharacter = preference.source === "builtin"
-    && motionEnabled
-    && getBackgroundMotionKind(preference.presetId) === "character"
+  const motion = preference.source === "builtin" && preference.motionEnabled !== false
+    ? getBackgroundMotionKind(preference.presetId)
+    : undefined;
+  const expectsThreeCharacter = motion === "character"
     && isThreeCharacterWallpaper(preference.presetId);
 
   useEffect(() => {

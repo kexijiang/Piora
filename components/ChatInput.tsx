@@ -45,6 +45,7 @@ import { ExtensionStatusBar } from "./ExtensionStatusBar";
 import { WorkflowModePills } from "./workflow/WorkflowModePills";
 import { useComposerWorkflow, type PausedGoalPendingSubmission } from "./workflow/useComposerWorkflow";
 import { parseSideSlashTrigger } from "@/lib/side-chat/composer-trigger";
+import { isThemeCommand } from "@/lib/three-wallpaper/generated/contract";
 import { DEFAULT_WORKFLOW_TURN_BUDGET, type WorkflowMode, type WorkflowPromptOptions } from "@/lib/workflow-types";
 import {
   buildSlashCommandRegistry,
@@ -1750,12 +1751,12 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
           >
           {parsedCommandInput.kind === "command" && <div className={commandStyles.context}>
             <AliIcon name="code" size={13} />
-            <span className={commandStyles.description}>{parsedCommandInput.command.source === "builtin" ? getSlashCommandDescription({ name: parsedCommandInput.command.name, source: "builtin", description: buildSlashCommandRegistry([], false).find(item => item.name === parsedCommandInput.command.name)?.description ?? "chatCommands.title" }, t) : parsedCommandInput.command.description}</span>
+            <span className={commandStyles.description}>{parsedCommandInput.command.source === "builtin" ? getSlashCommandDescription({ name: parsedCommandInput.command.name, source: "builtin", description: buildSlashCommandRegistry([], false).find(item => item.name === parsedCommandInput.command.name)?.description ?? "chatCommands.title" }, t) : isThemeCommand(parsedCommandInput.command) ? t("themeMaker.description") : parsedCommandInput.command.description}</span>
             <details className={commandStyles.options}>
               <summary>{t("chatCommands.options")}<AliIcon name="arrowdown" size={10} /></summary>
               <div className={commandStyles.optionsPanel}>
-                <p className={commandStyles.hint}>{t(parsedCommandInput.command.source === "extension" && isStreaming ? "chatCommands.extensionHint" : parsedCommandInput.command.argumentMode === "none" ? "chatCommands.noArguments" : "chatCommands.arguments")}{parsedCommandInput.command.argumentHint ? ` · ${parsedCommandInput.command.argumentHint}` : ""}</p>
-            {isStreaming && parsedCommandInput.command.source !== "builtin" && <label className={commandStyles.delivery}>
+                <p className={commandStyles.hint}>{t(isStreaming && isThemeCommand(parsedCommandInput.command) ? "themeMaker.after" : parsedCommandInput.command.source === "extension" && isStreaming ? "chatCommands.extensionHint" : parsedCommandInput.command.argumentMode === "none" ? "chatCommands.noArguments" : "chatCommands.arguments")}{parsedCommandInput.command.argumentHint ? ` · ${parsedCommandInput.command.argumentHint}` : ""}</p>
+            {isStreaming && !isThemeCommand(parsedCommandInput.command) && parsedCommandInput.command.source !== "builtin" && <label className={commandStyles.delivery}>
               {t("chatCommands.delivery")}
               <select aria-label={t("chatCommands.delivery")} value={commandInputOptions.delivery ?? (parsedCommandInput.command.source === "extension" ? "immediate" : "next_turn")} onChange={event => setCommandInputOptions(current => ({ ...current, delivery: event.target.value === "immediate" ? undefined : event.target.value as ChatInputOptions["delivery"] }))}>
                 {parsedCommandInput.command.source === "extension" ? <option value="immediate">{t("chatCommands.executeNow")}</option> : <><option value="steer">{t("chat.steer")}</option><option value="followUp">{t("chat.followUp")}</option></>}
@@ -2015,7 +2016,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
                   transition: "background 120ms ease, color 120ms ease, transform 120ms ease",
                 }}
               >
-                {isCommandInput && <span>{t(parsedCommandInput.kind === "command" && parsedCommandInput.afterPrompt ? "chatCommands.executeAndAsk" : parsedCommandInput.kind === "command" && parsedCommandInput.command.source === "extension" && isStreaming && commandInputOptions.delivery !== "next_turn" ? "chatCommands.executeNow" : "chatCommands.execute")}</span>}
+                {isCommandInput && <span>{t(parsedCommandInput.kind === "command" && parsedCommandInput.afterPrompt ? "chatCommands.executeAndAsk" : parsedCommandInput.kind === "command" && parsedCommandInput.command.busyBehavior === "immediate" && isStreaming && commandInputOptions.delivery !== "next_turn" ? "chatCommands.executeNow" : "chatCommands.execute")}</span>}
                 <AliIcon name="send" size={16} />
               </button>
             )}

@@ -6,6 +6,8 @@ import { persistLazySessionManager } from "./session-persistence";
 import type { SessionCommandRecord } from "./session-message-types";
 import type { ChatCommandCatalog, ChatCommandPhase, ChatCommandResult } from "./chat-command-types";
 import { readWorkflowSnapshot, WorkflowError } from "./workflow-runtime";
+import { getFirstPartyExtensionByPath } from "./first-party-extensions";
+import { isGeneratedTheme, isThemeCommand, type GeneratedTheme } from "./three-wallpaper/generated/contract";
 
 export interface ChatCommandExecutionContext {
   session?: AgentSessionWrapper;
@@ -34,7 +36,35 @@ export async function executeChatCommandOperation(record: SessionCommandRecord, 
       (event.notifyType === "warning" ? warnings : details).push(event.message);
     });
     try {
-      await session.executeChatCommand(record.commandId, `/${descriptor.name}${operation.arguments ? ` ${operation.arguments}` : ""}`, context.phase, { uiLocale: record.uiLocale });
+      const fromTheme = isThemeCommand(descriptor);
+      if (fromTheme) {
+        // A queued command may outlive an extension reload. Do not let the SDK
+        // turn a now-missing /Theme into an ordinary prompt with chat history.
+        const live = session.inner.extensionRunner.getRegisteredCommands().find(item => item.invocationName === descriptor.name);
+        if (getFirstPartyExtensionByPath(descriptor.sourceInfo!.path)?.id !== "piora:theme"
+          || !live?.sourceInfo?.path || live.sourceInfo.source !== "piora"
+          || getFirstPartyExtensionByPath(live.sourceInfo.path)?.id !== "piora:theme") {
+          throw new Error(record.uiLocale === "en"
+            ? "Piora Theme is unavailable. Enable the extension and try again."
+            : "Piora Theme 扩展不可用，请启用后重试。");
+        }
+      }
+      let theme: GeneratedTheme | undefined;
+      const receiveTheme = (value: GeneratedTheme) => {
+        context.assertActive();
+        if (theme || !isGeneratedTheme(value)) throw new Error("Invalid theme result");
+        theme = value;
+      };
+      await session.executeChatCommand(record.commandId, `/${descriptor.name}${operation.arguments ? ` ${operation.arguments}` : ""}`, context.phase, {
+        uiLocale: record.uiLocale, ...(fromTheme ? { receiveTheme } : {}),
+      });
+      if (fromTheme) {
+        if (!theme) throw new Error(record.uiLocale === "en" ? "No theme returned. Retry the command." : "未收到主题，请重新生成。");
+        // A new chat may contain only this command. The SDK otherwise waits
+        // for its first assistant message before creating a session file.
+        persistLazySessionManager(session.inner.sessionManager);
+        return { title: "chatCommands.themeReady", theme };
+      }
       return { title: "chatCommands.extensionCompleted", ...(details.length ? { details } : {}), ...(warnings.length ? { warnings } : {}) };
     } finally { unsubscribe(); }
   }

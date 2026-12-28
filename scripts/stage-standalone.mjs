@@ -75,6 +75,7 @@ const assets = [
     ["Piora collaboration-room extension", "extensions/piora-room.ts"],
     ["Piora identity and delegation extension", "extensions/piora-subagent.ts"],
     ["Piora side-chat extension", "extensions/piora-side-chat.ts"],
+    ["Piora theme extension", "extensions/piora-theme.ts"],
     ["Piora meme extension", "extensions/piora-meme.ts"],
     // First-party extensions execute from source at runtime and resolve their
     // relative imports through this tree. Stage the complete Piora library so

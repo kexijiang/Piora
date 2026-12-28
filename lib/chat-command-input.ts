@@ -1,4 +1,5 @@
 import type { ChatCommandCatalog, ChatCommandDescriptor, ChatCommandOperation, ChatInputOptions, ParsedChatInput } from "./chat-command-types";
+import { isThemeCommand } from "./three-wallpaper/generated/contract.ts";
 
 const BUILTINS: Array<[string, ChatCommandDescriptor["argumentMode"], ChatCommandDescriptor["busyBehavior"]]> = [
   ["reload", "none", "wait"],
@@ -29,11 +30,13 @@ export function createChatCommandCatalog(commands: Array<{ name: string; descrip
       diagnostics.push(`/${command.name}: ${command.source} is shadowed by ${resolved.get(command.name)!.source}`);
       continue;
     }
+    const theme = isThemeCommand(command);
     resolved.set(command.name, {
       ...command,
       key: `${command.source}:${command.sourceInfo?.path ?? "runtime"}:${command.name}`,
-      argumentMode: command.source === "extension" ? "opaque" : "optional",
-      busyBehavior: command.source === "extension" ? "immediate" : "wait",
+      argumentMode: theme ? "required" : command.source === "extension" ? "opaque" : "optional",
+      ...(theme ? { argumentHint: "<prompt>" } : {}),
+      busyBehavior: !theme && command.source === "extension" ? "immediate" : "wait",
       supported: true,
     });
   }
@@ -66,7 +69,9 @@ export function parseChatInput(text: string, catalog: ChatCommandCatalog, option
   if (options.inputMode === "text" || !text.trimStart().startsWith("/")) return { kind: "message", text };
   const match = text.trimStart().match(/^\/([^\s]+)(?:\s([\s\S]*))?$/);
   const name = match?.[1] ?? "";
-  const command = catalog.commands.find(item => item.name === name && (!options.commandKey || item.key === options.commandKey));
+  const exact = catalog.commands.find(item => item.name === name);
+  const candidate = exact ?? (name.toLowerCase() === "theme" ? catalog.commands.find(isThemeCommand) : undefined);
+  const command = candidate && (!options.commandKey || candidate.key === options.commandKey) ? candidate : undefined;
   // Exact registered names (including skill namespaces and extension names)
   // take precedence. Paths, regexes and prose are ordinary user content;
   // retain typo feedback for unknown single-word commands.
@@ -80,7 +85,7 @@ export function parseChatInput(text: string, catalog: ChatCommandCatalog, option
   const afterPrompt = command.argumentMode === "none" && argumentsText.trim() ? argumentsText : options.afterPrompt;
   if (options.hasAttachments && (command.source === "extension" || command.source === "builtin") && !afterPrompt?.trim()) return { kind: "invalid", code: "COMMAND_ATTACHMENTS_UNSUPPORTED", name };
   const args = command.argumentMode === "none" ? "" : argumentsText;
-  return { kind: "command", command, arguments: args, invocation: `/${name}${args ? ` ${args}` : ""}`, ...(afterPrompt?.trim() ? { afterPrompt } : {}) };
+  return { kind: "command", command, arguments: args, invocation: `/${command.name}${args ? ` ${args}` : ""}`, ...(afterPrompt?.trim() ? { afterPrompt } : {}) };
 }
 
 export function createChatCommandOperation(text: string, catalog: ChatCommandCatalog, parsed: Extract<ParsedChatInput, { kind: "command" }>, inputOptions?: ChatInputOptions): ChatCommandOperation {
