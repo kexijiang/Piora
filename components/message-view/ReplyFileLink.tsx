@@ -75,7 +75,7 @@ export function MarkdownReplyFile({ reference, mention, image, cwd, sessionId, o
     )}
     <ReplyFileLink {...props} path={path} hasLocation={!!reference.line} title={withLocation(path)}
       cwd={cwd} paths={paths} bare={bare} sessionId={sessionId} onOpen={target => onOpen(withLocation(target))}
-      recoverMissing={!paths && !!resolved && !/^(?:[a-z]:|[\\/]|file:)/i.test(reference.path)}>
+      recoverMissing={!paths && !!resolved && getFileViewerKind(path) !== "unsupported" && !/^(?:[a-z]:|[\\/]|file:)/i.test(reference.path)}>
       {children || getFileName(path)}
     </ReplyFileLink>
   </>;
@@ -115,8 +115,7 @@ export function ReplyFileLink({ path, hasLocation, sessionId, recoverMissing, cw
     pending.current = null;
     // Only project-relative references may need FileViewer's filename search.
     // It preserves line/column and asks the user to choose ambiguous matches.
-    const viewerCanRecover = !lookup && !selected && recoverMissing && getFileViewerKind(path) !== "unsupported"
-      && target.error === "fileReference.missing";
+    const viewerCanRecover = !lookup && !selected && recoverMissing && target.error === "fileReference.missing";
     if (target.choices || (target.error && !viewerCanRecover)) {
       setFailure({ ...target, path });
       return;
