@@ -106,6 +106,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       status: changes.status,
       partial: changes.partial,
       uncheckedCount: changes.uncheckedCount,
+      uncheckedPaths: changes.uncheckedPaths?.map(({ path, reason }) => ({ path, reason })),
       files: changes.files.map(({ path: filePath, kind, additions, deletions, patchRevision, unavailableReason, diffOnDemand }) => ({
         path: filePath,
         kind,

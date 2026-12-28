@@ -9,17 +9,19 @@ import { parseGitPorcelainV1 } from "./git-status";
 import type { PromptRunIdentity } from "./prompt-run-registry";
 import {
   buildRunFilePatchAsync,
-  computeRunFileFingerprint,
   decodeRunTextDetailed,
   MAX_RUN_PATCH_BYTES,
   MAX_RUN_PATCH_FILES,
   MAX_RUN_TEXT_FILE_BYTES,
-  MAX_RUN_TEXT_SNAPSHOT_BYTES,
   readRunTextDetailed,
   readVerifiedWorkspaceFile,
   type DecodedRunText,
   type RunPatchUnavailableReason,
 } from "./file-changes/run-patch";
+import {
+  createFingerprintBudget, fingerprint, markUnchecked,
+  type FingerprintBudget, type UncheckedPath,
+} from "./file-changes/fingerprint";
 import { RunPatchCache } from "./file-changes/run-patch-cache";
 import { selectSnapshotPaths } from "./file-changes/snapshot-paths";
 import { captureGitArgs, findGitCaptureRoot } from "./file-changes/git-workspace";
@@ -34,8 +36,6 @@ const execFileAsync = promisify(execFile);
 const MAX_FILES = 5000;
 const MAX_GIT_TRACKED_FILES = 100_000;
 const MAX_DEPTH = 8;
-const MAX_HASH_BYTES = 128 * 1024 * 1024;
-const MAX_SINGLE_FILE_BYTES = 20 * 1024 * 1024;
 const MAX_RUN_DIFF_TOTAL_MS = 2_500;
 const LIVE_CACHE_TTL_MS = 1_500;
 const SKIP = new Set(["node_modules", ".git", ".next", "dist", "build", "coverage", ".cache", ".turbo", "vendor", "target", "__pycache__"]);
@@ -60,6 +60,7 @@ export interface PromptFileChanges {
   status: "running" | "complete" | "aborted" | "error" | "unavailable";
   partial: boolean;
   uncheckedCount?: number;
+  uncheckedPaths?: UncheckedPath[];
   files: PromptFileChange[];
 }
 
@@ -87,7 +88,8 @@ interface Snapshot {
   texts: Map<string, DecodedRunText>;
   dirtyPaths?: Set<string>;
   dirtyKeys?: ReadonlySet<string>;
-  nonTextReasons: ReadonlyMap<string, NonTextReason>;
+  nonTextReasons: FingerprintBudget["nonTextReasons"];
+  uncheckedReasons: FingerprintBudget["uncheckedReasons"];
   partial: boolean;
 }
 
@@ -196,7 +198,7 @@ function deferOrMarkBudgetExceeded(
 
 async function diffSnapshots(before: Snapshot, after: Snapshot, capture: PromptFileCapture) {
   const pending: PendingDiffEntry[] = [];
-  let uncheckedCount = 0;
+  const uncheckedPaths: UncheckedPath[] = [];
   const allKeys = new Set([...before.versions.keys(), ...after.versions.keys(), ...capture.touchedPaths]);
   for (const key of allKeys) {
     const oldVersion = before.versions.get(key) ?? capture.touchedBaselines.get(key);
@@ -206,7 +208,10 @@ async function diffSnapshots(before: Snapshot, after: Snapshot, capture: PromptF
     if (oldVersion === "unchecked" || newVersion === "unchecked"
       || (before.pathsTruncated && oldVersion === undefined)
       || (after.pathsTruncated && newVersion === undefined)) {
-      uncheckedCount++;
+      const reason = after.uncheckedReasons.get(key) ?? before.uncheckedReasons.get(key)
+        ?? capture.touchedBudget.uncheckedReasons.get(key) ?? "scan_limit";
+      const displayPath = after.paths.get(key) ?? before.paths.get(key) ?? capture.touchedDisplayPaths.get(key) ?? key;
+      uncheckedPaths.push({ path: displayPath, reason });
       continue;
     }
     const beforePath = before.paths.get(key);
@@ -330,7 +335,7 @@ async function diffSnapshots(before: Snapshot, after: Snapshot, capture: PromptF
   const files = pending
     .map((item) => item.change)
     .sort((a, b) => a.path.localeCompare(b.path));
-  return { files, ...(uncheckedCount ? { uncheckedCount } : {}) };
+  return { files, ...(uncheckedPaths.length ? { uncheckedCount: uncheckedPaths.length, uncheckedPaths } : {}) };
 }
 
 function runScope(record: RecordedPromptFileChanges): PromptFileChangesScope {
@@ -462,60 +467,6 @@ function safeAbsolute(root: string, relative: string): string | null {
   return absolute;
 }
 
-type NonTextReason = "binary" | "too_large";
-
-interface FingerprintBudget {
-  remaining: number;
-  textRemaining: number;
-  nonTextReasons: Map<string, NonTextReason>;
-  partial: boolean;
-}
-
-function createFingerprintBudget(partial = false): FingerprintBudget {
-  return { remaining: MAX_HASH_BYTES, textRemaining: MAX_RUN_TEXT_SNAPSHOT_BYTES, nonTextReasons: new Map(), partial };
-}
-
-async function fingerprint(
-  root: CapturedWorkspaceRoot,
-  file: string,
-  key: string,
-  budget: FingerprintBudget,
-  texts: Map<string, DecodedRunText>,
-  gitHash?: "sha1" | "sha256",
-  skipTextIfVersionEquals?: string,
-): Promise<string> {
-  try {
-    const stat = await fs.lstat(file);
-    if (!stat.isFile()) { budget.partial = true; return "unchecked"; }
-    const maxBytes = Math.min(MAX_SINGLE_FILE_BYTES, budget.remaining);
-    const verified = await readVerifiedWorkspaceFile(root, file, { maxBytes });
-    if (!verified.ok) {
-      budget.partial = true;
-      if (verified.reason === "too_large" && verified.size > MAX_RUN_TEXT_FILE_BYTES) budget.nonTextReasons.set(key, "too_large");
-      return "unchecked";
-    }
-    const { data } = verified;
-    budget.remaining -= data.length;
-    const version = computeRunFileFingerprint(data, gitHash);
-    if (data.length > MAX_RUN_TEXT_FILE_BYTES) {
-      budget.nonTextReasons.set(key, "too_large");
-    } else if (version !== skipTextIfVersionEquals && data.length <= budget.textRemaining) {
-      const decoded = decodeRunTextDetailed(data);
-      if (decoded.ok) {
-        budget.textRemaining -= data.length;
-        texts.set(key, { text: decoded.text, encoding: decoded.encoding, lineEnding: decoded.lineEnding });
-      } else if (decoded.reason === "binary") {
-        budget.nonTextReasons.set(key, decoded.reason);
-      }
-    }
-    return version;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return "missing";
-    budget.partial = true;
-    return "unchecked";
-  }
-}
-
 async function gitPaths(root: string): Promise<{ paths: string[]; partial: boolean }> {
   const { stdout } = await execFileAsync("git", [...captureGitArgs(root), "-c", "status.relativePaths=false", "status", "--porcelain=v1", "-z", "--untracked-files=all"], { timeout: 15000, maxBuffer: 32 * 1024 * 1024, encoding: "utf8", windowsHide: true });
   return selectSnapshotPaths(parseGitPorcelainV1(stdout), MAX_FILES, SKIP);
@@ -589,8 +540,7 @@ async function gitSnapshot(
     // checkouts. Explicitly touched ignored files are still fingerprinted.
     if (versions.has(key) && !dirtyPaths.has(key)) continue;
     if (hashed >= MAX_FILES) {
-      budget.partial = true;
-      versions.set(key, "unchecked");
+      versions.set(key, markUnchecked(budget, key, "scan_limit"));
       continue;
     }
     hashed += 1;
@@ -605,7 +555,7 @@ async function gitSnapshot(
   }
   return { root, git: true, gitHash, gitStatusComplete: !listing.partial, versions, paths, texts, dirtyPaths: dirtyDisplayPaths,
     pathsTruncated: listing.partial || tracked.partial,
-    dirtyKeys: dirtyPaths, nonTextReasons: budget.nonTextReasons, partial: budget.partial };
+    dirtyKeys: dirtyPaths, nonTextReasons: budget.nonTextReasons, uncheckedReasons: budget.uncheckedReasons, partial: budget.partial };
 }
 
 async function plainSnapshot(
@@ -656,7 +606,7 @@ async function plainSnapshot(
       );
     }
   }
-  return { root, git: false, versions, paths, texts, nonTextReasons: budget.nonTextReasons,
+  return { root, git: false, versions, paths, texts, nonTextReasons: budget.nonTextReasons, uncheckedReasons: budget.uncheckedReasons,
     pathsTruncated: versions.size >= MAX_FILES, partial: budget.partial };
 }
 

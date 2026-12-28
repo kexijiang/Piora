@@ -201,11 +201,12 @@ test("run file changes settle after Stop, keep their scope distinct from Git, an
     const summary = page.locator("[data-run-changes-summary]");
     const summaryButton = summary.getByRole("button", { name: /^本轮已更改 2 个文件/ });
     const detail = page.getByRole("region", { name: "本轮文件差异" });
-    assert.equal(await summaryButton.getAttribute("aria-label"), "本轮已更改 2 个文件 · 24 个未检查");
+    assert.equal(await summaryButton.getAttribute("aria-label"), "本轮已更改 2 个文件 · 无法确认 24 个路径是否有改动");
     assert.match(await summaryButton.getAttribute("title"), /\+2.*−2/);
-    assert.equal(await summaryButton.innerText(), "本轮结果 · 24 个未检查");
+    assert.equal(await summaryButton.innerText(), "本轮已更改 2 个文件 · +2 −2");
     assert.equal(await summaryButton.evaluate(button => getComputedStyle(button).borderTopWidth), "0px");
     assert.equal(await summaryButton.getAttribute("aria-expanded"), "true");
+    if (capture) await summary.screenshot({ path: path.join(capture, "878-summary.png"), animations: "disabled" });
     await detail.getByText("new line", { exact: true }).waitFor();
     const lineNumbers = await detail.locator("[data-diff-line]").evaluateAll(lines => lines.map(line =>
       [...line.querySelectorAll('[class*="lineNumber"]')]
@@ -329,7 +330,8 @@ test("run file changes settle after Stop, keep their scope distinct from Git, an
     snapshot = { ...identity, runId: "run-english", startedAt: 4, status: "complete", files: [changedFile, deletedFile] };
     await page.reload();
     await page.getByRole("tab", { name: "This run 2" }).waitFor();
-    assert.equal(await summary.count(), 0, "a complete run stays in the file panel without a composer notice");
+    assert.equal(await summary.getByRole("button", { name: "Changed 2 files this run", exact: true }).innerText(),
+      "Changed 2 files this run · +2 −2", "confirmed changes are visible without hovering even when every path was checked");
     const englishGitTrigger = page.getByRole("button", { name: "Git tools", exact: true });
     assert.equal(await englishGitTrigger.getAttribute("title"), "Workspace Git changes (shared across all chats in this directory)");
     await englishGitTrigger.click();
@@ -338,16 +340,25 @@ test("run file changes settle after Stop, keep their scope distinct from Git, an
     await englishGitPopover.getByRole("button", { name: /^Workspace changes/ }).click();
     await review.getByText("3 workspace changes", { exact: true }).waitFor();
 
-    snapshot = { ...identity, runId: "run-unchecked", startedAt: 5, status: "complete", partial: true, uncheckedCount: 2, files: [] };
+    snapshot = { ...identity, runId: "run-unchecked", startedAt: 5, status: "complete", partial: true, uncheckedCount: 2,
+      uncheckedPaths: [{ path: "C:/fixture/builds/large.bin", reason: "too_large" }, { path: "C:/fixture/reports", reason: "not_a_file" }], files: [] };
     await page.reload();
-    const unchecked = summary.getByRole("button", { name: /2 unchecked/ });
+    const unchecked = summary.getByRole("button", { name: "Could not verify changes for 2 paths" });
     await unchecked.waitFor();
     assert.doesNotMatch(await unchecked.innerText(), /Changed/);
+    const notice = page.locator("#file-panel details").filter({ hasText: "Could not verify changes for 2 paths" });
+    await notice.locator("summary").click();
+    await notice.getByText("builds/large.bin", { exact: true }).waitFor();
+    assert.match(await notice.locator("li").first().innerText(), /per-file size limit/);
+    assert.match(await notice.locator("li").last().innerText(), /reports[\s\S]*non-regular file/);
+    assert.equal(await notice.getByRole("button").count(), 0, "an unverified path never becomes a diff action");
+    if (capture) await notice.screenshot({ path: path.join(capture, "878-paths.png"), animations: "disabled" });
     await page.getByText("No file changes could be confirmed.", { exact: true }).waitFor();
     snapshot = { ...identity, runId: "run-mixed", startedAt: 6, status: "complete", partial: true, uncheckedCount: 2, files: [changedFile, pendingFile, binaryFile] };
     await page.reload();
-    const mixedSummary = summary.getByRole("button", { name: /Changed 3 files this run · 1 viewable · 1 on demand · 1 unavailable · 2 unchecked/ });
+    const mixedSummary = summary.getByRole("button", { name: /Changed 3 files this run · 1 viewable · 1 on demand · 1 unavailable · Could not verify changes for 2 paths/ });
     await mixedSummary.waitFor();
+    assert.equal(await mixedSummary.innerText(), "Changed 3 files this run · +2 −1");
     const filePanel = page.locator("#file-panel");
     const pending = filePanel.getByRole("button", { name: /later\.txt.*On demand/ });
     const binary = filePanel.getByRole("button", { name: /image\.bin.*Unavailable/ });

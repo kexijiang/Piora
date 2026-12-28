@@ -24,7 +24,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.wrapper:not(:first-child) .prefix { display: none; }
+.stats { font-variant-numeric: tabular-nums; }
 .summary:hover, .dismiss:hover, .summary[aria-expanded="true"] { color: var(--text); }
 .summary:hover { text-decoration: underline; }
 .dismiss {

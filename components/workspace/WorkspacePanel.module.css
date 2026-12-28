@@ -78,6 +78,11 @@
 .runSummary button { padding: 3px 5px; border: 0; background: transparent; color: var(--accent); cursor: pointer; font: inherit; white-space: nowrap; }
 .runNotice,.runEmpty { padding: 10px; color: var(--text-muted); font-size: var(--text-xs); line-height: 1.5; }
 .runNotice { background: var(--bg-hover); }
+.runNotice summary { cursor: pointer; }
+.runNotice ul { list-style: none; margin: 0; padding: 0; }
+.runNotice li { display: grid; gap: 2px; margin-top: 8px; overflow-wrap: anywhere; user-select: text; }
+.runNotice li > :first-child { color: var(--text); }
+.runNotice button { margin-top: 8px; color: var(--accent); cursor: pointer; }
 .runFile { display: flex; align-items: center; gap: 6px; width: calc(100% - 10px); margin: 2px 5px; padding: 7px 6px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text); cursor: pointer; font: inherit; text-align: left; }
 .runFile:hover,.runFile:focus-visible { background: var(--bg-hover); }
 .runFile[aria-current="true"] { background: var(--bg-selected); }
