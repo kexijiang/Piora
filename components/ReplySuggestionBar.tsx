@@ -6,13 +6,13 @@ import { chooseReply, replySpanKey, type ReplyDraft, type ReplySpan } from "@/li
 import { REPLY_MAX_OPTIONS, type ReplyGroup, type ReplyOption, type ReplyResult } from "@/lib/reply-suggestions";
 import styles from "./ReplySuggestionBar.module.css";
 
-interface Props { sourceKey: string; result?: ReplyResult; error?: string; loading?: boolean; retry?: () => void; draft: ReplyDraft; onChange: (draft: ReplyDraft, caret?: number) => void; preview?: boolean }
+interface Props { sourceKey: string; result?: ReplyResult; error?: string; loading?: boolean; retried?: boolean; retry?: () => void; draft: ReplyDraft; onChange: (draft: ReplyDraft, caret?: number) => void; preview?: boolean }
 export function replyErrorKey(error: string) { return `reply.error.${["model_unavailable", "invalid_settings", "timeout", "invalid_output", "network_error", "busy", "stale_source"].includes(error) ? error : "provider_error"}`; }
 export function ReplySuggestionBar(props: Props) {
   // Remount presentation state for every source/config while keeping the parent-owned draft intact.
   return <ReplyChoices key={props.sourceKey} {...props} />;
 }
-function ReplyChoices({ sourceKey, result, error, loading, retry, preview, draft, onChange }: Props) {
+function ReplyChoices({ sourceKey, result, error, loading, retried, retry, preview, draft, onChange }: Props) {
   const { t } = useI18n();
   const [conflict, setConflict] = useState<{ span: ReplySpan; group: ReplyGroup; option: ReplyOption } | null>(null);
   const pointer = useRef(false);
@@ -64,12 +64,13 @@ function ReplyChoices({ sourceKey, result, error, loading, retry, preview, draft
     if (next.conflict) { setConflict({ span: next.conflict, group, option }); return; }
     setConflict(null); onChange(next.draft, mouse ? next.caret : undefined);
   };
-  // Extraction runs without a placeholder; failures still offer a retry.
-  if (error) return preview ? null : <div className={styles.extractionStatus} role="status">
-    <span>{t(replyErrorKey(error))}</span>
+  if (loading) return preview ? null : <div className={styles.extractionStatus} role="status" aria-busy="true">
+    {t(retried ? "reply.retrying" : "reply.extracting")}
+  </div>;
+  if (error || (retried && result?.groups.length === 0)) return preview ? null : <div className={styles.extractionStatus} role="status">
+    <span>{t(error ? replyErrorKey(error) : "reply.empty")}</span>
     {retry && <button type="button" className={styles.action} onClick={retry}>{t("reply.retry")}</button>}
   </div>;
-  if (loading) return null;
   if (!result?.groups.length) return null;
   const choices = result.groups.flatMap((group) => group.options.map((option) => ({ group, option })));
   const renderChoice = ({ group, option }: typeof choices[number], index: number) => {

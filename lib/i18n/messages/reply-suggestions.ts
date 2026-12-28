@@ -1,4 +1,5 @@
 export const replySuggestionsZh: Record<string, string> = {
+  "reply.extracting": "正在提取快捷回复…", "reply.retrying": "正在重新提取快捷回复…",
   "reply.savedDetail": "快捷回复设置已保存，将用于后续提取。",
   "reply.error.stale_source": "会话尚未就绪或内容已变化，可稍后重试提取。",
   "reply.title": "快捷回复", "reply.description": "默认用会话模型从助手的回答中提取可选回复。这会额外调用模型。",
@@ -15,6 +16,7 @@ export const replySuggestionsZh: Record<string, string> = {
   "reply.error.model_unavailable": "提取模型不可用，请重新选择或登录提供商。", "reply.error.invalid_settings": "提取设置不完整，请选择模型并保存提示词。", "reply.error.timeout": "提取模型在 60 秒内未返回结果。可重试，或在快捷回复设置中选择响应更快的模型。", "reply.error.invalid_output": "无法读取模型返回的选项格式。", "reply.error.provider_error": "提取模型请求失败，请检查提供商连接。", "reply.error.network_error": "网络请求失败，请稍后重试。", "reply.error.busy": "提取请求较多，请稍后重试。",
 };
 export const replySuggestionsEn: Record<string, string> = {
+  "reply.extracting": "Finding quick replies…", "reply.retrying": "Retrying quick replies…",
   "reply.savedDetail": "Quick reply settings saved. They will be used for subsequent extractions.",
   "reply.error.stale_source": "The conversation is not ready or its content changed. Try extracting again shortly.",
   "reply.title": "Quick replies", "reply.description": "Suggests replies from the assistant’s answer using the conversation model by default. This adds a model request.",
