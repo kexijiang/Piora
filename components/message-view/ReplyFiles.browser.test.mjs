@@ -94,7 +94,7 @@ root.render(<I18nProvider>
         }
         if (url.pathname.endsWith("sunset.svg")) await sunsetMetadata.promise;
         const missing = /\/(lost\.pdf|summary\.xlsx|partial\.pdf|moved\.svg|preview\.png)$/.test(url.pathname) && !url.pathname.includes("/exports/");
-        const status = missing || url.pathname.endsWith("package.json.bak") ? 404 : /blocked\.(pdf|png|ts)$/.test(url.pathname) ? 403 : 200;
+        const status = missing || url.pathname.endsWith("package.json.bak") || url.pathname.endsWith("absent.zip") ? 404 : /blocked\.(pdf|png|ts)$/.test(url.pathname) ? 403 : 200;
         const size = url.pathname.endsWith("large.jpg") ? 10 * 1024 * 1024 + 1 : 2048;
         return route.fulfill({ status, json: { size } });
       }
@@ -334,6 +334,26 @@ root.render(<I18nProvider>
     await opened("C:/My Project/result.md");
     assert.equal(searches.length, beforeTools);
     const beforeMissing = await page.evaluate(() => window.opened.length);
+    await show(["打包成 `<target>_ut.zip`、`{name}.zip` 或 `*.zip`，查看 `calib_coverage/index.html`。"]);
+    assert.equal(await cards.count(), 1);
+    await page.getByRole("link", { name: "calib_coverage/index.html" }).waitFor();
+    assert.equal(await page.getByRole("link", { name: /\.zip/ }).count(), 0);
+    if (process.env.PIORA_ISSUE_SCREENSHOTS) await page.locator(".markdown-assistant-message").first().screenshot({ path: path.join(process.env.PIORA_ISSUE_SCREENSHOTS, "883-template.png") });
+    await show(["[压缩包](out/absent.zip)"], { intermediate: true });
+    await page.getByRole("link", { name: "压缩包" }).click();
+    await page.locator(".reply-file-chip[data-error='fileReference.missing'] [role=status]").waitFor();
+    assert.equal(await page.evaluate(() => window.opened.length), beforeMissing, "missing archives cannot reach the native opener");
+    await show(["[模板压缩包](out/%3Ctarget%3E_ut.zip) 和 ![模板图片](out/{name}.png)，[网页](https://example.org/a?q=demo.zip)"]);
+    await page.getByText(/模板压缩包.*模板图片/).first().waitFor();
+    assert.equal(await page.getByRole("link", { name: "模板压缩包" }).count(), 0);
+    assert.equal(await page.getByRole("img", { name: "模板图片" }).count(), 0);
+    assert.equal(await page.getByRole("link", { name: "网页" }).getAttribute("href"), "https://example.org/a?q=demo.zip");
+    await show(["[压缩包](out/absent.zip)"]);
+    await cards.getByText("引用的文件在此路径下不存在。").waitFor();
+    await page.getByRole("link", { name: "压缩包" }).click();
+    await page.waitForFunction(() => document.activeElement?.classList.contains("replyCard"));
+    assert.equal(await page.evaluate(() => window.opened.length), beforeMissing);
+    assert.equal(searches.length, beforeTools, "missing archives cannot be replaced by a namesake");
     await show(["建议改名为 `D:\\package.json.bak`"]);
     await page.getByRole("link", { name: "D:\\package.json.bak", exact: true }).click();
     await page.locator(".reply-file-chip[data-error='fileReference.missing'] [role=status]").waitFor();

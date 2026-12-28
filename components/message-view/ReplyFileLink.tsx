@@ -8,7 +8,7 @@ import { createLocalFileLinkClickHandler } from "@/lib/file-link-click";
 import { getFileApiUrl, getFileName } from "@/lib/file-paths";
 import { matchTurnFiles } from "@/lib/file-preview/turn-files";
 import { fileReferenceKey, resolveLocalFileHref } from "@/lib/file-links";
-import { canOpenWithSystemDefaultApp, getFileViewerKind } from "@/lib/file-types";
+import { getFileViewerKind } from "@/lib/file-types";
 import { formatFileReference, isDeliverableFilePath, type FileReference } from "@/lib/file-references";
 import { AliIcon } from "../AliIcon";
 import { getFileIcon } from "../FileIcons";
@@ -75,7 +75,7 @@ export function MarkdownReplyFile({ reference, mention, image, cwd, sessionId, o
     )}
     <ReplyFileLink {...props} path={path} hasLocation={!!reference.line} title={withLocation(path)}
       cwd={cwd} paths={paths} bare={bare} sessionId={sessionId} onOpen={target => onOpen(withLocation(target))}
-      recoverMissing={!paths && !!resolved && !/^(?:[a-z]:|[\\/]|file:)/i.test(reference.path)}>
+      recoverMissing={!paths && !!resolved && getFileViewerKind(path) !== "unsupported" && !/^(?:[a-z]:|[\\/]|file:)/i.test(reference.path)}>
       {children || getFileName(path)}
     </ReplyFileLink>
   </>;
@@ -103,10 +103,9 @@ export function ReplyFileLink({ path, hasLocation, sessionId, recoverMissing, cw
   useEffect(() => () => pending.current?.abort(), [path, sessionId]);
   const open = async (selected?: string) => {
     if (card) return card.openFile(replyCardKey(path, paths));
-    // Leave unresolved paths to the workspace guard and external files to
-    // openLinkedFile's systemOpen metadata check and recovery notice.
+    // Even an unsupported file must exist before handing it to a native opener.
     const lookup = bare && Boolean(paths || entryId) && !selected;
-    if (!absolute || (!lookup && !selected && getFileViewerKind(path) === "unsupported" && canOpenWithSystemDefaultApp(path))) return onOpen(path);
+    if (!absolute) return onOpen(path);
     pending.current?.abort();
     const controller = new AbortController();
     pending.current = controller;

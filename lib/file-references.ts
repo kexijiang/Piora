@@ -6,8 +6,19 @@ export type OpenFileReference = (filePath: string, options?: { sourceSessionId?:
 export const FILE_REFERENCE_HREF = "#piora-file=";
 export const FILE_REFERENCE_INSTRUCTIONS = "When linking local files in replies, put the full workspace-relative path (or absolute path for files outside the workspace) and optional :line:column in the Markdown link target, and keep the visible link label concise (for example `[name.ts](path/to/name.ts:12)`).";
 
+function isPathTemplate(value: string): boolean {
+  return /[<>{}*?]|%(?:3c|3e|7b|7d|2a|3f)/i.test(value);
+}
+
+function isTemplateDestination(url: string) {
+  if (/^(?:\/\/|\/(?:api|_next)\/|#|\?)/.test(url)) return false;
+  if (/^[a-z][\w+.-]*:/i.test(url) && !/^(?:file:\/\/|[a-z]:[\\/])/i.test(url)) return false;
+  return isPathTemplate(url) && /\.[a-z0-9]+(?::\d+)*$/i.test(url);
+}
+
 /** Location suffixes are metadata; a Windows drive colon belongs to the path. */
 export function parseFileReference(value: string): FileReference | null {
+  if (isPathTemplate(value)) return null;
   if (/[\x00-\x1f]/.test(value)) return null;
   let path = value.trim();
   if (!path || /[\x00-\x1f]/.test(path)) return null;
@@ -29,6 +40,7 @@ export function formatFileReference({ path, line, column }: FileReference): stri
 }
 
 export function resolveFileReferenceTarget(value: string, cwd?: string): { filePath: string; line?: number; column?: number } | null {
+  if (isPathTemplate(value)) return null;
   const reference = parseFileReference(value)
     ?? (value.startsWith("//") ? parseFileReference("\\\\" + value.slice(2).replaceAll("/", "\\")) : null)
     ?? { path: value };
@@ -50,17 +62,17 @@ const deliverableExtensions = new Set([
 export function isDeliverableFilePath(filePath: string): boolean {
   const name = filePath.slice(Math.max(filePath.lastIndexOf("/"), filePath.lastIndexOf("\\")) + 1);
   const dot = name.lastIndexOf(".");
-  return dot > 0 && !/[:*?]/.test(name) && deliverableExtensions.has(name.slice(dot + 1).toLowerCase());
+  return dot > 0 && !isPathTemplate(filePath) && !name.includes(":") && deliverableExtensions.has(name.slice(dot + 1).toLowerCase());
 }
 
 const bareSourceFile = /\.(?:[cm]?[jt]sx?|ets|vue|svelte|rs|go|py|java|kt|swift|[ch](?:pp|xx)?|cs|jsonc?|ya?ml|toml|sql|xml|sh|ps1|gradle|proto|properties)$/i;
 export function looksLikeFileReference(value: string): boolean {
   const reference = parseFileReference(value);
-  if (!reference || /^www\./i.test(reference.path) || reference.path.includes("*")) return false;
+  if (!reference || /^www\./i.test(reference.path)) return false;
   return Boolean(reference.line || /[\\/]/.test(reference.path) || bareSourceFile.test(reference.path) || isDeliverableFilePath(reference.path));
 }
 
-type Node = { type: string; value?: string; url?: string; title?: string; lang?: string | null; children?: Node[]; data?: { hProperties: Record<string, string> } };
+type Node = { type: string; value?: string; url?: string; title?: string; alt?: string; lang?: string | null; children?: Node[]; data?: { hProperties: Record<string, string> } };
 // Windows absolute paths can contain spaces. Keep a parenthesized filename
 // suffix such as " (2)" but leave punctuation around a whole reference out.
 // A dot followed by another filename segment is not sentence punctuation.
@@ -77,6 +89,13 @@ export function remarkFileReferences() {
       if (!parent.children || ["link", "linkReference", "image", "definition", "html"].includes(parent.type)) return;
       parent.children = parent.children.flatMap((node): Node[] => {
         const value = node.value ?? "";
+        // A rejected explicit Markdown link must not fall through to generic
+        // local navigation or issue an image request for a placeholder.
+        if (node.url && isTemplateDestination(node.url)) {
+          if (node.type === "definition") return [];
+          if (node.type === "link") return node.children ?? [];
+          if (node.type === "image") return [{ type: "text", value: node.alt || node.url }];
+        }
         if ((node.type === "link" || node.type === "image") && node.url) {
           let target = node.url;
           try {
@@ -100,6 +119,8 @@ export function remarkFileReferences() {
         if (!value.includes(".")) return [node];
         const result: Node[] = []; let at = 0;
         for (const match of value.matchAll(token)) {
+          // Do not link just the suffix following a template placeholder.
+          if (match.index && /[>}]/.test(value[match.index - 1])) continue;
           // A bare .ai name in prose is often a domain. Explicit links and paths are unambiguous.
           if (/^[^\\/]+\.ai$/i.test(match[0])) continue;
           if (!looksLikeFileReference(match[0])) continue;
