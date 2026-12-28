@@ -7,6 +7,7 @@ import type { GitFileDiffResponse, GitStatusResponse } from "@/lib/git-types";
 import { parseUnifiedDiff, type Hunk } from "@/lib/diff-parse";
 import { buildPatchForHunk } from "@/lib/hunk-patch";
 import { isCommitKeyboardShortcut } from "@/lib/review-keyboard";
+import { CommitMessageGenerator } from "./CommitMessageGenerator";
 import { DiffView } from "../DiffView";
 import { AliIcon } from "../AliIcon";
 import { requestConfirmation } from "../ConfirmDialog";
@@ -425,6 +426,7 @@ function ProjectReviewPanel({ cwd, workspace, changeRoot, refreshKey, onRefresh,
   }, [branchState.currentBranch, cwd, items.length, loadStatus, onRefresh, switchingBranch, t]);
 
   const commitControl = <CommitControl
+    repositoryRoot={status.repositoryRoot}
     open={showCommit}
     onOpenChange={setShowCommit}
     branch={branchState.currentBranch ?? status.branch ?? t("review.workingTree")}
@@ -653,6 +655,7 @@ function ReviewTopBar({ status, mode, setMode, busy, onRefresh, branches, curren
 }
 
 function CommitControl({
+  repositoryRoot,
   open,
   onOpenChange,
   branch,
@@ -674,6 +677,7 @@ function CommitControl({
   onPush,
   t,
 }: {
+  repositoryRoot: string | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   branch: string;
@@ -716,6 +720,11 @@ function CommitControl({
         onCommit(false);
       }} placeholder={t("review.commitMessagePlaceholder")} aria-label={t("review.commitMessage")} aria-describedby="review-commit-shortcut" rows={4} />
       <span id="review-commit-shortcut" className={styles.srOnly}>{t("review.commitShortcut")}</span>
+      {repositoryRoot && <CommitMessageGenerator key={branch} cwd={repositoryRoot} stagedCount={stagedCount}
+        busy={busy} draft={commitMessage} onApply={message => {
+          setCommitMessage(message);
+          commitMessageRef.current?.focus({ preventScroll: true });
+        }} />}
       {recentMessages.length ? <select value="" onChange={(event) => setCommitMessage(event.target.value)} aria-label={t("review.recentCommitMessages")}>
         <option value="">{t("review.recentCommitMessages")}</option>
         {recentMessages.map((message) => <option key={message} value={message}>{message.slice(0, 80)}</option>)}

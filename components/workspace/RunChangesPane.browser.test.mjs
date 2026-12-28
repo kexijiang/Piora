@@ -134,8 +134,16 @@ test("run file changes settle after Stop, keep their scope distinct from Git, an
     let snapshot = { ...identity, status: "running", files: [] };
     let pendingLine = "reconstructed line";
     const requestedDiffs = [];
+    const generationRequests = [];
+    const releaseGeneration = Promise.withResolvers();
     await page.route("http://run-changes.test/**", async route => {
       const { pathname, searchParams } = new URL(route.request().url());
+      if (pathname === "/api/git/commit-message") {
+        generationRequests.push(route.request().postDataJSON());
+        if (generationRequests.length === 1) return route.fulfill({ status: 422, json: { code: "model_unavailable" } });
+        if (generationRequests.length === 2) await releaseGeneration.promise;
+        return route.fulfill({ json: { message: "更新变更记录并保留原有内容" } });
+      }
       if (pathname === "/api/agent/fixture/changes") {
         if (searchParams.has("path")) {
           const file = searchParams.get("path");
@@ -162,7 +170,7 @@ test("run file changes settle after Stop, keep their scope distinct from Git, an
       } });
       if (searchParams.get("cwd") === child) {
         if (pathname === "/api/git/status") return route.fulfill({ json: {
-          ...gitStatus, repositoryRoot: child, branch: "nested", files: [{ ...gitStatus.files[0], filePath: child + "/inner.txt" }],
+          ...gitStatus, repositoryRoot: child, branch: "nested", files: [{ ...gitStatus.files[0], filePath: child + "/inner.txt", indexStatus: "M", worktreeStatus: " " }],
         } });
         if (pathname === "/api/git/branches") return route.fulfill({ json: { currentBranch: "nested", branches: ["nested"] } });
       }
@@ -243,6 +251,9 @@ test("run file changes settle after Stop, keep their scope distinct from Git, an
     assert.equal(await commitPanel.count(), 0, "opening review leaves the diff unobstructed");
     await review.getByRole("button", { name: "提交或推送", exact: true }).first().click();
     await commitPanel.waitFor();
+    const generate = commitPanel.getByRole("button", { name: "生成中文说明" });
+    assert.equal(await generate.isDisabled(), true, "no staged changes");
+    assert.deepEqual(generationRequests, []);
     await commitPanel.getByRole("button", { name: "收起提交区", exact: true }).click();
     await commitPanel.waitFor({ state: "detached" });
     assert.ok(await workspaceCount.evaluate(count => count.getBoundingClientRect().top >= count.previousElementSibling.getBoundingClientRect().bottom),
@@ -284,6 +295,32 @@ test("run file changes settle after Stop, keep their scope distinct from Git, an
     if (process.env.PIORA_ISSUE_SCREENSHOTS) await review.screenshot({
       path: path.join(process.env.PIORA_ISSUE_SCREENSHOTS, "886-review.png"), animations: "disabled",
     });
+    await review.getByRole("button", { name: "提交或推送", exact: true }).first().click();
+    const draft = commitPanel.getByRole("textbox", { name: "提交说明" });
+    await generate.click();
+    await commitPanel.getByText("请先在模型设置中配置可用模型。").waitFor();
+    await generate.click();
+    await commitPanel.getByText("正在生成提交说明…").waitFor();
+    await draft.fill("保留我的草稿");
+    releaseGeneration.resolve();
+    await generate.click();
+    await commitPanel.getByRole("button", { name: "使用这条说明" }).waitFor();
+    assert.equal(await draft.inputValue(), "保留我的草稿");
+    if (process.env.PIORA_ISSUE_SCREENSHOTS) await commitPanel.screenshot({
+      path: path.join(process.env.PIORA_ISSUE_SCREENSHOTS, "903-preview.png"), animations: "disabled",
+    });
+    await commitPanel.getByRole("button", { name: "使用这条说明" }).click();
+    assert.equal(await draft.inputValue(), "更新变更记录并保留原有内容");
+    await draft.fill("");
+    await generate.click();
+    await page.waitForFunction(() => document.querySelector('textarea[aria-label="提交说明"]')?.value === "更新变更记录并保留原有内容");
+    assert.deepEqual(generationRequests, Array.from({ length: 4 }, () => ({ cwd: workspace + "/child" })));
+    if (process.env.PIORA_ISSUE_SCREENSHOTS) await commitPanel.screenshot({
+      path: path.join(process.env.PIORA_ISSUE_SCREENSHOTS, "903-message.png"), animations: "disabled",
+    });
+    await draft.fill("可再次编辑");
+    assert.equal(await draft.inputValue(), "可再次编辑");
+    await commitPanel.getByRole("button", { name: "收起提交区", exact: true }).click();
     await review.getByRole("button", { name: "返回工作区" }).click();
     await workspaceCount.waitFor();
     await reopenReview();
