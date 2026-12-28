@@ -18,6 +18,9 @@ function sameSnapshot(previous: PromptFileChanges | null, next: PromptFileChange
   return previous?.sessionId === next.sessionId && previous.runId === next.runId
     && previous.status === next.status && previous.finishedAt === next.finishedAt
     && previous.partial === next.partial && previous.uncheckedCount === next.uncheckedCount
+    && previous.uncheckedPaths?.length === next.uncheckedPaths?.length
+    && (!previous.uncheckedPaths || previous.uncheckedPaths.every((entry, i) =>
+      entry.path === next.uncheckedPaths?.[i]?.path && entry.reason === next.uncheckedPaths[i].reason))
     && previous.files.length === next.files.length
     && previous.files.every((file, index) => file.path === next.files[index].path
       && file.kind === next.files[index].kind && file.patchRevision === next.files[index].patchRevision

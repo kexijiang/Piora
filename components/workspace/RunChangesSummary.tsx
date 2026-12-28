@@ -17,7 +17,8 @@ export function RunChangesSummary({ snapshot, expanded, onToggle }: {
     try { return window.sessionStorage.getItem(dismissalKey) === snapshot.runId; }
     catch { return false; }
   });
-  if (dismissed || !snapshot.uncheckedCount || snapshot.uncheckedCount < 1) return null;
+  const unchecked = snapshot.uncheckedCount ?? 0;
+  if (dismissed || (!snapshot.files.length && unchecked < 1)) return null;
   const totals = snapshot.files.reduce((total, file) => ({
     additions: total.additions + (file.additions ?? 0),
     deletions: total.deletions + (file.deletions ?? 0),
@@ -26,13 +27,13 @@ export function RunChangesSummary({ snapshot, expanded, onToggle }: {
   const pending = snapshot.files.filter((file) => file.diffOnDemand && !file.unavailableReason).length;
   const labels = snapshot.files.length
     ? [t(snapshot.files.length === 1 ? "files.runChangedFile" : "files.runChangedFiles", { count: snapshot.files.length })]
-    : [t("files.thisRun")];
+    : [];
   if (pending || unavailable) {
     labels.push(t("files.runDiffCountViewable", { count: snapshot.files.length - pending - unavailable }));
     if (pending) labels.push(t("files.runDiffCountPending", { count: pending }));
     if (unavailable) labels.push(t("files.runDiffCountUnavailable", { count: unavailable }));
   }
-  labels.push(t("files.runUnchecked", { count: snapshot.uncheckedCount }));
+  if (unchecked > 0) labels.push(t(unchecked === 1 ? "files.runUncheckedOne" : "files.runUnchecked", { count: unchecked }));
   const label = labels.join(" · ");
   const actionLabel = t(expanded ? "files.closeRunChanges" : "files.openRunChanges");
 
@@ -44,8 +45,7 @@ export function RunChangesSummary({ snapshot, expanded, onToggle }: {
   return <div className={styles.wrapper} data-run-changes-summary>
     <button type="button" className={styles.summary} aria-expanded={expanded}
       aria-label={label} title={`${actionLabel}\n${details}`} onClick={onToggle}>
-      <span className={styles.prefix}>{t("files.thisRun")} · </span>
-      {t("files.runUnchecked", { count: snapshot.uncheckedCount })}
+      {labels[0]}{stats && <span className={styles.stats}> · {stats}</span>}
     </button>
     <button type="button" className={styles.dismiss} title={t("files.dismissRunChanges")} aria-label={t("files.dismissRunChanges")}
       onClick={() => {
