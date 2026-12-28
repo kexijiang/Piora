@@ -13,7 +13,7 @@ import { requestConfirmation } from "../ConfirmDialog";
 import { getFileIcon } from "../FileIcons";
 import { ChangeList, toReviewPath, type ChangeGroup, type ChangeListItem } from "./ChangeList";
 import { GitPushDialog } from "./GitPushDialog";
-import { matchesReviewRoot, ReviewDirectory } from "./ReviewDirectory";
+import { matchesReviewRoot, readReviewDirectory, ReviewDirectory, saveReviewDirectory } from "./ReviewDirectory";
 import styles from "./WorkspacePanel.module.css";
 
 interface Props {
@@ -47,8 +47,12 @@ export function ReviewPanel(props: Props) {
 }
 
 function ReviewWorkspace(props: Props) {
-  const [root, setRoot] = useState(props.cwd);
-  return <ProjectReviewPanel key={root} {...props} cwd={root} workspace={props.cwd} changeRoot={setRoot}
+  const [root, setRoot] = useState(() => readReviewDirectory(props.cwd));
+  const selectDirectory = (path: string) => {
+    if (props.cwd) saveReviewDirectory(props.cwd, path);
+    setRoot(path);
+  };
+  return <ProjectReviewPanel key={root} {...props} cwd={root} workspace={props.cwd} changeRoot={selectDirectory}
     commitRequest={root === props.cwd ? props.commitRequest : undefined} />;
 }
 
