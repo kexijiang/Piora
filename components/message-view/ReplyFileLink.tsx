@@ -8,7 +8,7 @@ import { createLocalFileLinkClickHandler } from "@/lib/file-link-click";
 import { getFileApiUrl, getFileName } from "@/lib/file-paths";
 import { matchTurnFiles } from "@/lib/file-preview/turn-files";
 import { fileReferenceKey, resolveLocalFileHref } from "@/lib/file-links";
-import { canOpenWithSystemDefaultApp, getFileViewerKind } from "@/lib/file-types";
+import { getFileViewerKind } from "@/lib/file-types";
 import { formatFileReference, isDeliverableFilePath, type FileReference } from "@/lib/file-references";
 import { AliIcon } from "../AliIcon";
 import { getFileIcon } from "../FileIcons";
@@ -103,10 +103,9 @@ export function ReplyFileLink({ path, hasLocation, sessionId, recoverMissing, cw
   useEffect(() => () => pending.current?.abort(), [path, sessionId]);
   const open = async (selected?: string) => {
     if (card) return card.openFile(replyCardKey(path, paths));
-    // Leave unresolved paths to the workspace guard and external files to
-    // openLinkedFile's systemOpen metadata check and recovery notice.
+    // Even an unsupported file must exist before handing it to a native opener.
     const lookup = bare && Boolean(paths || entryId) && !selected;
-    if (!absolute || (!lookup && !selected && getFileViewerKind(path) === "unsupported" && canOpenWithSystemDefaultApp(path))) return onOpen(path);
+    if (!absolute) return onOpen(path);
     pending.current?.abort();
     const controller = new AbortController();
     pending.current = controller;
@@ -116,7 +115,8 @@ export function ReplyFileLink({ path, hasLocation, sessionId, recoverMissing, cw
     pending.current = null;
     // Only project-relative references may need FileViewer's filename search.
     // It preserves line/column and asks the user to choose ambiguous matches.
-    const viewerCanRecover = !lookup && !selected && recoverMissing && target.error === "fileReference.missing";
+    const viewerCanRecover = !lookup && !selected && recoverMissing && getFileViewerKind(path) !== "unsupported"
+      && target.error === "fileReference.missing";
     if (target.choices || (target.error && !viewerCanRecover)) {
       setFailure({ ...target, path });
       return;
