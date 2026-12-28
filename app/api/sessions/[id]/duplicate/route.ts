@@ -1,6 +1,7 @@
 import { dirname } from "node:path";
 import { NextResponse } from "next/server";
 import { SessionManager, getAgentDir } from "@earendil-works/pi-coding-agent";
+import { copyBranchedSessionImages } from "@/lib/attachments/session-images";
 import { readDefaultToolPermission, writeToolPermission } from "@/lib/tool-permission-store";
 import {
   cacheSessionPath,
@@ -58,6 +59,7 @@ export async function POST(
     );
     invalidateSessionListCache();
     try {
+      copyBranchedSessionImages(filePath, duplicatedPath, duplicate.getEntries());
       writeToolPermission(newSessionId, readDefaultToolPermission(getAgentDir()), getAgentDir());
       await bindSessionAgentRuntimeProfile(newSessionId, runtimeProfile);
     } catch (profileError) {

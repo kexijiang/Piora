@@ -339,7 +339,7 @@ export async function handlePromptCommand(
           // to the already-running prompt, not this admission.
           if (disposition === "started") admitted();
         },
-      }));
+      }), { sessionFile: host.inner.sessionFile, images, room: Boolean(roomContext || teamExecution || command.source === "room") });
     };
     // Queuing a message does not own the running model's result.
     if (streamingBehavior) return prompt(() => {});
@@ -621,15 +621,20 @@ export function handleQueueCommand(
       return { disposition: "handled" };
     }
     let literalDisposition: "handled" | "queued" | "started" | undefined;
-    const disposition = command.inputMode === "text" ? await host.inner.prompt(command.message as string, {
+    const deliver = () => command.inputMode === "text" ? host.inner.prompt(command.message as string, {
       source: "rpc",
       expandPromptTemplates: false,
       streamingBehavior: type === "steer" ? "steer" : "followUp",
       ...(images?.length ? { images } : {}),
       preflightResult: result => { literalDisposition = result; },
-    }).then(() => literalDisposition) : await (type === "steer"
+    }).then(() => literalDisposition) : (type === "steer"
       ? host.inner.steer(command.message as string, images?.length ? images : undefined)
       : host.inner.followUp(command.message as string, images?.length ? images : undefined));
+    const disposition = images?.length
+      ? await host.promptInputEnrichment.run(text => text, deliver, {
+          sessionFile: host.inner.sessionFile, images, room: command.source === "room",
+        })
+      : await deliver();
     // SDK input hooks can finish after abort() has cleared the queue.
     // Stop waits for this writer before allowing the next prompt, so
     // clearing a stale admission cannot discard a newer run's input.

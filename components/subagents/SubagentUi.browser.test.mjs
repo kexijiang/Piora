@@ -12,7 +12,7 @@ const repo = path.resolve(import.meta.dirname, "../..");
 
 test("refactored subagent task card, completion card, inspector timeline, fullResult, switcher, rejected card and profile studio work cleanly", { timeout: 180_000 }, async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "piora-subagent-ui-"));
-  const artifacts = path.join(repo, ".verification", "subagent-refactor-ui");
+  const artifacts = process.env.PIORA_TEST_ARTIFACTS_DIR || path.join(repo, ".verification", "subagent-refactor-ui");
   let browser;
   try {
     await mkdir(artifacts, { recursive: true });
@@ -113,7 +113,7 @@ test("refactored subagent task card, completion card, inspector timeline, fullRe
                     <button type="button" id="open-agent-21" onClick={() => setSelection({ parentSessionId: "session_1", agentId: "agent_21" })}>Open #21</button>
                     <SubagentTaskCard sessionId="session_1" toolCallId="tc_live" toolName="Agent" seed={runningSeed} />
                     <SubagentTaskCard sessionId="session_1" toolCallId="tc_done" toolName="SendMessage" seed={completedSeed} />
-                    <SubagentTaskCard sessionId="session_1" toolCallId="tc_rejected" toolName="Agent" input={{ description: "Overflow task" }} toolResult={rejectedToolResult} />
+                    <SubagentTaskCard sessionId="session_1" toolCallId="tc_rejected" toolName="Agent" input={{ description: "Overflow task", model: "unused/requested" }} toolResult={rejectedToolResult} />
                     <SubagentCompletionCard
                       sessionId="session_1"
                       record={completedSeed}
@@ -352,6 +352,10 @@ test("refactored subagent task card, completion card, inspector timeline, fullRe
     const completionText = await completion.innerText();
     assert.ok(!completionText.includes("<subagent-notification>"), "raw XML tags must not appear in completion card");
     assert.ok(completionText.includes("审查结论"));
+    assert.equal(await completion.getByTitle("openai/gpt-5").innerText(), "gpt-5");
+    assert.equal(await inspector.getByTitle("openai/gpt-5").innerText(), "openai/gpt-5");
+    const completedCard = page.locator('[data-subagent-id="agent_done"]');
+    assert.equal(await completedCard.getByTitle("openai/gpt-5").innerText(), "gpt-5");
 
     // N6: Completion card copy button recovers full 12k result identical to inspector copy button
     await completion.locator("[data-subagent-copy-result]").click();
@@ -373,6 +377,19 @@ test("refactored subagent task card, completion card, inspector timeline, fullRe
     // 2. Live running card shows live tool activity strip
     const runningCard = page.locator('[data-subagent-id="agent_live"]');
     assert.ok((await runningCard.innerText()).includes("SubagentRuntime"));
+    const activeModel = runningCard.getByTitle("anthropic/claude-sonnet-4-6");
+    assert.equal(await activeModel.innerText(), "claude-sonnet-4-6");
+    assert.ok(await activeModel.isVisible());
+    await runningCard.evaluate(card => { card.style.width = "520px"; });
+    assert.ok(await activeModel.evaluate(chip => {
+      const box = chip.getBoundingClientRect();
+      const description = chip.closest(".chat-disclosure-description").getBoundingClientRect();
+      return box.width >= 64 && box.left >= description.left && box.right <= description.right + 1;
+    }), "a long title must leave the model readable inside a narrow disclosure");
+    await runningCard.evaluate(card => { card.style.removeProperty("width"); });
+    await runningCard.locator(".chat-disclosure-trigger").click();
+    assert.equal(await activeModel.innerText(), "claude-sonnet-4-6");
+    await runningCard.locator(".chat-disclosure-trigger").click();
 
     // 3. R9: Pre-launch rejected card shows real failure reason instead of "正在启动子代理…"
     const rejectedCard = page.locator('[data-subagent-id="pending"]');
@@ -380,6 +397,7 @@ test("refactored subagent task card, completion card, inspector timeline, fullRe
     const rejectedText = await rejectedCard.innerText();
     assert.ok(!rejectedText.includes("正在启动子代理"), "rejected card must not stay in waiting state");
     assert.ok(rejectedText.includes("Subagent concurrency limit (4) reached."));
+    assert.equal(await rejectedCard.getByTitle("unused/requested").count(), 0);
 
     // 4. R5: Truncated result expands via fullResult=true to show tail marker
     await inspector.locator("[data-subagent-expand-result]").click();
@@ -403,6 +421,8 @@ test("refactored subagent task card, completion card, inspector timeline, fullRe
     await inspector21.locator("h2", { hasText: "子任务 #21" }).waitFor();
     const switcher21 = inspector21.getByRole("combobox", { name: "切换本对话中的子代理" });
     assert.equal(await switcher21.inputValue(), "agent_21");
+    assert.match(await switcher21.locator('option[value="agent_live"]').innerText(), /anthropic\/claude-sonnet-4-6$/);
+    assert.equal(await inspector21.getByTitle("openai/gpt-5").count(), 0, "older records must not inherit another agent's model");
     await inspector21.locator("[data-subagent-switcher-more]").click();
     assert.equal(await switcher21.locator("option").count(), 21);
     await switcher21.selectOption("agent_done");

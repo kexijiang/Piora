@@ -55,7 +55,17 @@
   white-space: nowrap;
 }
 .chipMono {
+  display: inline-block;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-family: var(--font-code-family, var(--font-mono));
+}
+.heroMeta .chipMono {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: var(--radius-control);
 }
 
 /* ── Shared controls (buttons & links) ───────────────────────────────────── */
@@ -169,6 +179,13 @@
   border-radius: var(--radius-surface);
   background: var(--bg-panel);
   transition: background-color 120ms ease-out;
+}
+
+/* In the single-row disclosure, a long task name must leave space for the model. */
+@container (width > 480px) {
+  .card .modelTrigger {
+    grid-template-columns: 12px 14px auto minmax(min(32%, 12em), 1fr) auto;
+  }
 }
 
 .cardDescription {

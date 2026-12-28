@@ -76,11 +76,12 @@ export interface SubagentRecord {
 export interface SubagentListItem {
   agentId: string; parentSessionId: string; parentToolCallId: string;
   agentType: string; description: string; status: SubagentStatus; background: boolean;
+  model?: string;
   startedAt: number; attemptStartedAt: number; endedAt?: number; attempt: number; revision: number;
   currentTool?: string; currentActivity?: string;
 }
 export interface SubagentDetail extends SubagentListItem {
-  model?: string; result: string; resultTruncated?: boolean; error?: string;
+  result: string; resultTruncated?: boolean; error?: string;
   totalTokens: number; totalToolUseCount: number;
 }
 export interface SubagentListPage { records: SubagentListItem[]; total: number; nextOffset: number | null }
@@ -130,6 +131,7 @@ export function projectSubagent(record: SubagentProjectionSource): SubagentListI
   return {
     agentId: record.agentId, parentSessionId: record.parentSessionId, parentToolCallId: record.parentToolCallId,
     agentType: record.agentType.slice(0, 200), description: record.description.slice(0, 500),
+    model: record.model?.slice(0, 256),
     status: record.status, background: record.background, startedAt: record.startedAt, endedAt: record.endedAt,
     attemptStartedAt: record.attemptStartedAt ?? record.startedAt, attempt: record.attempt ?? 1, revision: record.revision ?? 0,
     ...(activeTool ? { currentTool: activeTool } : {}),
@@ -143,7 +145,6 @@ export function projectSubagentDetail(record: SubagentProjectionSource): Subagen
     || (record as Partial<SubagentDetail>).resultTruncated === true;
   return {
     ...projectSubagent(record),
-    model: record.model?.slice(0, 256),
     result: record.result.slice(0, MAX_SUBAGENT_RESULT_CHARS),
     ...(truncated ? { resultTruncated: true } : {}),
     error: record.error?.slice(0, 2_000),
@@ -167,5 +168,5 @@ export function compareSubagentVersions(left: SubagentListItem, right: SubagentL
 }
 
 export interface SubagentLaunch {
-  description: string; prompt: string; subagent_type?: string; run_in_background?: boolean;
+  description: string; prompt: string; subagent_type?: string; model?: string; run_in_background?: boolean;
 }

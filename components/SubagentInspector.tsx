@@ -22,13 +22,13 @@ import { LazyMarkdownBody as MarkdownBody } from "./LazyMarkdownBody";
 import {
   isSubagentResultTruncated,
   formatSubagentDuration,
-  formatSubagentModelName,
   formatSubagentTokens,
   resolveSubagentCopyText,
   subagentElapsedSeconds,
   useLiveSubagentElapsed,
 } from "./subagents/format";
 import { SubagentTimeline } from "./subagents/SubagentTimeline";
+import { SubagentModelChip } from "./subagents/SubagentModelChip";
 import { CollaboratorName } from "./identities/Collaboration";
 import styles from "./SubagentTaskCard.module.css";
 
@@ -251,11 +251,7 @@ export function SubagentSummary({
           <span className={styles.metricInline} title={`${record.totalTokens.toLocaleString()} tokens`}>
             <span>{t("subagent.cumulative")} · {t("subagent.tokens", { tokens: formatSubagentTokens(record.totalTokens), tools: record.totalToolUseCount })}</span>
           </span>
-          {record.model && (
-            <span className={`${styles.chip} ${styles.chipMono}`} title={record.model}>
-              {formatSubagentModelName(record.model)}
-            </span>
-          )}
+          <SubagentModelChip model={record.model} />
         </div>
       ) : (
         <div className={styles.kpiGrid}>
@@ -484,7 +480,7 @@ export function SubagentInspector({
             )}
             {switcherOptions.map(item => (
               <option key={item.agentId} value={item.agentId}>
-                [{t(`subagent.${item.status}`)}] {item.description}
+                [{t(`subagent.${item.status}`)}] {item.description}{item.model && ` · ${item.model}`}
               </option>
             ))}
           </select>
@@ -523,11 +519,7 @@ export function SubagentInspector({
                 </span>
                 <span className={styles.chip}><CollaboratorName type={record.agentType}/></span>
                 <span className={styles.chip}>{t(record.background ? "subagent.background" : "subagent.foreground")}</span>
-                {record.model && (
-                  <span className={`${styles.chip} ${styles.chipMono}`} title={record.model}>
-                    {formatSubagentModelName(record.model)}
-                  </span>
-                )}
+                <SubagentModelChip model={record.model} full />
               </div>
               {(record.status === "running" || canContinue) && (
                 <div className={styles.heroActions}>

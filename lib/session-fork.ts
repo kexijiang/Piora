@@ -1,4 +1,6 @@
 import { SessionManager } from "@earendil-works/pi-coding-agent";
+import { quarantineUnboundSessionFile } from "./agent-profile-store";
+import { copyBranchedSessionImages } from "./attachments/session-images";
 
 export function createConversationFork(sourceFile: string, sessionDir: string, entryId: string, includeEntry = false): string {
   const source = SessionManager.open(sourceFile, sessionDir);
@@ -17,5 +19,12 @@ export function createConversationFork(sourceFile: string, sessionDir: string, e
   }
   const file = source.createBranchedSession(anchor);
   if (!file) throw new Error("Failed to create forked session");
+  try {
+    // createBranchedSession replaces this manager's entries with the selected branch.
+    copyBranchedSessionImages(sourceFile, file, source.getEntries());
+  } catch (error) {
+    quarantineUnboundSessionFile(file);
+    throw error;
+  }
   return file;
 }

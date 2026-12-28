@@ -1,8 +1,9 @@
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, unlinkSync, writeFileSync } from "fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, unlinkSync, writeFileSync } from "fs";
 import { dirname, isAbsolute, join, relative, resolve } from "path";
 import { createHash } from "node:crypto";
 import { deleteSessionTaskArtifacts } from "./background-tasks/store";
+import { sessionImageDirectory } from "./attachments/session-images";
 
 /**
  * Reversible session deletion (task T-01).
@@ -22,6 +23,7 @@ import { deleteSessionTaskArtifacts } from "./background-tasks/store";
  */
 
 export interface TrashEntry {
+  kind?: "images";
   /** Absolute path the file had while it was a live session. */
   original: string;
   /** Absolute path it currently sits at inside the trash root. */
@@ -86,10 +88,15 @@ function removeManifest(id: string): void {
  */
 export function trashSession(id: string, files: string[], metadata: { title?: string; cwd?: string } = {}): TrashManifest {
   if (readTrashManifest(id)) throw new Error("This conversation is already in the recycle bin");
-  const entries: TrashEntry[] = files.map((original) => ({
-    original,
-    trashed: join(getTrashRoot(), `${id}`, sanitizeSegment(original)),
-  }));
+  const entries: TrashEntry[] = [];
+  for (const original of files) {
+    const trashed = join(getTrashRoot(), id, sanitizeSegment(original));
+    entries.push({ original, trashed });
+    const images = sessionImageDirectory(original);
+    if (lstatSync(images, { throwIfNoEntry: false })?.isDirectory()) {
+      entries.push({ kind: "images", original: images, trashed: sessionImageDirectory(trashed) });
+    }
+  }
   const manifest: TrashManifest = { id, trashedAt: Date.now(), entries, ...metadata };
   writeManifest(manifest);
   const moved: TrashEntry[] = [];
@@ -169,7 +176,7 @@ export function listTrashSessions(): Array<{ id: string; title: string; cwd: str
     const manifest = readTrashManifest(name.slice(0, -".manifest.json".length));
     if (!manifest) return [];
     return [{ id: manifest.id, title: manifest.title || manifest.id, cwd: manifest.cwd || "", trashedAt: manifest.trashedAt,
-      expiresAt: manifest.trashedAt + TRASH_RETENTION_MS, count: manifest.entries.length }];
+      expiresAt: manifest.trashedAt + TRASH_RETENTION_MS, count: manifest.entries.filter(entry => entry.kind !== "images").length }];
   }).sort((a, b) => b.trashedAt - a.trashedAt);
 }
 

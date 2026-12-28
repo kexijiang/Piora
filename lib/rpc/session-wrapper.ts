@@ -502,7 +502,8 @@ export class AgentSessionWrapper {
       execute: () => this.promptInputEnrichment.run(text => {
         const enriched = options.promptSuffix ? `${text}\n\n${options.promptSuffix}` : text;
         return materials.length ? buildPromptWithMaterials(enriched, materials) : enriched;
-      }, () => this.inner.prompt(message, { source: "rpc", streamingBehavior: options.delivery, ...(options.images?.length ? { images: options.images } : {}) })),
+      }, () => this.inner.prompt(message, { source: "rpc", streamingBehavior: options.delivery, ...(options.images?.length ? { images: options.images } : {}) }),
+      { sessionFile: this.inner.sessionFile, images: options.images }),
     });
   }
 

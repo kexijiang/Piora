@@ -19,6 +19,8 @@ export interface SubagentActivityUpdate {
   currentActivity?: string;
 }
 export interface SubagentDriver {
+  parentModel?(): string | undefined;
+  validateModel(model: string): Promise<void>;
   run(record: SubagentRecord, profile: SubagentProfile, signal: AbortSignal,
     progress: (tokens: number, tools: number, activity?: SubagentActivityUpdate) => void): Promise<string>;
   notify(record: SubagentRecord): Promise<void>;
@@ -126,8 +128,18 @@ export class SubagentRuntime {
     return profile;
   }
   async launch(input: SubagentLaunch, toolCallId: string, signal?: AbortSignal): Promise<SubagentRecord> {
-    const profile = this.profile(input.subagent_type ?? "general-purpose");
     if (!input.description?.trim() || input.description.length > 500 || !input.prompt?.trim() || input.prompt.length > 100_000) throw new TypeError("Provide a description and a bounded task prompt");
+    // Check the model before admitting even a background task. Keep assignment
+    // deduplication, capacity checks and registration synchronous afterwards.
+    if (input.model !== undefined) {
+      if (typeof input.model !== "string" || input.model.length > 256 || !/^[^/\s]+\/[^/\s]\S*$/u.test(input.model)) {
+        throw new TypeError("Subagent model must use provider/modelId");
+      }
+      signal?.throwIfAborted();
+      await this.driver.validateModel(input.model);
+    }
+    const profile = this.profile(input.subagent_type ?? "general-purpose");
+    if (input.model !== undefined) profile.model = input.model;
     const assignment = this.scope && assignmentFor(this.scope, profile.id ?? profile.name, input.prompt);
     if (assignment) {
       for (const prior of this.participants()) {
@@ -136,6 +148,7 @@ export class SubagentRuntime {
         if (!sameReceipt && prior.assignment.digest !== assignment.digest) continue;
         if (prior.parentSessionId !== this.parentSessionId) throw new Error("Another member has already requested this work. Coordinate instead of duplicating it.");
         if (prior.assignment.digest !== assignment.digest) throw new Error("Tool call ID already used for another assignment.");
+        if (input.model !== undefined && prior.model !== input.model) throw new Error("This assignment already exists with a different model.");
         return this.output(prior.agentId, true, signal);
       }
     }
@@ -146,6 +159,7 @@ export class SubagentRuntime {
       parentSessionId: this.parentSessionId,
       parentToolCallId: toolCallId,
       agentType: profile.name,
+      model: profile.model ?? this.driver.parentModel?.(),
       ...(profile.id ? { profileId: profile.id } : {}),
       description: input.description,
       prompt: input.prompt,
@@ -166,6 +180,7 @@ export class SubagentRuntime {
     if (!prompt?.trim() || prompt.length > 100_000) throw new TypeError("Provide a bounded message");
     if (this.active.has(id)) throw new Error("Subagent is running; wait for its result before continuing");
     if (!record.childSessionFile) throw new Error("Subagent has no saved context to continue");
+    if (record.model) profile.model = record.model;
     record.agentType = profile.name;
     if (profile.id) record.profileId = profile.id;
     record.prompt = prompt; record.background = false; record.status = "running";

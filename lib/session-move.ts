@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
+import { lstatSync } from "node:fs";
 import { access, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, normalize, resolve } from "node:path";
 import { allowFileRoot } from "./file-access";
+import { sessionImageDirectory } from "./attachments/session-images";
 import { getRpcSession } from "./rpc-manager";
 import {
   cacheSessionPath,
@@ -110,7 +112,7 @@ export async function moveSessionTreeToCwd(sessionId: string, requestedCwd: stri
   const staged: StagedSessionMove[] = [];
   for (const [index, session] of movingSessions.entries()) {
     const destinationPath = movedPathBySource.get(sessionPathKey(session.path))!;
-    if (await pathExists(destinationPath)) {
+    if (await pathExists(destinationPath) || lstatSync(sessionImageDirectory(destinationPath), { throwIfNoEntry: false })) {
       throw new SessionMoveError(`A session file with the same name already exists in the target project: ${basename(destinationPath)}`, 409);
     }
     const sourceContents = await readFile(session.path, "utf8");
@@ -126,6 +128,7 @@ export async function moveSessionTreeToCwd(sessionId: string, requestedCwd: stri
 
   const backedUp: StagedSessionMove[] = [];
   const promoted: StagedSessionMove[] = [];
+  const movedImages: StagedSessionMove[] = [];
   try {
     await Promise.all(staged.map((entry) => writeFile(entry.temporaryPath, entry.contents, { flag: "wx" })));
     for (const entry of staged) {
@@ -134,11 +137,18 @@ export async function moveSessionTreeToCwd(sessionId: string, requestedCwd: stri
       backedUp.push(entry);
     }
     for (const entry of staged) {
+      const images = sessionImageDirectory(entry.sourcePath);
+      if (lstatSync(images, { throwIfNoEntry: false })?.isDirectory()) {
+        await rename(images, sessionImageDirectory(entry.destinationPath));
+        movedImages.push(entry);
+      }
       await rename(entry.temporaryPath, entry.destinationPath);
       promoted.push(entry);
     }
   } catch (error) {
     await Promise.allSettled(promoted.map((entry) => rm(entry.destinationPath, { force: true })));
+    await Promise.allSettled(movedImages.map(entry =>
+      rename(sessionImageDirectory(entry.destinationPath), sessionImageDirectory(entry.sourcePath))));
     for (const entry of backedUp.reverse()) {
       if (await pathExists(entry.backupPath)) await rename(entry.backupPath, entry.sourcePath).catch(() => undefined);
     }

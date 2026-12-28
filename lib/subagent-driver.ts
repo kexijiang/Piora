@@ -1,5 +1,6 @@
 import { join } from "node:path";
-import { getAgentDir } from "@earendil-works/pi-coding-agent";
+import { getAgentDir, SettingsManager } from "@earendil-works/pi-coding-agent";
+import { resolveVisibleModels, selectInitialModelScope } from "./model-scope";
 import type { AgentSessionWrapper, startRpcSession } from "./rpc-manager";
 import type { SubagentDriver } from "./subagent-runtime";
 import { isSubagentTool, projectSubagentDetail } from "./subagent-types";
@@ -14,27 +15,43 @@ export function childToolNames(parentTools: string[], profile: { tools?: string[
   return parentTools.filter(name => !isSubagentTool(name) && !isWorkflowTool(name) && !forbidden.has(name)
     && !denied.has(name) && (!allowed || allowed.has(name)));
 }
+function modelRef(model: string) {
+  const separator = model.indexOf("/");
+  return { provider: model.slice(0, separator), modelId: model.slice(separator + 1) };
+}
+
 export function createSubagentDriver(parent: AgentSessionWrapper, start: typeof startRpcSession): SubagentDriver {
+  const parentModel = () => parent.inner.model ? `${parent.inner.model.provider}/${parent.inner.model.id}` : undefined;
   return {
+    parentModel,
+    async validateModel(model) {
+      // Scope settings can change after the parent was opened. Read the same
+      // project + global selection a newly constructed child will receive.
+      const settings = SettingsManager.create(parent.cwd, getAgentDir());
+      const scope = await resolveVisibleModels(parent.inner.modelRuntime, settings.getEnabledModels());
+      selectInitialModelScope(scope, { requestedModel: modelRef(model) });
+    },
     changed(record) { parent.notifySubagentChanged(record); },
     async run(record, profile, signal, progress) {
       signal.throwIfAborted();
       const tools = childToolNames(parent.inner.getActiveToolNames().filter(name => parent.isToolAllowedByCapability(name)), profile);
-      const model = profile.model ?? (parent.inner.model ? `${parent.inner.model.provider}/${parent.inner.model.id}` : undefined);
-      const separator = model?.indexOf("/") ?? -1;
+      // Older records may lack a model. Let the SDK restore their transcript.
+      const model = record.model ?? (record.childSessionFile ? undefined : profile.model ?? parentModel());
       const { session: child, realSessionId } = await start(record.childSessionId ?? record.agentId, record.childSessionFile ?? "", parent.cwd, {
         subagentParent: parent, subagentSystemPrompt: profile.systemPrompt,
         subagentDirectory: join(getAgentDir(), "piora", "subagent-sessions", parent.sessionId, record.agentId),
         toolNames: tools, allowModelFallback: false,
-        ...(model && separator > 0 ? { initialModel: { provider: model.slice(0, separator), modelId: model.slice(separator + 1) } } : {}),
+        ...(model ? { initialModel: modelRef(model) } : {}),
       });
       let detach: (() => void) | undefined;
       let cancel: (() => void) | undefined;
       try {
         signal.throwIfAborted();
+        const actual = child.inner.model ? `${child.inner.model.provider}/${child.inner.model.id}` : undefined;
+        if (model && actual !== model) throw new Error(`Subagent requested ${model}, but the session selected ${actual ?? "no model"}.`);
         child.persistSessionFile();
         record.childSessionId = realSessionId; record.childSessionFile = child.inner.sessionFile;
-        record.model = child.inner.model ? `${child.inner.model.provider}/${child.inner.model.id}` : model;
+        record.model = actual;
         saveSubagent(record);
         const sessionEntries = (child.inner as { sessionManager?: { getEntries?: () => unknown[] } }).sessionManager;
         const priorEntryCount = sessionEntries?.getEntries?.()?.length ?? 0;

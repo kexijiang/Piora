@@ -9,6 +9,7 @@ import type { SubagentDetail } from "@/lib/subagent-types";
 import { AliIcon } from "../AliIcon";
 import { LazyMarkdownBody as MarkdownBody } from "../LazyMarkdownBody";
 import { keepSubagentTriggerFocus } from "./keep-trigger-focus";
+import { SubagentModelChip } from "./SubagentModelChip";
 import {
   formatSubagentDuration,
   formatSubagentTokens,
@@ -99,6 +100,7 @@ export function SubagentCompletionCard({
                 </span>
               </div>
               <div className={styles.completionSubrow}>
+                <SubagentModelChip model={record.model} />
                 <span>{t("subagent.background")}</span>
                 <span>· {duration}</span>
                 <span title={`${record.totalTokens.toLocaleString()} tokens`}>

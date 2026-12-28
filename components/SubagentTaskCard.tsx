@@ -10,6 +10,7 @@ import { ChatDisclosure } from "./ChatDisclosure";
 import { CollaboratorName, SaveSpecialist } from "./identities/Collaboration";
 import { SubagentActivity, SubagentStopButton, SubagentSummary } from "./SubagentInspector";
 import { keepSubagentTriggerFocus } from "./subagents/keep-trigger-focus";
+import { SubagentModelChip } from "./subagents/SubagentModelChip";
 import {
   describeSubagentToolCall,
   formatSubagentDuration,
@@ -82,6 +83,7 @@ export function SubagentTaskCard({
       <span className={css.chip}><CollaboratorName type={current.agentType}/></span>
       {actionLabel && <span className={css.chip}>{actionLabel}</span>}
       {current.background && <span className={css.chip}>{t("subagent.background")}</span>}
+      {!expanded && <SubagentModelChip model={current.model} />}
     </span>
   ) : preLaunchError ? (
     <span className={css.cardDescription}>
@@ -123,6 +125,7 @@ export function SubagentTaskCard({
         onExpandedChange={setExpanded}
         icon="robot"
         label={title}
+        triggerClassName={current?.model ? css.modelTrigger : undefined}
         description={descriptionNode}
         metadata={metaNode}
         actions={owner && current ? (

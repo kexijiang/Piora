@@ -6,7 +6,7 @@ import { basename, dirname, join } from "node:path";
  * Replace a file atomically without exposing credentials through default
  * process permissions. The caller must create the parent directory first.
  */
-export function writePrivateFileAtomicSync(path: string, contents: string): void {
+export function writePrivateFileAtomicSync(path: string, contents: string | Uint8Array): void {
   const dir = dirname(path);
   const tempPath = join(dir, `.${basename(path)}-${randomUUID()}.tmp`);
   let operationFailed = false;

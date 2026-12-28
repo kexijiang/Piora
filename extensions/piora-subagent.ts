@@ -52,13 +52,22 @@ export default function subagentExtension(api: ExtensionAPI) {
   const runtime = (id: string) => { const value = getSubagentRuntime(id); if (!value) throw new Error("Subagents are unavailable in this session"); return value; };
   api.registerTool(defineTool({
     name: "Agent", label: "Subagent", defaultActive: false, executionMode: "parallel",
-    description: "Delegate a complete task to an independent subagent. Types: general-purpose, Explore (read-only), or a configured profile. Return its final findings and usage. Use run_in_background for asynchronous execution and automatic completion notification. A new call starts a fresh context; use SendMessage to continue an existing agent.",
-    parameters: Type.Object({ description: Type.String({ minLength: 1, maxLength: 500 }), prompt: Type.String({ minLength: 1, maxLength: 100_000 }), subagent_type: Type.Optional(Type.String({ maxLength: 200 })), run_in_background: Type.Optional(Type.Boolean()) }),
+    description: "Delegate a complete task to an independent subagent. Types: general-purpose, Explore (read-only), or a configured profile. Optionally choose an enabled model (provider/modelId) for this child only. Return its final findings and usage. Use run_in_background for asynchronous execution and automatic completion notification. A new call starts a fresh context. Use SendMessage to continue an existing agent.",
+    parameters: Type.Object({
+      description: Type.String({ minLength: 1, maxLength: 500 }),
+      prompt: Type.String({ minLength: 1, maxLength: 100_000 }),
+      subagent_type: Type.Optional(Type.String({ maxLength: 200 })),
+      model: Type.Optional(Type.String({
+        minLength: 3, maxLength: 256,
+        description: "Exact provider/modelId. Overrides the profile's saved and built-in choices for this delegation. Omit to use those defaults or inherit the parent model. Unavailable models fail without fallback.",
+      })),
+      run_in_background: Type.Optional(Type.Boolean()),
+    }),
     async execute(id, input, signal, _update, ctx) { return result(await runtime(ctx.sessionManager.getSessionId()).launch(input, id, signal)); },
   }));
   api.registerTool(defineTool({
     name: "SendMessage", label: "Continue subagent", defaultActive: false, executionMode: "parallel",
-    description: "Continue a completed subagent with its own conversation context intact. Only agents owned by this conversation are addressable. Wait for running agents before continuing them.",
+    description: "Continue a completed subagent with its original model and conversation context intact. Only agents owned by this conversation are addressable. Wait for running agents before continuing them.",
     parameters: Type.Object({ to: Type.String(), message: Type.String({ minLength: 1, maxLength: 100_000 }) }),
     async execute(_id, input, signal, _update, ctx) { return result(await runtime(ctx.sessionManager.getSessionId()).continue(input.to, input.message, signal)); },
   }));

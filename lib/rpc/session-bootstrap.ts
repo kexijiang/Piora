@@ -343,7 +343,10 @@ export async function startRpcSession(
       : undefined;
     const requestedModel = pendingModel ?? initialModel ?? availableRecordedModel;
     const initializeEmptyModel = empty && (options.initializeEmptyManagedModel || identity || availableRecordedModel);
-    const initial = sessionFile && !pendingModel && !initializeEmptyModel
+    // SendMessage pins the child to its recorded model. SDK-only restoration
+    // could otherwise silently switch models or reuse a now-hidden selection.
+    const pinnedSubagent = options.subagentParent && initialModel;
+    const initial = sessionFile && !pendingModel && !initializeEmptyModel && !pinnedSubagent
       ? { scopedModels: [...scope.scopedModels] }
       : selectInitialModelScope(scope, {
           allowUnavailableRequestedModel: options.allowModelFallback !== false && readModelFallbackConfig().enabled,
@@ -369,7 +372,7 @@ export async function startRpcSession(
     // Leave the Agent override unset so its startup snapshot cannot mask updates.
     inner.agent.maxRetryDelayMs = undefined;
     installShellCallDescriptions(inner);
-    installImageContextPolicy(inner.agent);
+    installImageContextPolicy(inner.agent, runtimeProfile === "normal" ? inner : undefined);
     if (pendingModel && inner.model?.provider === pendingModel.provider && inner.model.id === pendingModel.modelId) {
       await inner.setModel(applyConfiguredImageInput(inner.model));
       persistLazySessionManager(inner.sessionManager);
