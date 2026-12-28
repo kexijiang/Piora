@@ -59,12 +59,19 @@ function isPathInside(candidate: string, root: string): boolean {
   return filePath === rootPath || filePath.startsWith(`${rootPath}/`);
 }
 
+/** A path from a POSIX host is not a drive-rooted path on Windows. */
+export function isForeignPosixPath(value: string, cwd?: string): boolean {
+  if (!cwd || !/^(?:[a-z]:[\\/]|\\\\|\/\/)/i.test(cwd)) return false;
+  const path = /^file:\/\//i.test(value) ? fileUrlToPath(value) : value;
+  return !!path && /^\/(?!\/|[a-z]:[\\/])/i.test(path);
+}
+
 export function resolveWorkspaceFilePath(
   filePath: string,
   workspaceDirectory?: string,
 ): string | null {
   const trimmedPath = filePath.trim();
-  if (!trimmedPath) return null;
+  if (!trimmedPath || isForeignPosixPath(trimmedPath, workspaceDirectory)) return null;
   const usesWindowsPaths = /^[a-zA-Z]:[\\/]/.test(trimmedPath)
     || trimmedPath.startsWith("\\\\")
     || Boolean(workspaceDirectory && (/^[a-zA-Z]:[\\/]/.test(workspaceDirectory) || workspaceDirectory.startsWith("\\\\")));
@@ -143,7 +150,7 @@ export function resolveLocalFileHref(
     candidateKind = "relative";
   }
 
-  if (!candidate) return null;
+  if (!candidate || isForeignPosixPath(candidate, baseDir)) return null;
 
   const filePath = stripLineSuffix(normalizeLocalPath(candidate));
   if (candidateKind === "relative" && relativeRoot && !isPathInside(filePath, relativeRoot)) return null;
