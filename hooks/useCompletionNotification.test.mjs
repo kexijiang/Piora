@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
+import { createJiti } from "jiti";
 
 const hookSource = readFileSync(
   new URL("./useCompletionNotification.ts", import.meta.url),
@@ -44,8 +46,30 @@ test("desktop notification IPC accepts a sanitized title and bounded Session id"
   assert.doesNotMatch(preloadSource, /messageContent|fileContent|notificationBody/);
 });
 
-test("clicking a notification opens its Session in the Piora instance that emitted it", () => {
-  assert.match(mainSource, /notification\.on\("click", \(\) => \{[\s\S]*?focusMainWindow\(\)[\s\S]*?webContents\.send\(NOTIFICATION_SESSION_CHANNEL, sessionId\)/);
+test("clicking a notification opens its Session in the Piora instance that emitted it", async () => {
+  const { SessionNavigation } = await createJiti(import.meta.url).import("../desktop/src/session-navigation.ts");
+  const delivery = mainSource.match(/const sessionNavigation = new SessionNavigation\([\s\S]*?\n\}\);/)?.[0];
+  assert.ok(delivery, "main window session delivery is wired up");
+  const action = mainSource.slice(mainSource.indexOf('notification.on("click"'), mainSource.indexOf("notification.show();"));
+  const events = [];
+  let click;
+  const scope = {
+    SessionNavigation, sessionId: "session-for-notification", NOTIFICATION_SESSION_CHANNEL: "pi:notification-session",
+    notification: { on(name, handler) { assert.equal(name, "click"); click = handler; } },
+    focusMainWindow() { events.push("focus"); return true; },
+    mainWindow: { isDestroyed: () => false, webContents: { send(...args) { events.push(args); } } },
+  };
+  const navigation = runInNewContext(delivery + "\n" + action + "\nsessionNavigation", scope);
+  click();
+  assert.deepEqual(events, ["focus", ["pi:notification-session", "session-for-notification", 1]]);
+  navigation.ready();
+  assert.deepEqual(events[2], events[1], "a reloaded main window receives the same pending click");
+  navigation.acknowledge(1);
+  navigation.ready();
+  assert.equal(events.length, 3, "acknowledged notifications are not replayed");
+  scope.focusMainWindow = () => false;
+  click();
+  assert.equal(events.length, 3, "a failed focus does not navigate another window");
   assert.match(preloadSource, /onNotificationSession\(listener: \(sessionId: string\) => void\)/);
   assert.match(appShellSource, /onNotificationSession\?\.\(\(sessionId\) =>/);
   assert.match(appShellSource, /sessionSidebarRef\.current\?\.findSession\(id\) \?\? \(await fetchSessionMetadata\(\[id\], signal\)\)\[0\]/);

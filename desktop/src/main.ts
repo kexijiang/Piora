@@ -55,6 +55,7 @@ import { writeLastLaunchedVersion } from "./desktop-state.js";
 import { createParallelStartupWindow } from "./startup-overlay.js";
 import { STARTUP_SHELL_BACKGROUND } from "./startup-scene.js";
 import { navigateToApplicationUrl } from "./startup-navigation.js";
+import { SessionNavigation } from "./session-navigation.js";
 import {
   companionFacingDirection,
   companionMotionPoint,
@@ -193,6 +194,11 @@ if (desktopDevelopmentRuntime) {
 }
 
 let mainWindow: BrowserWindow | null = null;
+const sessionNavigation = new SessionNavigation((id, serial) => {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(NOTIFICATION_SESSION_CHANNEL, id, serial);
+  }
+});
 let dshPetProxy: PetProxySettings | undefined;
 const desktopExtensions = new DesktopExtensionRegistry();
 let dshMeme: DshMemeManager | undefined;
@@ -528,6 +534,12 @@ type CompletionNotificationRequest = {
 };
 
 function registerCompletionNotificationHandler(): void {
+  ipcMain.removeHandler("pi:notification-session-listener");
+  ipcMain.handle("pi:notification-session-listener", (event, signal: unknown) => {
+    if (!isTrustedMainWindowSender(event)) return;
+    if (signal === "ready") sessionNavigation.ready();
+    else if (typeof signal === "number") sessionNavigation.acknowledge(signal);
+  });
   ipcMain.removeHandler(COMPLETION_NOTIFICATION_CHANNEL);
   ipcMain.handle(
     COMPLETION_NOTIFICATION_CHANNEL,
@@ -551,7 +563,7 @@ function registerCompletionNotificationHandler(): void {
       const notification = new Notification({ ...copy, silent: false });
       notification.on("click", () => {
         if (!focusMainWindow() || !sessionId || !mainWindow || mainWindow.isDestroyed()) return;
-        mainWindow.webContents.send(NOTIFICATION_SESSION_CHANNEL, sessionId);
+        sessionNavigation.open(sessionId);
       });
       notification.show();
       return true;
@@ -2888,7 +2900,7 @@ function registerCompanionWindowHandlers(): void {
     if (action === "open-session") {
       const id = sanitizeNotificationSessionId(target);
       if (!id || event.sender !== companionBubbleWindow?.webContents || !focusMainWindow() || !mainWindow || mainWindow.isDestroyed()) return false;
-      mainWindow.webContents.send(NOTIFICATION_SESSION_CHANNEL, id);
+      sessionNavigation.open(id);
       return true;
     }
     if (action === "focus-main") return focusMainWindow(undefined, "menu");
