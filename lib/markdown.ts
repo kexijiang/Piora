@@ -82,7 +82,8 @@ export function normalizeDisplayMath(markdown: string): string {
     if (bracketDisplayOneLine) {
       const math = bracketDisplayOneLine[2].trim();
       if (math) {
-        normalized.push(`${bracketDisplayOneLine[1]}$$`, math, `${bracketDisplayOneLine[1]}$$`);
+        const indent = bracketDisplayOneLine[1];
+        normalized.push(`${indent}$$`, indent + math, `${indent}$$`);
         continue;
       }
     }
@@ -105,7 +106,8 @@ export function normalizeDisplayMath(markdown: string): string {
     if (displayMathMatch) {
       const math = displayMathMatch[2].trim();
       if (math) {
-        normalized.push(`${displayMathMatch[1]}$$`, math, `${displayMathMatch[1]}$$`);
+        const indent = displayMathMatch[1];
+        normalized.push(`${indent}$$`, indent + math, `${indent}$$`);
         continue;
       }
     }
