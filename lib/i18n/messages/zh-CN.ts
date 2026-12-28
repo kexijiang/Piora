@@ -3050,6 +3050,8 @@ export const zhCNLocale: LocalePlugin = {
     "chat.projectGuide": "模型可在左上角“设置 → 模型”中配置；项目可通过顶部项目菜单切换。当前项目：",
     "chat.imageViewer": "图片查看器",
     "chat.imageNumber": "图片 {count}",
+    "chat.previousImage": "上一张图片",
+    "chat.nextImage": "下一张图片",
     "chat.closeImageViewer": "关闭图片查看器",
     "room.panelLabel": "多会话协作房间",
     "room.collaboration": "协作房间",

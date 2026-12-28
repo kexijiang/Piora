@@ -215,10 +215,11 @@
 .deliveryCard :global(p) { line-height: 1.75; }
 .deliveryCard .artifactList { margin: 12px 0; }
 .messageAttachments, .attachments { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
-.messageAttachments a, .attachments > span { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; padding: 6px 9px; border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: var(--text-sm); text-decoration: none; overflow-wrap: anywhere; }
+.messageAttachments > :is(a, span), .attachments > span { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; padding: 6px 9px; border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: var(--text-sm); text-decoration: none; overflow-wrap: anywhere; }
+.messageAttachments button { min-width: 0; cursor: zoom-in; overflow-wrap: anywhere; }
 .messageAttachments svg { color: var(--accent); flex: 0 0 auto; }
 .messageImages { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.messageImages a { display: block; max-width: min(100%, 286px); border-radius: 14px; overflow: hidden; background: var(--bg-panel); line-height: 0; }
+.messageImages button { display: block; max-width: min(100%, 286px); border-radius: 14px; overflow: hidden; background: var(--bg-panel); line-height: 0; }
 .messageImages img { display: block; max-width: 100%; max-height: 180px; width: auto; height: auto; object-fit: cover; }
 .imageStrip { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 10px 2px; }
 .imageThumb { position: relative; width: 64px; height: 64px; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; background: var(--bg-panel); flex: 0 0 auto; }

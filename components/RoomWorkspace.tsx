@@ -29,6 +29,7 @@ import { RoomPortrait, RoomArtifactRows, RoomTaskSummary } from "./RoomUi";
 import { RoomLegacyTasks } from "./RoomLegacyTasks";
 import { RoomMemoryPanel } from "./room-chat/RoomMemoryPanel";
 import { RoomMessageReactionsBar } from "./room-chat/RoomMessageReactions";
+import { RoomMessageMedia } from "./room-chat/RoomMessageMedia";
 import { RoomSearchBar } from "./room-chat/RoomSearchBar";
 import { RoomHeader } from "./room-chat/RoomHeader";
 import { RoomUsageSection } from "./room-chat/RoomUsageSection";
@@ -409,19 +410,6 @@ export function RoomWorkspace({ initialRoom, onRoomChange, onRoomDeleted, onOpen
           : <div className={isUser ? styles.bubble : styles.assistantBody}>{isUser ? <CollapsibleUserContent message={message} sessionId={actor} /> : <MarkdownBody cwd={room.projectRoot} className="markdown-assistant-message">{message.content}</MarkdownBody>}</div>);
   };
 
-  const renderMessageMedia = (message: RoomMessage) => <>
-    {message.images?.length ? <div className={styles.messageImages}>{message.images.map((image, index) => {
-      const src = `/api/rooms/${encodeURIComponent(room.id)}/messages/${encodeURIComponent(message.id)}/images/${index}?sessionId=${encodeURIComponent(actor)}`;
-      return (
-        <a key={`${image.id}:${index}`} href={src} target="_blank" rel="noreferrer">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={src} alt="" loading="lazy" />
-        </a>
-      );
-    })}</div> : null}
-    {message.attachments?.length ? <div className={styles.messageAttachments}>{message.attachments.map((file, index) => <a key={`${file.path}:${index}`} href={`/api/rooms/${room.id}/messages/${message.id}/attachments/${index}?sessionId=${encodeURIComponent(actor)}`} target="_blank" rel="noreferrer"><AliIcon name="file" size={16} />{file.name}</a>)}</div> : null}
-  </>;
-
   const renderMessageActions = (message: RoomMessage, name: string, interactive: boolean, insideThread: boolean, replyCount: number) => {
     const isBotMessage = message.author.kind === "session";
     const isCopied = copiedMessageId === message.id;
@@ -465,7 +453,7 @@ export function RoomWorkspace({ initialRoom, onRoomChange, onRoomDeleted, onOpen
         <div className={styles.messageMeta}><strong title={name}>{name}</strong>{model && <small title={model}>{model}</small>}{member && room.coordination.mode === "team" ? <span className={styles.roleBadge}>{t(`roomUx.${member.profile.role === "coordinator" ? "lead" : member.profile.role}`)}</span> : null}<time dateTime={new Date(message.createdAt).toISOString()}>{timeFormat.format(message.createdAt)}</time></div>
         {parent && (isUser || insideThread || parent.seq < message.seq - 1) ? <button type="button" className={styles.quote} onClick={() => jumpToMessage(parent.id)}><AliIcon name="messages" size={13} /><span>{parent.author.name ?? t("roomUx.participant")}：{parent.content.slice(0, 130)}</span></button> : null}
         {renderMessageBody(message, name, run)}
-        {renderMessageMedia(message)}
+        <RoomMessageMedia key={`${room.id}:${message.id}:${actor}`} roomId={room.id} message={message} actor={actor} />
         <div className={styles.messageFooter}>
           <RoomMessageReactionsBar reactions={data.reactions[message.id]} onToggle={(emoji) => { void toggleReaction(message.id, emoji); }} />
           {renderMessageActions(message, name, interactive, insideThread, replies.length)}
