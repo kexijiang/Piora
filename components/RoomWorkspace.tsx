@@ -453,8 +453,7 @@ export function RoomWorkspace({ initialRoom, onRoomChange, onRoomDeleted, onOpen
         <div className={styles.messageMeta}><strong title={name}>{name}</strong>{model && <small title={model}>{model}</small>}{member && room.coordination.mode === "team" ? <span className={styles.roleBadge}>{t(`roomUx.${member.profile.role === "coordinator" ? "lead" : member.profile.role}`)}</span> : null}<time dateTime={new Date(message.createdAt).toISOString()}>{timeFormat.format(message.createdAt)}</time></div>
         {parent && (isUser || insideThread || parent.seq < message.seq - 1) ? <button type="button" className={styles.quote} onClick={() => jumpToMessage(parent.id)}><AliIcon name="messages" size={13} /><span>{parent.author.name ?? t("roomUx.participant")}：{parent.content.slice(0, 130)}</span></button> : null}
         {renderMessageBody(message, name, run)}
-        {!!(message.images?.length || message.attachments?.length) &&
-          <RoomMessageMedia key={`${room.id}:${message.id}:${actor}`} roomId={room.id} message={message} actor={actor} />}
+        <RoomMessageMedia key={`${room.id}:${message.id}:${actor}`} roomId={room.id} message={message} actor={actor} />
         <div className={styles.messageFooter}>
           <RoomMessageReactionsBar reactions={data.reactions[message.id]} onToggle={(emoji) => { void toggleReaction(message.id, emoji); }} />
           {renderMessageActions(message, name, interactive, insideThread, replies.length)}

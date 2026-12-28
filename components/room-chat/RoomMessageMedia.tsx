@@ -11,6 +11,7 @@ import styles from "../RoomWorkspace.module.css";
 export function RoomMessageMedia({ roomId, message, actor }: { roomId: string; message: RoomMessage; actor: string }) {
   const { t } = useI18n();
   const [selected, setSelected] = useState<number | null>(null);
+  if (!message.images?.length && !message.attachments?.length) return null;
   const source = (kind: "images" | "attachments", i: number) =>
     `/api/rooms/${encodeURIComponent(roomId)}/messages/${encodeURIComponent(message.id)}/${kind}/${i}?sessionId=${encodeURIComponent(actor)}`;
   const images = message.images?.map((_, i) => source("images", i)) ?? [];
