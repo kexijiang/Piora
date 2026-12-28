@@ -167,10 +167,12 @@ test("installed skills check updates, update all, reload session, and discover s
   try {
     await writeFile(path.join(root, "loader.cjs"), `const ts=require(${JSON.stringify(require.resolve("typescript"))});module.exports=s=>ts.transpileModule(s,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText`);
     await writeFile(path.join(root, "css.cjs"), 'module.exports=s=>"export default "+JSON.stringify(Object.fromEntries([...s.matchAll(/\\.([a-zA-Z][\\w-]*)/g)].map(m=>[m[1],m[1]])))');
-    await writeFile(path.join(root, "entry.tsx"), `import React from "react";import {createRoot} from "react-dom/client";import {SkillsConfig} from "@/components/SkillsConfig";import {I18nProvider} from "@/hooks/useI18n";createRoot(document.getElementById("root")).render(<I18nProvider><SkillsConfig cwd="" sessionId="sess-1" onClose={()=>{}} embedded/></I18nProvider>);`);
+    await writeFile(path.join(root, "entry.tsx"), `import React from "react";import {createRoot} from "react-dom/client";import {SkillsConfig} from "@/components/SkillsConfig";import {I18nProvider} from "@/hooks/useI18n";import {ConfirmationHost} from "@/components/ConfirmDialog";createRoot(document.getElementById("root")).render(<I18nProvider><SkillsConfig cwd="" sessionId="sess-1" onClose={()=>{}} embedded/><ConfirmationHost/></I18nProvider>);`);
     const compiler = webpack({ mode: "development", target: "web", devtool: false, entry: path.join(root, "entry.tsx"), output: { path: root, filename: "bundle.js", publicPath: "/" }, resolve: { extensions: [".tsx", ".ts", ".js"], modules: [path.join(repo, "node_modules"), "node_modules"], alias: { "@": repo } }, module: { rules: [{ test: /\.tsx?$/, exclude: /node_modules/, use: path.join(root, "loader.cjs") }, { test: /\.css$/, use: path.join(root, "css.cjs") }] } });
     await new Promise((resolve, reject) => compiler.run((error, stats) => compiler.close(() => error || stats.hasErrors() ? reject(error || new Error(stats.toString({ all: false, errors: true }))) : resolve())));
-    const css = await readFile(path.join(repo, "components/skills/Skills.module.css"), "utf8");
+    const css = (await readFile(path.join(repo, "app/globals.css"), "utf8")).replace(/^@import.*$/gm, "")
+      + await readFile(path.join(repo, "components/skills/Skills.module.css"), "utf8")
+      + await readFile(path.join(repo, "components/ConfirmDialog.module.css"), "utf8");
     browser = await chromium.launch({ channel: process.platform === "win32" ? "msedge" : "chromium", headless: true });
     const page = await browser.newPage({ viewport: { width: 1120, height: 820 } });
     const errors = [], installCalls = [], updateCalls = [], agentCommands = [];
@@ -180,6 +182,8 @@ test("installed skills check updates, update all, reload session, and discover s
     ];
     let currentVersion = "1.0.0";
     let failModifiedOnce = false;
+    let localModified = false;
+    const localHash = "a".repeat(64);
     const remoteSkill = { sourceId: "clawhub", id: "@alice/demo", name: "demo", description: "Demo skill", publisher: "alice", version: "2.0.0", url: "https://clawhub.ai/alice/demo" };
     const conflictSkill = { sourceId: "clawhub", id: "@alice/local-only", name: "local-only", description: "Local collision", publisher: "alice", version: "1.0.0", url: "https://clawhub.ai/alice/local-only" };
     await page.addInitScript(() => localStorage.setItem("pi-locale", "zh-CN"));
@@ -209,7 +213,7 @@ test("installed skills check updates, update all, reload session, and discover s
       }
       if (url.pathname === "/api/skills/check") {
         const state = currentVersion === "2.0.0" ? "up-to-date" : "update-available";
-        return route.fulfill({ json: { updates: [{ package: "piora:inst-1", scope: "global", state, currentVersion, latestVersion: "2.0.0" }] } });
+        return route.fulfill({ json: { updates: [{ package: "piora:inst-1", scope: "global", state, currentVersion, latestVersion: "2.0.0", localModified }] } });
       }
       if (url.pathname === "/api/skills/install") {
         installCalls.push(data);
@@ -217,6 +221,10 @@ test("installed skills check updates, update all, reload session, and discover s
       }
       if (url.pathname === "/api/skills/update") {
         updateCalls.push(data);
+        if (localModified && data.overwriteLocalHash !== localHash) {
+          return route.fulfill({ status: 409, json: { code: "modified", localHash, error: "Local files modified" } });
+        }
+        localModified = false;
         if (failModifiedOnce) {
           failModifiedOnce = false;
           return route.fulfill({ status: 409, json: { code: "modified", error: "Local files modified" } });
@@ -258,6 +266,18 @@ test("installed skills check updates, update all, reload session, and discover s
     assert.equal(updateCalls.length, 2);
     assert.equal(installCalls.length, 0);
 
+    localModified = true;
+    await page.getByRole("button", { name: "重新安装", exact: true }).click();
+    const confirm = page.getByRole("dialog", { name: "覆盖本地技能文件？" });
+    await confirm.waitFor();
+    assert.match(await confirm.textContent(), /ClawHub.*demo.*全局.*新增文件/);
+    await confirm.getByRole("button", { name: "保留本地文件" }).click();
+    await confirm.waitFor({ state: "detached" });
+    assert.equal(updateCalls.length, 3);
+    assert.equal(updateCalls.at(-1).overwriteLocalHash, undefined);
+    assert.ok(localModified);
+
+    localModified = false;
     // Reset version to 1.0.0 to exercise Installed tab Check Updates + Update All + Reload Session
     currentVersion = "1.0.0";
     await page.getByRole("tab", { name: "已安装", exact: true }).click();
@@ -270,6 +290,29 @@ test("installed skills check updates, update all, reload session, and discover s
     await page.getByRole("button", { name: "重新加载当前会话", exact: true }).click();
     await page.getByText(/当前会话已重新加载最新技能/).waitFor();
     assert.deepEqual(agentCommands, [{ type: "reload" }]);
+    assert.ok(updateCalls.every(call => !call.overwriteLocalHash));
+    currentVersion = "1.0.0";
+    localModified = true;
+    await page.getByRole("button", { name: "刷新", exact: true }).click();
+    await page.getByText("1.0.0", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "检查更新", exact: true }).first().click();
+    const overwrite = page.getByRole("button", { name: "强制覆盖", exact: true });
+    await overwrite.waitFor();
+    assert.equal(await page.getByRole("button", { name: /一键更新全部/ }).count(), 0);
+    const capture = process.env.PIORA_ISSUE_SCREENSHOTS;
+    if (capture) await overwrite.locator("xpath=ancestor::section[1]").screenshot({
+      path: path.join(capture, "904-modified.png"), animations: "disabled",
+    });
+    await overwrite.click();
+    await confirm.waitFor();
+    assert.equal(updateCalls.at(-1).overwriteLocalHash, undefined);
+    if (capture) await confirm.screenshot({ path: path.join(capture, "904-confirm.png"), animations: "disabled" });
+    await confirm.getByRole("button", { name: "强制覆盖" }).click();
+    await page.getByText("2.0.0", { exact: true }).waitFor();
+    assert.equal(updateCalls.at(-1).overwriteLocalHash, localHash);
+    assert.equal(updateCalls.at(-1).installId, "inst-1");
+    assert.equal(updateCalls.at(-1).scope, "global");
+    assert.equal(localModified, false);
     assert.deepEqual(errors, []);
   } finally { await browser?.close(); await rm(root, { recursive: true, force: true }); }
 });

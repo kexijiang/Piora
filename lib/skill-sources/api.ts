@@ -4,6 +4,8 @@ import { getAllowedFileRoots, isExistingFilePathAllowed } from "../file-access";
 import { hasJsonContentType, isApiRequestAllowed } from "../request-security";
 import { SkillSourceError } from "./types";
 
+export { SkillSourceError };
+
 export function guard(request: Request) {
   if (!isApiRequestAllowed(request)) throw new SkillSourceError("request", "Untrusted API request", 403);
   if (request.method !== "GET" && !hasJsonContentType(request)) throw new SkillSourceError("request", "Content-Type must be application/json", 415);
@@ -28,5 +30,7 @@ export async function allowedCwd(value: unknown, required = false): Promise<stri
   return cwd;
 }
 export function apiError(error: unknown) {
-  return NextResponse.json({ error: error instanceof SkillSourceError ? error.message : "Skill operation failed", code: error instanceof SkillSourceError ? error.code : "internal" }, { status: error instanceof SkillSourceError ? error.status : 500 });
+  return NextResponse.json({ error: error instanceof SkillSourceError ? error.message : "Skill operation failed", code: error instanceof SkillSourceError ? error.code : "internal",
+    ...(error instanceof SkillSourceError && error.code === "modified" && error.localHash ? { localHash: error.localHash } : {}),
+  }, { status: error instanceof SkillSourceError ? error.status : 500 });
 }

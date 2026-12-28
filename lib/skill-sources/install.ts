@@ -124,14 +124,25 @@ export async function checkManagedUpdate(install: SkillInstallInfo, cwd?: string
   } catch (error) { return { ...result, state: "error", message: error instanceof SkillSourceError ? error.message : "Update check failed" }; }
 }
 
-export async function installRemoteSkill(options: { sourceId: string; skillId: string; scope: SkillInstallScope; cwd?: string; version?: string; updateId?: string }, acquire = fetchBundle): Promise<SkillInstallInfo> {
+interface SkillInstallOptions {
+  sourceId: string;
+  skillId: string;
+  scope: SkillInstallScope;
+  cwd?: string;
+  version?: string;
+  updateId?: string;
+  /** Only set after confirming replacement of this exact locally modified version. */
+  overwriteLocalHash?: string;
+}
+
+export async function installRemoteSkill(options: SkillInstallOptions, acquire = fetchBundle): Promise<SkillInstallInfo> {
   const source = getSource(options.sourceId);
   const bundle = await acquire(source, options.skillId, options.version);
   return commitSkillBundle(options, bundle);
 }
 
 // Kept separate from transport so failures and races can be exercised against isolated directories.
-export async function commitSkillBundle(options: { sourceId: string; skillId: string; scope: SkillInstallScope; cwd?: string; updateId?: string }, bundle: SkillBundle, writeRecord = writePrivateFileAtomicSync): Promise<SkillInstallInfo> {
+export async function commitSkillBundle(options: SkillInstallOptions, bundle: SkillBundle, writeRecord = writePrivateFileAtomicSync): Promise<SkillInstallInfo> {
   const source = getSource(options.sourceId);
   const { name } = skillMetadata(bundle.files);
   if (!bundle.detail.version) throw new SkillSourceError("version", "Skill version was not resolved");
@@ -141,6 +152,9 @@ export async function commitSkillBundle(options: { sourceId: string; skillId: st
   return withStoreLock(paths.data, async () => {
     const all = records(options.scope, options.cwd);
     const previous = options.updateId ? findManagedInstall(options.updateId, options.scope, options.cwd) : undefined;
+    if (options.overwriteLocalHash !== undefined && !previous) {
+      throw new SkillSourceError("invalid", "Overwrite requires an existing installation");
+    }
     const sameIdentity = previous && previous.sourceIdentity === sourceIdentity(source);
     const sameSource = previous && (previous.sourceId === source.id || !listSources().some((s) => s.id === previous.sourceId));
     const sameSkill = previous && previous.name === name && (previous.skillId === options.skillId || sameIdentity);
@@ -161,11 +175,19 @@ export async function commitSkillBundle(options: { sourceId: string; skillId: st
       if (conflict) throw new SkillSourceError("conflict", `A skill with this name already exists at ${conflict.filePath}`, 409);
     }
     const hash = contentHash(bundle.files), files = new Map(bundle.files);
+    let localHash: string | undefined;
     if (previous) {
       if (!existsSync(target)) throw new SkillSourceError("modified", "Installed files are missing", 409);
       const local = readLocalFiles(target);
-      if (contentHash(local) !== previous.hash) throw new SkillSourceError("modified", "Local skill files were edited; keep or remove those changes before updating", 409);
-      const disabled = Boolean(parseFrontmatter<Record<string, unknown>>(local.get("SKILL.md")!.toString("utf8")).frontmatter["disable-model-invocation"]);
+      localHash = contentHash(local);
+      if (options.overwriteLocalHash !== undefined && options.overwriteLocalHash !== localHash) {
+        throw new SkillSourceError("stale-local", "Local files changed after confirmation", 409);
+      }
+      if (localHash !== previous.hash && options.overwriteLocalHash !== localHash) {
+        throw new SkillSourceError("modified", "Local skill files were edited", 409, localHash);
+      }
+      const localReadme = local.get("SKILL.md")?.toString("utf8") ?? "";
+      const disabled = Boolean(parseFrontmatter<Record<string, unknown>>(localReadme).frontmatter["disable-model-invocation"]);
       let readme = withoutToggle(files.get("SKILL.md")!.toString("utf8"));
       if (disabled) readme = readme.replace(/^---\n/, "---\ndisable-model-invocation: true\n");
       files.set("SKILL.md", Buffer.from(readme));
@@ -177,7 +199,14 @@ export async function commitSkillBundle(options: { sourceId: string; skillId: st
     try {
       for (const [name, bytes] of files) { const file = join(stage, safeRelative(name)); mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, bytes, { flag: "wx", mode: bundle.executableFiles?.includes(name) || bytes.subarray(0, 2).toString() === "#!" ? 0o700 : 0o600 }); }
       mkdirSync(paths.skills, { recursive: true });
-      if (previous) { renameSync(target, backup); movedOld = true; }
+      if (previous) {
+        renameSync(target, backup);
+        movedOld = true;
+        // Do not discard edits made while the downloaded files were being staged.
+        if (contentHash(readLocalFiles(backup)) !== localHash) {
+          throw new SkillSourceError("stale-local", "Local files changed during the update", 409);
+        }
+      }
       renameSync(stage, target); movedNew = true;
       writeRecord(paths.record, JSON.stringify([...all.filter(r => r.id !== record.id), record]));
     } catch (error) {
