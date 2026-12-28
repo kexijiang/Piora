@@ -7,7 +7,9 @@ import { useI18n } from "@/hooks/useI18n";
 import { copyImage } from "@/lib/clipboard";
 import { AliIcon } from "./AliIcon";
 
-export function MessageImage({ src, index, onOpen, className = "" }: { src: string; index: number; onOpen: () => void; className?: string }) {
+export function MessageImage({ src, index, onOpen, className = "", loading }: {
+  src: string; index: number; onOpen: () => void; className?: string; loading?: "lazy" | "eager";
+}) {
   const { t } = useI18n();
   const label = t("chat.openImage", { count: String(index + 1) });
 
@@ -15,12 +17,14 @@ export function MessageImage({ src, index, onOpen, className = "" }: { src: stri
     <button type="button" className={`message-image-thumbnail ${className}`.trim()} onClick={onOpen} title={label} aria-label={label}>
       {/* Session images can be base64 data URLs or provider URLs. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt="" />
+      <img src={src} alt="" loading={loading} />
     </button>
   );
 }
 
-export function MessageImageViewer({ src, index, onClose }: { src: string; index: number; onClose: () => void }) {
+export function MessageImageViewer({ src, index, onClose, onNavigate }: {
+  src: string; index: number; onClose: () => void; onNavigate?: (step: -1 | 1) => void;
+}) {
   const { t, locale } = useI18n();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
@@ -74,6 +78,10 @@ export function MessageImageViewer({ src, index, onClose }: { src: string; index
           event.preventDefault(); event.stopPropagation(); onClose();
           return;
         }
+        if (onNavigate && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+          event.preventDefault(); event.stopPropagation(); onNavigate(event.key === "ArrowLeft" ? -1 : 1);
+          return;
+        }
         if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "c") {
           event.preventDefault(); event.stopPropagation(); void copy();
         }
@@ -87,6 +95,10 @@ export function MessageImageViewer({ src, index, onClose }: { src: string; index
       <div className="message-image-dialog-layout">
         <div className="message-image-dialog-toolbar">
           <span>{t("chat.imageNumber", { count: String(index + 1) })}</span>
+          {onNavigate && <>
+            <button type="button" aria-label={t("chat.previousImage")} onClick={() => onNavigate(-1)}><AliIcon name="arrowleft" size={15} /></button>
+            <button type="button" aria-label={t("chat.nextImage")} onClick={() => onNavigate(1)}><AliIcon name="arrowright" size={15} /></button>
+          </>}
           <button type="button" onClick={() => reset(null)}>{zh ? "适应窗口" : "Fit"}</button>
           <button type="button" onClick={() => reset(1)}>1:1</button>
           <button type="button" onClick={() => reset(null)}>{zh ? "还原" : "Reset"}</button>

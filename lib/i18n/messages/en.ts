@@ -3043,6 +3043,8 @@ export const enLocale: LocalePlugin = {
     "chat.projectGuide": "Configure models in Settings → Models or switch projects from the top project menu. Current project: ",
     "chat.imageViewer": "Image viewer",
     "chat.imageNumber": "Image {count}",
+    "chat.previousImage": "Previous image",
+    "chat.nextImage": "Next image",
     "chat.closeImageViewer": "Close image viewer",
     "room.panelLabel": "Multi-session collaboration room",
     "room.collaboration": "Collaboration rooms",
