@@ -271,8 +271,24 @@ test("run file changes settle after Stop, keep their scope distinct from Git, an
     await review.getByText("nested", { exact: true }).first().waitFor();
     await review.getByRole("treeitem").filter({ hasText: "inner.txt" }).waitFor();
     assert.equal(await nestedFile.count(), 0);
+    const reopenReview = async () => {
+      await summaryButton.click();
+      await review.waitFor({ state: "detached" });
+      await gitTrigger.click();
+      await gitChanges.click();
+    };
+    await reopenReview();
+    await review.getByRole("treeitem").filter({ hasText: "inner.txt" }).waitFor();
+    const directoryButton = review.getByRole("button", { name: "切换审阅目录" });
+    assert.equal(await directoryButton.getAttribute("title"), workspace + "/child");
+    if (process.env.PIORA_ISSUE_SCREENSHOTS) await review.screenshot({
+      path: path.join(process.env.PIORA_ISSUE_SCREENSHOTS, "886-review.png"), animations: "disabled",
+    });
     await review.getByRole("button", { name: "返回工作区" }).click();
     await workspaceCount.waitFor();
+    await reopenReview();
+    await workspaceCount.waitFor();
+    assert.equal(await directoryButton.getAttribute("title"), workspace);
     await nestedFile.waitFor();
     await summaryButton.click();
     await review.waitFor({ state: "hidden" });

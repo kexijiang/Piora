@@ -17,6 +17,34 @@ export function matchesReviewRoot(cwd: string, repositoryRoot?: string | null) {
   return Boolean(repositoryRoot && pathKey(cwd) === pathKey(repositoryRoot));
 }
 
+function isNestedDirectory(workspace: string, path: string) {
+  const key = pathKey(path);
+  return key.startsWith(pathKey(workspace) + "/")
+    && !key.split(/[\\/]/).some(part => part === ".." || part === ".");
+}
+
+function preferenceKey(workspace: string) {
+  return "piora-review-directory:" + pathKey(workspace);
+}
+
+export function readReviewDirectory(workspace: string | null): string | null {
+  if (!workspace) return workspace;
+  try {
+    const saved = localStorage.getItem(preferenceKey(workspace));
+    // ProjectReviewPanel also checks Git's actual repository root on each load.
+    if (saved && isNestedDirectory(workspace, saved)) return saved;
+  } catch { /* Storage can be disabled. */ }
+  return workspace;
+}
+
+export function saveReviewDirectory(workspace: string, path: string) {
+  try {
+    const key = preferenceKey(workspace);
+    if (matchesReviewRoot(path, workspace)) localStorage.removeItem(key);
+    else if (isNestedDirectory(workspace, path)) localStorage.setItem(key, path);
+  } catch { /* Keep the current selection usable without storage. */ }
+}
+
 export function ReviewDirectory({ workspace, cwd, disabled, onSelect }: {
   workspace: string; cwd: string; disabled: boolean; onSelect: (path: string) => void;
 }) {
@@ -32,8 +60,7 @@ export function ReviewDirectory({ workspace, cwd, disabled, onSelect }: {
       onSelect(workspace);
       return;
     }
-    const key = pathKey(path);
-    if (!key.startsWith(pathKey(workspace) + "/") || key.split("/").some(part => part === ".." || part === ".")) {
+    if (!isNestedDirectory(workspace, path)) {
       setError(t("review.chooseNestedRepo"));
       return;
     }
