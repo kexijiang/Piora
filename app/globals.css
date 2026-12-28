@@ -4470,6 +4470,9 @@ pre, code {
 .markdown-assistant-message em {
   color: var(--chat-highlight-color);
 }
+.markdown-assistant-message :is(mark, em) :is(strong, b) {
+  color: inherit;
+}
 .markdown-assistant-message .markdown-inline-code {
   color: var(--chat-inline-code-color);
 }
