@@ -7,6 +7,7 @@ import React, { useRef, useState, useCallback, useEffect, useLayoutEffect, useIm
 import { useReplyDraft } from "@/hooks/useReplyDraft";
 import { useReplySuggestions } from "@/hooks/useReplySuggestions";
 import { useInputPrediction } from "@/hooks/useInputPrediction";
+import { PredictionStatus } from "./chat-input/PredictionStatus";
 import { ReplySuggestionBar } from "./ReplySuggestionBar";
 import type { ReplySource } from "@/lib/reply-suggestions";
 import type { AttachedFile, BuiltinSlashCommandResult, CompactResultInfo, SlashCommandInfo } from "@/hooks/useAgentSession";
@@ -1236,7 +1237,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
       : Math.max(0, slashActiveIndex - 1);
   }, [filteredSlashCommands.length, slashActiveIndex]);
 
-  const prediction = useInputPrediction(
+  const { text: prediction, status: predictionStatus, retry: retryPrediction } = useInputPrediction(
     predictionActive && !sendingRef.current && (!draftKey || hydratedDraftKey === draftKey)
       && !value && !attachedImages.length && !attachedFiles.length && !isProcessingImages && !isProcessingFiles
       && !isStreaming && !isCompacting && !sendDisabled && !permissionSaving && !isAutoModelSelection
@@ -1625,7 +1626,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
           compactError={compactError}
           onDismissCompactError={onDismissCompactError}
         />
-        {/* Image previews */}
+        <PredictionStatus status={predictionStatus} retry={retryPrediction} />
         <ReplySuggestionBar {...suggestions} draft={replyDraft} onChange={(next, caret) => {
           stopVoiceInput(true);
           promptOptimizerAbortRef.current?.abort();
