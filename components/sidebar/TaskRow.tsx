@@ -115,8 +115,6 @@ export const TaskRow = memo(function TaskRow({
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const rowRef = useRef<HTMLDivElement>(null);
-  const titleViewportRef = useRef<HTMLSpanElement>(null);
-  const titleTextRef = useRef<HTMLSpanElement>(null);
   const prefetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const taskStatus = useTaskStatus({
     sessionId: session.id,
@@ -126,44 +124,6 @@ export const TaskRow = memo(function TaskRow({
   });
   const taskStatusPresentationKey = getTaskStatusPresentationKey(taskStatus);
   const displayTitle = session.name || session.identity?.name || session.firstMessage || t("sidebar.newConversation");
-
-  useEffect(() => {
-    const viewport = titleViewportRef.current;
-    const text = titleTextRef.current;
-    if (!isSelected || !viewport || !text) return;
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let animation: Animation | undefined;
-    let lastMeasurement = "";
-    const update = () => {
-      const distance = Math.max(0, Math.ceil(text.scrollWidth - viewport.getBoundingClientRect().width));
-      const measurement = `${distance}:${reducedMotion.matches}`;
-      if (measurement === lastMeasurement) return;
-      lastMeasurement = measurement;
-      animation?.cancel();
-      delete viewport.dataset.scrolling;
-      if (distance <= 1 || reducedMotion.matches) return;
-      viewport.dataset.scrolling = "true";
-      const travel = Math.max(1_000, distance / 24 * 1_000);
-      const duration = 1_500 + travel + 2_000;
-      animation = text.animate([
-        { transform: "translateX(0)", offset: 0 },
-        { transform: "translateX(0)", offset: 1_500 / duration },
-        { transform: `translateX(-${distance}px)`, offset: (1_500 + travel) / duration },
-        { transform: `translateX(-${distance}px)`, offset: 1 },
-      ], { duration, iterations: Infinity, easing: "linear" });
-    };
-    const observer = new ResizeObserver(update);
-    observer.observe(viewport);
-    observer.observe(text);
-    reducedMotion.addEventListener("change", update);
-    update();
-    return () => {
-      observer.disconnect();
-      reducedMotion.removeEventListener("change", update);
-      animation?.cancel();
-      delete viewport.dataset.scrolling;
-    };
-  }, [isSelected, displayTitle]);
 
   useEffect(() => () => {
     if (prefetchTimerRef.current) clearTimeout(prefetchTimerRef.current);
@@ -258,9 +218,7 @@ export const TaskRow = memo(function TaskRow({
             style={{ display: "flex", alignItems: "center", gap: 5, minWidth: 0, marginRight: actionsVisible ? actionWidth : 0, fontSize: "var(--text-sm)", fontWeight: isSelected ? 500 : 400, lineHeight: 1.4, color: "var(--text)" }}
             title={displayTitle}
           >
-            <span ref={titleViewportRef} className={styles.titleViewport}>
-              <span ref={titleTextRef} className={styles.titleText}>{displayTitle}</span>
-            </span>
+            <span className={styles.titleText}>{displayTitle}</span>
           </div>
         </div>
 
