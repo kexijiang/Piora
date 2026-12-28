@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { REPLY_PROTOCOL_VERSION, type ReplyModel, type ReplyResult, type ReplySettings, type ReplySource } from "@/lib/reply-suggestions";
 import { readReplySettings, subscribeReplySettings } from "@/lib/reply-suggestions-settings";
 import { cacheReply, readComposerRecord, replyCacheKey } from "@/lib/reply-storage";
@@ -16,7 +16,8 @@ function waitForSettlement(ms: number, signal: AbortSignal): Promise<void> {
 export function useReplySuggestions(source: ReplySource | null, locale: string, sessionModel?: ReplyModel | null) {
   const [settings, setSettings] = useState<ReplySettings>();
   const [retryState, retry] = useState({ key: "", count: 0 });
-  const [state, setState] = useState<{ key: string; result?: ReplyResult; error?: string }>({ key: "" });
+  const [state, setState] = useState<{ key: string; result?: ReplyResult; error?: string; retried?: boolean }>({ key: "" });
+  const completed = useRef({ key: "", count: 0 });
   useEffect(() => { const refresh = () => setSettings(readReplySettings()); refresh(); return subscribeReplySettings(refresh); }, []);
   const key = source && settings?.enabled ? JSON.stringify([
     source, settings.model, settings.systemPrompt, locale, REPLY_PROTOCOL_VERSION,
@@ -28,15 +29,16 @@ export function useReplySuggestions(source: ReplySource | null, locale: string, 
     const controller = new AbortController();
     let alive = true;
     void (async () => {
-      setState({ key });
+      const retried = attempt > 0 && (completed.current.key !== key || completed.current.count !== attempt);
+      setState({ key, retried });
       let cacheKey: string | undefined;
       try {
         const identity = JSON.parse(key);
         if (identity[1] || identity[5]) {
           cacheKey = await replyCacheKey(identity);
-          const cached = await readComposerRecord<{ result: ReplyResult }>("replies", cacheKey);
+          const cached = !retried && await readComposerRecord<{ result: ReplyResult }>("replies", cacheKey);
           if (!alive) return;
-          if (cached && attempt === 0) { setState({ key, result: cached.result }); void cacheReply(cacheKey, cached.result).catch(() => {}); return; }
+          if (cached) { setState({ key, result: cached.result }); void cacheReply(cacheKey, cached.result).catch(() => {}); return; }
         }
       } catch { /* Cache is optional; extraction and sending remain available. */ }
       if (!alive) return;
@@ -57,14 +59,25 @@ export function useReplySuggestions(source: ReplySource | null, locale: string, 
           }
           if (!res.ok) { setState({ key, error: data.code ?? "provider_error" }); return; }
           if (!Array.isArray(data.groups)) { setState({ key, error: "invalid_output" }); return; }
-          setState({ key, result: data });
+          // Resetting the effect dependency here used to start another request
+          // immediately after a successful retry when storage was unavailable.
+          completed.current = { key, count: attempt };
+          setState({ key, result: data, retried });
           if (cacheKey) await cacheReply(cacheKey, data).catch(() => {});
-          if (alive) retry({ key, count: 0 });
           return;
         }
       } catch { if (alive && !controller.signal.aborted) setState({ key, error: "network_error" }); }
     })();
     return () => { alive = false; controller.abort(); };
   }, [key, attempt]);
-  return { sourceKey: key, loading: !!key && (state.key !== key || (!state.result && !state.error)), result: state.key === key ? state.result : undefined, error: state.key === key ? state.error : undefined, retry: () => retry((current) => ({ key, count: current.key === key ? current.count + 1 : 1 })) };
+  const current = state.key === key ? state : undefined;
+  const loading = !!key && !current?.result && !current?.error;
+  return {
+    sourceKey: key, loading, retried: current?.retried, result: current?.result, error: current?.error,
+    retry: () => {
+      if (!key || loading) return;
+      setState({ key, retried: true });
+      retry({ key, count: attempt + 1 });
+    },
+  };
 }
