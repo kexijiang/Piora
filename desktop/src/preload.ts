@@ -48,6 +48,7 @@ const clipboardHistory = Object.freeze({
   asset: (id: string, thumbnail = false) => ipcRenderer.invoke("pi:clipboard-v2-asset", { id, thumbnail }),
 } satisfies ClipboardBridge);
 
+let lastNotificationRequest = 0;
 const runtime = Object.freeze({
   vault: Object.freeze({ request: input => ipcRenderer.invoke("pi:credential-vault", input) } satisfies VaultBridge),
   dshPet: Object.freeze({
@@ -98,12 +99,26 @@ const runtime = Object.freeze({
     return ipcRenderer.invoke("pi:completion-notification", { taskTitle, kind: "user-input", sessionId }) as Promise<boolean>;
   },
   onNotificationSession(listener: (sessionId: string) => void) {
-    const handler = (_event: Electron.IpcRendererEvent, sessionId: unknown) => {
+    const signal = (value: number | "ready") => {
+      void ipcRenderer.invoke("pi:notification-session-listener", value).catch(() => {});
+    };
+    const handler = (_event: Electron.IpcRendererEvent, sessionId: unknown, serial?: number) => {
       if (typeof sessionId !== "string" || !sessionId || sessionId.length > 512 || /[\u0000-\u001f\u007f-\u009f]/.test(sessionId)) return;
-      listener(sessionId);
+      if (serial === undefined) { listener(sessionId); return; }
+      if (!Number.isSafeInteger(serial) || serial <= 0) return;
+      if (serial > lastNotificationRequest) {
+        listener(sessionId);
+        lastNotificationRequest = serial;
+      }
+      signal(serial);
     };
     ipcRenderer.on("pi:notification-session", handler);
-    return () => ipcRenderer.removeListener("pi:notification-session", handler);
+    signal("ready");
+    const heartbeat = setInterval(() => signal("ready"), 15_000);
+    return () => {
+      clearInterval(heartbeat);
+      ipcRenderer.removeListener("pi:notification-session", handler);
+    };
   },
   openMenu(menu: "file" | "edit" | "view" | "help", x: number, y: number): Promise<boolean> {
     return ipcRenderer.invoke("pi:open-application-menu", menu, x, y) as Promise<boolean>;
