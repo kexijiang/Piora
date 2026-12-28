@@ -20,6 +20,7 @@ const jiti = createJiti(import.meta.url, {
     "./ChatCommandComposer.module.css": fileURLToPath(new URL("../lib/css-module-test-stub.mjs", import.meta.url)),
     "./Workflow.module.css": fileURLToPath(new URL("../lib/css-module-test-stub.mjs", import.meta.url)),
     "./WorkflowModePicker.module.css": fileURLToPath(new URL("../lib/css-module-test-stub.mjs", import.meta.url)),
+    "./GeneratedThemes.module.css": fileURLToPath(new URL("../lib/css-module-test-stub.mjs", import.meta.url)),
   },
 });
 const {
