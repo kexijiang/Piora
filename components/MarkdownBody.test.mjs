@@ -97,6 +97,19 @@ test("renders safe raw HTML and sanitizes unsafe elements after the parser loads
   assert.doesNotMatch(html, /<script|alert\(/);
 });
 
+test("single-line display math stays inside an ordered list without swallowing subsequent Markdown", async () => {
+  await preloadMarkdownMathRenderer();
+  for (const equation of ["$$a^2+b^2=c^2$$", "\\[a^2+b^2=c^2\\]"]) {
+    const markdown = ["2. 计算", "   " + equation, "3. 后续列表项，包含行内公式 $x+y$。", "4. 再下一项。",
+      "", "### 后续标题", "", "后续正文和 `code`。"].join("\n");
+    assert.match(normalizeDisplayMath(markdown), /\n   \$\$\n   a\^2\+b\^2=c\^2\n   \$\$\n3\./);
+    const html = renderAssistant(markdown);
+    assert.doesNotMatch(html, /katex-error/);
+    assert.match(html, /<ol start="2">[\s\S]*<li>计算[\s\S]*class="katex-display"[\s\S]*<li>后续列表项[\s\S]*class="katex"[\s\S]*<li>再下一项。<\/li>/);
+    assert.match(html, /<h3>后续标题<\/h3>[\s\S]*后续正文和 <code[^>]*>code<\/code>/);
+  }
+});
+
 test("renders LaTeX parenthesis delimiters as inline math", async () => {
   await preloadMarkdownMathRenderer();
   const html = renderMarkdown(String.raw`射线为 \(r_c = K^{-1}p\)。`);
