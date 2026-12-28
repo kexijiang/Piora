@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   defaultPredictionSettings, normalizePredictionText, readPredictionSettings, reportPredictionUnavailable, subscribePredictionSettings,
   type PredictionSettings,
@@ -18,15 +18,29 @@ export function usePredictionSettings(cwd?: string | null) {
   return scope?.cwd === cwd ? scope?.settings ?? defaultPredictionSettings() : defaultPredictionSettings();
 }
 
+type PredictionFailure = "failed" | "network" | "unavailable" | "timedOut" | "stale";
+type PredictionResult = { key: string; attempt: number; text: string; failure?: PredictionFailure };
+
+function predictionFailure(status: number, reason?: string): PredictionFailure {
+  if (status === 409) return "stale";
+  if (reason === "timeout") return "timedOut";
+  if (reason === "model_unavailable") return "unavailable";
+  return "failed";
+}
+
 export function useInputPrediction(source: ReplySource | null, cwd: string | null | undefined, locale: string, model?: ReplyModel | null) {
   const settings = usePredictionSettings(cwd);
-  const [result, setResult] = useState<{ key: string; text: string }>();
+  const [result, setResult] = useState<PredictionResult>();
+  const [attempt, setAttempt] = useState(0);
+  const retryKey = useRef("");
   const key = source && settings.enabled
     ? JSON.stringify([source.sessionId, source.sourceEntryId, source.leafId, settings, locale, settings.model ?? model ?? null])
     : "";
 
   useEffect(() => {
     if (!key) return;
+    const manual = retryKey.current === key;
+    retryKey.current = "";
     const controller = new AbortController();
     const [sessionId, sourceEntryId, leafId, config, language, effectiveModel] = JSON.parse(key) as [
       string, string, string | null, PredictionSettings, string, ReplyModel | null,
@@ -39,11 +53,11 @@ export function useInputPrediction(source: ReplySource | null, cwd: string | nul
         if (effectiveModel) {
           const version = config.model ? "v3" : "follow:v1";
           cacheKey = `prediction:${version}:${await replyCacheKey([sessionId, sourceEntryId, leafId, effectiveModel, config.maxCharacters, config.prompt, language])}`;
-          const saved = await readComposerRecord<{ text: string }>("replies", cacheKey);
+          const saved = manual ? null : await readComposerRecord<{ text: string }>("replies", cacheKey);
           if (controller.signal.aborted) return;
           if (saved && typeof saved.text === "string") {
             reportPredictionUnavailable(cwd, null);
-            setResult({ key, text: normalizePredictionText(saved.text, config.maxCharacters) });
+            setResult({ key, attempt, text: normalizePredictionText(saved.text, config.maxCharacters) });
             return;
           }
         }
@@ -52,35 +66,45 @@ export function useInputPrediction(source: ReplySource | null, cwd: string | nul
       const url = `/api/sessions/${encodeURIComponent(sessionId)}/input-prediction`;
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(config.timeoutMs + 2_000)]);
       const run = () => fetch(url, { method: "POST", headers, body, signal });
+      const fail = (failure: PredictionFailure) => {
+        if (controller.signal.aborted) return;
+        if (failure === "unavailable") reportPredictionUnavailable(cwd, "model_unavailable");
+        if (failure === "timedOut") reportPredictionUnavailable(cwd, "timeout");
+        setResult({ key, attempt, text: "", failure });
+      };
       try {
         let response = await run();
         if (response.status === 409 && !signal.aborted) {
           // The visible reply can arrive just before its session file settles.
           await new Promise<void>(resolve => setTimeout(resolve, 500));
-          if (signal.aborted) return;
+          signal.throwIfAborted();
           response = await run();
         }
         const data = await response.json();
-        if (signal.aborted) return;
-        if (!response.ok) {
-          if (data?.reason === "model_unavailable" || data?.reason === "timeout") reportPredictionUnavailable(cwd, data.reason);
-          return;
-        }
-        if (typeof data?.text !== "string") return;
+        signal.throwIfAborted();
+        if (!response.ok) return fail(predictionFailure(response.status, data?.reason));
+        if (typeof data?.text !== "string") return fail("failed");
         reportPredictionUnavailable(cwd, null);
         const text = normalizePredictionText(data.text, config.maxCharacters);
-        setResult({ key, text });
+        setResult({ key, attempt, text });
         if (cacheKey) void cacheComposerReply(cacheKey, { text }).catch(() => {});
-      } catch {
-        if (!controller.signal.aborted && signal.reason?.name === "TimeoutError") reportPredictionUnavailable(cwd, "timeout");
+      } catch (error) {
+        fail(signal.reason?.name === "TimeoutError" ? "timedOut" : error instanceof TypeError ? "network" : "failed");
       }
     };
-    const timer = setTimeout(() => void requestPrediction(), 700);
+    const timer = setTimeout(() => void requestPrediction(), manual ? 0 : 700);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [key, cwd]);
+  }, [key, cwd, attempt]);
 
-  return key && result?.key === key ? result.text : "";
+  const current = key && result?.key === key && result.attempt === attempt ? result : undefined;
+  const status = !key || current?.text ? null : current ? current.failure ?? "empty" as const : "loading" as const;
+  const retry = () => {
+    if (!current || current.text) return;
+    retryKey.current = key;
+    setAttempt(value => value + 1);
+  };
+  return { text: current?.text ?? "", status, retry };
 }
