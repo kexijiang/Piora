@@ -22,7 +22,11 @@ function describeShellCall(tool: Tool, locale?: Locale): Tool {
       properties: {
         description: {
           type: "string",
-          description: `Always give a short, user-facing action and target in ${language}. Include it even if earlier calls omitted it. Omit reasoning, execution status, secrets, and raw command text.`,
+          description: `Always give a short, user-facing action and target in ${language}. Every bash and powershell call MUST include description, even when previous calls omitted it. `
+            + (locale === "en"
+              ? "Good examples: 'Check Git status', 'Build the Release version'. Never write just 'Run command'. "
+              : "每次调用都必须填写简短的简体中文描述，采用“动作 + 对象”，例如“查看 Git 状态”“编译 Release 版本”。禁止使用“运行命令”等空泛标题，禁止照抄命令、包含密码或 Token。")
+            + "Omit reasoning, execution status, secrets, passwords, tokens, and raw command text.",
         },
         ...properties,
       },
