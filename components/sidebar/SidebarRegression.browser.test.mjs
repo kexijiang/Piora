@@ -139,6 +139,49 @@ test("identity rows do not redisplay the first prompt on restoring an agent name
   } finally { await page.close(); }
 });
 
+test("long session titles stay ellipsized when selected, resized and hovered", { timeout: 90_000 }, async () => {
+  const page1Sessions = ["# skill-factory 分析线上报告并检查所有相关项目的最终结果", "# skill-factory " + "statistic".repeat(12)].map((name, index) => ({
+    id: "history-" + index, name, firstMessage: name, messageCount: 45,
+    path: "F:/fixture/history-" + index + ".jsonl", cwd: "F:/fixture", projectRoot: "F:/fixture",
+    created: "2026-11-20T01:00:00Z", modified: "2026-11-21T01:00:00Z",
+  }));
+  const { page, errors } = await setupSidebarPage({ page1Sessions, locale: "zh-CN" });
+  try {
+    await page.locator("#root > div").first().evaluate(el => { el.style.width = "246px"; });
+    for (const { id, name } of page1Sessions) {
+      const row = page.locator('[data-session-drag-id="' + id + '"]');
+      const text = row.getByText(name, { exact: true });
+      await text.waitFor();
+      const check = async (hovered) => {
+        const box = await text.evaluate(el => {
+          const style = getComputedStyle(el);
+          const actions = el.closest(".sidebar-session-row").querySelector('div[aria-hidden="false"]');
+          return { title: el.closest("[title]")?.title, truncated: el.scrollWidth > el.clientWidth,
+            singleLine: style.whiteSpace === "nowrap", overflow: style.overflow, ellipsis: style.textOverflow,
+            fits: actions ? el.getBoundingClientRect().right <= actions.getBoundingClientRect().left + 1 : null };
+        });
+        assert.deepEqual(box, { title: name, truncated: true, singleLine: true, overflow: "hidden", ellipsis: "ellipsis", fits: hovered ? true : null });
+      };
+      await page.mouse.move(800, 500);
+      await check(false);
+      await text.click();
+      await row.locator(".sidebar-session-row.is-selected").waitFor();
+      await text.hover();
+      await check(true);
+      await page.mouse.move(800, 500);
+      await check(false);
+    }
+    if (process.env.PIORA_ISSUE_SCREENSHOTS) {
+      await page.locator('[data-session-drag-id="history-0"] .sidebar-session-row').hover();
+      const rows = await page.locator('[data-session-drag-id^="history-"]').evaluateAll(els => els.map(el => el.getBoundingClientRect().top));
+      const y = Math.max(0, Math.min(...rows) - 40);
+      await page.screenshot({ path: path.join(process.env.PIORA_ISSUE_SCREENSHOTS, "888-history.png"),
+        clip: { x: 0, y, width: 246, height: Math.max(...rows) - y + 50 }, animations: "disabled" });
+    }
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+});
+
 async function setupSidebarPage(options = {}) {
   const page = await browser.newPage({ viewport: { width: 900, height: 900 } });
   const errors = [];
