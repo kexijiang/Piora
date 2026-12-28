@@ -5,6 +5,7 @@ import type { SkillInfo, SkillInstallInfo, SkillInstallScope, SkillUpdateResult 
 import type { CatalogPage, CatalogSkill, SkillDetail, SkillSource } from "@/lib/skill-sources/types";
 import { AliIcon } from "../AliIcon";
 import { SkillsRequestError, skillsRequest } from "./client";
+import { updateSkillWithConfirmation } from "./update-skill";
 import {
   formatSkillRequestError,
   formatSkillVersion,
@@ -93,14 +94,7 @@ export function SkillDiscovery({
     setInstalling(true); setDetailError(null);
     try {
       if (match.kind === "updatable") {
-        await skillsRequest("/update", {
-          cwd: cwd || undefined,
-          scope: match.install.scope,
-          package: match.install.package,
-          installId: match.install.installId,
-          skillId: detail.id,
-          version: detail.version,
-        });
+        if (!await updateSkillWithConfirmation(match.install, detail.name, cwd, t, detail)) return;
         await onUpdated(match.install, detail.name);
       } else {
         await skillsRequest("/install", { sourceId: detail.sourceId, skillId: detail.id, scope, cwd: cwd || undefined, version: detail.version });
@@ -133,7 +127,7 @@ export function SkillDiscovery({
     const primaryLabel = installing
       ? t("skills.busy")
       : match.kind === "updatable"
-        ? (match.hasUpdate ? t("skills.update") : t("skills.reinstall"))
+        ? (match.localModified ? t("skills.overwrite") : match.hasUpdate ? t("skills.update") : t("skills.reinstall"))
         : match.kind === "pinned"
           ? t("skills.pinned")
           : match.kind === "source-unavailable"
@@ -163,7 +157,7 @@ export function SkillDiscovery({
             <option value="global">{t("skills.global")}</option>
             <option value="project" disabled={!cwd}>{t("skills.project")}</option>
           </select>
-          <button className={styles.primary} disabled={primaryDisabled} onClick={() => void installOrUpdate()}>{primaryLabel}</button>
+          <button className={match.kind === "updatable" && match.localModified ? styles.overwrite : styles.primary} disabled={primaryDisabled} onClick={() => void installOrUpdate()}>{primaryLabel}</button>
           {match.kind === "updatable" && match.install.canCheckForUpdates && (
             <button type="button" disabled={installing} onClick={() => void checkDetailUpdate(match.install)}>{t("skills.check")}</button>
           )}

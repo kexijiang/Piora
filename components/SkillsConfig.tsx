@@ -9,6 +9,7 @@ import type { SkillSource } from "@/lib/skill-sources/types";
 import { SkillDiscovery } from "./skills/Discover";
 import { SkillSources } from "./skills/Sources";
 import { skillsRequest } from "./skills/client";
+import { updateSkillWithConfirmation } from "./skills/update-skill";
 import {
   formatSkillRequestError,
   formatSkillVersion,
@@ -82,7 +83,7 @@ export function SkillsConfig({ cwd, onClose, embedded = false, sessionId, onRelo
     return skills.filter((skill) => {
       if (!skill.install || skill.install.pinned) return false;
       const status = updates[skillUpdateKey(skill.install)];
-      return status?.state === "update-available";
+      return status?.state === "update-available" && !status.localModified;
     });
   }, [skills, updates]);
 
@@ -108,12 +109,7 @@ export function SkillsConfig({ cwd, onClose, embedded = false, sessionId, onRelo
   const updateOne = useCallback(async (skill: SkillInfo) => {
     const install = skill.install;
     if (!install) return;
-    await skillsRequest("/update", {
-      cwd: effectiveCwd || undefined,
-      scope: install.scope,
-      package: install.package,
-      installId: install.installId,
-    });
+    if (!await updateSkillWithConfirmation(install, skill.name, effectiveCwd, t)) return;
     await loadSkills();
     setUpdates((previous) => {
       const next = { ...previous };
@@ -267,14 +263,14 @@ export function SkillsConfig({ cwd, onClose, embedded = false, sessionId, onRelo
               </div>
               {(canCheck || status?.state === "update-available" || status?.state === "error" || status?.localModified) && (
                 <div className={styles.installedActions}>
-                  {status?.state === "update-available" && !install?.pinned && (
+                  {(status?.state === "update-available" || (status?.localModified && status.state === "up-to-date")) && !install?.pinned && (
                     <button
                       type="button"
-                      className={styles.primary}
+                      className={status.localModified ? styles.overwrite : styles.primary}
                       disabled={busy}
                       onClick={() => void action(() => updateOne(skill))}
                     >
-                      {t("skills.update")}
+                      {t(status.localModified ? "skills.overwrite" : "skills.update")}
                     </button>
                   )}
                   {canCheck && (

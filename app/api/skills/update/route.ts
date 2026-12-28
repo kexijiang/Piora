@@ -4,10 +4,9 @@ import type { SkillInstallScope } from "@/lib/api-types";
 import { buildSkillUpdateArgs } from "@/lib/skill-updates";
 import { loadSkillsWithInstallInfo } from "@/lib/skills-service";
 import { getAllowedFileRoots, isExistingFilePathAllowed } from "@/lib/file-access";
-import { allowedCwd, apiError, body as readBody, requiredString } from "@/lib/skill-sources/api";
+import { allowedCwd, apiError, body as readBody, requiredString, SkillSourceError } from "@/lib/skill-sources/api";
 import { findManagedInstall, installRemoteSkill, resolveMatchingSource } from "@/lib/skill-sources/install";
 import { invalidateServicesCache } from "@/lib/rpc-manager";
-import { SkillSourceError } from "@/lib/skill-sources/types";
 import { getRuntimeHomeDirectory } from "@/lib/runtime-home";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +14,10 @@ export const dynamic = "force-dynamic";
 export async function POST(req: Request) {
   try {
     const data = await readBody(req);
+    const overwriteLocalHash = data.overwriteLocalHash;
+    if (overwriteLocalHash !== undefined && (typeof overwriteLocalHash !== "string" || !/^[a-f0-9]{64}$/.test(overwriteLocalHash))) {
+      throw new SkillSourceError("invalid", "Invalid local version confirmation");
+    }
     if (data.installId || (typeof data.package === "string" && data.package.startsWith("piora:"))) {
       if (data.scope !== "global" && data.scope !== "project") throw new SkillSourceError("scope", "Invalid install scope");
       const cwd = await allowedCwd(data.cwd, data.scope === "project");
@@ -24,10 +27,11 @@ export async function POST(req: Request) {
       const sourceId = matchedSource?.id ?? record.sourceId;
       const skillId = typeof data.skillId === "string" && data.skillId.trim() ? data.skillId.trim() : record.skillId;
       const version = typeof data.version === "string" && data.version.trim() ? data.version.trim() : undefined;
-      const install = await installRemoteSkill({ sourceId, skillId, scope: data.scope, cwd, version, updateId: id });
+      const install = await installRemoteSkill({ sourceId, skillId, scope: data.scope, cwd, version, updateId: id, overwriteLocalHash });
       invalidateServicesCache();
       return NextResponse.json({ success: true, install });
     }
+    if (overwriteLocalHash) throw new SkillSourceError("invalid", "Only managed installations support overwrite");
     const body = data as {
       cwd?: unknown;
       package?: unknown;

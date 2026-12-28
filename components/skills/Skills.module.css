@@ -96,7 +96,12 @@
 .updateBadge { color: var(--accent); border-color: var(--accent); background: var(--bg-selected); }
 .notice { padding: 10px 14px; margin: 0 28px 10px; background: var(--bg-selected); border-radius: 6px; overflow-wrap: anywhere; }
 .noticeRow { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
-.warning { color: #d99b26; overflow-wrap: anywhere; font-size: var(--text-sm); margin: 6px 0; }
+.shell button.overwrite {
+  background: color-mix(in srgb, var(--status-failed) 8%, var(--bg));
+  border-color: color-mix(in srgb, var(--status-failed) 38%, var(--border));
+  color: color-mix(in srgb, var(--status-failed) 72%, var(--text));
+}
+.warning { color: color-mix(in srgb, var(--text) 58%, var(--status-attention)); overflow-wrap: anywhere; font-size: var(--text-sm); margin: 6px 0; }
 .error { color: #dc5e5e; overflow-wrap: anywhere; font-size: var(--text-sm); }
 .form { display: grid; gap: 14px; max-width: 680px; margin: 16px 0 24px; padding: 20px; border: 1px solid var(--border); border-radius: 8px; }
 .form label { display: grid; gap: 6px; font-size: var(--text-sm); }

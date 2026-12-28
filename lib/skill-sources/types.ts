@@ -57,5 +57,5 @@ export interface SkillBundle {
   executableFiles?: string[];
 }
 export class SkillSourceError extends Error {
-  constructor(public code: string, message: string, public status = 400) { super(message); }
+  constructor(public code: string, message: string, public status = 400, public localHash?: string) { super(message); }
 }

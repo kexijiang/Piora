@@ -156,6 +156,8 @@ export function formatSkillRequestError(
     switch (error.code) {
       case "conflict":
         return t("skills.errorConflict");
+      case "stale-local":
+        return t("skills.overwriteStale");
       case "modified":
         return t("skills.errorModified");
       case "changed":
