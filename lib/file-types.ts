@@ -162,7 +162,7 @@ export function fileCapabilities(filePath: string, access: FileAccess = "workspa
     viewer, previewKind, mime,
     canPreview: readable && viewer !== "unsupported",
     canSystemOpen: access === "workspace" && safe,
-    canReveal: access === "workspace",
+    canReveal: readable,
     canDownload: readable && (safe || viewer !== "unsupported"),
   };
 }

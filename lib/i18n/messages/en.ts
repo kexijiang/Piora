@@ -2749,7 +2749,7 @@ export const enLocale: LocalePlugin = {
     "fileReference.osDenied": "The operating system denied access. Check the file and folder permissions.",
     "fileReference.driveUnavailable": "This drive is unavailable. Connect or mount the drive and try again.",
     "fileReference.incomplete": "Could not confirm the file location. Provide the full path.",
-    "files.referenceOnly": "This conversation grants read-only access. Move the file into the workspace to open it in another app or reveal it in its folder.",
+    "files.referenceOnly": "This conversation grants read-only access. Move the file into the workspace to open it in another app.",
     "files.fileOptions": "File options",
     "files.unsupportedPreview": "This format has no built-in preview. Use an available file action above.",
     "files.unsupportedReference": "This format has no built-in preview. You can download the file or select its project.",

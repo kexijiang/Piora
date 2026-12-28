@@ -540,7 +540,8 @@ export async function GET(
     }
     const sessionId = request.nextUrl.searchParams.get("sessionId");
     const forReveal = type === "meta" && request.nextUrl.searchParams.get("reveal") === "1";
-    const forSystemOpen = forReveal || (type === "meta" && request.nextUrl.searchParams.get("systemOpen") === "1");
+    const forSystemOpen = type === "meta" && request.nextUrl.searchParams.get("systemOpen") === "1";
+    const forDesktop = forReveal || forSystemOpen;
     const workspaceDenied = () => NextResponse.json({ error: "Access denied", code: "FILE_OUTSIDE_WORKSPACE" }, { status: 403 });
 
     const allowedRoots = await getAllowedFileRoots();
@@ -569,7 +570,7 @@ export async function GET(
       return NextResponse.json({ error: "Unable to inspect file", code: "FILE_STAT_FAILED" }, { status: 500 });
     }
 
-    if (!forSystemOpen && !allowedBySessionReference && !isExistingFilePathAllowed(filePath, allowedRoots)) {
+    if (!forDesktop && !allowedBySessionReference && !isExistingFilePathAllowed(filePath, allowedRoots)) {
       return workspaceDenied();
     }
     const access = allowedBySessionReference ? "reference" : "workspace";
@@ -612,9 +613,12 @@ export async function GET(
       if (!stat.isFile() && !(forReveal && stat.isDirectory())) {
         return NextResponse.json({ error: "Not a file" }, { status: 400 });
       }
-      if (forSystemOpen) {
+      if (forDesktop) {
         const realPath = fs.realpathSync(filePath);
-        if (!isExistingFilePathAllowed(realPath, allowedRoots)) {
+        if (allowedBySessionReference) {
+          // A reference can select this exact file, never open a directory or follow a redirected path.
+          if (!forReveal || !stat.isFile() || path.relative(filePath, realPath) !== "") return workspaceDenied();
+        } else if (!isExistingFilePathAllowed(realPath, allowedRoots)) {
           return workspaceDenied();
         }
         if (forReveal) {

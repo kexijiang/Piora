@@ -37,7 +37,8 @@ function contextTarget(element: Element, cwd?: string): Target {
     const reference = parseFileReference(path);
     const target = resolved ? formatFileReference({ path: resolved.filePath, line: resolved.line, column: resolved.column }) : path;
     const access = control.dataset.chatFileAccess;
-    return { text, access: access === "denied" || access === "reference" ? access : undefined, path: target, filePath: resolved?.filePath, openPath: resolved && reference ? target : undefined };
+    return { text, access: access === "workspace" || access === "denied" || access === "reference" ? access : undefined,
+      path: target, filePath: resolved?.filePath, openPath: resolved && reference ? target : undefined };
   }
   return { text, ...(href && !href.startsWith(FILE_REFERENCE_HREF) ? { href: control instanceof HTMLAnchorElement ? control.href : href } : {}) };
 }
@@ -162,13 +163,13 @@ function ContentMenu({ menu, onClose, onOpenFile, sessionId, access }: { menu: M
     <button type="button" role="menuitem" aria-disabled={busy} onClick={() => copy(path)}><AliIcon name="copy" size={15} />{t("files.copyPath")}</button>
     {filePath && filePath !== path && <button type="button" role="menuitem" aria-disabled={busy} onClick={() => copy(filePath)}><AliIcon name="copy" size={15} />{t("chatContext.copyFilePath")}</button>}
   </>;
-  const reveal = (!capabilities || capabilities.canReveal) &&
+  const reveal = (!capabilities || capabilities.canReveal) && (access !== "reference" || sessionId) &&
     <button type="button" role="menuitem" aria-disabled={busy || !filePath || !desktop?.revealPath} disabled={!filePath || !desktop?.revealPath}
       title={!desktop?.revealPath ? t("chatContext.desktopOnly") : undefined}
       onClick={() => {
         void run(async signal => {
           if (!filePath) return "fileReference.unavailable";
-          const result = await revealFile({ filePath, desktop, signal });
+          const result = await revealFile({ filePath, sessionId: access === "workspace" ? undefined : sessionId, desktop, signal });
           if (result.kind === "external-failed") return failureMessage[result.reason];
         }, "chatContext.revealFailed");
       }}><AliIcon name="folder-open" size={15} />{t("chatContext.reveal")}</button>;

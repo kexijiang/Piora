@@ -28,7 +28,7 @@ export function PreviewActions({ filePath, sourceSessionId, active = true, acces
     setBusy(true);
     setStatus("");
     const outcome = await (reveal ? revealFile : openFileWithSystemDefaultApp)({
-      filePath, desktop: window.piDesktop, signal: controller.signal,
+      filePath, sessionId: sourceSessionId, desktop: window.piDesktop, signal: controller.signal,
     });
     if (controller.signal.aborted) return;
     pending.current = null;
@@ -37,13 +37,13 @@ export function PreviewActions({ filePath, sourceSessionId, active = true, acces
       if (outcome.reason === "executable") setBlocked(true);
       setStatus(failureMessage[outcome.reason]);
     } else if (!reveal) setStatus("files.openedWithDefaultAppTitle");
-  }, [filePath]);
+  }, [filePath, sourceSessionId]);
 
   useEffect(() => {
     if (!active) return;
     setBusy(false);
     // Preserve the existing handoff for an unsupported file opened from the tree.
-    const timer = automatic && actions.canReveal && !automatic.current && window.piDesktop ? setTimeout(() => {
+    const timer = automatic && access === "workspace" && !automatic.current && window.piDesktop ? setTimeout(() => {
       automatic.current = true;
       void run(!actions.canSystemOpen);
     }, 0) : undefined;
@@ -52,7 +52,7 @@ export function PreviewActions({ filePath, sourceSessionId, active = true, acces
       pending.current?.abort();
       pending.current = null;
     };
-  }, [active, automatic, actions.canReveal, actions.canSystemOpen, run]);
+  }, [active, automatic, access, actions.canSystemOpen, run]);
 
   const external = t("files.openWithDefaultApp");
   const reveal = t("chatContext.reveal");
@@ -60,7 +60,7 @@ export function PreviewActions({ filePath, sourceSessionId, active = true, acces
     {actions.canSystemOpen && !blocked && window.piDesktop?.openPath &&
       <button type="button" className="file-viewer-icon-button" disabled={busy} title={external} aria-label={external}
         onClick={() => void run(false)}><AliIcon name="export" size={15} /></button>}
-    {actions.canReveal && window.piDesktop?.revealPath &&
+    {actions.canReveal && (access !== "reference" || sourceSessionId) && window.piDesktop?.revealPath &&
       <button type="button" className="file-viewer-icon-button" disabled={busy} title={reveal} aria-label={reveal}
         onClick={() => void run(true)}><AliIcon name="folder-open" size={15} /></button>}
     {actions.canDownload && !blocked && <DownloadLink filePath={filePath} sourceSessionId={sourceSessionId} />}

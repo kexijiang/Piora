@@ -622,21 +622,22 @@ function parseDesktopNetworkProxySettings(input: unknown): {
 
 function desktopBrowserProxy(settings: PetProxySettings): ProxyConfig {
   if (settings.mode !== "manual") return { mode: settings.mode };
-  const bypass = ["localhost", "127.0.0.1", "[::1]", ...settings.bypass.split(/[;,\s]+/).filter(Boolean)].join(",");
+  const custom = settings.bypass.split(/[;,\s]+/).filter(rule => rule && rule.toLowerCase() !== "<-loopback>");
+  const bypass = ["localhost", "127.0.0.1", "[::1]", ...custom].join(",");
   return { mode: "fixed_servers", proxyRules: settings.proxyUrl, proxyBypassRules: bypass };
 }
 
 async function applyDesktopNetworkProxy(input: unknown): Promise<boolean> {
   const settings = parseDesktopNetworkProxySettings(input);
   if (!settings) return false;
-  const targets = new Set([
-    electronSession.defaultSession,
-    electronSession.fromPartition(DESKTOP_PARTITION, { cache: true }),
-    autoUpdater.netSession,
-  ]);
+  const shellSession = electronSession.fromPartition(DESKTOP_PARTITION, { cache: true });
+  const targets = new Set([electronSession.defaultSession, autoUpdater.netSession]);
   try {
     const config = desktopBrowserProxy(settings);
+    // System/PAC rules cannot be augmented with a fixed-server bypass list.
+    // Keep the local UI partition off that route, including after a settings change.
     await Promise.all([
+      shellSession.setProxy(settings.mode === "system" ? { mode: "direct" } : config),
       ...[...targets].map(target => target.setProxy(config)),
       desktopBrowserManager?.applyProxy(config) ?? electronSession.fromPartition(BROWSER_PARTITION, { cache: true }).setProxy(config),
     ]);
@@ -3185,6 +3186,8 @@ async function startApplication(): Promise<void> {
     electronVersion: process.versions.electron,
   });
   if (!desktopDevelopmentRuntime) installPortableDesktopShortcut(logger);
+  // Protect the first navigation even if reading the saved proxy settings fails.
+  await electronSession.fromPartition(DESKTOP_PARTITION, { cache: true }).setProxy({ mode: "direct" });
   recordStartupStage("clearing-web-cache");
   const developmentCacheCleanup = desktopDevelopmentRuntime ? clearObsoleteDesktopWebCaches(logger) : undefined;
   if (!developmentCacheCleanup) await clearObsoleteDesktopWebCaches(logger);

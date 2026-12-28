@@ -31,6 +31,7 @@ export type OpenLinkedFileOutcome =
 
 interface OpenFileOptions {
   filePath: string;
+  sessionId?: string | null;
   desktop?: OpenLinkedFileDesktopBridge;
   fetchImpl?: typeof fetch;
   signal?: AbortSignal;
@@ -85,14 +86,14 @@ export function revealFile(options: OpenFileOptions) {
   return nativeAction(options, "revealPath");
 }
 
-async function nativeAction({ filePath, desktop, fetchImpl = fetch, signal }: OpenFileOptions, action: "openPath" | "revealPath"): Promise<Exclude<OpenLinkedFileOutcome, { kind: "built-in" }>> {
+async function nativeAction({ filePath, sessionId, desktop, fetchImpl = fetch, signal }: OpenFileOptions, action: "openPath" | "revealPath"): Promise<Exclude<OpenLinkedFileOutcome, { kind: "built-in" }>> {
   const reveal = action === "revealPath";
   const failed = reveal ? "reveal-failed" : "open-failed";
   if (!reveal && !canOpenWithSystemDefaultApp(filePath)) return { kind: "external-failed", filePath, reason: "executable" };
 
   let response: Response;
   try {
-    response = await fetchImpl(reveal ? getFileApiUrl(filePath, "meta", null, { reveal: 1 }) : buildFileMetaUrl(filePath, { systemOpen: true }), {
+    response = await fetchImpl(reveal ? getFileApiUrl(filePath, "meta", sessionId, { reveal: 1 }) : buildFileMetaUrl(filePath, { systemOpen: true }), {
       cache: "no-store",
       redirect: "error",
       signal,
