@@ -17,7 +17,8 @@ test("image preview fits small images, zooms, pans, resizes and closes without a
   await writeFile(path.join(directory,"entry.tsx"), `import {useEffect,useState} from "react";import {createRoot} from "react-dom/client";import {I18nProvider} from "@/hooks/useI18n";import {registerAbortHandler,useGlobalKeyboardShortcuts} from "@/hooks/useKeyboardShortcuts";import {MessageImageViewer} from "@/components/MessageImage";function App(){const [open,setOpen]=useState(false);const [abortCount,setAbortCount]=useState(0);useGlobalKeyboardShortcuts();useEffect(()=>{registerAbortHandler(()=>setAbortCount(count=>count+1));return()=>registerAbortHandler(null);},[]);return <I18nProvider><button onClick={()=>setOpen(true)}>Open</button><output data-testid="abort-count">{abortCount}</output>{open&&<MessageImageViewer src="/small.svg" index={0} onClose={()=>setOpen(false)}/>}</I18nProvider>}createRoot(document.getElementById("root")).render(<App/>);`);
   const compiler=webpack({mode:"development",target:"web",devtool:false,entry:path.join(directory,"entry.tsx"),output:{path:directory,filename:"bundle.js"},resolve:{extensions:[".tsx",".ts",".js"],modules:[path.join(repo,"node_modules")],alias:{"@":repo}},module:{rules:[{test:/\.tsx?$/,exclude:/node_modules/,use:path.join(directory,"loader.cjs")}]}});
   await new Promise((resolve,reject)=>compiler.run((error,stats)=>compiler.close(()=>error||stats.hasErrors()?reject(error||Error(stats.toString({all:false,errors:true}))):resolve())));
-  const css=(await readFile(path.join(repo,"app/globals.css"),"utf8")).replace(/^@import.*$/gm,"");
+  const css=await readFile(path.join(repo,"node_modules/tailwindcss/preflight.css"),"utf8")
+    +(await readFile(path.join(repo,"app/globals.css"),"utf8")).replace(/^@import.*$/gm,"");
   browser=await chromium.launch({channel:process.platform==="win32"?"msedge":"chromium",headless:true});
   const page=await browser.newPage({viewport:{width:1400,height:900}});
   await page.addInitScript(()=>{
@@ -25,6 +26,7 @@ test("image preview fits small images, zooms, pans, resizes and closes without a
     window.piDesktop={clipboard:{writeImage:async data=>{if(window.copyFailure)throw Error("denied");window.copiedImages.push(data);}}};
   });
   await page.route("https://image.test/**",async route=>{const url=route.request().url();if(url.endsWith("bundle.js"))return route.fulfill({body:await readFile(path.join(directory,"bundle.js")),contentType:"text/javascript"});if(url.endsWith("small.svg"))return route.fulfill({body:'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="red"/></svg>',contentType:"image/svg+xml"});return route.fulfill({body:`<html><meta charset="utf-8"><style>${css}</style><div id="root"></div><script src="/bundle.js"></script></html>`,contentType:"text/html"});});
+  await page.route("https://image.test/fonts/**", async route=>route.fulfill({body:await readFile(path.join(repo,"public",new URL(route.request().url()).pathname.slice(1)))}));
   await page.goto("https://image.test"); await page.getByText("Open",{exact:true}).click();
   const dialog=page.getByRole("dialog");const img=dialog.locator("img");await img.waitFor();
   await page.waitForFunction(()=>document.querySelector("dialog img")?.naturalWidth===200);
@@ -32,7 +34,14 @@ test("image preview fits small images, zooms, pans, resizes and closes without a
   const viewport=dialog.locator(".message-image-dialog-viewport");await viewport.hover();await page.mouse.wheel(0,-400);
   await page.waitForFunction(()=>document.querySelector("dialog img").getBoundingClientRect().width>200);
   const box=await viewport.boundingBox();await page.mouse.move(box.x+30,box.y+30);await page.mouse.down();await page.mouse.move(box.x+70,box.y+50);await page.mouse.up();assert.match(await img.getAttribute("style"),/translate\(40px, 20px\)/);
-  await dialog.getByRole("button",{name:"复制图片",exact:true}).click();
+  const copyButton=dialog.getByRole("button",{name:"复制图片",exact:true});
+  await page.evaluate(()=>document.fonts.ready);
+  const icon=await copyButton.locator("svg").boundingBox();
+  const label=await copyButton.locator("span").boundingBox();
+  assert.ok(Math.abs(icon.y + icon.height/2 - label.y - label.height/2) <= 1, "copy icon and label share a vertical center");
+  assert.ok(label.x - icon.x - icon.width >= 4, "copy label has clear spacing from the icon");
+  if(process.env.PIORA_ISSUE_SCREENSHOTS) await dialog.locator(".message-image-dialog-toolbar").screenshot({path:path.join(process.env.PIORA_ISSUE_SCREENSHOTS,"879-toolbar.png")});
+  await copyButton.click();
   await dialog.getByRole("status").filter({hasText:"已复制"}).waitFor();
   const copied=await page.evaluate(async()=>{
     const blob=await(await fetch(window.copiedImages[0])).blob(),bitmap=await createImageBitmap(blob);

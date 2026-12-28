@@ -105,7 +105,8 @@ export function MessageImageViewer({ src, index, onClose, onNavigate }: {
           <output>{Math.round(scale * 100)}%</output>
           <button type="button" onClick={() => void copy()} disabled={copyState === "pending" || !natural.width}
             title={`${t("chat.copyImage")} · ${/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘C" : "Ctrl+C"}`}>
-            <AliIcon name="copy" size={14} />{t("chat.copyImage")}
+            <AliIcon name="copy" size={14} viewBox="1 1 24 24" />
+            <span>{t("chat.copyImage")}</span>
           </button>
           <button type="button" onClick={onClose} aria-label={t("i18n.close")}><AliIcon name="close" size={15} /></button>
         </div>
