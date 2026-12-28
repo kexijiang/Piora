@@ -2,7 +2,7 @@
 
 import { createContext, lazy, memo, Suspense, useContext, useDeferredValue, useId, useMemo } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
-import { resolveLocalFileHref } from "@/lib/file-links";
+import { isForeignPosixPath, resolveLocalFileHref } from "@/lib/file-links";
 import { createLocalFileLinkClickHandler } from "@/lib/file-link-click";
 import { FILE_REFERENCE_HREF, formatFileReference, parseFileReference, remarkFileReferences, type OpenFileReference } from "@/lib/file-references";
 import { getFileApiUrl } from "@/lib/file-paths";
@@ -169,6 +169,9 @@ const MarkdownRenderer = memo(function MarkdownRenderer({ children, className, i
       if (href?.startsWith(FILE_REFERENCE_HREF)) {
         try { reference = parseFileReference(decodeURIComponent(href.slice(FILE_REFERENCE_HREF.length))); } catch { /* Invalid reference remains inert. */ }
       } else if (href && resolveLocalFileHref(href, cwd)) reference = parseFileReference(href);
+      if (reference && isForeignPosixPath(reference.path, cwd)) {
+        return <span data-file-mention="true">{children}</span>;
+      }
       const resolved = reference ? resolveLocalFileHref(reference.path, cwd) : null;
       const filePath = onOpenFile ? reference ? formatFileReference({ ...reference, path: resolved ?? reference.path }) : resolveLocalFileHref(href, cwd) : null;
       const openFile = onOpenFile && ((path: string) => onOpenFile(path, sourceSessionId ? { sourceSessionId } : undefined));
@@ -208,6 +211,7 @@ const MarkdownRenderer = memo(function MarkdownRenderer({ children, className, i
       if (isAssistantMessage && onOpenFile && typeof src === "string" && src.startsWith(FILE_REFERENCE_HREF)) {
         let path = "";
         try { path = decodeURIComponent(src.slice(FILE_REFERENCE_HREF.length)); } catch { /* Invalid reference stays inert. */ }
+        if (isForeignPosixPath(path, cwd)) return <span data-file-mention="true">{alt || path}</span>;
         if (parseFileReference(path) && isImagePath(path)) {
           return <MarkdownReplyFile reference={{ path }} image={{ ...props, alt }} href={src} cwd={cwd}
             sessionId={sourceSessionId} onOpen={file => onOpenFile(file, sourceSessionId ? { sourceSessionId } : undefined)}>
