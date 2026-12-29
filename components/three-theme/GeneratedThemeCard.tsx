@@ -125,6 +125,7 @@ export function GeneratedThemeCard({ theme, completedAt, onEdit }: {
             </button>}
       </div>
     </div>
+    {theme.recovery && <p className={styles.note} data-theme-recovery>{t(`themeMaker.recovery.${theme.recovery}`)}</p>}
     {reviewNote && <p className={styles.note} data-theme-review>{reviewNote}</p>}
     {reducedMotion && posterUrl && <p className={styles.note}>{t("themeMaker.reduced")}</p>}
     {failure && <p className={styles.error} role="alert">{t("themeMaker.previewError")} {failure}</p>}

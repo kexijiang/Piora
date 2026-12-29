@@ -1,8 +1,22 @@
 import type { UserMessage } from "@earendil-works/pi-ai";
 import type { ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
+import { GENERATED_THEME_MAX_BYTES } from "./contract.ts";
 
 export type ThemeModel = NonNullable<ExtensionCommandContext["model"]>;
-export type ThemeContext = Pick<ExtensionCommandContext, "model" | "modelRegistry">;
+export type ThemeContext = Pick<ExtensionCommandContext, "model" | "modelRegistry" | "sessionManager">;
+
+export class DraftInterrupted extends Error {
+  constructor(readonly reason: "length" | "timeout", readonly text: string) {
+    super(reason);
+  }
+}
+
+function timedOut(message = "", status?: number): boolean {
+  if (status && status >= 400) return status === 408 || status === 504;
+  const summary = message.slice(0, 2048);
+  return !/\b(?:401|403|429)\b|quota|rate limit|authentication|unauthorized/i.test(summary)
+    && /\b(?:timed? ?out|ETIMEDOUT|TimeoutError)\b|请求超时/i.test(summary);
+}
 
 // Some providers stop producing events on abort without ever settling result().
 // Release the command promptly even then. Late completions have no receiver.
@@ -50,34 +64,67 @@ function rejectsImages(message = "", status?: number): boolean {
 export async function requestThemeModel(
   registry: ThemeContext["modelRegistry"], model: ThemeModel,
   systemPrompt: string, content: UserMessage["content"], signal: AbortSignal, zh: boolean,
-  review = false,
+  options: { review?: boolean; draft?: { timeoutMs: number; maxTokens: number } } = {},
 ): Promise<string> {
-  const timeoutMs = review ? 60_000 : 150_000;
+  const { review, draft } = options;
+  const timeoutMs = draft?.timeoutMs ?? (review ? 60_000 : 150_000);
   const timeout = AbortSignal.timeout(timeoutMs);
   const combined = AbortSignal.any([signal, timeout]);
   combined.throwIfAborted();
   let status: number | undefined;
+  let partial = "";
+  let finished = false;
   try {
     const stream = registry.streamSimple(model, {
       systemPrompt, messages: [{ role: "user", content, timestamp: Date.now() }],
     }, {
       signal: combined, timeoutMs, maxRetries: 0, cacheRetention: "none",
-      maxTokens: Math.min(review ? 2_048 : 12_288, model.maxTokens || 12_288),
+      maxTokens: Math.min(draft?.maxTokens ?? (review ? 2_048 : 12_288), model.maxTokens || 12_288),
       onPayload: themePayload(model),
       onResponse: response => { status = response.status; },
     });
+    // result() may never settle on a deadline. Keep only visible text, never
+    // thinking or tool events. Some registry adapters only implement result().
+    if (draft && typeof stream[Symbol.asyncIterator] === "function") {
+      const collect = async () => {
+        for await (const event of stream) {
+          if (combined.aborted || finished) break;
+          if (event.type !== "text_delta") continue;
+          if (partial.length + event.delta.length > GENERATED_THEME_MAX_BYTES) {
+            partial = "";
+            break;
+          }
+          partial += event.delta;
+        }
+      };
+      void collect().catch(() => { /* result() owns provider errors. */ });
+    }
     const response = await waitForOutput(stream.result(), combined);
     combined.throwIfAborted();
-    if (response.stopReason === "length") throw new Error(zh ? "模型输出被截断，请简化场景后重试。" : "The output was truncated. Try a simpler scene.");
+    const text = response.content?.flatMap(p => p.type === "text" ? [p.text] : []).join("\n") ?? "";
+    if (response.stopReason === "length") {
+      if (draft) throw new DraftInterrupted("length", text || partial);
+      throw new Error(zh ? "模型输出被截断。" : "The output was truncated.");
+    }
+    if (draft && response.stopReason === "error" && timedOut(response.errorMessage, status)) {
+      throw new DraftInterrupted("timeout", text || partial);
+    }
     if (response.stopReason !== "stop") {
       if (review && response.stopReason === "error" && rejectsImages(response.errorMessage, status)) throw new ImageInputRejected();
       throw new Error(zh ? "模型未能完成主题，请检查模型配置后重试。" : "The model could not finish the theme. Check the selected model and retry.");
     }
-    return response.content.flatMap(p => p.type === "text" ? [p.text] : []).join("\n");
+    return text;
   } catch (error) {
     signal.throwIfAborted();
+    if (error instanceof DraftInterrupted) throw error;
+    if (draft && (timeout.aborted || (error instanceof Error && error.name !== "AbortError"
+      && timedOut(error.name + " " + error.message, status)))) {
+      throw new DraftInterrupted("timeout", partial);
+    }
     if (timeout.aborted) throw new Error(zh ? "生成主题超时，请重试。" : "Theme generation timed out. Please retry.");
     if (review && error instanceof Error && rejectsImages(error.message, status)) throw new ImageInputRejected();
     throw error;
+  } finally {
+    finished = true;
   }
 }
