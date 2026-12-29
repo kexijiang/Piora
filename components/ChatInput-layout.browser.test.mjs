@@ -565,6 +565,22 @@ createRoot(document.getElementById("root")).render(<App/>);`);
       assert.equal(await conversation.locator('[data-mode="steer"]').count(), 1);
       assert.equal(await conversation.locator('[data-mode="next_turn"]').count(), 1);
       const hoverMenu = conversation.locator('.streaming-mode-menu');
+      const checkSendActions = async () => {
+        const actions = await hoverMenu.locator('button[data-mode]').evaluateAll(buttons => buttons.map(button => ({
+          mode: button.dataset.mode,
+          width: button.clientWidth,
+          content: button.scrollWidth,
+          height: button.offsetHeight,
+          help: button.title,
+        })));
+        assert.equal(actions.length, 4);
+        for (const action of actions) {
+          const context = `${locale} ${JSON.stringify(action)}`;
+          assert.ok(action.content <= action.width + 1, context);
+          assert.equal(action.height, 32, context);
+          assert.ok(action.help.length > 0, context);
+        }
+      };
       await hoverMenu.waitFor({state:'visible'});
       await conversation.locator('[data-mode="next_turn"]').hover();
       await page.waitForTimeout(230);
@@ -572,12 +588,15 @@ createRoot(document.getElementById("root")).render(<App/>);`);
       assert.equal(await page.evaluate(() => window.queuedInputs?.length ?? 0), queuedCount, 'hover never sends a message');
       await editor.hover();
       await hoverMenu.waitFor({state:'hidden'});
+      const wideFont = await page.addStyleTag({ content: ".streaming-send-button { font-family: monospace; }" });
       await conversation.locator('.streaming-mode-picker').focus();
       await page.keyboard.press('ArrowUp');
       await hoverMenu.waitFor({state:'visible'});
+      await checkSendActions();
       assert.equal(await conversation.locator('[data-mode="next_turn"]').evaluate(element => element === document.activeElement), true);
       await page.keyboard.press('Escape');
       await hoverMenu.waitFor({state:'hidden'});
+      await wideFont.evaluate(style => style.remove());
 
       await editor.click();
       assert.equal(await conversation.locator(".streaming-send-button > .streaming-action-primary").count(), 1);
@@ -592,7 +611,7 @@ createRoot(document.getElementById("root")).render(<App/>);`);
           await editor.fill(text);
           const label = modeLabels[behavior];
           assert.equal(await primary.getAttribute("aria-label"), label);
-          assert.ok((await primary.innerText()).includes(label));
+          assert.equal((await primary.innerText()).trim(), label);
           assert.ok((await primary.getAttribute("title")).length > label.length);
           if (trigger === "click") await primary.click(); else await editor.press("Enter");
           await page.waitForFunction(count => window.queuedInputs?.length === count, ++queuedCount);
@@ -610,8 +629,7 @@ createRoot(document.getElementById("root")).render(<App/>);`);
         assert.ok(Math.abs(menuBounds.width - mainBounds.width) < 1, 'alternative matches the send button width');
         assert.ok(Math.abs(menuBounds.x - mainBounds.x) < 1, 'alternative aligns with the send button');
         assert.equal(await conversation.locator('.streaming-mode-actions > button').count(), 4);
-        assert.equal(await hoverMenu.evaluate(menu => Array.from(menu.querySelectorAll("button[data-mode]")).every(
-          button => button.scrollWidth <= button.clientWidth + 1 && button.offsetHeight === 32 && button.title.length > 0)), true, "all four actions fit and expose help");
+        await checkSendActions();
         await conversation.locator('[data-mode="' + override + '"]').click();
         await conversation.locator('.streaming-mode-menu').waitFor({ state: 'hidden' });
         await page.waitForFunction(count => window.queuedInputs?.length === count, ++queuedCount);

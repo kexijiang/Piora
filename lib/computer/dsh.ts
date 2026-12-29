@@ -55,8 +55,7 @@ export class DshDesktopBackend implements DesktopBackend {
     // DSH accepts pixels of the last returned screenshot, not native desktop
     // coordinates. Use the provider's encoded size, even on a high DPI display.
     this.last = { appId, windowId, geometry: frame.geometry, width: frame.width, height: frame.height };
-    return { image: Buffer.from(images[0].data, "base64"), geometry: frame.geometry, width: frame.width, height: frame.height,
-      title: typeof frame.title === "string" ? frame.title : undefined };
+    return { image: Buffer.from(images[0].data, "base64"), geometry: frame.geometry, width: frame.width, height: frame.height };
   }
 
   async act({ appId, windowId }: DesktopWindow, geometry: string, action: DesktopAction, signal?: AbortSignal) {

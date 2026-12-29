@@ -104,14 +104,7 @@ public static partial class PioraDesktop {
         int w = rect.right - rect.left, h = rect.bottom - rect.top;
         if (w <= 0 || h <= 0 || w > 16384 || h > 16384 || (long)w * h > 16000000)
             throw new InvalidOperationException("Invalid or oversized window. Resize it and observe again.");
-        // Menus can own input while the editor remains the active HWND.
-        if (info.menu != IntPtr.Zero || (info.flags & 30) != 0)
-            throw new InvalidOperationException("A menu or popup has input. Resolve it and observe again.");
-        var caption = new StringBuilder(2048);
-        int length = GetWindowText(hwnd, caption, caption.Capacity);
-        if (length == 0 || length == caption.Capacity - 1)
-            throw new InvalidOperationException("Cannot identify the current document. Observe again.");
-        return String.Join(":", hwnd, target.pid, rect.left, rect.top, w, h, GetDpiForWindow(hwnd), info.focus, caption);
+        return String.Join(":", hwnd, target.pid, rect.left, rect.top, w, h, GetDpiForWindow(hwnd), info.focus);
     }
 
     static IntPtr lastWindow;
@@ -153,22 +146,13 @@ public static partial class PioraDesktop {
                 controls = Controls(target, hwnd, g, rect, geometry);
             }
             keyboardTarget = FocusedControl();
-            string selection = SelectionState(target.pid);
-            string title = Identify(hwnd).title;
             bitmap.Save(stream, ImageFormat.Png);
             if (Geometry(target, hwnd, out rect) != geometry)
                 throw new InvalidOperationException("Window changed during capture. Observe again.");
             capturedGeometry = geometry;
             var controlIds = new Dictionary<string,string>();
-            var buttons = new List<object>();
-            foreach (var item in references) {
-                controlIds.Add(item.Key, item.Value.id);
-                var box = item.Value.box;
-                if (item.Value.role == ControlType.Button && box.Left >= rect.left && box.Top >= rect.top &&
-                    box.Right <= rect.right && box.Bottom <= rect.bottom)
-                    buttons.Add(new { @ref=item.Key, left=box.Left-rect.left, top=box.Top-rect.top, width=box.Width, height=box.Height });
-            }
-            return new { width, height, geometry, title, selection, controls, buttons, controlIds, image = Convert.ToBase64String(stream.ToArray()) };
+            foreach (var item in references) controlIds.Add(item.Key, item.Value.id);
+            return new { width, height, geometry, controls, controlIds, image = Convert.ToBase64String(stream.ToArray()) };
         }
     }
     static object Dispatch(DesktopRequest request) {

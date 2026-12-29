@@ -33,21 +33,12 @@ const win = await app.getWindow(q.windowId);
 const capture = selectWindow + `
 const image = await win.getScreenshot();
 if (before !== await geometry()) throw new Error("Window changed during capture. Observe again.");
-send({ geometry: before, title: JSON.parse(before)[2], width: image.width, height: image.height });
+send({ geometry: before, width: image.width, height: image.height });
 inspect(image);
 `;
 const act = selectWindow + `
 if (q.geometry !== before) throw new Error("Stale window. Observe again.");
 const a = q.action;
-// DevEco's Java editor ignores window messages. Only this known target
-// uses DSH's foreground route, which has its own interactive consent.
-const editor = q.appId.split(String.fromCharCode(92)).at(-1).toLowerCase() === "devecostudio64.exe";
-const physicalText = editor && a.kind === "type" && /^[a-zA-Z0-9]{1,64}$/.test(a.text);
-const system = editor && (physicalText || ["click", "drag", "key"].includes(a.kind));
-if (system) {
-  const caps = await cua.getCapabilities();
-  if (!caps.systemInput || caps.sessionLocked !== false) throw new Error("Foreground input unavailable. Check the desktop.");
-}
 if (a.kind === "click" || a.kind === "drag" || a.kind === "scroll") {
   // Absolute coordinates must reference a screenshot on this exact CUA handle.
   // Never dispatch if the provider changed its encoded size or the window moved.
@@ -58,17 +49,10 @@ if (a.kind === "click" || a.kind === "drag" || a.kind === "scroll") {
 }
 let result;
 switch (a.kind) {
-  case "click": result = await win.click([a.x, a.y], { mouseButton: a.button, clickCount: a.count, ...(system ? { useSystemInput: true } : {}) }); break;
-  case "drag": result = await win.drag([a.fromX, a.fromY], [a.x, a.y], ...(system ? [{ useSystemInput: true }] : [])); break;
-  case "type":
-    if (!physicalText) result = await win.typeText(a.text);
-    else for (const ch of a.text) {
-      if (before !== await geometry()) throw new Error("Editor changed during input. Verify before continuing.");
-      result = await win.pressKey(ch.toLowerCase(), /[A-Z]/.test(ch) ? ["shift"] : [], { useSystemInput: true });
-      if (!result.dispatched || result.foregroundChanged) throw new Error("Uncertain editor input. Verify before continuing.");
-    }
-    break;
-  case "key": result = await win.pressKey(a.keys.at(-1).toLowerCase(), a.keys.slice(0, -1).map(k => k.toLowerCase()), ...(system ? [{ useSystemInput: true }] : [])); break;
+  case "click": result = await win.click([a.x, a.y], { mouseButton: a.button, clickCount: a.count }); break;
+  case "drag": result = await win.drag([a.fromX, a.fromY], [a.x, a.y]); break;
+  case "type": result = await win.typeText(a.text); break;
+  case "key": result = await win.pressKey(a.keys.at(-1).toLowerCase(), a.keys.slice(0, -1).map(k => k.toLowerCase())); break;
   case "scroll": result = await win.scroll({
     x: a.x, y: a.y,
     deltaLinesX: a.direction === "left" ? a.amount : a.direction === "right" ? -a.amount : 0,

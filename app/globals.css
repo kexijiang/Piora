@@ -3311,10 +3311,10 @@ select:focus:enabled {
   cursor: pointer;
 }
 .streaming-send-button { display: inline-flex; align-items: stretch; background: var(--text); color: var(--bg); border-radius: var(--radius-control); }
-.streaming-action-primary { width: auto; padding: 0 8px 0 10px; gap: 6px; border-radius: var(--radius-control) 0 0 var(--radius-control); }
+.streaming-action-primary { display: inline-grid; grid-template-columns: max-content auto; padding: 0 8px 0 10px; gap: 6px; border-radius: var(--radius-control) 0 0 var(--radius-control); font: inherit; }
+.streaming-action-primary > span { grid-area: 1 / 1; justify-self: center; }
+.streaming-action-primary > span[aria-hidden] { visibility: hidden; }
 .streaming-send-button[data-interruptible] { font-size: clamp(12px, var(--text-sm), 16px); }
-/* Keep the split button stable when the menu opens over it, even on the shortest label. */
-.streaming-send-button[data-interruptible] .streaming-action-primary { min-width: calc(5.75em + 39px); font: inherit; }
 .streaming-mode-picker { display: inline-flex; width: 26px; align-items: center; justify-content: center; border: 0; border-radius: 0 var(--radius-control) var(--radius-control) 0; background: transparent; color: inherit; cursor: pointer; }
 .streaming-mode-picker:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .streaming-send-button:hover { filter: brightness(.94); }
@@ -3324,7 +3324,7 @@ select:focus:enabled {
 @keyframes streaming-send-expand { from { clip-path: inset(50% 0 0 0 round var(--radius-control)); } to { clip-path: inset(0 round var(--radius-control)); } }
 @media (prefers-reduced-motion: reduce) { .streaming-mode-menu:popover-open { animation: none; } }
 .streaming-mode-actions { flex: 1; min-width: 0; }
-.streaming-mode-actions > button { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 32px; gap: 6px; padding: 0 8px 0 10px; border: 0; color: inherit; background: transparent; font: inherit; cursor: pointer; }
+.streaming-mode-actions > button { display: grid; grid-template-columns: 1fr auto; place-items: center; width: 100%; min-height: 32px; gap: 6px; padding: 0 8px 0 10px; border: 0; color: inherit; background: transparent; font: inherit; white-space: nowrap; cursor: pointer; }
 .streaming-mode-actions > button:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
 .streaming-mode-collapse { display: flex; align-items: center; justify-content: center; width: 26px; padding: 0; border: 0; color: inherit; background: transparent; cursor: pointer; }
 .streaming-mode-actions > button:hover, .streaming-mode-collapse:hover { opacity: .78; }

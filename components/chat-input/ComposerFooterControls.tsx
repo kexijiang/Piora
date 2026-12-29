@@ -291,6 +291,9 @@ export function StreamingSubmitControl({
             aria-label={t(primary.label)}
           >
             <span>{t(primary.label)}</span>
+            {alternatives.map(mode => (
+              <span key={mode} aria-hidden="true">{t(runningSendCopy[mode].label)}</span>
+            ))}
             <AliIcon name="send" size={15} />
           </button>
           <button
