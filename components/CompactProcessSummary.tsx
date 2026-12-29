@@ -32,16 +32,17 @@ export function CompactProcessSummary({ group, groupKey, onToggle, onInspectComm
       {group.preview.map((step) => {
         const block = step.block;
         const command = block.type === "toolCall" && isCommandToolName(block.toolName);
+        const computer = block.type === "toolCall" && block.toolName === "computer_control";
         const summary = block.type === "toolCall" ? summarizeToolDisclosure(block.toolName, block.input, undefined, t, locale) : undefined;
         const commandText = command ? String(block.input.command ?? "") : "";
         const detail = command ? undefined : summary?.subject ?? summary?.detail;
         const label = block.type === "thinking" ? t("i18n.thinking") : summary?.title ?? t("chat.processUpdate");
         return <div key={step.key} className={`compact-process-step is-${step.status}`}>
           <div className="compact-process-step-line">
-            <AliIcon name={block.type === "thinking" ? "brain" : block.type === "toolCall" ? toolActivityIcons[toolActivityKind(block.toolName)] : "info"} size={14} />
+            <AliIcon name={block.type === "thinking" ? "brain" : computer ? "desktop" : block.type === "toolCall" ? toolActivityIcons[toolActivityKind(block.toolName)] : "info"} size={14} />
             <span className="compact-process-step-label" title={commandText || label}>{label}</span>
             {detail ? <span className="compact-process-step-detail" title={detail}>{detail}</span> : null}
-            {block.type === "toolCall" ? <span className="compact-process-step-status">{t(step.status === "running" ? "command.status.running" : step.status === "unknown" ? "chat.processUnknown" : step.status === "error" ? "command.status.failed" : "chat.processStepDone")}</span> : null}
+            {block.type === "toolCall" ? <span className="compact-process-step-status">{t(step.status === "running" ? "command.status.running" : step.status === "unknown" ? "chat.processUnknown" : step.status === "error" ? "command.status.failed" : computer ? "computerStep.received" : "chat.processStepDone")}</span> : null}
           </div>
           {command && block.type === "toolCall" && step.status === "running" ? <button type="button" className="compact-command-expand" onClick={(event) => {
             const anchor = event.currentTarget.closest<HTMLElement>(".compact-process-group")?.querySelector<HTMLElement>(".compact-process-toggle") ?? event.currentTarget;

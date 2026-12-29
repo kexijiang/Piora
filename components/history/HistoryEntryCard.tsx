@@ -9,6 +9,7 @@ import { VirtualRowStateContext } from "../VirtualRowState";
 import { ChatDisclosure } from "../ChatDisclosure";
 import { RenderErrorBoundary } from "../RenderErrorBoundary";
 import { ToolResultImages } from "../message-view/ToolResultImages";
+import { ComputerStepCard } from "../message-view/ComputerStepCard";
 import { summarizeDiagnosticImage, toolResultImages } from "@/lib/message-images";
 import { AliIcon } from "../AliIcon";
 import { useVirtualRowToggle } from "../VirtualRowState";
@@ -48,6 +49,7 @@ function EntryContent({ node, detail, error, selected, sessionId, version, cwd, 
   const message = detail?.message;
   if (error) content = <div className="history-inline-error" role="alert">{error}<button type="button" onClick={() => ensure(node.id, true)}>{t("history.retry")}</button></div>;
   else if (!detail) content = <div className="history-entry-skeleton" role="status">{t("history.loadingEntry")}</div>;
+  else if (message?.role === "toolResult" && message.toolName === "computer_control") content = <ComputerStepCard result={message} />;
   else if (message?.role === "toolResult") content = <><ChatDisclosure label={message.toolName || t("history.kind.tool")} icon="activity" expanded={expanded} onExpandedChange={setExpanded}
     metadata={message.isError ? t("command.status.failed") : t("command.status.success")}>
     <pre className="tool-result-output">{message.content.filter(block => block.type === "text").map(block => block.text).join("\n")}</pre>

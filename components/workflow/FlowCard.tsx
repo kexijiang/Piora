@@ -10,6 +10,7 @@ import { summarizeToolDisclosure } from "@/lib/tool-summary";
 import type { AgentMessage, ToolResultMessage } from "@/lib/types";
 import { AliIcon, type AliIconName } from "../AliIcon";
 import { describeSubagentToolCall } from "../subagents/format";
+import { computerStep } from "../message-view/computer-step";
 import { callStatus, flowText, type FlowCall } from "./turn-flow";
 import type { FlowBox } from "./flow-layout";
 import { FlowDetails } from "./FlowDetails";
@@ -60,6 +61,12 @@ function useFlowNode({ box, active, sessionId, live, phase, queued }: NodeProps)
     const title = subagent ? subagent.actionLabel ?? t("chat.flow.agent") : summary.title;
     const subject = subagent?.title ?? (command && typeof input?.command === "string" ? input.command : summary.subject ?? summary.detail);
     const state = queued && !agent && !result ? "pending" : toolStatus;
+    if (toolName === "computer_control") {
+      const step = computerStep(input, result, active);
+      const status = t(state === "pending" ? "chat.flow.pending" : step.label);
+      return { title: t(`computerStep.action.${step.action}`), subject, status, call, result, agent, durationMs: result?.durationMs,
+        icon: "desktop" as const, state, kind: "tool", summary: step.backend ?? t("computer.title"), output: status };
+    }
     const status = state === "unknown" ? t("chat.processUnknown")
       : state === "pending" ? t("chat.flow.pending")
       : state === "timed_out" ? t("command.status.timedOut")
@@ -103,7 +110,7 @@ export const FlowCard = memo(function FlowCard({ selected, onSelect, ...props }:
     </span>
     <span className={styles.caption}>{node.summary.slice(0, 240)}</span>
     {node.output !== undefined && <span className={styles.output}>
-      <AliIcon name={node.state === "running" ? "activity" : node.state === "completed" ? "check-circle" : "info"} size={14} />
+      <AliIcon name={node.state === "running" ? "activity" : node.state === "completed" && node.icon !== "desktop" ? "check-circle" : "info"} size={14} />
       <span>{node.output.slice(0, 200)}</span>
       <AliIcon name="chevron-right" size={13} aria-label={t("chat.flow.details")} />
     </span>}

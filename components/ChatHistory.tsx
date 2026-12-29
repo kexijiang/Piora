@@ -8,6 +8,10 @@ import { messageFingerprint } from "@/lib/chat-history";
 import type { AgentMessage } from "@/lib/types";
 import { useI18n } from "@/hooks/useI18n";
 import { MessageView } from "./MessageView";
+import { ComputerStepStateContext } from "./message-view/ComputerStepCard";
+import { computerTurnStats } from "@/lib/computer/turn-stats";
+import { ComputerTurnSummary } from "./computer/ComputerTurnSummary";
+import { createVirtualRowState } from "@/lib/virtual-row-state";
 import { TurnFileProvider } from "./message-view/TurnFileContext";
 import { indexTurnFiles } from "@/lib/file-preview/turn-files";
 import { RenderErrorBoundary } from "./RenderErrorBoundary";
@@ -102,6 +106,8 @@ function ChatHistoryContent({ visible: _visible, messages: savedMessages, hasOld
   const { t } = useI18n();
   const [expanded, setExpanded] = useState<Map<string, boolean>>(() => new Map());
   const [inspectCommand, setInspectCommand] = useState<string | null>(null);
+  const [computerSteps] = useState(createVirtualRowState);
+  const computerStats = useMemo(() => computerTurnStats(savedMessages), [savedMessages]);
   const list = useRef<VirtualListHandle>(null);
   const structure = useMemo(() => prepareChatHistoryStructure(savedMessages, entryIds, compactProcess, directProcess, operations, modelChanges),
     [savedMessages, entryIds, compactProcess, directProcess, operations, modelChanges]);
@@ -181,7 +187,7 @@ function ChatHistoryContent({ visible: _visible, messages: savedMessages, hasOld
   // Keep the one active observer mounted even when its row scrolls offscreen
   // behind the read-only dialog. Only the visible surface requests frames.
   // During live output the session owns following so a resize cannot override a reader's position.
-  return <VirtualList keys={keys} pinnedKeys={pinned} estimate={160} initialTail keepBottomOnContentResize={!busy && !streaming} scrollContainer={scrollContainer} handleRef={list} renderItem={(_key, rowIndex) => {
+  return <ComputerStepStateContext.Provider value={computerSteps}><VirtualList keys={keys} pinnedKeys={pinned} estimate={160} initialTail keepBottomOnContentResize={!busy && !streaming} scrollContainer={scrollContainer} handleRef={list} renderItem={(_key, rowIndex) => {
     const row = rows.get(rowIndex)!;
     const preview = row.browserPreview;
     if (preview) return <BrowserActivityCard sessionId={messageProps.sessionId} row={preview} onSteps={() => {
@@ -229,9 +235,10 @@ function ChatHistoryContent({ visible: _visible, messages: savedMessages, hasOld
           runInterruption={!busy && !streaming && index === lastAssistantIndex && !row.intermediate ? runInterruption : null}
           onContinueInterrupted={busy || streaming ? undefined : onContinueInterrupted} />
         </TurnFileProvider>
+        {!row.intermediate && computerStats.has(index) && <ComputerTurnSummary stats={computerStats.get(index)} />}
       </RenderErrorBoundary>
     </div></RevealProcessCommandContext.Provider></CompactProcessContext.Provider>;
-  }} />;
+  }} /></ComputerStepStateContext.Provider>;
 }
 
 // Freeze only the presentation. The owning session hook keeps receiving SSE,

@@ -25,6 +25,7 @@ import type { FilePaneLayout } from "./workspace/FilePaneControls";
 import { rightPanelLayoutScope, useRightPanelLayout } from "@/hooks/useRightPanelLayout";
 import { RunChangesSummary } from "./workspace/RunChangesSummary";
 import { useRunFileChanges } from "./workspace/useRunFileChanges";
+import { ComputerActivityStrip } from "./computer/ComputerActivityStrip";
 import { AnswerLinkProvider } from "./AnswerLinkProvider";
 import { HtmlPreviewProvider } from "./file-viewer/HtmlPreviewProvider";
 import { shouldDefaultChatFileToPreview } from "@/lib/file-preview/html-preview";
@@ -2551,6 +2552,7 @@ export function AppShell() {
             ) : null}
           </nav>
           <div className="desktop-titlebar-drag" />
+          <ComputerActivityStrip selectedId={selectedSession?.id} onOpen={openNotificationSession} />
         </header>
       ) : null}
       {/* Mobile overlay backdrop */}

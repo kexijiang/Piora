@@ -1,4 +1,5 @@
 import { computerDescription, computerGuidance, computerHelp, computerParameters } from "../lib/computer/tool.ts";
+import type { RequestConsent } from "../lib/computer/contracts.ts";
 import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { getComputerControl } from "../lib/computer-control.ts";
 import { getActivePromptLocale, registerPromptRunCleanup, requirePromptToolIdentity } from "../lib/prompt-run-registry.ts";
@@ -17,6 +18,7 @@ export default function pioraComputer(api: ExtensionAPI) {
       getComputerControl().state().selected,
       modelSupportsImages(ctx?.model),
       visible("browser") && settings.extensions.browser,
+      "prompt" in event && typeof event.prompt === "string" ? event.prompt : "",
     ) : undefined;
     applyExtensionPromptGuidance(event, {
       key: "computer",
@@ -43,6 +45,7 @@ export default function pioraComputer(api: ExtensionAPI) {
       const backend = runtime.state().selected;
       if (backend !== "legacy") {
         if (params.operation === "help") return text(computerHelp(backend));
+        if (params.operation === "handoff" && !ctx.hasUI) throw new Error("Handoff requires an interactive desktop.");
         if (!modelSupportsImages(ctx.model)) throw new Error("Window control requires a vision-capable current model. Test image and tool support in Models.");
         if (backend === "dsh" && params.operation === "invoke") {
           throw new Error("DSH does not support invoke. Observe the intended window and use image coordinates.");
@@ -51,9 +54,15 @@ export default function pioraComputer(api: ExtensionAPI) {
       registerPromptRunCleanup(identity, () => runtime.release(identity.runId));
       const model = ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : "–";
       runtime.claim(identity.runId, identity.sessionId, model);
-      const consent = async (app: string, reason: string, requestSignal = signal) => {
+      const consent: RequestConsent = async (app, reason, requestSignal = signal, kind) => {
         if (!ctx.hasUI || requestSignal?.aborted) return false;
         const zh = getActivePromptLocale(identity.sessionId) !== "en";
+        if (kind === "save-all") {
+          return ctx.ui.confirm(zh ? "确认发送 IDE 保存快捷键？" : "Send the IDE save shortcut?",
+            zh ? "此操作可能一并保存其他标签页的未保存内容。请确认当前文件和其他标签页都可以保存。"
+              : "This may also save unsaved changes in other tabs. Check the active file and allow only if saving all tabs is safe.",
+            { signal: requestSignal, timeout: 60_000 });
+        }
         return ctx.ui.confirm(zh ? `允许操作 ${app}？` : `Allow control of ${app}?`,
           (zh ? `本次任务可操作应用、使用键鼠并将截图发送至 ${model}。\n` :
             `Allow this task to operate the application, use input devices and send screenshots to ${model}.\n`) + reason,

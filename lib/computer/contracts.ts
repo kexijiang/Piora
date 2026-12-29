@@ -13,6 +13,10 @@ export interface DesktopCapture {
   height: number;
   /** Stable until identity, geometry or focus changes. */
   geometry: string;
+  /** Local guards. Do not send the OS caption or element identifiers to the model. */
+  title?: string;
+  selection?: "range" | "caret";
+  buttons?: { ref: string; left: number; top: number; width: number; height: number }[];
   controls?: string;
   /** Frame ref to UIA runtime ID. Internal only, never sent to the model. */
   controlIds?: Record<string, string>;
@@ -27,7 +31,7 @@ export type DesktopAction =
   | { kind: "type"; text: string }
   | { kind: "key"; keys: string[] };
 
-export type RequestConsent = (app: string, reason: string, signal?: AbortSignal) => Promise<boolean>;
+export type RequestConsent = (app: string, reason: string, signal?: AbortSignal, kind?: "save-all") => Promise<boolean>;
 
 export interface DesktopBackend {
   connected?(): boolean;

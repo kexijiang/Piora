@@ -10,6 +10,7 @@ export interface ComputerActivity {
   app?: string;
   phase: "working" | "waiting" | "consent" | "paused" | "observe";
   steps: number;
+  handoff?: boolean;
 }
 
 export class ComputerActivityConflict extends Error {
@@ -47,7 +48,7 @@ export class ComputerActivityTracker {
     if (this.value && !this.paused) this.publish({ ...this.value, ...change });
   }
 
-  setPaused(controlId: string, pause: boolean) {
+  setPaused(controlId: string, pause: boolean, handoff = false) {
     if (!this.value || this.value.controlId !== controlId || this.value.backend === "legacy" || pause === this.paused) {
       throw new ComputerActivityConflict();
     }
@@ -55,7 +56,7 @@ export class ComputerActivityTracker {
       this.gate = new Promise<void>(resolve => { this.wake = resolve; });
     } else this.unlock();
     // A delayed resume from an earlier pause must not resume a later pause.
-    this.publish({ ...this.value, controlId: randomUUID(), phase: pause ? "paused" : "observe" });
+    this.publish({ ...this.value, controlId: randomUUID(), phase: pause ? "paused" : "observe", handoff: pause && handoff || undefined });
   }
 
   private unlock() {
@@ -70,6 +71,11 @@ export class ComputerActivityTracker {
 
   /** Called for an interrupted step, never to queue an input for later. */
   async interrupted(signal?: AbortSignal): Promise<never> {
+    await this.waitForUser(signal);
+    throw new Error("The user paused desktop control. A previous input may have been sent. Observe the application again and verify its current state before any action. Do not replay the interrupted step.");
+  }
+
+  async waitForUser(signal?: AbortSignal) {
     const gate = this.gate;
     signal?.throwIfAborted();
     if (gate && signal) {
@@ -84,6 +90,5 @@ export class ComputerActivityTracker {
     } else if (gate) await gate;
     signal?.throwIfAborted();
     if (!this.value) throw new Error("Computer control ended.");
-    throw new Error("The user paused desktop control. A previous input may have been sent. Observe the application again and verify its current state before any action. Do not replay the interrupted step.");
   }
 }

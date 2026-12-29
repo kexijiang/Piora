@@ -10,6 +10,7 @@ import type { ToolCallContent, ToolResultMessage } from "@/lib/types";
 import { AliIcon } from "../AliIcon";
 import { BrowserFlowPreview } from "../browser-preview/BrowserActivityCard";
 import { safeJson } from "../message-view/shared";
+import { ComputerStepCard } from "../message-view/ComputerStepCard";
 import { SubagentActivity, SubagentSummary } from "../SubagentInspector";
 import css from "./FlowDetails.module.css";
 
@@ -112,7 +113,8 @@ export function FlowDetails(props: Props) {
           </span>}
         </div>
       </div>
-      {call?.toolName === "browser" ? <>
+      {call?.toolName === "computer_control" ? <ComputerStepCard block={call} result={result} active={props.active} />
+        : call?.toolName === "browser" ? <>
         <p className={css.prose}>{subject}</p>
         {props.active && call.input?.action !== "wait_for_user"
           ? <BrowserFlowPreview sessionId={sessionId} toolCallId={call.toolCallId} /> : null}

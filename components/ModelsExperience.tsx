@@ -7,6 +7,7 @@ import { clearModelCatalogCache, MODEL_PROVIDER_NAMES_CHANGED } from "@/lib/mode
 import { createDiscoveryAbort, newModelInput, requestDiscoveredModels, type DiscoveredModel } from "@/lib/model-discovery";
 import { applyEndpointLimits, clearLimitMetaField, modelLimitProblem, parseModelLimitDraft, stripModelLimitUiMeta, validateCustomModelLimits } from "@/lib/model-limits";
 import { ModelLimitsProbe } from "./models-config/ModelLimitsProbe";
+import { ComputerVisionProbe } from "./models-config/ComputerVisionProbe";
 import { ModelProviderIcon } from "./ModelProviderIcon";
 import { AliIcon, type AliIconName } from "./AliIcon";
 import { ModelSamplingEditor } from "./ModelSamplingEditor";
@@ -613,7 +614,9 @@ function BuiltinPanel({ c, id, name, api, oauth, scope, imageCapabilities, busy,
         </label>
         <button type="button" className={styles.button} aria-label={`${isDefault ? c.currentDefault : c.setDefault} ${model.id}`} aria-pressed={isDefault} disabled={busy || !model.enabled || isDefault} onClick={() => onScope("set-default", model.id)}>{isDefault ? c.currentDefault : c.setDefault}</button>
         <Toggle checked={model.enabled} label={`${model.enabled ? c.hideModel : c.enable} ${model.id}`} disabled={busy || scope?.projectOverride} onChange={() => onScope(model.enabled ? "hide" : "restore", model.id)} />
-      </div></div>;
+      </div>
+        {id === "deepseek" && model.id.includes("flash") && <ComputerVisionProbe providerName={id} modelId={model.id} imageEnabled={supportsImages} disabled={busy} />}
+      </div>;
     }) : <p className={styles.empty}>{c.modelEmpty}</p>}</div></>;
 }
 
@@ -716,6 +719,8 @@ function ModelDialog({ c, model, provider, providerName, existingIds, busy, onCl
       <label className={styles.field}><span>{c.manualId}</span><input value={draft.id} placeholder={c.manualId} readOnly={!!model.id} onChange={e => changeId(e.target.value)} /></label>
       <LimitInputs model={draft} c={c} onChange={change} />
       <ModelLimitsProbe key={probeReset} providerName={providerName} provider={provider} model={draft} onApply={change} />
+      {(/deepseek|dsv4/i.test(`${providerName}/${draft.id}`) || draft.input?.includes("image")) &&
+        <ComputerVisionProbe providerName={providerName} modelId={draft.id} model={draft} provider={provider} imageEnabled={draft.input?.includes("image") === true} />}
       {fetching && <p className={styles.hint} role="status">{c.fetching}</p>}
       {discovered && !fetching && modelLimitProblem(draft) && <p className={styles.hint}>{c.limitsHint}</p>}
       <label className={styles.check}><input ref={imageInputRef} data-focus-target="imageInput" type="checkbox" checked={draft.input?.includes("image") ?? false} onChange={e => change({ input: e.target.checked ? ["text", "image"] : ["text"] })} />{c.image}</label>

@@ -1,0 +1,61 @@
+.strip {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 2px 3px 2px 9px;
+  margin-right: 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border));
+  background: color-mix(in srgb, var(--accent) 6%, var(--bg-panel));
+  border-radius: 8px;
+  font-size: var(--text-xs);
+  line-height: 1.2;
+  color: var(--text);
+}
+.dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.strip[data-warning="true"] .dot { background: #d78b23; }
+.summary {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding-inline: 4px 6px;
+  max-width: 270px;
+}
+.strip button {
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  height: 22px;
+  border: 0;
+  border-radius: 5px;
+  padding: 0 6px;
+  font: inherit;
+  white-space: nowrap;
+  color: inherit;
+  background: transparent;
+}
+.strip button:hover { background: var(--bg-hover); }
+.strip button:focus-visible { outline: 2px solid var(--accent); }
+.strip button:disabled { opacity: .55; cursor: wait; }
+.strip .stop { color: var(--danger, #c33b37); background: color-mix(in srgb, currentColor 10%, transparent); }
+.strip .stop:hover { background: color-mix(in srgb, currentColor 18%, transparent); }
+@media (max-width: 850px) {
+  .strip button span { display: none; }
+}
+@media (max-width: 630px) {
+  .strip { padding-inline: 3px; margin-right: 2px; gap: 1px; }
+  .strip button { padding-inline: 4px; }
+  .summary, .dot { display: none; }
+}

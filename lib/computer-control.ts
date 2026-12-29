@@ -142,6 +142,15 @@ export class ComputerControlRuntime {
     if (this.selected === "legacy" || this.stopped || this.executing) throw new Error("Window control unavailable, busy or stopped.");
     if (this.activity.paused) return this.activity.interrupted(signal);
     const controlId = this.currentActivity!.controlId;
+    if (name === "handoff") {
+      if (!this.windowSession?.currentAppName()) throw new Error("Observe an authorized window before requesting handoff.");
+      this.windowSession.invalidateFrame();
+      this.activity.setPaused(controlId, true, true);
+      await this.activity.waitForUser(signal);
+      if (this.owner !== owner || this.stopped) throw new Error("Computer control ended.");
+      return { content: [{ type: "text" as const, text: "User returned control. Observe again and skip work the user already completed." }],
+        details: { backend: this.selected, operation: name, modelBound: false } };
+    }
     const ask: RequestConsent = async (...args) => {
       if (this.owner !== owner || this.activity.paused) return false;
       this.activity.update({ phase: "consent", app: undefined });

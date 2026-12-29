@@ -26,6 +26,8 @@ const { MessageView, getAutomationToolCardDetails } = await jiti.import("./Messa
 // the exact context module instead of creating a second provider instance.
 const { I18nProvider } = await jiti.import("@/hooks/useI18n");
 const { VirtualRowStateContext } = await jiti.import("./VirtualRowState");
+const { ComputerStepStateContext } = await jiti.import("./message-view/ComputerStepCard");
+const { ComputerTurnSummary } = await jiti.import("./computer/ComputerTurnSummary");
 const { createVirtualRowState } = await jiti.import("@/lib/virtual-row-state");
 const messageImageSource = readFileSync(new URL("./MessageImage.tsx", import.meta.url), "utf8");
 const userMessageViewSource = readFileSync(new URL("./message-view/UserMessageView.tsx", import.meta.url), "utf8");
@@ -51,6 +53,91 @@ function renderMessage(message, props = {}) {
     ),
   );
 }
+
+test("the desktop turn summary distinguishes computer time, turn tokens and uncertain steps", () => {
+  const render = stats => renderToStaticMarkup(React.createElement(I18nProvider, null,
+    React.createElement(ComputerTurnSummary, { stats })));
+  assert.doesNotMatch(render(undefined), /data-computer-stats/);
+  const stats = { attempts: 4, succeeded: 3, uncertain: 2, frames: 3 };
+  assert.doesNotMatch(render(stats), /tokens|累计/);
+  const html = render({ ...stats, elapsedMs: 1800, tokens: 1123 });
+  assert.match(html, /电脑工具成功率 3\/4（75%）/);
+  assert.match(html, /2 步效果待核实/);
+  assert.match(html, /电脑工具累计 1.8 秒/);
+  assert.match(html, /本轮 1,123 tokens/);
+});
+
+test("computer steps keep typed data out of the disclosure and only load captures on request", () => {
+  const image = { type: "image", source: { type: "url", url: "/api/sessions/s/entries/e/media?block=1" }, deferredImage: true };
+  const block = { type: "toolCall", toolName: "computer_control", toolCallId: "step",
+    input: { operation: "type", input: { text: "private-typed-value" } } };
+  const result = { role: "toolResult", toolName: block.toolName, toolCallId: "step",
+    content: [{ type: "text", text: '{"controls":"private-control","changed":false}' }, image],
+    details: { operation: "type", backend: "native", dispatch: "sent" }, deferredPayload: true };
+  const message = { role: "assistant", content: [block] };
+  const props = { message, toolResults: new Map([["step", result]]) };
+  const html = renderMessage(message, props);
+  assert.match(html, /data-computer-step="type"/);
+  assert.match(html, /输入文字/);
+  assert.match(html, /Piora Native/);
+  assert.match(html, /画面无变化/);
+  assert.doesNotMatch(html, /private-|data-tool-result-images|media\?block|成功/);
+  assert.doesNotMatch(renderMessage(result), /private-|media\?block/);
+  const row = createVirtualRowState();
+  row.set("computer:step", true);
+  const open = renderToStaticMarkup(React.createElement(I18nProvider, null,
+    React.createElement(VirtualRowStateContext.Provider, { value: row }, React.createElement(MessageView, props))));
+  assert.match(open, /重新观察/);
+  assert.equal(open.match(/data-tool-result-images/g)?.length, 1);
+  assert.match(open, /media\?block=1/);
+  assert.doesNotMatch(open, /private-|成功/);
+});
+
+test("a computer screenshot stays expanded across live and persisted row keys within this chat only", () => {
+  const chat = createVirtualRowState();
+  chat.set("computer:call-1", true);
+  const render = (store, id, image) => renderToStaticMarkup(React.createElement(I18nProvider, null,
+    React.createElement(ComputerStepStateContext.Provider, { value: store },
+      React.createElement(VirtualRowStateContext.Provider, { value: createVirtualRowState() },
+        React.createElement(MessageView, {
+          message: { role: "assistant", content: [{ type: "toolCall", toolName: "computer_control", toolCallId: id, input: { operation: "click" } }] },
+          toolResults: new Map([[id, { role: "toolResult", toolName: "computer_control", toolCallId: id, content: [image] }]]),
+        })))));
+  const saved = { type: "image", source: { type: "url", url: "/api/sessions/s/entries/e/media?block=1" } };
+  assert.match(render(chat, "call-1", { type: "image", data: "dGVzdA==", mimeType: "image/png" }), /data:image\/png;base64/);
+  assert.match(render(chat, "call-1", saved), /media\?block=1/);
+  assert.doesNotMatch(render(chat, "call-2", saved), /data-tool-result-images/);
+  assert.doesNotMatch(render(createVirtualRowState(), "call-1", saved), /data-tool-result-images/);
+});
+
+test("computer steps distinguish screen evidence, missing results and interrupted input", () => {
+  const block = { type: "toolCall", toolName: "computer_control", toolCallId: "step", input: { operation: "click" } };
+  const message = { role: "assistant", content: [block] };
+  const media = { type: "image", mimeType: "image/png", data: "unused-data" };
+  const show = (details, extra = {}, active = false) => renderMessage(message, {
+    toolRunActive: active, toolResults: new Map([["step", { role: "toolResult", toolCallId: "step", details, content: [media], ...extra }]]),
+  });
+  for (const [verification, label] of [["fresh", "已回图"], ["cached", "原图放大"], ["unstable", "画面未稳定"],
+    ["changed", "画面有变化"], ["unchanged", "画面无变化"], ["unknown", "效果未确认"]]) {
+    const html = show({ verification, backend: "dsh" });
+    assert.ok(html.includes(label));
+    assert.match(html, /DeepSeek Harness/);
+    assert.doesNotMatch(html, /unused-data|成功/);
+  }
+  assert.match(show({ dispatch: "sent" }, { isError: true }), /效果未确认/);
+  assert.match(show({ dispatch: "unknown" }, { isError: true }), /效果未确认/);
+  for (const [text, label] of [["Repeat blocked. No new input sent.", "已阻止重复输入"],
+    ["Window is not in front.", "窗口不在前台"], ["Stale frame.", "截图已失效"],
+    ["Application access declined.", "未获应用授权"], ["The user paused desktop control.", "操作被暂停"]]) {
+    const html = show({}, { isError: true, content: [{ type: "text", text: text + " private-token" }] });
+    assert.ok(html.includes(label));
+    assert.doesNotMatch(html, /private-token/);
+  }
+  assert.match(show({}, { isError: true }), /失败/);
+  assert.match(show(null, { content: [] }), /已返回/);
+  assert.match(show({}, { isStreaming: true }, true), /运行中/);
+  assert.match(renderMessage(message), /未返回结果/);
+});
 
 test("delegation tools render an owned task card with its real completion status", () => {
   const message = { role: "assistant", content: [{ type: "toolCall", toolCallId: "delegate-1", toolName: "Agent", input: { description: "Read the client" } }] };

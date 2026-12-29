@@ -20,16 +20,48 @@ export function isNormalizedComputerFrame(value: unknown): boolean {
 
 const PREVIOUS_FRAME = "[Earlier desktop image omitted. Use only the latest frame for input.]";
 
-/** Each observation represents one window. The most recent pair is enough to
- * compare an action with its outcome. Keep tool IDs, action text and history. */
+const knownOperations = new Set(["observe", "verify", "wait", "zoom", "click", "drag", "scroll", "invoke", "type", "key"]);
+
+/** Keep the latest before/after pair. In long runs replace completed batches
+ * of old observations with short, structured evidence. Only use host metadata
+ * and keep every tool response paired with its call. Never summarize errors,
+ * user text, app labels, validation warnings or other tools. */
 export function retainRecentComputerFrames<T>(messages: readonly T[]): T[] {
   const result = [...messages];
+  const older: number[] = [];
   let count = 0;
+  let currentTurn = true;
+  let handedBack = false;
   for (let i = messages.length - 1; i >= 0; i--) {
-    if (!isComputerFrame(messages[i]) || ++count <= 2) continue;
-    const frame = messages[i] as { content: { type: string }[] };
+    const frame = messages[i] as { role?: string; toolName?: string; isError?: boolean; content: { type: string }[];
+      details?: { operation?: string; verification?: string; recovery?: boolean; documentChanged?: boolean; handback?: boolean } };
+    if (frame?.role === "user") currentTurn = false;
+    if (!isComputerFrame(frame)) {
+      if (frame?.role === "toolResult" && frame.toolName === "computer_control" && frame.details?.operation === "handoff") handedBack = true;
+      continue;
+    }
+    const d = frame.details;
+    if (!handedBack && ++count <= 2) {
+      if (d?.handback) handedBack = true;
+      continue;
+    }
+    if (currentTurn && isNormalizedComputerFrame(frame) && !frame.isError && !d?.documentChanged &&
+        !d?.recovery && knownOperations.has(d?.operation ?? "") && ["fresh", "cached", "changed"].includes(d?.verification ?? "")) older.push(i);
     result[i] = { ...messages[i], content: frame.content.map(block =>
       block.type === "image" ? { type: "text", text: PREVIOUS_FRAME } : block) };
+  }
+  older.reverse();
+  for (let start = 0; start + 4 <= older.length; start += 4) {
+    const batch = older.slice(start, start + 4);
+    const evidence: string[] = [];
+    for (const index of batch) {
+      const { operation, verification } = (messages[index] as { details: { operation: string; verification: string } }).details;
+      evidence.push(operation + "/" + verification);
+      const text = index === batch[3]
+        ? "[Desktop checkpoint: " + evidence.join(", ") + ". Screen evidence only. Use the latest frame.]"
+        : "[Earlier " + operation + " frame omitted.]";
+      result[index] = { ...messages[index], content: [{ type: "text", text }] };
+    }
   }
   return result;
 }

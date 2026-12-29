@@ -34,7 +34,7 @@ export function computerAction(input: unknown, details?: unknown) {
   switch (action) {
     case "observe": case "zoom": case "verify": case "wait": case "click": case "drag":
     case "scroll": case "invoke": case "type": case "key": case "status": case "stop":
-    case "release": case "help": return action;
+    case "handoff": case "release": case "help": return action;
     case "Screenshot": case "Snapshot": return "observe";
     case "Type": return "type";
     case "Click": return "click";

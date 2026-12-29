@@ -58,6 +58,7 @@ export async function POST(req: Request) {
       previewOnly?: boolean;
       limitProbe?: boolean;
       capabilityProbe?: boolean;
+      computerVisionProbe?: boolean;
       thinkingLevel?: unknown;
       requestSamplingParams?: unknown;
     };
@@ -107,6 +108,10 @@ export async function POST(req: Request) {
 
     const model = modelRuntime.getModel(providerName, modelId);
     if (!model) return NextResponse.json({ ok: false, error: `Model not found: ${providerName}/${modelId}` });
+    if (body.computerVisionProbe === true && !body.previewOnly && !body.limitProbe) {
+      const { probeComputerVision } = await import("@/lib/computer/vision-probe");
+      return NextResponse.json(await probeComputerVision(modelRuntime, model, req.signal));
+    }
     if (body.limitProbe === true) return NextResponse.json(await probeModelLimits(modelRuntime, model, req.signal, body.capabilityProbe === true));
 
     const effectiveThinkingLevel = clampThinkingLevel(model, thinkingLevel as SamplingThinkingLevel);

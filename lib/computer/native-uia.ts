@@ -47,6 +47,23 @@ public static partial class PioraDesktop {
           catch (COMException) { return null; }
           catch (InvalidOperationException) { return null; }
     }
+    // Inspect only whether a selection exists. Never read the selected text.
+    static string SelectionState(int pid) {
+        try {
+            var focus = AutomationElement.FocusedElement;
+            object pattern;
+            if (focus == null || focus.Current.ProcessId != pid || focus.Current.IsPassword ||
+                !focus.TryGetCurrentPattern(TextPattern.Pattern, out pattern)) return null;
+            var ranges = ((TextPattern)pattern).GetSelection();
+            if (ranges.Length != 1) return null;
+            var start = System.Windows.Automation.Text.TextPatternRangeEndpoint.Start;
+            var end = System.Windows.Automation.Text.TextPatternRangeEndpoint.End;
+            return ranges[0].CompareEndpoints(start, ranges[0], end) == 0 ? "caret" : "range";
+        } catch (ElementNotAvailableException) { return null; }
+          catch (COMException) { return null; }
+          catch (InvalidOperationException) { return null; }
+          catch (NotSupportedException) { return null; }
+    }
     static bool CanInvoke(AutomationElement item, int pid) {
         var info = item.Cached;
         return !info.IsPassword && info.ProcessId == pid && info.IsEnabled && !info.IsOffscreen &&
