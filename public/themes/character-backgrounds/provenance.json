@@ -313,10 +313,19 @@
     },
     {
       "id": "character-claude-lamp",
+      "handCorrection": {
+        "issue": 919,
+        "date": "2026-12-29",
+        "method": "Codex built-in image_gen edits of the original cheek crop. Registered the corrected hand in the still and fitted the transparent hand to arm_back and the opposite hand in chin_rest. Recomputed the affected signed-distance coverage and encoded both WebPs losslessly. Original source hashes below describe the initial bake.",
+        "previousReferenceSha256": "2c0741ef00166130212df9f08aa9366d508a9bc2442be14e4b33860570413ebb",
+        "previousPartsAtlasSha256": "25a4d1a6bedb01a319201312840cb5968b5722c5ed69abba01898d430154471c",
+        "cheekEditPngSha256": "73dc1a7fc64c5bef98f62ed07c65c60a664f30b414dff95b870ebcb6624f0e44",
+        "handSpritePngSha256": "13f4654824e745d03abcc34f7c6488c13352f1b803bdb591d43a22755eb15c65"
+      },
       "dynamicWallpaper": {
         "method": "Codex built-in image_gen reference edits from the matching Claude wallpaper, calibrated face and limb geometry, signed-distance arm coverage",
         "reference": "claude-lamp.webp",
-        "referenceSha256": "2c0741ef00166130212df9f08aa9366d508a9bc2442be14e4b33860570413ebb",
+        "referenceSha256": "de617e5b9b57f5e52b8ac514175dc77082b553539547d43080b16cc46cba93e4",
         "placement": "scripts/claude-puppet/claude-lamp.placement.json",
         "bake": "scripts/bake-claude-puppet.py",
         "assetDirectory": "claude-live/claude-lamp",
@@ -355,7 +364,7 @@
         },
         "outputSha256": {
           "face-atlas.webp": "81fd4e4934373cf2b4a8e646f0f5c2a7230d562f264a14e5cb06a769b5a9e73e",
-          "parts-atlas.webp": "25a4d1a6bedb01a319201312840cb5968b5722c5ed69abba01898d430154471c",
+          "parts-atlas.webp": "6b0aece4f2be0d788d2a9842554c418991f805260ea4618ae4f2b502fdcb5e83",
           "rig.json": "eca0dba931b552a1acbe79e5cdf3b783db21f93a8bee73fad7bed89e600abd30",
           "stage.webp": "7e72eaf95324bcbef6552e46c8404d4fe3779b1c52fd1c1c0be3d1f0e176caad"
         }
