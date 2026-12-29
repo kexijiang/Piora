@@ -147,6 +147,7 @@ const requiredPaths = [
   "lib/identities/types.ts",
   "extensions/piora-theme.ts",
   "lib/three-wallpaper/generated/generate.ts",
+  "lib/three-wallpaper/generated/draft.ts",
   "lib/three-wallpaper/generated/model.ts",
   "lib/three-wallpaper/generated/visual-review.ts",
   "lib/three-wallpaper/generated/capture.ts",

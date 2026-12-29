@@ -128,7 +128,7 @@ export async function refineTheme(options: {
         const inspect = async (target: ThemeModel) => {
           active.throwIfAborted();
           remaining--;
-          const response = await requestThemeModel(registry, target, critic, reviewContent(prompt, candidate, best), active, zh, true);
+          const response = await requestThemeModel(registry, target, critic, reviewContent(prompt, candidate, best), active, zh, { review: true });
           active.throwIfAborted();
           return parseVerdict(response, !!best);
         };

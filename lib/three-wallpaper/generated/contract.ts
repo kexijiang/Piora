@@ -1,5 +1,6 @@
 export const MAX_THEME_REVISIONS = 3;
-export type ThemeReviewPhase = "theme_render" | "theme_review" | "theme_refine";
+const recoveryKinds = ["recovered", "continued", "simplified"] as const;
+export type ThemeReviewPhase = "theme_continue" | "theme_simplify" | "theme_render" | "theme_review" | "theme_refine";
 const reviewStatuses = ["approved", "limit", "unchanged", "noVision", "agentUnavailable", "noBrowser", "noFrame", "failed", "timeout"] as const;
 
 /** Only these counters and the outcome persist. Never journal review images or model deliberations. */
@@ -25,6 +26,7 @@ export interface GeneratedTheme {
   readonly accent: string;
   readonly source: string;
   readonly review?: ThemeReview;
+  readonly recovery?: typeof recoveryKinds[number];
 }
 
 export function isGeneratedThemeId(value: unknown): value is string {
@@ -38,6 +40,7 @@ export function isGeneratedTheme(value: unknown): value is GeneratedTheme {
   if (!value || typeof value !== "object") return false;
   const data = value as Partial<GeneratedTheme>;
   return (data.review === undefined || isThemeReview(data.review))
+    && (data.recovery === undefined || recoveryKinds.includes(data.recovery))
     && typeof data.title === "string" && data.title.length > 0 && data.title.length <= 80
     && (data.mode === "dark" || data.mode === "light")
     && typeof data.accent === "string" && /^#[0-9a-f]{6}$/i.test(data.accent)

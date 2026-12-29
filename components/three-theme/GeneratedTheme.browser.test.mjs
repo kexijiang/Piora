@@ -11,7 +11,7 @@ import { createJiti } from "jiti";
 const root = resolve(import.meta.dirname, "../..");
 const require = createRequire(import.meta.url);
 const jiti = createJiti(import.meta.url, { alias: { "@": root } });
-const { parseGeneratedTheme } = await jiti.import("../../lib/three-wallpaper/generated/generate.ts");
+const { generateThreeTheme, parseGeneratedTheme } = await jiti.import("../../lib/three-wallpaper/generated/generate.ts");
 const { packThreeRuntimeBuffers } = await jiti.import("../../lib/three-wallpaper/custom-script/runtime-pack.ts");
 const { createChatCommandCatalog } = await jiti.import("../../lib/chat-command-input.ts");
 const { SAMPLE_CUSTOM_THREE_SCRIPT_SOURCE } = await jiti.import("../../lib/three-wallpaper/custom-script/sample-template.ts");
@@ -52,9 +52,14 @@ async function compile(dir) {
       }, []);
       async function launch({ prompt }) {
         const response = await fetch("/fixture-command", {method: "POST", body: JSON.stringify(prompt)});
-        const { catalog, theme, historical } = await response.json();
+        const { catalog, theme, historical, errorMessage } = await response.json();
         const parsed = parseChatInput(prompt.message, catalog, prompt.commandInput);
         const operation = createChatCommandOperation(prompt.message, catalog, parsed);
+        if (errorMessage) {
+          operation.steps[0].status = "failed";
+          setRecord({ commandId: prompt.id, status: "failed", operation, errorMessage });
+          return;
+        }
         operation.steps[0].status = "completed";
         operation.steps[0].completedAt = Date.now() - (historical ? 600_000 : 0);
         operation.result = { title: "chatCommands.themeReady", theme };
@@ -118,6 +123,7 @@ test("a /Theme from the new chat picker previews in isolation, installs, restore
     });
     const page = await browser.newPage({ locale: "zh-CN", viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
     const errors = [], requests = [];
+    let recoveryResponses;
     const origin = "http://localhost:44321";
     page.on("pageerror", error => errors.push(error.stack || error.message));
     page.on("console", message => {
@@ -133,7 +139,21 @@ test("a /Theme from the new chat picker previews in isolation, installs, restore
       if (p === "/api/backgrounds/three-runtime") return route.fulfill({ contentType: "application/octet-stream", body: runtime });
       if (p === "/api/agent/commands") return route.fulfill({ json: { success: true, data: { commands, catalog } } });
       if (p === "/fixture-command") {
-        requests.push(route.request().postDataJSON());
+        const prompt = route.request().postDataJSON();
+        if (recoveryResponses) {
+          const ctx = {
+            model: { id: "artist", provider: "fixture", maxTokens: 8192, input: ["text"] },
+            sessionManager: { getSessionId: () => "test" },
+            modelRegistry: { streamSimple: () => ({ result: async () => recoveryResponses.shift() }) },
+          };
+          try {
+            const result = await generateThreeTheme(prompt.message.slice("/Theme ".length), ctx, new AbortController().signal, true);
+            return route.fulfill({ json: { catalog, theme: result } });
+          } catch (error) {
+            return route.fulfill({ json: { catalog, errorMessage: error.message } });
+          }
+        }
+        requests.push(prompt);
         const failed = { ...theme, source: theme.source.replace("const { THREE, canvas }", "throw new Error('bad theme'); const { THREE, canvas }") };
         return route.fulfill({ json: { catalog, theme: requests.length === 2 ? failed : theme, historical: requests.length === 3 } });
       }
@@ -168,6 +188,41 @@ test("a /Theme from the new chat picker previews in isolation, installs, restore
     await page.goto(origin + "/");
     if (errors.length) throw new Error(errors.join("\n"));
     await screenshotError(box, "new session");
+    // Control only provider output. Run real generation, parsing and sandbox
+    // rendering before capturing the command card, including both recovery paths.
+    const reply = (text, stopReason = "stop") => ({ stopReason, content: [{ type: "text", text }] });
+    const timeout = { stopReason: "error", errorMessage: "Request timed out.", content: [] };
+    const polar = await readFile(join(root, "examples/three-backgrounds/polar-night-fjord.js"), "utf8");
+    const split = polar.indexOf("renderer.render");
+    assert.ok(split > 0);
+    for (const [brief, responses, note, name] of [
+      ["极夜峡湾，雪幕与极光", [reply(polar.slice(0, split), "length"), reply(polar.slice(split))], /续写完成初稿/, "draft-continued"],
+      ["雪山的极光倒映湖面", [timeout, reply(source)], /降低细节/, "draft-simple"],
+      ["山间雪景", [reply(polar.slice(0, split), "length"), timeout], null, "draft-retry"],
+    ]) {
+      recoveryResponses = responses;
+      const raw = "/Theme --rounds 0 " + brief;
+      await box.fill(raw);
+      await box.press("Enter");
+      const card = page.locator("[data-command-id]");
+      if (note) {
+        await screenshotError(panel.locator('iframe[data-theme-preview][data-ready="true"]'), name);
+        assert.match(await panel.locator("[data-theme-recovery]").innerText(), note);
+        assert.equal(await panel.locator("[data-theme-review]").count(), 0);
+        assert.equal(await panel.getByRole("button", { name: "安装并应用" }).isEnabled(), true);
+      } else {
+        await screenshotError(card.getByRole("alert"), name);
+        assert.match(await card.getByRole("alert").innerText(), /超时.*10 分钟.*--simple.*--timeout 240/);
+        assert.equal(await panel.count(), 0);
+        await card.getByRole("button", { name: "取回编辑" }).click();
+        await page.waitForFunction(value => window.restoredThemeDraft === value, raw);
+      }
+      assert.equal(recoveryResponses.length, 0);
+      await shot(name, card);
+      await page.keyboard.press("F3");
+      await screenshotError(box, "new session after " + name);
+    }
+    recoveryResponses = undefined;
     await box.fill("/the");
     const item = page.getByRole("option", { name: /\/Theme/ });
     await screenshotError(item, "slash menu");
