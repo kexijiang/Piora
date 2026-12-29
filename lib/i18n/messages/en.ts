@@ -2756,6 +2756,7 @@ export const enLocale: LocalePlugin = {
     "sidebar.optimizingTitle": "AI is improving the title…",
     "sidebar.cancelTitleOptimization": "Cancel AI title generation",
     "sidebar.optimizeTitleFailed": "AI title optimization failed: {error}",
+    "sidebar.pluginUnavailable": "Sidebar plugin unavailable",
     "sidebar.delete": "Delete",
     "sidebar.deletedToast": "Deleted {title}",
     "sidebar.undo": "Undo",

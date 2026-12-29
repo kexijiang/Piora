@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { chromium } from "playwright-core";
+import { sidebarRuntime } from "../../lib/sidebar-plugins/catalog.ts";
 
 const require = createRequire(import.meta.url);
 const { webpack } = require("next/dist/compiled/webpack/webpack.js");
@@ -201,6 +202,7 @@ async function setupSidebarPage(options = {}) {
   };
 
   await page.addInitScript((locale) => {
+    if (window !== window.top) return; // Only the host owns the fixture preferences.
     localStorage.setItem("pi-locale", locale);
     localStorage.removeItem("piora:sidebar-collapsed-projects:v1");
   }, options.locale ?? "en");
@@ -237,6 +239,11 @@ async function setupSidebarPage(options = {}) {
     const url = new URL(req.url());
     const pathname = url.pathname;
     const method = req.method();
+
+    if (pathname === "/api/plugins/sidebar") {
+      const clients = options.clients ?? [];
+      return route.fulfill({ json: { clients, runtime: clients.length ? await sidebarRuntime() : "" } });
+    }
 
     if (pathname.endsWith(".js")) {
       return route.fulfill({
@@ -280,6 +287,7 @@ async function setupSidebarPage(options = {}) {
 
     if (pathname === "/api/sessions/flags") {
       if (method === "GET") {
+        if (options.flagsResponse) return route.fulfill(await options.flagsResponse);
         return route.fulfill({ json: { flags: {} } });
       }
       if (method === "PATCH") {
@@ -346,6 +354,74 @@ async function setupSidebarPage(options = {}) {
   await page.goto(`https://sidebar-reg.test/${options.query ?? ""}`);
   return { page, state, errors };
 }
+
+test("sidebar clients never receive the unfiltered catalog while archive flags are pending", { timeout: 30000 }, async () => {
+  const { promise: flagsResponse, resolve } = Promise.withResolvers();
+  const clients = [{ id: "history", source: `export default ({ sessions, register }) => {
+    const seen = new Set();
+    register("sidebar.section", { id: "history", title: "History probe", render() {
+      for (const session of sessions.list()) seen.add(session.name);
+      return [...seen].join(", ") || "No sessions";
+    } });
+  }` }];
+  const { page, errors } = await setupSidebarPage({ clients, flagsResponse });
+  try {
+    await page.waitForFunction(() => window.sidebarFixture.findSession("task-alpha"));
+    assert.equal(await page.locator('iframe[sandbox="allow-scripts"]').count(), 0);
+    resolve({ json: { flags: { "task-alpha": { archived: true } } } });
+    await page.getByRole("region", { name: "History probe" }).getByText("No sessions").waitFor({ timeout: 8000 });
+    assert.deepEqual(errors, []);
+  } finally {
+    resolve({ json: { flags: {} } });
+    await page.close();
+  }
+});
+
+test("sidebar mounts opt-in ESM sections, isolates failures and follows the current session", { timeout: 60000 }, async () => {
+  const clients = [
+    { id: "overview", source: await readFile(path.join(repo, "examples/sidebar-plugins/overview/client.js"), "utf8") },
+    { id: "probe", source: `export default async ({ register, React, sessions, events, session, theme }) => {
+      if (typeof document !== "undefined" || typeof window !== "undefined") throw Error();
+      let blocked = false;
+      try { await fetch("https://sidebar-reg.test/api/sessions"); } catch { blocked = true; }
+      if (!blocked) throw Error();
+      let changes = 0;
+      events.on("session.changed", () => changes++);
+      const off = events.on("session.changed", () => changes += 10);
+      off();
+      register("sidebar.section", { id: "off", title: "Hidden", visible: false, render() { throw Error(); } });
+      register("sidebar.section", { id: "summary", title: "Probe", order: -1, render() {
+        const copy = sessions.list();
+        if (!copy.length) return "Loading";
+        if (Object.keys(copy[0]).sort().join() !== "id,messageCount,name") throw Error();
+        copy[0].name = "tampered";
+        return React.createElement("strong", { style: { color: theme.accent, position: "fixed" } },
+          changes + "/" + (session.current()?.name ?? "none"));
+      }});
+    }` },
+    { id: "broken", source: 'export default ({register}) => register("sidebar.section", {id:"a",title:"Bad",render(){throw Error()}})' },
+    { id: "stuck", source: 'export default () => { while (true) {} }' },
+  ];
+  const { page, errors } = await setupSidebarPage({ clients });
+  try {
+    const panels = page.locator("[data-sidebar-plugins]");
+    await panels.getByText("0/none").waitFor({ timeout: 12000 });
+    const demo = panels.getByRole("region", { name: "Session overview" });
+    await demo.getByRole("button").click();
+    await demo.getByText("Sessions · 1").waitFor();
+    await page.getByRole("treeitem", { name: "Alpha Task", exact: true }).click();
+    await panels.getByText("1/Alpha Task").waitFor();
+    await demo.getByRole("button", { name: "Alpha Task" }).waitFor();
+    assert.equal(await demo.getByText("Sessions · 1").count(), 0);
+    assert.equal(await panels.locator("strong").evaluate(node => node.style.position), "");
+    await panels.getByText("Sidebar plugin unavailable").nth(1).waitFor({ timeout: 12000 });
+    assert.deepEqual(await panels.locator("h3").allTextContents(), ["Probe", "broken", "stuck", "Session overview"]);
+    assert.equal(await page.locator('iframe[sandbox="allow-scripts"]').count(), 2);
+    await demo.getByRole("button").click();
+    await demo.getByText("Sessions · 1").waitFor();
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+});
 
 test("R6: archive + immediate undo ignores late out-of-order archive response", { timeout: 90000 }, async () => {
   const { page, state, errors } = await setupSidebarPage({ holdFlagPatches: true });

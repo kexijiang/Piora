@@ -68,6 +68,10 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: __dirname,
   // Runtime-only Harmony worker and signing helper are staged explicitly.
   outputFileTracingIncludes: {
+    "/api/plugins/sidebar": [
+      "./node_modules/react/cjs/react.production.js",
+      "./lib/sidebar-plugins/worker.mjs",
+    ],
     "/api/backgrounds/three-runtime": [
       "./node_modules/three/build/three.core.js",
       "./node_modules/three/build/three.module.js",
