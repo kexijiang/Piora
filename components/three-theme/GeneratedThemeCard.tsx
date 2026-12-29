@@ -16,6 +16,13 @@ export function GeneratedThemeCard({ theme, completedAt, onEdit }: {
   const { t } = useI18n();
   const { active, apply, restore, disabled, reducedMotion, motionOff, setMotionEnabled } = useInstalledTheme();
   const selected = active?.source === theme.source;
+  const review = theme.review;
+  const reviewNote = review && [
+    review.reviewed && t(review.viaAgent ? "themeMaker.review.agent" : "themeMaker.review.count", { count: review.reviewed }),
+    review.attempts && t("themeMaker.review.attempts", { count: review.attempts }),
+    review.attempts && (review.selected ? t("themeMaker.review.selected", { round: review.selected }) : t("themeMaker.review.original")),
+    t(`themeMaker.review.${review.status}`),
+  ].filter(Boolean).join(" · ");
   const box = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
   const [play, setPlay] = useState(() => Boolean(completedAt && Date.now() - completedAt < 90_000));
@@ -118,6 +125,7 @@ export function GeneratedThemeCard({ theme, completedAt, onEdit }: {
             </button>}
       </div>
     </div>
+    {reviewNote && <p className={styles.note} data-theme-review>{reviewNote}</p>}
     {reducedMotion && posterUrl && <p className={styles.note}>{t("themeMaker.reduced")}</p>}
     {failure && <p className={styles.error} role="alert">{t("themeMaker.previewError")} {failure}</p>}
     {storageError && <p className={styles.error} role="alert">{t("themeMaker.storageError")}</p>}

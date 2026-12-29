@@ -19,6 +19,7 @@ import type { ChatStateBundle } from "@/lib/session-index/state-bundle-types";
 import { fetchChatCommandSnapshot, fetchChatStateBundle, type ChatCommandSnapshot } from "./session/session-state-client";
 import { observeEventStreamNonBlocking } from "./session/event-stream-connection";
 import { useCommandStreamLease } from "./session/useCommandStreamLease";
+import type { beginInterruptSubmission } from "./session/interrupt-submission";
 
 interface Options {
   /** Stable for the lifetime of this chat, including new-session promotion. */
@@ -33,6 +34,7 @@ interface Options {
   resumeQueuedInput?(record: ChatCommandView, restore: () => Promise<PendingPrompt["draft"]>, send: () => Promise<ChatCommandView>): Promise<ChatCommandView>;
   uploadFiles(files: AttachedFile[]): Promise<PromptMaterialReference[]>;
   onAccepted(): void;
+  beginInterrupt?(id: string): ReturnType<typeof beginInterruptSubmission>;
   onFinished(record: ChatCommandView): void;
   sharedCommandStream?: SharedCommandStreamChannel;
   deferStandaloneStream?: boolean;
@@ -324,6 +326,9 @@ export function useChatCommandOperations(options: Options) {
     const local: ChatCommandView = { commandId: `pending-${id}`, idempotencyKey: id, targetSessionId: initial.sessionId ?? "", acceptedAt: timestamp, status: "accepted", operation, preview: message, attachments: images.length + files.length, local: true };
     submitting.current.add(id);
     setRecords(current => mergeChatCommandViews(current, [local]));
+    const interrupt = !operation && (inputOptions.delivery === "interrupt" || inputOptions.delivery === "interrupt_stop")
+      ? initial.beginInterrupt?.(id) : undefined;
+    let acknowledged: DispatchReceipt | undefined;
     try {
       await savePendingPrompt(recovery);
       if (generation.current !== currentGeneration) return false;
@@ -345,17 +350,19 @@ export function useChatCommandOperations(options: Options) {
       const localFiles = files.filter(file => file.path);
       const effectiveMessage = message;
       const receipt = await sendAgentCommand<DispatchReceipt>(sid, { type: "submit_input", message: effectiveMessage, rawText: message, idempotencyKey: id, ...inputOptions,
+        ...interrupt?.target,
         uiLocale: locale,
         ...(localFiles.length ? { localFiles: localFiles.map(({ name, size, path }) => ({ name, size, path })) } : {}),
         ...(parsed.kind === "command" && parsed.command.source !== "builtin" ? { commandKey: parsed.command.key, catalogRevision: catalog.revision } : {}),
         ...(materials.length ? { materials } : {}), ...(images.length ? { images: images.map(({ data, mimeType }) => ({ type: "image", data, mimeType })) } : {}),
       });
+      acknowledged = receipt;
       if (generation.current !== currentGeneration) return true;
       setRecords(current => mergeChatCommandViews(current, [{ ...local, commandId: receipt.commandId, targetSessionId: sid, status: receipt.status, local: false }]));
       initial.onAccepted();
       if (needsModelStream && !modelStreamReady) void initial.connectModelEvents(sid).catch(() => {});
       void refresh().catch(() => {});
-      return true;
+      return !interrupt || !["cancelled", "failed", "expired", "interrupted"].includes(receipt.status);
     } catch (error) {
       if (generation.current === currentGeneration) {
         const ambiguous = error instanceof AgentCommandError && (error.status === 0 || error.status >= 500);
@@ -364,6 +371,7 @@ export function useChatCommandOperations(options: Options) {
       }
       throw error;
     } finally {
+      interrupt?.finish(acknowledged);
       submitting.current.delete(id);
     }
   }, [refresh, t, locale]);

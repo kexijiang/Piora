@@ -32,7 +32,8 @@ test("individual and group chats share the send preference using the selected se
   assert.match(chatInput, /if \(matchesSendShortcut\(e, sendShortcut\)\)/);
   assert.doesNotMatch(chatInput, /matchesSteerShortcut|steerShortcut/);
   assert.doesNotMatch(shortcutSettings, /"steer"/);
-  assert.match(chatInput, /sendQueued\(runningSendMode === "steer" \? "steer" : "followup"\)/);
+  assert.match(chatInput, /sendQueued\(runningSendMode\)/);
+  assert.match(chatInput, /handleSend\(\{ delivery: mode \}\)/);
 });
 
 test("the preference synchronizes all mounted consumers and browser tabs", () => {

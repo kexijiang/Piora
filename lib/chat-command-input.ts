@@ -112,5 +112,7 @@ export function templateUsesArguments(content: string): boolean {
 export function persistentChatInputOptions(options: ChatInputOptions = {}): ChatInputOptions {
   const persistent = { ...options };
   delete persistent.submissionId;
+  // Retrying a draft must never repeat an instruction to cancel a live run.
+  if (persistent.delivery === "interrupt" || persistent.delivery === "interrupt_stop") delete persistent.delivery;
   return persistent;
 }

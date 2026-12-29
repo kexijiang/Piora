@@ -2,13 +2,26 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 
-export type RunningSendMode = "steer" | "next_turn";
+export const runningSendModes = ["interrupt", "interrupt_stop", "steer", "next_turn"] as const;
+export type RunningSendMode = typeof runningSendModes[number];
+export const runningSendCopy = {
+  interrupt: { label: "chat.interruptSend", help: "chat.interruptSendHelp" },
+  interrupt_stop: { label: "chat.interruptStopSend", help: "chat.interruptStopSendHelp" },
+  steer: { label: "chat.steer", help: "chat.steerSendHelp" },
+  next_turn: { label: "chat.queueSend", help: "chat.queueSendHelp" },
+} as const;
+
 const key = "piora-running-send-mode:v1";
-let mode: RunningSendMode = "steer";
+const defaultMode: RunningSendMode = "interrupt";
+let mode: RunningSendMode = defaultMode;
 const listeners = new Set<() => void>();
 function notify() { listeners.forEach(listener => listener()); }
 function read() {
-  try { mode = localStorage.getItem(key) === "next_turn" ? "next_turn" : "steer"; notify(); } catch { /* Retain the in-memory preference. */ }
+  try {
+    const saved = localStorage.getItem(key);
+    mode = runningSendModes.find(value => value === saved) ?? defaultMode;
+    notify();
+  } catch { /* Retain the in-memory preference. */ }
 }
 function subscribe(listener: () => void) {
   listeners.add(listener);
@@ -22,7 +35,7 @@ function setMode(value: RunningSendMode) {
   notify();
 }
 export function useRunningSendMode() {
-  const value = useSyncExternalStore(subscribe, () => mode, (): RunningSendMode => "steer");
+  const value = useSyncExternalStore(subscribe, () => mode, () => defaultMode);
   useEffect(read, []);
   return { mode: value, setMode };
 }

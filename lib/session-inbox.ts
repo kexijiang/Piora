@@ -14,6 +14,7 @@ export interface SessionInboxState {
   queuedBytes: number;
   loaded: boolean;
   draining: boolean;
+  drainRequested?: boolean;
   drainPromise?: Promise<void>;
 }
 
@@ -47,9 +48,15 @@ export class SessionInboxRegistry {
     const bytes = sessionCommandBytes(command);
     if (bytes > SESSION_COMMAND_MAX_BYTES) throw new Error("SESSION_MESSAGE_TOO_LARGE");
     if (inbox.queue.length >= this.maxQueue || inbox.queuedBytes + bytes > this.maxBytes) throw new Error("SESSION_QUEUE_FULL");
-    inbox.queue.push(command);
+    // Preserve FIFO between rapid interrupts, but don't block a replacement
+    // on a paused command (including steering recovered during Stop).
+    const before = command.interruptPriority
+      ? inbox.queue.findIndex(item => !item.interruptPriority || item.queuePaused)
+      : -1;
+    if (before < 0) inbox.queue.push(command);
+    else inbox.queue.splice(before, 0, command);
     inbox.queuedBytes += bytes;
-    return { position: inbox.queue.length };
+    return { position: before < 0 ? inbox.queue.length : before + 1 };
   }
 
   shift(inbox: SessionInboxState): SessionCommandRecord | undefined {

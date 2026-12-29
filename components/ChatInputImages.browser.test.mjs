@@ -23,19 +23,22 @@ test("images preview and copy before sending, then queue or steer durably while 
 import {useCallback,useRef,useState} from "react";import {createRoot} from "react-dom/client";
 import {I18nProvider} from "@/hooks/useI18n";import {ChatInput} from "@/components/ChatInput";
 import {useChatCommandOperations} from "@/hooks/useChatCommandOperations";
+import {beginInterruptSubmission} from "@/hooks/session/interrupt-submission";
 import {ChatCommandQueue} from "@/components/ChatCommandCard";
 import {createChatCommandCatalog} from "@/lib/chat-command-input";
 import {readPendingPrompts} from "@/lib/prompt-recovery";
 import {useDragDrop} from "@/hooks/useDragDrop";
 const catalog=createChatCommandCatalog([]);
 function App(){const [draft,setDraft]=useState("image-draft-a"),[sessionBusy,setBusy]=useState(false),chatInputRef=useRef(null);
+  const [agentRunning,setAgentRunning]=useState(false),submission=useRef(null);window.setAgentRunning=setAgentRunning;
   window.switchDraft=setDraft;window.setBusy=setBusy;window.pending=()=>readPendingPrompts(draft);
   const commands=useChatCommandOperations({conversationKey:draft,sessionId:draft,scope:draft,catalog,
+    beginInterrupt:id=>beginInterruptSubmission(submission,draft,1,{sid:draft,id:"fixture-active-run"},id),
     ensureSession:async()=>draft,loadCatalog:async()=>catalog,connectModelEvents:async()=>{},uploadFiles:async()=>[],onAccepted:()=>{},onFinished:()=>{}});
   ${dropCallback}
   const {handleDragEnter,handleDragOver,handleDragLeave,handleDrop}=useDragDrop(onDrop);
   return <main onDrop={handleDrop} onDragEnter={handleDragEnter} onDragOver={handleDragOver} onDragLeave={handleDragLeave}>
-    <ChatInput ref={chatInputRef} draftKey={draft} variant="launcher" cwd="C:/fixture" isStreaming={sessionBusy} onQueueInput={commands.submit}
+    <ChatInput ref={chatInputRef} draftKey={draft} variant="launcher" cwd="C:/fixture" isStreaming={sessionBusy} onQueueInput={commands.submit} onSteer={agentRunning?()=>true:undefined}
       queueContent={<ChatCommandQueue records={commands.records} actions={{cancel:async()=>{},steer:async()=>{},edit:async()=>"",save:async()=>{},resume:async()=>{}}}/>}
       onSend={(message,images,files,onDurable)=>{window.sent.push({message,images});onDurable?.("fixture-prompt");return true;}} onAbort={()=>{window.aborted=true;}} />
   </main>;
@@ -147,8 +150,12 @@ function App(){const [draft,setDraft]=useState("image-draft-a"),[sessionBusy,set
       { delivery: "steer", text: "", source: "paste", images: [second] },
       { delivery: "steer", text: "参照这张图继续处理", source: "drop", images: [png] },
       { delivery: "next_turn", text: "", source: "paste", images: [png] },
+      { delivery: "interrupt", text: "先看这张图", source: "drop", images: [second] },
+      { delivery: "interrupt_stop", text: "停止工具后看这张图", source: "paste", images: [png] },
     ];
     for (const [index, scenario] of scenarios.entries()) {
+      const interrupts = scenario.delivery.startsWith("interrupt");
+      await page.evaluate(running => window.setAgentRunning(running), interrupts);
       await input.fill(scenario.text);
       if (scenario.source === "picker") {
         await page.evaluate(() => window.holdImageRead=true);
@@ -178,8 +185,9 @@ function App(){const [draft,setDraft]=useState("image-draft-a"),[sessionBusy,set
       assert.deepEqual(body.images, scenario.images.map(buffer => ({ type: "image", mimeType: "image/png", data: buffer.toString("base64") })));
       assert.deepEqual(recovery.draft.images, scenario.images.map(buffer => ({ mimeType: "image/png", data: buffer.toString("base64") })),
         "every image is durable before its HTTP request starts");
-      assert.equal(recovery.draft.commandInput.delivery, scenario.delivery);
-      assert.equal(await page.evaluate(() => Boolean(window.aborted)), false, "adding and queueing images never stops the running task");
+      assert.equal(body.expectedRunId, interrupts ? "fixture-active-run" : undefined);
+      assert.equal(recovery.draft.commandInput.delivery, interrupts ? undefined : scenario.delivery, "a recovered image draft cannot replay a stop");
+      assert.equal(await page.evaluate(() => Boolean(window.aborted)), false, "interrupt is a single addressed submission, never a separate generic abort");
     }
     await page.getByText("排队中的两张图片 · 2 个附件", { exact: true }).waitFor();
     await page.getByText("1 个附件", { exact: true }).waitFor();

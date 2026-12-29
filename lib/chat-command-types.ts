@@ -1,6 +1,7 @@
 export type ChatCommandSource = "builtin" | "extension" | "prompt" | "skill";
 export type ChatCommandArgumentMode = "none" | "required" | "optional" | "opaque";
-export type ChatCommandPhase = "preparing" | "queued" | "executing" | "waiting_input" | "waiting_client" | "model" | "settling";
+export type ChatCommandPhase = "preparing" | "queued" | "executing" | "waiting_input" | "waiting_client" | "model" | "settling"
+  | import("./three-wallpaper/generated/contract").ThemeReviewPhase;
 
 export interface ChatCommandDescriptor {
   key: string;
@@ -72,7 +73,7 @@ export interface ChatInputOptions {
   /** The selected workflow travels with this durable submission, including retries. */
   workflow?: import("./workflow-types").WorkflowPromptOptions;
   submissionId?: string;
-  delivery?: "next_turn" | "steer" | "followUp";
+  delivery?: "next_turn" | "steer" | "followUp" | "interrupt" | "interrupt_stop";
   inputMode?: "auto" | "text";
   commandKey?: string;
   catalogRevision?: string;

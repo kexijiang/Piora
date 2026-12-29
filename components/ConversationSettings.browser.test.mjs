@@ -197,6 +197,15 @@ test('one chat settings page preserves controls, legacy entries and searchable t
     await page.getByRole('button', { name: '对话与任务', exact: true }).click();
     await page.getByRole('heading', { name: '对话与任务', exact: true }).waitFor();
     await assertContentInset();
+    const runningMode = page.getByRole('combobox', { name: '运行中发送方式', exact: true });
+    const runningHelp = page.locator('#running-send-mode-desc');
+    assert.equal(await runningMode.inputValue(), 'interrupt');
+    assert.deepEqual(await runningMode.locator('option').allTextContents(), ['打断发送', '终止并发送', '引导', '排队']);
+    for (const [delivery, hint] of [['interrupt_stop', '停止'], ['interrupt', '后台'], ['next_turn', '结束'], ['steer', '介入']]) {
+      await runningMode.selectOption(delivery);
+      await runningHelp.filter({ hasText: hint }).waitFor();
+      assert.equal(await page.evaluate(() => localStorage.getItem('piora-running-send-mode:v1')), delivery);
+    }
     assert.equal(await page.locator('[data-settings-id="conversation.autoScroll"] [id="conversation-auto-scroll-desc"]').count(), 0);
     const toggle = page.getByRole('switch', { name: '权限控制', exact: true });
     await toggle.waitFor();
@@ -208,6 +217,7 @@ test('one chat settings page preserves controls, legacy entries and searchable t
     await page.reload();
     await page.getByRole('button', { name: '对话与任务', exact: true }).click();
     await toggle.waitFor();
+    assert.equal(await runningMode.inputValue(), 'steer', 'the original explicit preference survives reload');
     assert.equal(await toggle.isChecked(), false);
     await toggle.click();
     await page.locator('[data-permission-trigger]').waitFor();

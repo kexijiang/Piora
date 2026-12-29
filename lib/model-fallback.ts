@@ -4,6 +4,7 @@ import type { AgentSessionLike } from "./pi-types";
 import { applyConfiguredImageInput } from "./model-capabilities";
 import { resolveVisibleModels } from "./model-scope";
 import { omitHistoricalImages } from "./image-context";
+import { isModelBoundComputerResult } from "./computer/vision-frames";
 import { logRunEvent } from "./rpc/run-telemetry";
 import type { ModelFallbackNotice } from "./model-change-notices";
 
@@ -76,6 +77,9 @@ export async function runPromptWithModelFallback(options: {
 }): Promise<void> {
   const { session, assertActive } = options;
   const attempted = new Set<string>();
+  // A follow-up/steer can add a new user message inside the same prompt.
+  // Remember the starting set rather than relying on the last user boundary.
+  const previousDesktopResults = new Set((session.agent.state?.messages ?? []).filter(isModelBoundComputerResult));
   if (session.model) attempted.add(key(session.model));
   let admitted = false;
   let switches = 0;
@@ -105,6 +109,12 @@ export async function runPromptWithModelFallback(options: {
       else throw error;
     }
     const reason = fallbackReason(failure);
+    if (reason && options.enabled() && session.agent.state?.messages?.some(message =>
+      isModelBoundComputerResult(message) && !previousDesktopResults.has(message))) {
+      // A general fallback preference does not authorize forwarding the
+      // current desktop to another model, even at the same provider.
+      throw new Error(`${errorText(failure)}\n本轮涉及电脑截图或窗口信息，已暂停自动切换模型。请确认使用的模型后重试。`);
+    }
     if (!options.enabled() || !reason || switches >= MAX_MODEL_FALLBACKS) {
       if (options.enabled() && switches >= MAX_MODEL_FALLBACKS) {
         logRunEvent("warn", {

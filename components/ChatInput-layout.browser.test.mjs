@@ -199,6 +199,7 @@ function App(){
   const {shortcut,setShortcut}=useSendShortcut();window.setSendShortcut=setShortcut;
   const [model,setModel]=useState({provider:"deepseek",modelId:"deepseek-v4.1-flash"});
   const [busy,setBusy]=useState(false);window.setBusy=setBusy;
+  const [channel,setChannel]=useState("main");window.setChannel=setChannel;
   const [stopping,setStopping]=useState(false);window.setStopping=setStopping;
   const [showChip,setShowChip]=useState(false);window.setShowChip=setShowChip;
   const [queued,setQueued]=useState([]);window.setQueued=setQueued;
@@ -214,7 +215,7 @@ function App(){
       commandCatalog={catalog} onLoadSlashCommands={()=>{}} onQueueInput={async(text,images,files,onDurable,options)=>{
         if(window.rejectSteer){onDurable("rejected-id");throw new AgentCommandError("Steer requires a running Session.",409,"STEER_REQUIRES_RUNNING_SESSION")}
         (window.queuedInputs??=[]).push({text,delivery:options?.delivery});window.lastQueuedOptions=options;return true}}
-      onSteer={()=>true} onFollowUp={()=>true} isStreaming={busy} onModelChange={async(provider,modelId)=>{setModel({provider,modelId});return true}} onThinkingLevelChange={()=>{}}
+      surfacePlacement={channel==="side"?"side":"main"} onSteer={channel==="shell"?undefined:()=>true} onFollowUp={()=>true} isStreaming={busy} onModelChange={async(provider,modelId)=>{setModel({provider,modelId});return true}} onThinkingLevelChange={()=>{}}
       workflow={conversationWorkflowEnabled?{mode:'agent',turnBudget:10}:undefined} workflowBusy={workflowBusy}
       toolPermission={conversationWorkflowEnabled?{mode:'full',legacy:false}:undefined} onToolPermissionChange={conversationWorkflowEnabled?()=>{}:undefined}
       model={model} modelList={fixtureModels}
@@ -532,12 +533,33 @@ createRoot(document.getElementById("root")).render(<App/>);`);
       await editor.press("Enter");
       assert.equal(await editor.inputValue(), "Keep this draft when stopping");
       assert.equal(await page.evaluate(() => window.queuedInputs?.length ?? 0), 0);
-      await page.evaluate(() => { window.rejectSteer = true; window.setStopping(false); });
+      await page.evaluate(() => window.setStopping(false));
       await primary.waitFor();
-      await editor.press("Enter");
+      const modeLabels = locale === "zh-CN"
+        ? { interrupt: "打断发送", interrupt_stop: "终止并发送", steer: "引导", next_turn: "排队" }
+        : { interrupt: "Interrupt", interrupt_stop: "Stop & send", steer: "Steer", next_turn: "Queue" };
+      assert.equal(await primary.getAttribute("aria-label"), modeLabels.interrupt);
+      assert.equal(await page.evaluate(() => localStorage.getItem("piora-running-send-mode:v1")), null);
+      await page.evaluate(() => { window.rejectSteer = true; });
+      await hoverSendMode();
+      await conversation.locator('[data-mode="steer"]').click();
       await conversation.getByRole("alert").filter({ hasText: /当前没有可接收干预|There is no active task/ }).waitFor();
       assert.equal(await editor.inputValue(), "Keep this draft when stopping", "an explicit rejection after durable storage restores the draft");
       await page.evaluate(() => { window.rejectSteer = false; });
+      await editor.press("Enter");
+      await page.waitForFunction(count => window.queuedInputs?.length === count, ++queuedCount);
+      assert.deepEqual(await page.evaluate(() => window.queuedInputs.at(-1)), { text: "Keep this draft when stopping", delivery: "interrupt" });
+      for (const channel of ["side", "shell"]) {
+        await page.evaluate(channel => window.setChannel(channel), channel);
+        await editor.fill("No interrupt on " + channel);
+        await hoverSendMode();
+        assert.deepEqual(await conversation.locator(".streaming-mode-actions button").evaluateAll(items => items.map(item => item.dataset.mode).sort()), ["next_turn", "steer"]);
+        await page.keyboard.press("Escape");
+        await editor.press("Enter");
+        await page.waitForFunction(count => window.queuedInputs?.length === count, ++queuedCount);
+        assert.deepEqual(await page.evaluate(() => window.queuedInputs.at(-1)), { text: "No interrupt on " + channel, delivery: "steer" });
+      }
+      await page.evaluate(() => window.setChannel("main"));
       await editor.fill("Check default");
       await hoverSendMode();
       assert.equal(await conversation.locator('[data-mode="steer"]').count(), 1);
@@ -547,7 +569,7 @@ createRoot(document.getElementById("root")).render(<App/>);`);
       await conversation.locator('[data-mode="next_turn"]').hover();
       await page.waitForTimeout(230);
       assert.equal(await hoverMenu.isVisible(), true, 'moving into the options keeps the hover panel open');
-      assert.equal(await page.evaluate(() => window.queuedInputs?.length ?? 0), 0, 'hover never sends a message');
+      assert.equal(await page.evaluate(() => window.queuedInputs?.length ?? 0), queuedCount, 'hover never sends a message');
       await editor.hover();
       await hoverMenu.waitFor({state:'hidden'});
       await conversation.locator('.streaming-mode-picker').focus();
@@ -559,7 +581,7 @@ createRoot(document.getElementById("root")).render(<App/>);`);
 
       await editor.click();
       assert.equal(await conversation.locator(".streaming-send-button > .streaming-action-primary").count(), 1);
-      for (const behavior of ["steer", "next_turn"]) {
+      for (const behavior of Object.keys(modeLabels)) {
         await page.evaluate(behavior => {
           const key = "piora-running-send-mode:v1";
           localStorage.setItem(key, behavior);
@@ -568,14 +590,15 @@ createRoot(document.getElementById("root")).render(<App/>);`);
         for (const trigger of ["click", "Enter"]) {
           const text = "Default " + behavior + trigger;
           await editor.fill(text);
-          const label = behavior === "steer" ? (locale === "zh-CN" ? "引导" : "Steer") : (locale === "zh-CN" ? "排队" : "Queue");
+          const label = modeLabels[behavior];
           assert.equal(await primary.getAttribute("aria-label"), label);
           assert.ok((await primary.innerText()).includes(label));
+          assert.ok((await primary.getAttribute("title")).length > label.length);
           if (trigger === "click") await primary.click(); else await editor.press("Enter");
           await page.waitForFunction(count => window.queuedInputs?.length === count, ++queuedCount);
           assert.deepEqual(await page.evaluate(() => window.queuedInputs.at(-1)), { text, delivery: behavior });
         }
-        const override = behavior === "steer" ? "next_turn" : "steer";
+        const override = { steer: "next_turn", next_turn: "steer", interrupt: "interrupt_stop", interrupt_stop: "interrupt" }[behavior];
         await editor.fill("Temporary override");
         await hoverSendMode();
         await conversation.locator('.streaming-mode-menu').waitFor({ state: 'visible' });
@@ -586,7 +609,9 @@ createRoot(document.getElementById("root")).render(<App/>);`);
         const mainBounds = await conversation.locator('.streaming-send-button').boundingBox();
         assert.ok(Math.abs(menuBounds.width - mainBounds.width) < 1, 'alternative matches the send button width');
         assert.ok(Math.abs(menuBounds.x - mainBounds.x) < 1, 'alternative aligns with the send button');
-        assert.equal(await conversation.locator('.streaming-mode-actions > button').count(), 2);
+        assert.equal(await conversation.locator('.streaming-mode-actions > button').count(), 4);
+        assert.equal(await hoverMenu.evaluate(menu => Array.from(menu.querySelectorAll("button[data-mode]")).every(
+          button => button.scrollWidth <= button.clientWidth + 1 && button.offsetHeight === 32 && button.title.length > 0)), true, "all four actions fit and expose help");
         await conversation.locator('[data-mode="' + override + '"]').click();
         await conversation.locator('.streaming-mode-menu').waitFor({ state: 'hidden' });
         await page.waitForFunction(count => window.queuedInputs?.length === count, ++queuedCount);
@@ -739,14 +764,17 @@ createRoot(document.getElementById("root")).render(<App/>);`);
         await shortcutSettings.locator('section').filter({ has: page.locator('[data-settings-id="conversation.sendShortcut"]') }).screenshot({ path: path.join(repo, 'test-results/composer-layout', `${locale}-input-shortcuts.png`) });
         await shortcutSettings.evaluate(element => { element.style.height = ''; });
       }
-      // Recovered ordinary drafts cannot carry a stale steering delivery into idle sends.
+      // Recovered ordinary drafts cannot carry a stale steering or interrupt delivery into idle sends.
       await page.evaluate(() => window.setBusy(false));
-      await editor.fill('');
-      await page.evaluate(() => window.composer.restoreCommandDraft({value:'Recovered idle message',files:[],images:[],commandInput:{delivery:'steer'}}));
-      await page.waitForFunction(() => document.querySelector('#conversation textarea').value === 'Recovered idle message');
-      await editor.press('Enter');
-      await page.waitForFunction(() => window.submission?.text === 'Recovered idle message');
-      assert.equal((await page.evaluate(() => window.submission)).args[4].delivery, 'next_turn');
+      for (const delivery of ["steer", "interrupt", "interrupt_stop"]) {
+        await editor.fill('');
+        const value = 'Recovered idle message ' + delivery;
+        await page.evaluate(({ value, delivery }) => window.composer.restoreCommandDraft({value,files:[],images:[],commandInput:{delivery}}), { value, delivery });
+        await page.waitForFunction(value => document.querySelector('#conversation textarea').value === value, value);
+        await editor.press('Enter');
+        await page.waitForFunction(value => window.submission?.text === value, value);
+        assert.equal((await page.evaluate(() => window.submission)).args[4].delivery, 'next_turn');
+      }
       for (const width of [480, 420, 320]) {
         await conversation.evaluate((section, width) => { section.style.width = width + "px"; }, width);
         await page.evaluate(() => window.setBusy(true));

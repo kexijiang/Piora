@@ -88,7 +88,7 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
   { id: "general", section: "general", labelKey: "settings.general", descriptionKey: "settings.generalDescription", keywords: ["preferences", "偏好"] },
   { id: "browser.downloads", section: "browser", requiresDesktop: true, labelKey: "browserPreferences.directory", descriptionKey: "browserPreferences.description", keywords: ["browser", "download", "zoom", "浏览器", "下载", "目录", "缩放"] },
   { id: "data", section: "data", requiresDesktop: true, labelKey: "settings.page.data", descriptionKey: "settings.page.dataDescription", keywords: ["storage", "data", "logs", "存储", "数据", "日志"] },
-  { id: "conversation.runningSendMode", section: "conversation", labelKey: "settings.runningSendMode", descriptionKey: "settings.runningSendModeHelp", keywords: ["steer", "queue", "引导", "排队"] },
+  { id: "conversation.runningSendMode", section: "conversation", labelKey: "settings.runningSendMode", descriptionKey: "settings.runningSendModeHelp", keywords: ["interrupt", "stop & send", "background", "steer", "queue", "打断发送", "终止并发送", "后台任务", "引导", "排队"] },
   { id: "general.onboarding", section: "general", labelKey: "settings.firstRunGuideTitle", descriptionKey: "settings.firstRunGuideDescription", keywords: ["welcome", "guide", "新手", "引导"] },
   { id: "network", section: "network", labelKey: "networkProxy.title", descriptionKey: "networkProxy.description", keywords: ["http", "https", "network", "代理", "网络"] },
   { id: "general.proxy", section: "network", labelKey: "networkProxy.title", descriptionKey: "networkProxy.description", keywords: ["http", "https", "network", "代理", "网络"] },

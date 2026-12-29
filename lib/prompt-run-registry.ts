@@ -7,9 +7,13 @@ import { getRuntimeAgentDataDirectory } from "./runtime-home.ts";
 import type { Locale } from "./i18n/types";
 import type { SessionMessageSourceKind, SessionRoomContext } from "./session-message-types";
 import type { BrowserPreviewRun } from "./browser/preview-run";
-import type { GeneratedTheme } from "./three-wallpaper/generated/contract";
+import type { GeneratedTheme, ThemeReviewPhase } from "./three-wallpaper/generated/contract";
 
-export type ThemeReceiver = (theme: GeneratedTheme) => void;
+export interface ThemeReceiver {
+  visionAgentLoaded: boolean;
+  phase(phase: ThemeReviewPhase): void;
+  accept(theme: GeneratedTheme): void;
+}
 
 export type PromptRunFinishReason = "idle" | "error" | "abort" | "destroy" | "fork";
 

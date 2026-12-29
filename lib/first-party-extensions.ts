@@ -47,7 +47,7 @@ export const FIRST_PARTY_EXTENSIONS: readonly FirstPartyExtensionDescriptor[] = 
   },
   {
     id: "piora:computer", fileName: "piora-computer.ts", name: `${APP_DISPLAY_NAME} Computer Control`,
-    description: "Optional Windows desktop control with winapp CLI UIA pattern actions and Windows-MCP visual fallback. Requires uv; Windows-MCP downloads on first connection.",
+    description: "Control authorized Windows apps with Piora Native or DeepSeek Harness. The optional Windows-MCP compatibility backend requires uv.",
     profiles: ["normal"], defaultEnabled: false,
   },
   {

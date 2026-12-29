@@ -4,7 +4,7 @@ import type { AgentRuntimeProfile } from "../agent-runtime-profile";
 import { recordAgentTerminalEvent } from "../agent-terminal-registry";
 import { installAnalyticsFileObserver, withAnalyticsSession } from "../analytics-telemetry";
 import { installSessionBackgroundShells } from "../background-tasks/shell-integration";
-import { BackgroundCompletions } from "../background-tasks/completion";
+import { SessionCompletions } from "./session-completions";
 import type { BackgroundTaskRecord } from "../background-tasks/types";
 import { installSessionEnvTools } from "../identities/env-runtime";
 import { ChatCommandActivityTracker } from "../chat-command-activity";
@@ -126,7 +126,7 @@ export class AgentSessionWrapper {
   private promptTasks = new Set<Promise<void>>();
   private inputAdmissions = 0;
   private readonly chatCommandActivities = new ChatCommandActivityTracker();
-  private readonly backgroundCompletions: BackgroundCompletions;
+  private readonly backgroundCompletions: SessionCompletions;
   private lastPromptFailed = false;
   private lastAssistantResponse: unknown;
   private readonly streamingMetrics = new StreamingMetricsTracker();
@@ -176,7 +176,7 @@ export class AgentSessionWrapper {
   ) {
     this.permissionParent = capabilityOptions.subagentParent;
     this.allowModelFallback = capabilityOptions.allowModelFallback !== false;
-    this.backgroundCompletions = new BackgroundCompletions(inner, () => this._alive && !this.isForegroundRunning() && !this.activePromptRun);
+    this.backgroundCompletions = new SessionCompletions(inner, () => this._alive && !this.isForegroundRunning() && !this.activePromptRun);
     this.nativeMcp = capabilityOptions.nativeMcp;
     this.sideChatMeta = capabilityOptions.sideChatMeta ?? readSideChatMetaFromEntries(inner.sessionManager.getEntries());
     this.notesOnly = isLegacyNotesSession(inner.sessionManager.getEntries());
@@ -332,6 +332,7 @@ export class AgentSessionWrapper {
 
   isAlive(): boolean { return this._alive; }
   hasPendingBackgroundCompletion(): boolean { return this.backgroundCompletions.active; }
+  holdBackgroundCompletions(): () => void { return this.backgroundCompletions.hold(); }
   isSubagentSession(): boolean { return Boolean(this.permissionParent); }
   isSideConversation(): boolean { return Boolean(this.sideChatMeta); }
   getSideChatParentId(): string | undefined { return this.sideChatMeta?.parentSessionId; }
@@ -354,12 +355,12 @@ export class AgentSessionWrapper {
   watchBackgroundTask(inner: AgentSessionLike, id: string) {
     if (inner !== this.inner || !this._alive || this.stopping || this.runtimeProfile !== "normal"
       || this.permissionParent || this.sideChatMeta || this.activePromptRun?.source !== "ui" || this.activePromptRun.roomContext) return false;
-    this.backgroundCompletions.watch(id);
+    this.backgroundCompletions.shells.watch(id);
     return true;
   }
 
   notifyBackgroundTaskChanged(taskId: string, status: string, result?: BackgroundTaskRecord, output?: string): void {
-    if (result?.sessionId === this.sessionId && result.source === "managed") this.backgroundCompletions.finish(result, output);
+    if (result?.sessionId === this.sessionId && result.source === "managed") this.backgroundCompletions.shells.finish(result, output);
     this.emit({
       type: "background_task_update",
       sessionId: this.sessionId,
@@ -611,7 +612,7 @@ export class AgentSessionWrapper {
   getRuntime(): Runtime {
     if (!this._alive) return "idle";
     const foreground = this.getForegroundRuntime();
-    return foreground === "idle" && this.subagents?.running ? "running" : foreground;
+    return foreground === "idle" && (this.subagents?.running || this.backgroundCompletions.subagentsPending) ? "running" : foreground;
   }
 
   getTaskRuntimeSnapshot(): TaskRuntimeSnapshot {
@@ -666,7 +667,11 @@ export class AgentSessionWrapper {
   start(): void {
     if (!this.permissionParent && !this.sideChatMeta && this.runtimeProfile === "normal" && !this.notesOnly) {
       if (!registeredSessionStarter) throw new Error("RPC session starter is not registered.");
-      this.subagents = new SubagentRuntime(this.sessionId, this.cwd, createSubagentDriver(this, registeredSessionStarter), () => settingsForSession(this.sessionId));
+      const driver = createSubagentDriver(this, registeredSessionStarter);
+      this.subagents = new SubagentRuntime(this.sessionId, this.cwd, {
+        ...driver,
+        notify: async record => this.backgroundCompletions.enqueueSubagent(() => driver.notify(record)),
+      }, () => settingsForSession(this.sessionId));
       this.onDestroy(bindSubagentRuntime(this.subagents));
     }
     this.unsubscribe = this.inner.subscribe((event: AgentEvent) => {
@@ -1039,6 +1044,7 @@ export class AgentSessionWrapper {
     const runtime = this.getForegroundRuntime();
     const progress = {
       sessionId: this.sessionId,
+      ...(this.activePromptRun ? { activePromptRunId: this.activePromptRun.runId } : {}),
       runtime,
       isStreaming: this.inner.isStreaming,
       isPromptRunning: this.promptRunning,
@@ -1057,7 +1063,7 @@ export class AgentSessionWrapper {
     return {
       ...progress,
       subagents: this.subagents?.list().map(projectSubagentDetail) ?? [],
-      subagentsRunning: this.subagents?.running ?? false,
+      subagentsRunning: this.subagents?.running || this.backgroundCompletions.subagentsPending,
       ...(this.runtimeProfile === "normal" ? { workflow: readWorkflowSnapshot(this.sessionId) } : {}),
       ...(view === "full" ? { stats: summarizeLiveSessionStats(this.inner.sessionManager) } : {}),
       runtimeProfile: this.runtimeProfile,
@@ -1131,7 +1137,7 @@ export class AgentSessionWrapper {
       get forceEmptySystemPrompt() { return wrapper.systemPromptReloader.forceEmptySystemPrompt; },
 
       get stopping() { return wrapper.stopping; },
-      set stopping(value) { wrapper.stopping = value; if (value) wrapper.backgroundCompletions.clear(); },
+      set stopping(value) { wrapper.stopping = value; },
       get abortGeneration() { return wrapper.abortGeneration; },
       set abortGeneration(value) { wrapper.abortGeneration = value; },
       get promptRunning() { return wrapper.promptRunning; },
@@ -1175,6 +1181,7 @@ export class AgentSessionWrapper {
       isAlive: () => wrapper._alive,
       isRunning: () => wrapper.isRunning(),
       getRuntime: () => wrapper.getRuntime(),
+      clearBackgroundCompletions: () => wrapper.backgroundCompletions.clear(),
       abortSubagentUi: () => wrapper.subagentUiController.abort(),
       emit: (event) => wrapper.emit(event),
       send: (command) => wrapper.send(command),

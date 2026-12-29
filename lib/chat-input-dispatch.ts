@@ -36,7 +36,21 @@ export async function dispatchChatInput(sessionId: string, body: Record<string, 
   const workflow = parseWorkflowPromptOptions(body.workflow);
   if (typeof body.message !== "string" || typeof body.idempotencyKey !== "string" || !body.idempotencyKey.trim() || body.idempotencyKey.length > 512) throw new ChatInputDispatchError("INVALID_SESSION_MESSAGE", "");
   if (body.inputMode !== undefined && body.inputMode !== "auto" && body.inputMode !== "text") throw new ChatInputDispatchError("INVALID_INPUT_MODE", "");
-  if (body.delivery !== undefined && !["next_turn", "steer", "followUp"].includes(body.delivery as string)) throw new ChatInputDispatchError("INVALID_SESSION_MESSAGE", "");
+  const interrupting = body.delivery === "interrupt" || body.delivery === "interrupt_stop";
+  if (!interrupting && body.delivery !== undefined && !["next_turn", "steer", "followUp"].includes(body.delivery as string)) throw new ChatInputDispatchError("INVALID_SESSION_MESSAGE", "");
+  if (interrupting) {
+    for (const value of [body.expectedRunId, body.expectedSubmissionId]) {
+      if (value !== undefined && (typeof value !== "string" || !value.trim() || value.length > 512)) throw new ChatInputDispatchError("INVALID_SESSION_MESSAGE", "");
+    }
+  }
+  // Capture before attachment validation and journal IO. Never cancel whatever
+  // happens to be active when the request eventually finishes admission.
+  const interrupt = interrupting ? {
+    preserveBackground: body.delivery === "interrupt",
+    runId: typeof body.expectedRunId === "string" ? body.expectedRunId
+      : body.expectedSubmissionId ? undefined : getRpcSession(sessionId)?.getActivePromptRunId(),
+    submissionId: typeof body.expectedSubmissionId === "string" ? body.expectedSubmissionId : undefined,
+  } : undefined;
   if (body.promptSuffix !== undefined && (typeof body.promptSuffix !== "string" || Buffer.byteLength(body.promptSuffix, "utf8") + Buffer.byteLength(body.message, "utf8") > 256 * 1024)) throw new ChatInputDispatchError("INVALID_SESSION_MESSAGE", "");
   const runtimeProfile = getAgentRuntimeProfile();
   await resolveSessionAgentRuntimeProfile(sessionId, runtimeProfile);
@@ -75,6 +89,7 @@ export async function dispatchChatInput(sessionId: string, body: Record<string, 
     afterPrompt: body.afterPrompt as string | undefined, hasAttachments: Boolean(input.images?.length || input.materials?.length || input.promptSuffix) });
   if (parsed.kind === "invalid") throw new ChatInputDispatchError(parsed.code, parsed.name);
   if (parsed.kind === "command") {
+    if (interrupting) throw new ChatInputDispatchError("INVALID_SESSION_MESSAGE", "");
     if (parsed.command.source === "extension" && (workflow?.mode ?? readWorkflowSnapshot(sessionId).mode) !== "agent") {
       throw new WorkflowError("Switch to Agent mode before using an extension command. Plan and Goal apply to ordinary prompts; installed extensions keep their own workflows.", "WORKFLOW_EXTENSION_COMMAND", 409);
     }
@@ -86,5 +101,5 @@ export async function dispatchChatInput(sessionId: string, body: Record<string, 
   input.inputMode = "text";
   if (body.delivery === "steer") return router.steerSession(input);
   if (body.delivery === "followUp") return router.followUpSession(input);
-  return router.dispatchSessionMessage({ ...input, delivery: "next_turn" });
+  return router.dispatchSessionMessage({ ...input, delivery: "next_turn", ...(interrupt ? { interrupt } : {}) });
 }

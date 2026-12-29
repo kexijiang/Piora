@@ -27,7 +27,7 @@ import type {
 import { normalizeToolCalls } from "@/lib/normalize";
 import { formatModelFallback, readModelFallback, type ModelChangeNotice, type ModelFallbackNotice } from "@/lib/model-change-notices";
 import { AgentCommandError, createAgentSessionRequest, sendAgentCommand } from "@/lib/agent-client";
-import type { DispatchReceipt } from "@/lib/session-message-types";
+import type { AbortReceipt, DispatchReceipt, PromptCancellationReceipt } from "@/lib/session-message-types";
 import { setDraft, type ChatDraft } from "@/lib/draft-store";
 import { reduceAgentPhase, type AgentPhase } from "@/lib/agent-phase";
 import { isRunProgressEvent, type RunStatusClock } from "@/lib/run-progress";
@@ -35,6 +35,7 @@ import { useI18n } from "@/hooks/useI18n";
 import { useExtensionDialog } from "@/hooks/useExtensionDialog";
 import { markBackgroundTaskChanged, markSubagentChanged } from "@/hooks/useTaskStatus";
 import { useChatCommandOperations } from "@/hooks/useChatCommandOperations";
+import { beginInterruptSubmission, type PromptSubmission } from "./session/interrupt-submission";
 import type { ChatStateBundle } from "@/lib/session-index/state-bundle-types";
 import { chatTimingPromptIds, fetchChatStateBundle, fetchChatStateFallback } from "./session/session-state-client";
 import {
@@ -145,6 +146,7 @@ interface LastAssistantTextResponse {
 }
 
 type AgentStateResponse = {
+  activePromptRunId?: string;
   stats?: SessionStatsInfo;
   model?: { provider: string; id: string };
   modelFallbacks?: ModelFallbackNotice[];
@@ -723,7 +725,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const promptErrorNoticesRef = useRef(new PromptErrorNotices());
   const cancelledPromptRunIdRef = useRef<number | null>(null);
   const preparingPromptRunIdRef = useRef<number | null>(null);
-  const promptSubmissionRef = useRef<{ runId: number; sid: string; idempotencyKey: string; pending: boolean; commandId: string | null } | null>(null);
+  const promptSubmissionRef = useRef<PromptSubmission | null>(null);
   const cancelPreparedPromptRef = useRef<(() => void) | null>(null);
   const abortRequestRunIdRef = useRef<number | null>(null);
 
@@ -744,9 +746,11 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   }, [messages]);
 
   const phaseEventRevisionRef = useRef(0);
+  const serverPromptRef = useRef<{ sid: string; id: string } | null>(null);
   /** Last time the active run produced visible progress (stream, tool output, results). */
   const activityClockRef = useRef<number>(Date.now());
   const restoreStatusClock = useCallback((state: AgentStateResponse) => {
+    if (state.activePromptRunId && sessionIdRef.current) serverPromptRef.current = { sid: sessionIdRef.current, id: state.activePromptRunId };
     setStatusClock({
       runStartedAt: state.runStartedAt ?? null,
       phaseKind: state.statusPhaseKind ?? null,
@@ -1466,6 +1470,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     // of cancellation and can stall independently of the model transport.
     if (promptRunIdRef.current !== runId) return Promise.resolve();
     const wasRunning = agentRunningRef.current;
+    serverPromptRef.current = null;
     agentRunningRef.current = false;
     nestedCallsStore.finish();
     closeEvents();
@@ -1783,6 +1788,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         break;
       case "prompt_started":
         if (typeof event.sessionId === "string" && typeof event.runId === "string" && typeof event.timestamp === "number") {
+          serverPromptRef.current = { sid: event.sessionId, id: event.runId };
           onPromptStarted?.(event.sessionId, event.runId, event.timestamp);
         }
         break;
@@ -1819,6 +1825,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         dispatch({ type: "end" });
         break;
       case "prompt_done": {
+        if (event.runId === serverPromptRef.current?.id) serverPromptRef.current = null;
         const eventInterruption = event.interruption as RunInterruptionInfo | undefined;
         if (eventInterruption) {
           suppressCompletionNotificationRef.current = true;
@@ -2270,6 +2277,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     initialBundle: sessionBundle,
     resumeQueuedInput,
     uploadFiles: uploadPromptMaterialFiles,
+    beginInterrupt: id => beginInterruptSubmission(promptSubmissionRef, sessionIdRef.current, promptRunIdRef.current, serverPromptRef.current, id),
     onAccepted: () => { if (isNew) promoteNewSession(); },
     onFinished: record => {
       if (record.targetSessionId !== sessionIdRef.current) return;
@@ -2748,13 +2756,24 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     abortRequestRunIdRef.current = runId;
     try {
       const submission = promptSubmissionRef.current;
-      const command = submission?.runId === runId && submission.sid === sid
+      const tracked = submission?.runId === runId && submission.sid === sid;
+      const target = tracked ? submission.interruptTarget : undefined;
+      const command = tracked
         ? { type: "cancel_prompt_submission", idempotencyKey: submission.idempotencyKey,
           ...(submission.commandId ? { promptCommandId: submission.commandId } : {}) }
         : { type: "abort" };
-      await sendAgentCommand(sid, command, { timeoutMs: 10_000 });
-      // Unconsumed inputs remain separate durable paused commands. Stopping
-      // neither starts another run nor changes the user's current draft.
+      const stopped = await sendAgentCommand<PromptCancellationReceipt>(sid, command, { timeoutMs: 10_000 });
+      if (target) {
+        const original = target.expectedRunId ? { type: "abort", runId: target.expectedRunId }
+          : target.expectedSubmissionId ? { type: "cancel_prompt_submission", idempotencyKey: target.expectedSubmissionId }
+          : null;
+        if (!original) return;
+        const prior = await sendAgentCommand<AbortReceipt | PromptCancellationReceipt>(sid, original, { timeoutMs: 10_000 });
+        const active = serverPromptRef.current;
+        if (promptSubmissionRef.current !== submission || prior.status === "cancellation_pending"
+          || (prior.status === "idle" && !stopped.runId)
+          || (active?.sid === sid && active.id !== prior.runId && active.id !== stopped.runId)) return;
+      }
       if (promptRunIdRef.current !== runId || sessionIdRef.current !== sid) return;
       setQueuedMessages({ steering: [], followUp: [] });
       void finishPromptWithoutStream(sid, runId);

@@ -1,9 +1,30 @@
+export const MAX_THEME_REVISIONS = 3;
+export type ThemeReviewPhase = "theme_render" | "theme_review" | "theme_refine";
+const reviewStatuses = ["approved", "limit", "unchanged", "noVision", "agentUnavailable", "noBrowser", "noFrame", "failed", "timeout"] as const;
+
+/** Only these counters and the outcome persist. Never journal review images or model deliberations. */
+export interface ThemeReview {
+  readonly status: typeof reviewStatuses[number];
+  readonly attempts: number;
+  readonly reviewed: number;
+  readonly selected: number;
+  readonly viaAgent: boolean;
+}
+
+function isThemeReview(value: ThemeReview): boolean {
+  return !!value && reviewStatuses.includes(value.status) && typeof value.viaAgent === "boolean"
+    && Number.isInteger(value.attempts) && value.attempts >= 0 && value.attempts <= MAX_THEME_REVISIONS
+    && Number.isInteger(value.reviewed) && value.reviewed >= 0 && value.reviewed <= value.attempts + 1
+    && Number.isInteger(value.selected) && value.selected >= 0 && value.selected <= value.attempts;
+}
+
 /** This data crosses the command journal, browser and local wallpaper library. */
 export interface GeneratedTheme {
   readonly title: string;
   readonly mode: "dark" | "light";
   readonly accent: string;
   readonly source: string;
+  readonly review?: ThemeReview;
 }
 
 export function isGeneratedThemeId(value: unknown): value is string {
@@ -16,7 +37,8 @@ export const GENERATED_THEME_MAX_BYTES = 64 * 1024;
 export function isGeneratedTheme(value: unknown): value is GeneratedTheme {
   if (!value || typeof value !== "object") return false;
   const data = value as Partial<GeneratedTheme>;
-  return typeof data.title === "string" && data.title.length > 0 && data.title.length <= 80
+  return (data.review === undefined || isThemeReview(data.review))
+    && typeof data.title === "string" && data.title.length > 0 && data.title.length <= 80
     && (data.mode === "dark" || data.mode === "light")
     && typeof data.accent === "string" && /^#[0-9a-f]{6}$/i.test(data.accent)
     && typeof data.source === "string" && data.source.length > 0 && data.source.length <= GENERATED_THEME_MAX_BYTES

@@ -1,0 +1,83 @@
+import type { UserMessage } from "@earendil-works/pi-ai";
+import type { ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
+
+export type ThemeModel = NonNullable<ExtensionCommandContext["model"]>;
+export type ThemeContext = Pick<ExtensionCommandContext, "model" | "modelRegistry">;
+
+// Some providers stop producing events on abort without ever settling result().
+// Release the command promptly even then. Late completions have no receiver.
+export function waitForOutput<T>(task: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const aborted = () => reject(signal.reason);
+    if (signal.aborted) aborted();
+    else signal.addEventListener("abort", aborted, { once: true });
+    task.then(resolve, reject).finally(() => signal.removeEventListener("abort", aborted));
+  });
+}
+
+// DeepSeek's Chat Completions endpoint defaults to thinking on. For a custom
+// model with no reasoning metadata Pi omits the switch, which can spend the
+// entire wallpaper budget without emitting any JavaScript. Scope the default
+// to this request and keep explicit provider choices intact.
+function themePayload(model: ThemeModel) {
+  if (model.api !== "openai-completions" || model.thinkingLevelMap?.off === null
+    || !/^https:\/\/api\.deepseek\.com(?::443)?(?:\/|$)/i.test(model.baseUrl)) return undefined;
+  return (payload: unknown) => {
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)
+      || "thinking" in payload || "reasoning_effort" in payload) return undefined;
+    return { ...payload, thinking: { type: "disabled" } };
+  };
+}
+
+export class ImageInputRejected extends Error {}
+
+// A genuine unsupported-input response may use the enabled visual agent.
+// A timeout, auth failure, bad image format or rate limit must never reroute data.
+function rejectsImages(message = "", status?: number): boolean {
+  if (status !== undefined && status >= 300 && status !== 400 && status !== 422) return false;
+  const text = message.slice(0, 2048).replace(/[`"'“”]/g, "").replace(/\s+/g, " ").trim();
+  if (/\b(?:4(?!00|22)\d\d|5\d\d)\b|rate limit|quota|authentication|unauthorized|timed? ?out/i.test(text)) return false;
+  if (/\b(?:mime|base64|image type|format|size|resolution|dimensions?|width|height|encoding|bytes?)\b/i.test(text)) return false;
+  if (/unknown variant (?:image_url|input_image).{0,60}expected (?:one of )?text\b/i.test(text)) return true;
+  const rejection = /\b(?:does not support|cannot accept|unsupported) (?:images|image inputs?|image_url|input_image|vision)\b/i.exec(text)
+    ?? /\b(?:image_url|input_image|image inputs?|images?) (?:is |are )?(?:not supported|unsupported|only supported by certain models)\b/i.exec(text)
+    ?? /不支持(?:图片|图像)输入/.exec(text);
+  if (!rejection) return false;
+  const suffix = text.slice(rejection.index + rejection[0].length);
+  return /^(?:$|[.,;!}\]。，；！]| (?:for|by|on|in) (?:this |the )?models?\b)/i.test(suffix);
+}
+
+export async function requestThemeModel(
+  registry: ThemeContext["modelRegistry"], model: ThemeModel,
+  systemPrompt: string, content: UserMessage["content"], signal: AbortSignal, zh: boolean,
+  review = false,
+): Promise<string> {
+  const timeoutMs = review ? 60_000 : 150_000;
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const combined = AbortSignal.any([signal, timeout]);
+  combined.throwIfAborted();
+  let status: number | undefined;
+  try {
+    const stream = registry.streamSimple(model, {
+      systemPrompt, messages: [{ role: "user", content, timestamp: Date.now() }],
+    }, {
+      signal: combined, timeoutMs, maxRetries: 0, cacheRetention: "none",
+      maxTokens: Math.min(review ? 2_048 : 12_288, model.maxTokens || 12_288),
+      onPayload: themePayload(model),
+      onResponse: response => { status = response.status; },
+    });
+    const response = await waitForOutput(stream.result(), combined);
+    combined.throwIfAborted();
+    if (response.stopReason === "length") throw new Error(zh ? "模型输出被截断，请简化场景后重试。" : "The output was truncated. Try a simpler scene.");
+    if (response.stopReason !== "stop") {
+      if (review && response.stopReason === "error" && rejectsImages(response.errorMessage, status)) throw new ImageInputRejected();
+      throw new Error(zh ? "模型未能完成主题，请检查模型配置后重试。" : "The model could not finish the theme. Check the selected model and retry.");
+    }
+    return response.content.flatMap(p => p.type === "text" ? [p.text] : []).join("\n");
+  } catch (error) {
+    signal.throwIfAborted();
+    if (timeout.aborted) throw new Error(zh ? "生成主题超时，请重试。" : "Theme generation timed out. Please retry.");
+    if (review && error instanceof Error && rejectsImages(error.message, status)) throw new ImageInputRejected();
+    throw error;
+  }
+}

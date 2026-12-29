@@ -102,6 +102,7 @@ test("a /Theme from the new chat picker previews in isolation, installs, restore
   try {
     const source = await readFile(join(root, "examples/three-backgrounds/aurora-fjord.js"), "utf8");
     const theme = await parseGeneratedTheme(source, "极光入湖", true);
+    theme.review = { status: "limit", reviewed: 3, attempts: 2, selected: 1, viaAgent: true };
     const commands = [{ name: "Theme", source: "extension", description: "Three.js",
       sourceInfo: { path: join(root, "extensions/piora-theme.ts"), source: "piora", origin: "top-level", scope: "temporary" } }];
     const catalog = createChatCommandCatalog(commands);
@@ -177,6 +178,7 @@ test("a /Theme from the new chat picker previews in isolation, installs, restore
     await box.fill(prompt);
     await box.press("Enter");
     await screenshotError(panel.locator('iframe[data-theme-preview][data-ready="true"]'), "theme preview");
+    assert.equal(await panel.locator("[data-theme-review]").innerText(), "视觉代理看图 3 次 · 尝试优化 2 轮 · 采用第 1 轮 · 已达优化上限");
     assert.equal(requests.length, 1);
     assert.equal(requests[0].message, prompt);
     assert.equal(requests[0].commandInput.commandKey, catalog.commands.find(c => c.name === "Theme").key);

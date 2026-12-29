@@ -78,6 +78,11 @@ export function buildSteeringText(
 }
 
 export function validateSessionMessageInput(input: SessionMessageInput, maxMessageBytes: number): void {
+  if (input.interrupt && (input.source !== "ui" || input.delivery !== "next_turn"
+    || input.operation || input.workflowAction || input.teamExecution || input.roomContext
+    || input.interrupt.submissionId === input.idempotencyKey)) {
+    throw new SessionMessageRouterError("INVALID_SESSION_MESSAGE", "Only a new ordinary chat message can interrupt a prompt.");
+  }
   if (input.workflowAction !== undefined) {
     parseWorkflowAction(input.workflowAction);
     if (

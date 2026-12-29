@@ -62,6 +62,7 @@ export interface RpcCommandHost {
   isAlive(): boolean;
   isRunning(): boolean;
   getRuntime(): Runtime;
+  clearBackgroundCompletions(): void;
   abortSubagentUi(): void;
   emit(event: AgentEvent): void;
   send(command: SessionRpcCommand): Promise<unknown>;

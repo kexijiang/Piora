@@ -5,6 +5,10 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 import { WinAppUiaRuntime, WINAPP_UIA_OPERATIONS, killOwnedProcess } from "./winapp-uia";
+import { openWindowSession, readBackend, saveBackend, type ComputerBackend } from "./computer/backends";
+import type { RequestConsent } from "./computer/contracts";
+import type { WindowSession } from "./computer/session";
+import { ComputerActivityTracker } from "./computer/activity";
 
 export const WINDOWS_MCP_VERSION = "0.8.5";
 export const WINDOWS_COMPUTER_TOOLS = ["App", "DisplayInventory", "Snapshot", "Screenshot", "Click", "Type", "Scroll", "Move", "Shortcut", "Wait", "WaitFor", "MultiSelect", "MultiEdit", "Clipboard"] as const;
@@ -40,11 +44,21 @@ function uvxCommand(): string {
 
 /** One physical desktop, one owner. A timed-out action closes its process instead of retrying clicks. */
 export class ComputerControlRuntime {
+  private readonly activity = new ComputerActivityTracker();
+  private selected = readBackend();
+  private windowSession?: WindowSession;
+  private probe?: WindowSession;
+  private tested?: ComputerBackend;
+  private legacyGrant?: string;
+  private legacyRequest?: AbortController;
+  private changing = false;
+  private generation = 0;
   private client?: Client;
   private transport?: StdioClientTransport;
   private connecting?: Promise<void>;
   private tools: Tool[] = [];
   private owner?: string;
+  private receiver?: string;
   private executing = false;
   private stopped = false;
   private lastError?: string;
@@ -55,21 +69,138 @@ export class ComputerControlRuntime {
   private displayObserved = false;
   private visualObserved = false;
 
+  get currentActivity() { return this.activity.current; }
+  subscribeActivity(listener: Parameters<ComputerActivityTracker["subscribe"]>[0]) {
+    return this.activity.subscribe(listener);
+  }
+
+  async setPaused(controlId: string, paused: boolean) {
+    this.activity.setPaused(controlId, paused);
+    if (!paused) return;
+    const session = this.windowSession;
+    session?.invalidateFrame();
+    // An idle session can keep its per-prompt grant. Interrupt an active
+    // helper (including a pending consent request), never an in-app undo.
+    if (this.executing && session) {
+      this.windowSession = undefined;
+      await session.close();
+    }
+  }
+
   state() {
-    return { supported: process.platform === "win32", connected: !!this.client && this.uiaReady,
-      connecting: !!this.connecting, busy: this.executing, stopped: this.stopped,
-      backend: "winapp CLI + Windows-MCP", version: WINDOWS_MCP_VERSION, toolCount: this.tools.length + Object.keys(WINAPP_UIA_OPERATIONS).length,
+    return { supported: process.platform === "win32", connected: !this.stopped && (this.selected === "legacy" ? !!this.client && this.uiaReady : this.tested === this.selected),
+      connecting: this.changing || !!this.connecting, busy: this.executing, claimed: !!this.owner, stopped: this.stopped,
+      selected: this.selected, backend: this.selected === "legacy" ? "winapp CLI + Windows-MCP" : this.selected === "dsh" ? "DeepSeek Harness" : "Piora Native",
+      version: WINDOWS_MCP_VERSION, toolCount: this.tools.length + Object.keys(WINAPP_UIA_OPERATIONS).length,
       windowsMcp: { connected: !!this.client, version: WINDOWS_MCP_VERSION },
       uia: { ...this.uia.state(), connected: this.uiaReady },
       ...(this.lastError ? { error: this.lastError } : {}) };
   }
 
   resume() { this.stopped = false; }
-  async stop() { this.stopped = true; await this.close(); }
-  claim(owner: string) {
+  async stop() {
+    this.generation++;
+    this.stopped = true;
+    this.tested = undefined;
+    await Promise.all([this.close(), this.probe?.close()]);
+  }
+  async select(backend: ComputerBackend, signal?: AbortSignal) {
+    if (this.owner || this.changing || this.executing) throw new Error("Release computer control before changing backends.");
+    const generation = this.generation;
+    const wasStopped = this.stopped;
+    this.changing = true;
+    try {
+      await this.close();
+      signal?.throwIfAborted();
+      if (generation !== this.generation) throw new Error("Computer control stopped.");
+      this.resume();
+      if (backend === "legacy") await this.connect(signal);
+      else {
+        this.probe = openWindowSession(backend, async () => false);
+        await this.probe.connect(signal);
+      }
+      signal?.throwIfAborted();
+      if (generation !== this.generation) throw new Error("Computer control stopped.");
+      saveBackend(backend);
+      this.selected = backend;
+      this.tested = backend;
+      this.lastError = undefined;
+    } catch (error) {
+      if (wasStopped) this.stopped = true;
+      this.tested = undefined;
+      this.lastError = error instanceof Error ? error.message : String(error);
+      throw error;
+    } finally {
+      const probe = this.probe;
+      this.probe = undefined;
+      try { await probe?.close(); } finally { this.changing = false; }
+    }
+  }
+
+  async windowCall(owner: string, name: string, input: Record<string, unknown>, consent: RequestConsent, signal?: AbortSignal) {
+    this.claim(owner);
+    if (this.selected === "legacy" || this.stopped || this.executing) throw new Error("Window control unavailable, busy or stopped.");
+    if (this.activity.paused) return this.activity.interrupted(signal);
+    const controlId = this.currentActivity!.controlId;
+    const ask: RequestConsent = async (...args) => {
+      if (this.owner !== owner || this.activity.paused) return false;
+      this.activity.update({ phase: "consent", app: undefined });
+      try { return await consent(...args); }
+      finally { if (this.owner === owner) this.activity.update({ phase: "working" }); }
+    };
+    this.executing = true;
+    this.activity.update({ phase: "working", steps: this.currentActivity!.steps + 1,
+      ...(name === "observe" ? { app: undefined } : {}) });
+    const session = this.windowSession ??= openWindowSession(this.selected, ask);
+    try {
+      const result = await session.run(name, input, signal);
+      if (session !== this.windowSession || this.stopped || this.currentActivity?.controlId !== controlId) throw new Error("Computer control stopped.");
+      this.tested = this.selected;
+      return result;
+    } catch (error) {
+      if (this.owner === owner && this.currentActivity?.controlId !== controlId) {
+        return await this.activity.interrupted(signal);
+      }
+      if (session === this.windowSession && (signal?.aborted || !this.tested)) {
+        this.windowSession = undefined;
+        await session.close();
+      }
+      throw error;
+    } finally {
+      this.executing = false;
+      if (this.currentActivity?.controlId === controlId) {
+        this.activity.update({ phase: "waiting", app: this.windowSession?.currentAppName() });
+      }
+    }
+  }
+
+  async authorizeLegacy(owner: string, consent: RequestConsent) {
+    this.claim(owner);
+    if (this.legacyGrant === owner) return;
+    const request = this.legacyRequest = new AbortController();
+    try {
+      if (this.stopped || this.selected !== "legacy" ||
+          !await consent("Windows-MCP", "Full desktop, keyboard, mouse and clipboard", request.signal) ||
+          request.signal.aborted || this.owner !== owner) throw new Error("Desktop access declined or stopped.");
+      this.legacyGrant = owner;
+    } finally {
+      if (this.legacyRequest === request) this.legacyRequest = undefined;
+    }
+  }
+  claim(owner: string, sessionId?: string, receiver?: string) {
+    if (this.stopped) throw new Error("Computer control was stopped. Resume it in Settings > Extensions.");
+    if (this.changing) throw new Error("Computer backend is changing.");
     if (this.owner && this.owner !== owner) throw new Error("Another task controls this desktop. Wait for it to release control.");
-    if (!this.owner) { this.uiaObserved = false; this.uiaObservedHwnd = undefined; this.displayObserved = false; this.visualObserved = false; }
+    if (this.owner) {
+      if (receiver !== undefined && receiver !== this.receiver) {
+        throw new Error("The desktop model changed. Release computer control and request access again.");
+      }
+      return;
+    }
+    this.uiaObserved = false; this.uiaObservedHwnd = undefined; this.displayObserved = false; this.visualObserved = false;
     this.owner = owner;
+    this.receiver = receiver;
+    this.activity.start(this.selected, sessionId);
   }
 
   async connect(signal?: AbortSignal): Promise<void> {
@@ -139,6 +270,7 @@ export class ComputerControlRuntime {
     this.claim(owner);
     if (this.executing) throw new Error("A desktop operation is already running.");
     this.executing = true;
+    this.activity.update({ phase: "working", steps: this.currentActivity!.steps + 1 });
     try {
       await this.connect(signal);
       if (WINAPP_UIA_OPERATIONS[name]) {
@@ -175,7 +307,10 @@ export class ComputerControlRuntime {
       // Never automatically replay a possibly completed UI mutation.
       await this.close();
       throw error;
-    } finally { this.executing = false; }
+    } finally {
+      this.executing = false;
+      if (this.owner === owner) this.activity.update({ phase: "waiting" });
+    }
   }
 
   async release(owner: string) {
@@ -189,12 +324,18 @@ export class ComputerControlRuntime {
   }
 
   private async close() {
+    this.legacyRequest?.abort();
+    const session = this.windowSession;
+    this.windowSession = undefined;
+    this.legacyGrant = undefined;
+    this.receiver = undefined;
     const transport = this.transport;
     this.client = undefined; this.transport = undefined; this.tools = []; this.owner = undefined; this.uiaReady = false;
+    this.activity.end();
     this.uiaObserved = false; this.uiaObservedHwnd = undefined; this.displayObserved = false; this.visualObserved = false;
     const pid = transport?.pid;
     // Both helpers are owned child processes; stop their entire trees on cancel.
-    await Promise.all([this.uia.stop(), killOwnedProcess(pid ?? undefined)]);
+    await Promise.all([this.uia.stop(), killOwnedProcess(pid ?? undefined), session?.close()]);
     await transport?.close().catch(() => {});
   }
 }

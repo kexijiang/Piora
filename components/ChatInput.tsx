@@ -36,7 +36,7 @@ import { useI18n } from "@/hooks/useI18n";
 import { useApplicationShortcuts } from "@/hooks/useApplicationShortcuts";
 import { useLocalDictation } from "@/hooks/useLocalDictation";
 import { isPlainEnter, matchesSendShortcut } from "@/lib/send-shortcut";
-import { useRunningSendMode } from "@/hooks/useRunningSendMode";
+import { type RunningSendMode, useRunningSendMode } from "@/hooks/useRunningSendMode";
 import { useSendShortcut } from "@/hooks/useSendShortcut";
 import { formatShortcutBinding, isMacPlatform, shortcutMatchesEvent, shouldPreserveApplicationShortcut } from "@/lib/keyboard-shortcuts";
 import { AliIcon } from "./AliIcon";
@@ -230,7 +230,10 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
   const sendDisabled = disabled || isStopping;
   const { t, locale } = useI18n();
   const { mode: defaultSendMode } = useRunningSendMode();
-  const runningSendMode = defaultSendMode;
+  // Side chats and standalone shell commands have no interruptible Agent turn.
+  const canInterrupt = surfacePlacement === "main" && Boolean(onQueueInput && onSteer);
+  const runningSendMode = !canInterrupt && (defaultSendMode === "interrupt" || defaultSendMode === "interrupt_stop")
+    ? "steer" : defaultSendMode;
   const {
     sendModeMenuId,
     sendModeMenuRef,
@@ -816,8 +819,9 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
     const parsed = parseChatInput(value, commandCatalog, sentCommandOptions);
     const commandSubmission = parsed.kind !== "message";
     if (!commandSubmission && msg.startsWith("/")) sentCommandOptions.inputMode = "text";
-    // Delivery from a recovered draft must never turn an ordinary send into steering.
-    if (!commandSubmission) sentCommandOptions.delivery = overrideOptions?.delivery ?? (isStreaming ? runningSendMode : "next_turn");
+    // Never replay an interrupt from a recovered draft or pass it to a slash command.
+    if (!commandSubmission) sentCommandOptions.delivery = isStreaming ? overrideOptions?.delivery ?? runningSendMode : "next_turn";
+    else if (sentCommandOptions.delivery === "interrupt" || sentCommandOptions.delivery === "interrupt_stop") delete sentCommandOptions.delivery;
     if (!msg && !attachedImages.length && !attachedFiles.length) return;
     if (sendDisabled || permissionSaving || (isStreaming && !onQueueInput) || isProcessingImages || isPending() || (isAutoModelSelection && !commandSubmission)) return;
     if (attachedFiles.some((file) => !file.path && file.text == null)) {
@@ -1122,10 +1126,10 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
     });
   }, [setValue, commandCatalog?.revision, t]);
 
-  const sendQueued = useCallback(async (mode: "steer" | "followup") => {
+  const sendQueued = useCallback(async (mode: RunningSendMode) => {
     if (sendDisabled) return;
     if (onQueueInput) {
-      try { await handleSend({ delivery: mode === "steer" ? "steer" : "next_turn" }); }
+      try { await handleSend({ delivery: mode }); }
       catch (error) { setAttachmentError(error instanceof Error ? error.message : String(error)); }
       return;
     }
@@ -1147,7 +1151,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
       const submit = msg.startsWith("/") && onPromptWithStreamingBehavior
         ? () => onPromptWithStreamingBehavior(msg, streamingBehavior)
         : mode === "steer" && onSteer ? () => onSteer(msg)
-        : mode === "followup" && onFollowUp ? () => onFollowUp(msg) : null;
+        : mode === "next_turn" && onFollowUp ? () => onFollowUp(msg) : null;
       if (!submit) return;
       const sentReplyDraft = replyDraftRef.current;
       const retryOfPromptIds = [...retryOfPromptIdsRef.current];
@@ -1191,7 +1195,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
 
   const submitStreamingMessage = useCallback(() => {
     if (!canQueueStreamingMessage) return;
-    sendQueued(runningSendMode === "steer" ? "steer" : "followup");
+    void sendQueued(runningSendMode);
   }, [canQueueStreamingMessage, sendQueued, runningSendMode]);
 
   const getNextSlashIndex = useCallback((direction: "up" | "down" | "left" | "right") => {
@@ -1986,6 +1990,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
             {isStreaming && !isCommandInput && !(surfacePlacement !== "side" && sideChatEnabled && parseSideSlashTrigger(value).matched) ? (
               <StreamingSubmitControl
                 canQueueStreamingMessage={canQueueStreamingMessage}
+                canInterrupt={canInterrupt}
                 runningSendMode={runningSendMode}
                 sendModeMenuId={sendModeMenuId}
                 sendModeButtonRef={sendModeButtonRef}

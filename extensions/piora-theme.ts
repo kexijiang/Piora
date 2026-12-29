@@ -5,7 +5,7 @@ import { generateThreeTheme } from "../lib/three-wallpaper/generated/generate.ts
 /** Only explicit slash commands can generate a theme. No model-callable install tool. */
 export default function themeExtension(pi: ExtensionAPI) {
   pi.registerCommand("Theme", {
-    description: "根据提示词生成可预览、一键安装的 Three.js 动态主题 · Generate a Three.js wallpaper",
+    description: "生成 Three.js 动态主题，自动看图优化，支持一键安装 · Generate and visually refine a Three.js wallpaper",
     async handler(args, ctx) {
       const sessionId = ctx.sessionManager.getSessionId();
       const run = getActivePromptRun(sessionId);
@@ -18,9 +18,9 @@ export default function themeExtension(pi: ExtensionAPI) {
       const cleanup = registerPromptRunCleanup(run, () => controller.abort());
       const signal = ctx.signal ? AbortSignal.any([controller.signal, ctx.signal]) : controller.signal;
       try {
-        const result = await generateThreeTheme(args, ctx, signal, getActivePromptLocale(sessionId) !== "en");
+        const result = await generateThreeTheme(args, ctx, signal, getActivePromptLocale(sessionId) !== "en", receive);
         signal.throwIfAborted();
-        receive(result);
+        receive.accept(result);
       } catch (error) {
         if (!signal.aborted) ctx.ui.notify(error instanceof Error ? error.message : "Theme generation failed", "error");
       } finally {

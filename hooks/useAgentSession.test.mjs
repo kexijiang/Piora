@@ -1090,6 +1090,8 @@ test("actual ambiguous prompt failures retain idle recovery and definite 4xx fai
 // Load the real router before the per-case admission/cancellation deadline.
 // Cold TypeScript/SDK compilation is fixture setup, not prompt dispatch latency.
 const routerJiti = createJiti(import.meta.url);
+const { beginInterruptSubmission } = await routerJiti.import("./session/interrupt-submission.ts");
+const { POST: postAgentCommand } = await createJiti(import.meta.url, { alias: { "@": process.cwd() } }).import("../app/api/agent/[id]/route.ts");
 const [{ SessionMessageRouter }, { SessionControlStore }, { SessionCommandEventHub }, { dispatchChatInput }] = await Promise.all([
   routerJiti.import("../lib/session-message-router.ts"), routerJiti.import("../lib/session-control-store.ts"),
   routerJiti.import("../lib/session-command-events.ts"), routerJiti.import("../lib/chat-input-dispatch.ts"),
@@ -1176,6 +1178,65 @@ test("actual Stop intent prevents a late prompt POST from entering the real rout
     assert.equal(cancelled?.status, "cancelled");
     h.session.finish(); await h.router.resumeSession(h.sid);
   } finally { release(); if (h.session.active) h.session.finish(); await h.cleanup(); }
+});
+
+for (const target of ["running", "before start event", "restored", "superseded", "no known identity"]) {
+  test("Stop during interrupt upload fences the replacement and only stops its original turn: " + target, { timeout: 15_000 }, async () => {
+    const h = await routerSubmissionHarness();
+    try {
+      assert.equal(await h.handleSend("A"), true);
+      await h.started;
+      const original = h.session.runId;
+      const unknown = target === "no known identity";
+      const server = target === "before start event" || unknown ? null : { sid: h.sid, id: original };
+      h.env.serverPromptRef.current = server;
+      if (target === "restored" || unknown) h.env.promptSubmissionRef.current = null;
+      const upload = beginInterruptSubmission(h.env.promptSubmissionRef, h.sid, h.env.promptRunIdRef.current, server, "B");
+      h.env.sendAgentCommand = async (id, command) => {
+        const response = await postAgentCommand(
+          new Request("http://localhost/api/agent/" + id, { method: "POST", body: JSON.stringify(command) }),
+          { params: Promise.resolve({ id }) });
+        assert.equal(response.status, 200);
+        if (target === "superseded" && command.idempotencyKey === "B") {
+          h.session.runId = "C";
+          h.env.serverPromptRef.current = { sid: h.sid, id: "C" };
+        }
+        return (await response.json()).data;
+      };
+      await h.handleAbort();
+      const late = await dispatchChatInput(h.sid, {
+        type: "submit_input", message: "B", idempotencyKey: "B", delivery: "interrupt", ...upload.target,
+      });
+      upload.finish(late);
+      assert.equal(late.status, "cancelled");
+      assert.deepEqual(h.session.starts.map(input => input.message), ["A"]);
+      const keepRunning = target === "superseded" || unknown;
+      assert.deepEqual(h.session.aborts.map(command => command.runId), keepRunning ? [] : [original]);
+      assert.equal(h.session.active, keepRunning);
+      assert.equal(h.env.agentRunningRef.current, h.session.active);
+    } finally {
+      if (h.session.active) h.session.finish();
+      await h.router.resumeSession(h.sid);
+      await h.cleanup();
+    }
+  });
+}
+
+test("an invalid run ID must not turn a targeted Stop into a generic abort", async () => {
+  const h = await routerSubmissionHarness();
+  try {
+    h.session.active = true;
+    for (const runId of [" ", 123, null, "a".repeat(513)]) {
+      const response = await postAgentCommand(
+        new Request("http://localhost/api/agent/" + h.sid, { method: "POST", body: JSON.stringify({ type: "abort", runId }) }),
+        { params: Promise.resolve({ id: h.sid }) });
+      assert.equal(response.status, 400);
+    }
+    assert.deepEqual(h.session.aborts, []);
+  } finally {
+    h.session.finish();
+    await h.cleanup();
+  }
 });
 
 test("actual queued Stop removes only its exact real router command before idle drain", { timeout: 15_000 }, async () => {
@@ -1440,6 +1501,7 @@ test("visible termination precedes a stalled history reload and is idempotent", 
   const history = new Promise((resolve) => { releaseHistory = resolve; });
   const refs = {
     sessionIdRef: { current: "session" }, promptRunIdRef: { current: 1 },
+    serverPromptRef: { current: { sid: "session", id: "first" } },
     agentRunningRef: { current: true }, optimisticUserMessageKeyRef: { current: "user" },
     suppressCompletionNotificationRef: { current: true }, promptSettlementByRunRef: { current: new Map() },
   };
@@ -1457,17 +1519,20 @@ test("visible termination precedes a stalled history reload and is idempotent", 
   const finish = new Function(...Object.keys(deps), `${js}; return finishPromptWithoutStream;`)(...Object.values(deps));
   const pending = finish("session", 1);
   assert.equal(refs.agentRunningRef.current, false);
+  assert.equal(refs.serverPromptRef.current, null);
   assert.ok(calls.indexOf("end") < calls.indexOf("history"));
   assert.ok(calls.some((call) => Array.isArray(call) && call[0] === "replySettling" && call[1] === true));
   assert.equal(calls.includes("notify"), false);
   assert.equal(finish("session", 1), pending);
   refs.promptRunIdRef.current = 2;
   refs.agentRunningRef.current = true;
+  refs.serverPromptRef.current = { sid: "session", id: "second" };
   await finish("session", 1);
   assert.equal(refs.agentRunningRef.current, true, "a late old settlement must not stop the next run");
   releaseHistory();
   await pending;
   assert.equal(refs.agentRunningRef.current, true);
+  assert.equal(refs.serverPromptRef.current.id, "second");
   assert.equal(calls.some((call) => Array.isArray(call) && call[0] === "replySettling" && call[1] === false), false, "old hydration must not enable suggestions for a newer run");
 });
 

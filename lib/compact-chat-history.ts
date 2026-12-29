@@ -181,7 +181,9 @@ export function prepareCompactChatHistoryRows(
         else segments.push({ offset: b, process, activity, blocks: [block] });
         if (process) {
           const result = block.type === "toolCall" ? results.get(block.toolCallId) : undefined;
-          if (result) images.push(...toolResultImages(result));
+          // Desktop captures belong to their individual disclosure and can
+          // contain private screen data. Never inline them into a folded turn.
+          if (result && block.type === "toolCall" && block.toolName !== "computer_control") images.push(...toolResultImages(result));
           const command = block.type === "toolCall" && isCommandToolName(block.toolName);
           unresolved ||= needsAttention(block, result, active);
           nonCommandError ||= !command && result?.isError === true;

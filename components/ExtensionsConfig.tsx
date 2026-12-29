@@ -56,6 +56,21 @@ export function ExtensionsConfig({ cwd, sessionId, onReloaded }: Props) {
     ].filter((group) => group.items.length > 0);
   }, [data?.extensions, t]);
 
+  const applyChanges = useCallback(async () => {
+    window.dispatchEvent(new Event("piora:extensions-changed"));
+    if (!sessionId) {
+      setMessage(t("extensions.appliedNextSession"));
+      return;
+    }
+    try {
+      await sendAgentCommand(sessionId, { type: "restart_extensions" });
+      onReloaded?.();
+      setMessage(t("extensions.applied"));
+    } catch {
+      setMessage(t("extensions.reloadPending"));
+    }
+  }, [onReloaded, sessionId, t]);
+
   const toggle = useCallback(async (extension: ExtensionInventoryItem) => {
     const enabled = !extension.enabled;
     setBusyId(extension.id);
@@ -70,25 +85,13 @@ export function ExtensionsConfig({ cwd, sessionId, onReloaded }: Props) {
       const next = await response.json() as ExtensionsResponse & { error?: string };
       if (!response.ok || next.error) throw new Error(next.error ?? `HTTP ${response.status}`);
       setData(next);
-      window.dispatchEvent(new Event("piora:extensions-changed"));
-
-      if (sessionId) {
-        try {
-          await sendAgentCommand(sessionId, { type: "restart_extensions" });
-          onReloaded?.();
-          setMessage(t("extensions.applied"));
-        } catch {
-          setMessage(t("extensions.reloadPending"));
-        }
-      } else {
-        setMessage(t("extensions.appliedNextSession"));
-      }
+      await applyChanges();
     } catch (toggleError) {
       setError(toggleError instanceof Error ? toggleError.message : String(toggleError));
     } finally {
       setBusyId(null);
     }
-  }, [cwd, onReloaded, sessionId, t]);
+  }, [cwd, applyChanges]);
 
   return (
     <div className={pageStyles.scroll}>
@@ -102,7 +105,12 @@ export function ExtensionsConfig({ cwd, sessionId, onReloaded }: Props) {
             <CapabilityPrimer current="extension" />
           </SettingsDisclosure>
         </SettingsSection>
-        <ComputerControlSettings />
+        <ComputerControlSettings onConnected={async () => {
+          if (!data?.extensions.find(item => item.id === "piora:computer")?.enabled) {
+            await load();
+            await applyChanges();
+          }
+        }} />
         {error && <div role="alert" className={styles.statusError}>{error}</div>}
         {message && <div role="status" className={styles.statusText}>{message}</div>}
         {loading && !data ? <div role="status">{t("extensions.loading")}</div>

@@ -138,6 +138,13 @@ export class ToolPermissionBridge {
     const emitToolCall = runner.emitToolCall.bind(runner);
     runner.hasHandlers = event => event === "tool_call" || hasHandlers(event);
     runner.emitToolCall = async event => {
+      if (event.toolName === "computer_control" && inner.settingsManager?.getBlockImages?.()) {
+        const { operation, input } = (event.input ?? {}) as { operation?: unknown; input?: { use_vision?: unknown } };
+        if ((operation === "Snapshot" && input?.use_vision === true) || (typeof operation === "string"
+          && ["observe", "verify", "zoom", "click", "drag", "scroll", "type", "key", "invoke", "wait", "Screenshot"].includes(operation))) {
+          return { block: true, reason: "Computer control needs tool images. Disable images.blockImages before operating a window." };
+        }
+      }
       if (this.host.allowsWorkspaceTool && !this.host.allowsWorkspaceTool(event.toolName)) {
         return { block: true, reason: "This Team Agent has a read-only workspace policy." };
       }
@@ -185,7 +192,8 @@ export class ToolPermissionBridge {
           tool: inner.getAllTools().find(tool => tool.name === event.toolName),
           browser: event.toolName === "browser" ? await readBrowserReviewTarget(this.host.sessionId, event.input, signal) : undefined,
         }),
-        ask: (message, signal) => owner.host.requestToolApprovalUi(event.toolName, message,
+        ask: (message, signal) => owner.host.requestToolApprovalUi(event.toolName,
+          event.toolName === "computer_control" ? message + "\nWindows · 允许后请切回目标窗口 / Return to the target window after approving." : message,
           hostSignal && signal ? AbortSignal.any([signal, hostSignal]) : hostSignal ?? signal),
         onManualDeny: () => {
           if (roomRunId) this.declinedRoomReplyRunId = roomRunId;

@@ -9,6 +9,7 @@ import { markdownEditorEn } from "./markdown-editor";
 import { roomSettingsEn } from "./room-settings";
 import { memesEn } from "./memes";
 import { browserPreviewEn } from "./browser-preview";
+import { computerStepEn } from "./computer-step";
 import { workflowsEn } from "./workflows";
 import { subagentsEn } from "./subagents";
 import { backgroundTasksEn } from "./background-tasks";
@@ -83,6 +84,7 @@ export const enLocale: LocalePlugin = {
     ...roomSettingsEn,
     ...workflowsEn,
     ...browserPreviewEn,
+    ...computerStepEn,
     ...intelligentUiEn,
     ...subagentsEn,
     ...backgroundTasksEn,
@@ -96,7 +98,11 @@ export const enLocale: LocalePlugin = {
     "permission.loading": "Loading permissions…",
     "permission.ask": "Ask before actions",
     "settings.runningSendMode": "Send while running",
-    "settings.runningSendModeHelp": "Steer at the next available point, or queue until the current task finishes.",
+    "settings.runningSendModeHelp": "Choose how to send while the main chat is busy. Use the arrow beside Send to override this for one message.",
+    "chat.interruptSend": "Interrupt",
+    "chat.interruptSendHelp": "Interrupt the reply and send your message. Supported tasks keep running in the background.",
+    "chat.interruptStopSend": "Stop & send",
+    "chat.interruptStopSendHelp": "Interrupt the reply and ask running tools to stop before sending your message.",
     "chat.steerSendHelp": "Guide at the next available point",
     "chat.queueSendHelp": "Wait until the current task finishes",
     "chat.restoreQueue": "Move to queue",
@@ -294,8 +300,9 @@ export const enLocale: LocalePlugin = {
     "models.fallback.title": "Automatically switch unavailable models",
     "models.fallback.description": "Switch to another enabled model with credentials after rate-limit, auth, or server errors.",
     "computer.title": "Computer control",
-    "computer.description": "Read and operate Windows controls through UIA first; use screenshot recognition and mouse or keyboard only when a control is unavailable. One task controls the desktop at a time.",
-    "computer.setup": "The UIA backend is bundled with the Windows app. Install uv for Windows-MCP; its pinned runtime downloads on first connection. Then enable computer_control in your task's tool list.",
+    "computer.backend": "Computer control backend",
+    "computer.description": "Choose a backend and connect to apply. Only one task can control the desktop at a time.",
+    "computer.setup": "Piora Native uses Windows controls and foreground input. DeepSeek Harness requires dsh with cua-mcp support. Both ask for app access and send window screenshots to the vision model. Windows-MCP compatibility mode needs uv and full desktop access. Enable computer_control for the task.",
     "computer.uiaStatus": "UIA actions",
     "computer.missing": "Missing from package",
     "computer.connect": "Check connection",

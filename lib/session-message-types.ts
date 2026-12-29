@@ -31,6 +31,8 @@ export interface SessionMessageImage {
   mimeType: string;
 }
 export interface SessionMessageInput {
+  /** One-shot cancellation authority. Never recorded or replayed from the journal. */
+  interrupt?: { preserveBackground: boolean; runId?: string; submissionId?: string };
   /** Snapshot the sender's UI language before a command can be queued. */
   uiLocale?: Locale;
   /** A user workflow decision is applied only when its durable command is admitted. */
@@ -54,6 +56,8 @@ export interface SessionMessageInput {
 }
 
 export interface SessionCommandRecord {
+  /** Keep replacement messages ahead of paused/recovered work even after reload. */
+  interruptPriority?: boolean;
   uiLocale?: Locale;
   workflowAction?: import("./workflow-types").WorkflowAction;
   workflow?: import("./workflow-types").WorkflowPromptOptions;

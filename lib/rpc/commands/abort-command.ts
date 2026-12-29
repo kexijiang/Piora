@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { preserveRunningShells } from "../../background-tasks/interrupt";
 import { finishPromptRun } from "../../prompt-run-registry";
 import { notifyRunningChange } from "../../rpc-running-status";
 import type { SessionRpcCommand } from "../../session-command-policy";
@@ -34,7 +35,15 @@ export async function handleAbortCommand(host: RpcCommandHost, command?: Session
   const abortDetail = typeof command?.abortDetail === "string" && command.abortDetail.trim()
     ? command.abortDetail.trim()
     : undefined;
-  const subagentCleanup = host.subagents?.stopAll();
+  const preserveBackground = command?.preserveBackground === true && abortReason === "user_abort";
+  // Never let an old interrupt target a later prompt or its children.
+  if (preserveBackground && (!host.isAlive()
+    || (command.runId !== undefined && command.runId !== host.activePromptRun?.runId)
+    || (command.commandId !== undefined && command.commandId !== host.activeCommandId))) {
+    return { accepted: false };
+  }
+  if (!preserveBackground) host.clearBackgroundCompletions();
+  const subagentCleanup = host.subagents?.stopAll(undefined, { preserveBackground });
   if (host.hasPermissionParent) host.abortSubagentUi();
   host.permissions.invalidateParent();
   findWorkflowRuntime(host.sessionId)?.onAbort();
@@ -82,6 +91,8 @@ export async function handleAbortCommand(host: RpcCommandHost, command?: Session
     try { return Promise.resolve(cancel()); }
     catch (error) { return Promise.reject(error); }
   };
+  // Promotion must run synchronously before the SDK aborts the tool signal.
+  const shellHandoff = preserveBackground ? signal(() => preserveRunningShells(host.sessionId)) : undefined;
   const abortTask = signal(() => host.inner.abort());
   const compactionTask = signal(() => host.inner.abortCompaction());
   const bashTask = signal(() => host.inner.abortBash());
@@ -100,11 +111,13 @@ export async function handleAbortCommand(host: RpcCommandHost, command?: Session
   const deadline = abortReason === "user_abort" ? setTimeout(() => {
     if (host.isAlive() && host.stopping && host.abortGeneration === generation) {
       console.warn(`[pi-web] stop cleanup exceeded ${ABORT_SETTLE_TIMEOUT_MS}ms session=${host.sessionId} pendingPrompts=${host.promptTasks.size}`);
+      if (preserveBackground) console.warn("[pi-web] retiring the stalled session will stop its child agents and discard pending completion notifications");
       host.destroy("abort_timeout");
     }
   }, ABORT_SETTLE_TIMEOUT_MS) : undefined;
   deadline?.unref?.();
   host.abortCleanupTask = Promise.allSettled([
+    shellHandoff,
     abortTask,
     compactionTask,
     bashTask,
@@ -138,6 +151,7 @@ export async function handleAbortCommand(host: RpcCommandHost, command?: Session
 
 export function handleAbortCompactionCommand(host: RpcCommandHost): null {
   const wasStopping = host.stopping;
+  host.clearBackgroundCompletions();
   host.stopping = true;
   notifyRunningChange();
   try {
@@ -151,6 +165,7 @@ export function handleAbortCompactionCommand(host: RpcCommandHost): null {
 
 export function handleAbortBashCommand(host: RpcCommandHost): null {
   const wasStopping = host.stopping;
+  host.clearBackgroundCompletions();
   host.stopping = true;
   notifyRunningChange();
   try {

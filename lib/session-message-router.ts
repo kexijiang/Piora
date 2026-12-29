@@ -41,6 +41,7 @@ import {
   type SessionMessageRouterErrorCode,
 } from "./session-router/errors";
 import { ChatOperationRunner, type SessionAdmission } from "./session-router/chat-operation-runner";
+import { InterruptHandoffs } from "./session-router/interrupt";
 import {
   performQueuedInputAction,
   recallSessionQueuedInputs,
@@ -74,6 +75,7 @@ export class SessionMessageRouter {
   private readonly maxConcurrency: number;
   private readonly commandExecutor: typeof executeChatCommandOperation;
   private readonly queueActions = new Set<string>();
+  private readonly handoffs = new InterruptHandoffs();
   private readonly knownCommands = new Map<string, SessionCommandRecord>();
   private readonly commandsBySubmission = new Map<string, SessionCommandRecord>();
   private readonly loadingInboxes = new Map<string, Promise<void>>();
@@ -268,6 +270,9 @@ export class SessionMessageRouter {
     patch = { ...patch, taskTiming: transitionTaskTiming(command, status, Date.now()) ?? null };
     command.status = status;
     Object.assign(command, patch);
+    if (command.interruptPriority && (TERMINAL_STATUSES.has(status) || command.queuePaused || status === "delivered" || command.delivery === "steer")) {
+      this.handoffs.release(command.commandId);
+    }
     command.revision = (command.revision ?? 0) + 1;
     patch = { ...patch, revision: command.revision };
     this.rememberCommand(command);
@@ -342,6 +347,7 @@ export class SessionMessageRouter {
       targetSessionId: input.targetSessionId,
       content: input.content,
       delivery: input.delivery ?? "next_turn",
+      ...(input.interrupt ? { interruptPriority: true } : {}),
       source: input.source,
       ...(input.roomContext ? { roomContext: input.roomContext } : {}),
       acceptedAt: now,
@@ -497,11 +503,22 @@ export class SessionMessageRouter {
         void this.chatOperations.run(command, immediateSession);
         return { accepted: true, commandId: command.commandId, sessionId: command.targetSessionId, status: command.status };
       }
-      const position = getSessionInboxRegistry().enqueue(command).position;
-      await this.transition(command, "queued", { queuedAt: Date.now() }, "command_queued");
-      if (this.isCancelled(command) || guard?.canDispatch() === false) {
-        await this.cancelRecord(command);
-        return { accepted: true, commandId: command.commandId, sessionId: command.targetSessionId, status: "cancelled" };
+      if (input.interrupt) this.queueActions.add(command.commandId);
+      let position: number;
+      try {
+        position = getSessionInboxRegistry().enqueue(command).position;
+        await this.transition(command, "queued", { queuedAt: Date.now() }, "command_queued");
+        if (this.isCancelled(command) || guard?.canDispatch() === false) {
+          await this.cancelRecord(command);
+          return { accepted: true, commandId: command.commandId, sessionId: command.targetSessionId, status: "cancelled" };
+        }
+        if (input.interrupt) {
+          const active = this.activeCommands.get(input.targetSessionId);
+          const session = (active && this.admissions.get(active.commandId)?.session) ?? getRpcSession(input.targetSessionId);
+          await this.handoffs.begin(command, input.interrupt, session, active, (old, preserve) => this.cancelRecord(old, preserve));
+        }
+      } finally {
+        if (input.interrupt) this.queueActions.delete(command.commandId);
       }
       void this.drain(input.targetSessionId);
       return { accepted: true, commandId: command.commandId, sessionId: command.targetSessionId, status: "queued", queuePosition: position };
@@ -510,6 +527,8 @@ export class SessionMessageRouter {
         ? (safeErrorMessage(error).includes("large") ? "SESSION_MESSAGE_TOO_LARGE" : "SESSION_QUEUE_FULL")
         : "RUNTIME_START_FAILED";
       getSessionInboxRegistry().removeCommand(command.targetSessionId, command.commandId);
+      this.handoffs.release(command.commandId);
+      if (input.interrupt) void this.drain(command.targetSessionId);
       if (!commandPersisted && this.knownCommands.get(command.commandId) === command) {
         this.knownCommands.delete(command.commandId);
         if (this.commandsBySubmission.get(key) === command) this.commandsBySubmission.delete(key);
@@ -716,8 +735,13 @@ export class SessionMessageRouter {
         void this.drain(sessionId);
       }
     });
+    const removeDestroy = session.onDestroy(() => {
+      this.wakeSubscriptions.get(sessionId)?.();
+      void this.drain(sessionId);
+    });
     this.wakeSubscriptions.set(sessionId, () => {
       unsubscribe();
+      removeDestroy();
       this.wakeSubscriptions.delete(sessionId);
     });
   }
@@ -781,7 +805,10 @@ export class SessionMessageRouter {
 
   private async drain(sessionId: string): Promise<void> {
     const inbox = this.inbox(sessionId);
-    if (inbox.draining) return inbox.drainPromise;
+    if (inbox.draining) {
+      inbox.drainRequested = true;
+      return inbox.drainPromise;
+    }
     inbox.draining = true;
     const run = (async () => {
       await this.ensureLoaded(sessionId);
@@ -805,6 +832,7 @@ export class SessionMessageRouter {
         try {
           session = (await this.resolver(sessionId)).session;
         } catch (error) {
+          if (inbox.queue[0] !== command) continue;
           if (this.isCancelled(command)) continue;
           if (command.queuePaused || this.queueActions.has(command.commandId)) return;
           if (command.status !== "accepted" && command.status !== "queued") continue;
@@ -818,7 +846,7 @@ export class SessionMessageRouter {
           await this.transition(command, "failed", {}, "command_failed");
           continue;
         }
-        if (this.isCancelled(command)) continue;
+        if (inbox.queue[0] !== command || this.isCancelled(command)) continue;
         if (command.queuePaused || this.queueActions.has(command.commandId)) return;
         if (command.status !== "accepted" && command.status !== "queued") continue;
         if (session.isForegroundRunning?.() ?? session.isRunning()) {
@@ -922,6 +950,12 @@ export class SessionMessageRouter {
     }).finally(() => {
       inbox.draining = false;
       inbox.drainPromise = undefined;
+      // An interrupt can finish admission between the last queue check and
+      // this finally, or the SDK can become idle before the drain returns.
+      if (inbox.drainRequested) {
+        inbox.drainRequested = false;
+        if (inbox.queue.length) void this.drain(sessionId);
+      }
     });
   }
 
@@ -1004,7 +1038,7 @@ export class SessionMessageRouter {
     return { accepted: true, sessionId: input.targetSessionId, status: "cancellation_pending" };
   }
 
-  private cancelRecord(command: SessionCommandRecord): Promise<PromptCancellationReceipt> {
+  private cancelRecord(command: SessionCommandRecord, preserveBackground = false): Promise<PromptCancellationReceipt> {
     command = this.knownCommands.get(command.commandId) ?? command;
     const existing = this.cancellationWork.get(command.commandId);
     if (existing) return existing;
@@ -1039,7 +1073,7 @@ export class SessionMessageRouter {
     if (session?.isAlive() && (ownsRun || pendingAdmission)) {
       // AgentSessionWrapper.send(abort) signals abortGeneration synchronously.
       // No await can admit a newer run between identity check and this call.
-      abort = session.send({ type: "abort", commandId: command.commandId, ...(runId ? { runId } : {}) })
+      abort = session.send({ type: "abort", commandId: command.commandId, ...(runId ? { runId } : {}), ...(preserveBackground ? { preserveBackground: true } : {}) })
         .then(value => ({ value }), error => ({ error }));
     } else if (priorStatus === "running" || priorStatus === "delivered" || ownsAdmission) {
       command.status = "interrupted";

@@ -90,8 +90,9 @@ function createStopShell(shell) {
     const stop = page.getByRole('button', { name: /^(Stop agent|停止智能体)$/ });
     const send = page.getByRole('button', { name: /^(Send|发送)$/ });
     const dialog = page.getByRole('dialog', { name: /^(Settings|设置)$/ });
-    const setFlowEnabled = async (enabled, selectLanguage = false) => {
+    const setFlowEnabled = async (enabled, firstVisit = false) => {
       const toggle = dialog.getByTestId('laboratory-turn-flow-toggle');
+      let selectLanguage = firstVisit;
       // A cold dev reload can close Settings during the first visit. Reopen the
       // dialog if necessary, keeping the actual toggle and assertion outside the retry.
       const attempt = { timeout: 2500 };
@@ -100,23 +101,41 @@ function createStopShell(shell) {
         try {
           if (!await dialog.isVisible()) {
             await page.getByRole('button', { name: /^(Settings|设置)$/ }).click(attempt);
+            await dialog.waitFor({ state: 'visible', ...attempt });
           }
           if (selectLanguage) {
-            await dialog.getByTestId('settings-appearance').click(attempt);
             const language = dialog.locator('[data-settings-id="language"]').getByRole('combobox');
-            await language.selectOption(locale, attempt);
+            if (!await language.isVisible()) {
+              const appearance = dialog.getByRole('button', { name: /^(Appearance & Language|外观与界面)$/ });
+              if (await appearance.isVisible() && await appearance.getAttribute('aria-current') !== 'page') await appearance.click(attempt);
+              return false;
+            }
+            if (await language.inputValue(attempt) !== locale) await language.selectOption(locale, attempt);
             if (await language.inputValue(attempt) !== locale || await page.locator('html').getAttribute('lang') !== locale) return false;
             selectLanguage = false;
           }
-          if (!await toggle.isVisible()) await dialog.getByTestId('settings-laboratory').click(attempt);
-          return await toggle.isVisible() && await toggle.isEnabled();
+          if (!await toggle.isVisible()) {
+            const laboratory = dialog.getByTestId('settings-laboratory');
+            if (await laboratory.isVisible() && await laboratory.getAttribute('aria-current') !== 'page') await laboratory.click(attempt);
+            return false;
+          }
+          // On first visit the adjacent settings route can still be compiling
+          // when the workflow switch becomes enabled, blocking its first PUT.
+          if (firstVisit && !await dialog.getByTestId('subagent-toggle').isEnabled(attempt)) return false;
+          return await toggle.isEnabled();
         } catch (error) {
-          if (error.name !== 'TimeoutError' || await dialog.isVisible()) throw error;
+          if (error.name !== 'TimeoutError') throw error;
           return false;
         }
       }, 'application language and laboratory settings to load');
       assert.equal(await toggle.isChecked(), !enabled, 'workflow preference before toggling');
-      await toggle.click();
+      const [saved] = await Promise.all([
+        page.waitForResponse(response => new URL(response.url()).pathname === '/api/settings/laboratory'
+          && response.request().method() === 'PUT' && response.request().postDataJSON()?.turnFlowEnabled === enabled),
+        toggle.click(),
+      ]);
+      assert.equal(saved.status(), 200);
+      assert.equal((await saved.json()).turnFlowEnabled, enabled);
       await waitUntil(async () => await toggle.isEnabled() && await toggle.isChecked() === enabled, 'workflow preference to save');
       if (enabled && !sid) await screenshot('laboratory-turn-flow.png');
       await page.keyboard.press('Escape');

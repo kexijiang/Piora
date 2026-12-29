@@ -92,6 +92,14 @@ export async function POST(
       return NextResponse.json({ success: true, data: result ?? null });
     }
 
+    if (body.type === "abort" && body.runId !== undefined) {
+      if (typeof body.runId !== "string" || !body.runId.trim() || body.runId.length > 512) {
+        return NextResponse.json({ error: "Invalid prompt run identity.", code: "INVALID_SESSION_MESSAGE" }, { status: 400 });
+      }
+      const result = await getSessionMessageRouter().abortSessionRun({ targetSessionId: id, expectedRunId: body.runId });
+      return NextResponse.json({ success: true, data: result });
+    }
+
     if (body.type === "cancel_prompt_submission") {
       const idempotencyKey = typeof body.idempotencyKey === "string" ? body.idempotencyKey.trim() : "";
       if (!idempotencyKey || idempotencyKey.length > 512

@@ -143,6 +143,20 @@ function assistantText(message: AssistantMessage): string {
     .trim();
 }
 
+/** Resolve the opted-in visual model against the live registry, including removals and image overrides. */
+export function resolveVisionAgentModel(config: VisionAgentConfig, registry: ModelRegistry) {
+  if (!config.enabled || !config.provider || !config.modelId) throw new Error("Visual agent is not configured");
+  // A live session can still have a registered model after its provider was removed.
+  if (readRemovedProviders().includes(config.provider)) throw new Error("The visual model provider has been removed.");
+  const loadError = registry.getError();
+  if (loadError) throw new Error(loadError);
+  const model = registry.find(config.provider, config.modelId);
+  if (!model) throw new Error(`Visual model not found: ${config.provider}/${config.modelId}`);
+  if (!modelSupportsImages(model)) throw new Error("Configured visual model does not accept images");
+  if (!registry.hasConfiguredAuth(model)) throw new Error("Visual model authentication is not configured");
+  return model;
+}
+
 export async function analyzeImagesWithVisionModel(options: {
   config: VisionAgentConfig;
   images: readonly ImageContent[];
@@ -162,14 +176,7 @@ export async function analyzeImagesWithVisionModel(options: {
   }
 
   const registry = options.modelRegistry ?? await createVisionModelRegistry(options.cwd ?? process.cwd());
-  // A live session can still have a registered model after its provider was removed.
-  if (readRemovedProviders().includes(config.provider)) throw new Error("The visual model provider has been removed.");
-  const loadError = registry.getError();
-  if (loadError) throw new Error(loadError);
-  const model = registry.find(config.provider, config.modelId);
-  if (!model) throw new Error(`Visual model not found: ${config.provider}/${config.modelId}`);
-  if (!modelSupportsImages(model)) throw new Error("Configured visual model does not accept images");
-  if (!registry.hasConfiguredAuth(model)) throw new Error("Visual model authentication is not configured");
+  const model = resolveVisionAgentModel(config, registry);
 
   const question = options.question.trim().slice(0, VISION_MAX_QUESTION_CHARS)
     || "Describe the visible content that is relevant to the conversation.";

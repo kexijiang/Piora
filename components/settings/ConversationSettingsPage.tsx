@@ -2,7 +2,7 @@
 
 import { useI18n } from "@/hooks/useI18n";
 import { useLiveOutputAutoScrollPreference } from "@/hooks/useLiveOutputAutoScrollPreference";
-import { useRunningSendMode } from "@/hooks/useRunningSendMode";
+import { runningSendCopy, runningSendModes, type RunningSendMode, useRunningSendMode } from "@/hooks/useRunningSendMode";
 import { AnswerLinkSettings } from "../AnswerLinkSettings";
 import { ReplySuggestionsSettings } from "../ReplySuggestionsSettings";
 import { RunningStatusSettings } from "../RunningStatusSettings";
@@ -12,7 +12,6 @@ import {
   SettingsPage,
   SettingsRow,
   SettingsSection,
-  SettingsSegmented,
   SettingsSwitch,
 } from "./SettingsPrimitives";
 import primitiveStyles from "./SettingsPrimitives.module.css";
@@ -74,21 +73,21 @@ export function ConversationSettingsPage({
 
         <SettingsRow
           title={t("settings.runningSendMode")}
-          description={t("settings.runningSendModeHelp")}
+          description={t(runningSendCopy[runningSendMode].help)}
           settingsId="conversation.runningSendMode"
           titleId="running-send-mode-label"
           descriptionId="running-send-mode-desc"
         >
-          <SettingsSegmented
+          <select
+            className={primitiveStyles.select}
             value={runningSendMode}
-            options={[
-              { value: "steer", label: t("chat.steer") },
-              { value: "next_turn", label: t("chat.queueSend") },
-            ]}
-            ariaLabelledBy="running-send-mode-label"
-            ariaDescribedBy="running-send-mode-desc"
-            onChange={setRunningSendMode}
-          />
+            aria-labelledby="running-send-mode-label"
+            aria-describedby="running-send-mode-desc"
+            title={t("settings.runningSendModeHelp")}
+            onChange={event => setRunningSendMode(event.target.value as RunningSendMode)}
+          >
+            {runningSendModes.map(mode => <option key={mode} value={mode}>{t(runningSendCopy[mode].label)}</option>)}
+          </select>
         </SettingsRow>
 
         <AnswerLinkSettings inline />

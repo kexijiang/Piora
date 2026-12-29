@@ -62,6 +62,13 @@ export interface StartManagedBackgroundTaskOptions {
   fastExitMs?: number;
 }
 
+interface ForegroundShell {
+  child: ChildProcess;
+  startedAt: number;
+  /** The foreground listener has already been redacting stdout/stderr from byte zero. */
+  takeOutput(write: (chunk: Buffer) => void): () => void;
+}
+
 export type StartManagedBackgroundTaskResult =
   | { completedFast: true; exitCode: number | null; signal?: string; output: string }
   | { completedFast: false; task: BackgroundTaskSummary; initialOutput: string };
@@ -112,12 +119,27 @@ function emitSessionBackgroundEvent(record: BackgroundTaskRecord, redactedOutput
 
 export class BackgroundTaskManager {
   private readonly managed = new Map<string, LiveManagedEntry>();
+  private readonly foreground = new Map<string, Set<() => void>>();
   private readonly stops = new Set<string>();
   private readonly trackers = new Map<string, { sessionId: string; taskId: string; tracker: ProcessHandleTracker }>();
   private monitorTimer: ReturnType<typeof setInterval> | null = null;
   private rehydration?: Promise<void>;
 
   constructor(private readonly probeManaged = probeProcessSnapshot) {}
+
+  trackForeground(sessionId: string, transfer: () => void): () => void {
+    const entries = this.foreground.get(sessionId) ?? new Set();
+    this.foreground.set(sessionId, entries);
+    entries.add(transfer);
+    return () => {
+      entries.delete(transfer);
+      if (!entries.size) this.foreground.delete(sessionId);
+    };
+  }
+
+  preserveForeground(sessionId: string): void {
+    for (const transfer of this.foreground.get(sessionId) ?? []) transfer();
+  }
 
   private taskKey(sessionId: string, taskId: string): string {
     return `${sessionId}\0${taskId}`;
@@ -218,25 +240,36 @@ export class BackgroundTaskManager {
 
   async startManagedBackgroundTask(
     options: StartManagedBackgroundTaskOptions,
+    existing?: ForegroundShell,
   ): Promise<StartManagedBackgroundTaskResult> {
     const taskId = `bg_${randomUUID().slice(0, 12)}`;
-    const startedAt = Date.now();
-    const effectiveCommand = options.commandPrefix
-      ? `${options.commandPrefix}\n${options.command}`
-      : options.command;
-    const { executable, args } = resolveShellSpawn(options.shell, effectiveCommand, options.shellPath);
-    const resolvedEnv = resolveSessionRuntimeEnv(options.sessionId, options.projectRoot);
+    const startedAt = existing?.startedAt ?? Date.now();
     const logPath = managedTaskLogPath(options.sessionId, taskId);
     mkdirSync(dirname(logPath), { recursive: true, mode: 0o700 });
     const logStream = createWriteStream(logPath, { flags: "a", mode: 0o600 });
-
-    const child = spawn(executable, args, {
-      cwd: options.cwd,
-      env: resolvedEnv.merged,
-      detached: process.platform !== "win32",
-      stdio: ["ignore", "pipe", "pipe"],
-      windowsHide: true,
+    logStream.on("error", error => {
+      console.warn("[pi-web] background task log unavailable", taskId, error.message);
     });
+    let child: ChildProcess;
+    let secrets: readonly string[] = [];
+    if (existing) {
+      // Keep the SDK's original process, shell configuration and running timeout.
+      child = existing.child;
+    } else {
+      const effectiveCommand = options.commandPrefix
+        ? `${options.commandPrefix}\n${options.command}`
+        : options.command;
+      const { executable, args } = resolveShellSpawn(options.shell, effectiveCommand, options.shellPath);
+      const resolvedEnv = resolveSessionRuntimeEnv(options.sessionId, options.projectRoot);
+      secrets = resolvedEnv.secrets;
+      child = spawn(executable, args, {
+        cwd: options.cwd,
+        env: resolvedEnv.merged,
+        detached: process.platform !== "win32",
+        stdio: ["ignore", "pipe", "pipe"],
+        windowsHide: true,
+      });
+    }
 
     const pid = child.pid;
     if (!pid) {
@@ -262,9 +295,15 @@ export class BackgroundTaskManager {
         // Ignore stream write race during shutdown.
       }
     };
-    const redactor = createSecretStreamRedactor(resolvedEnv.secrets, writeChunk);
-    child.stdout?.on("data", (chunk: Buffer) => redactor.push(chunk));
-    child.stderr?.on("data", (chunk: Buffer) => redactor.push(chunk));
+    let flush: () => void;
+    if (existing) {
+      flush = existing.takeOutput(writeChunk);
+    } else {
+      const redactor = createSecretStreamRedactor(secrets, writeChunk);
+      child.stdout?.on("data", (chunk: Buffer) => redactor.push(chunk));
+      child.stderr?.on("data", (chunk: Buffer) => redactor.push(chunk));
+      flush = redactor.flush;
+    }
 
     let settled = false;
     type FastExitResult = { exitCode: number | null; signal?: string };
@@ -280,7 +319,7 @@ export class BackgroundTaskManager {
     const finalize = (exitCode: number | null, signal?: NodeJS.Signals | null) => {
       if (settled) return;
       settled = true;
-      redactor.flush();
+      flush();
       try { logStream.end(); } catch { /* ignore */ }
       this.managed.delete(key);
       exitState.result = { exitCode, ...(signal ? { signal } : {}) };
@@ -334,6 +373,9 @@ export class BackgroundTaskManager {
     // while loading the Windows bindings or after the snapshot sees exit.
     const lateExit = readExitResult();
     const exit = lateExit ? taskExit(lateExit.exitCode, lateExit.signal, "exited", entry.stopping) : probeExit(probe);
+    if (existing && !exit && (!probe.processStartTime || probe.alive !== true)) {
+      throw new Error("Cannot verify the foreground process for background monitoring.");
+    }
     persistedRecord = {
       id: taskId,
       sessionId: options.sessionId,

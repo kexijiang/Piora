@@ -277,8 +277,10 @@ export class SubagentRuntime {
     if (active) active.controller.abort(new Error("Subagent cancelled"));
     return { record: { ...record }, accepted: Boolean(active) };
   }
-  async stopAll(reason = "Parent task cancelled"): Promise<void> {
-    const running = [...this.active.values()];
+  async stopAll(reason = "Parent task cancelled", options: { preserveBackground?: boolean } = {}): Promise<void> {
+    const running = [...this.active]
+      .filter(([id]) => !options.preserveBackground || !this.records.get(id)?.background)
+      .map(([, item]) => item);
     for (const item of running) item.controller.abort(new Error(reason));
     await Promise.allSettled(running.map(item => item.task));
   }

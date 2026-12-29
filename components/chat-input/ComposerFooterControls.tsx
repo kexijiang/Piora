@@ -2,6 +2,7 @@
 
 import React from "react";
 import { useI18n } from "@/hooks/useI18n";
+import { runningSendCopy, runningSendModes, type RunningSendMode } from "@/hooks/useRunningSendMode";
 import { useAnchoredMenuPosition } from "@/hooks/useAnchoredMenuPosition";
 import { AliIcon } from "../AliIcon";
 
@@ -237,7 +238,8 @@ export function VoiceInputControl({
 
 export interface StreamingSubmitControlProps {
   canQueueStreamingMessage: boolean;
-  runningSendMode: "steer" | "next_turn";
+  canInterrupt: boolean;
+  runningSendMode: RunningSendMode;
   sendModeMenuId: string;
   sendModeButtonRef: React.RefObject<HTMLDivElement | null>;
   sendModeMenuRef: React.RefObject<HTMLDivElement | null>;
@@ -247,12 +249,13 @@ export interface StreamingSubmitControlProps {
   scheduleSendModeClose: () => void;
   openSendModeMenu: (focus?: boolean) => void;
   onSubmitStreamingMessage: () => void;
-  onSendQueued: (mode: "steer" | "followup") => Promise<void>;
+  onSendQueued: (mode: RunningSendMode) => Promise<void>;
   onAbort: () => void;
 }
 
 export function StreamingSubmitControl({
   canQueueStreamingMessage,
+  canInterrupt,
   runningSendMode,
   sendModeMenuId,
   sendModeButtonRef,
@@ -267,12 +270,16 @@ export function StreamingSubmitControl({
   onAbort,
 }: StreamingSubmitControlProps) {
   const { t } = useI18n();
+  const primary = runningSendCopy[runningSendMode];
+  const alternatives = runningSendModes.filter(mode =>
+    mode !== runningSendMode && (canInterrupt || mode === "steer" || mode === "next_turn"));
   return (
     <div className="streaming-action-control">
       {canQueueStreamingMessage ? (
         <div
           ref={sendModeButtonRef}
           className="streaming-send-button"
+          data-interruptible={canInterrupt || undefined}
           onPointerEnter={keepSendModeOpen}
           onPointerLeave={() => { sendModeHoverDismissedRef.current = false; scheduleSendModeClose(); }}
         >
@@ -280,10 +287,10 @@ export function StreamingSubmitControl({
             type="button"
             className="streaming-action-primary"
             onClick={onSubmitStreamingMessage}
-            title={t(runningSendMode === "steer" ? "chat.steer" : "chat.queueSend")}
-            aria-label={t(runningSendMode === "steer" ? "chat.steer" : "chat.queueSend")}
+            title={t(primary.help)}
+            aria-label={t(primary.label)}
           >
-            <span>{t(runningSendMode === "steer" ? "chat.steer" : "chat.queueSend")}</span>
+            <span>{t(primary.label)}</span>
             <AliIcon name="send" size={15} />
           </button>
           <button
@@ -325,18 +332,19 @@ export function StreamingSubmitControl({
             }}
           >
             <div className="streaming-mode-actions">
-              {([runningSendMode === "steer" ? "next_turn" : "steer", runningSendMode] as const).map((mode) => (
+              {[...alternatives.reverse(), runningSendMode].map((mode) => (
                 <button
                   key={mode}
                   type="button"
                   role="menuitem"
                   data-mode={mode}
+                  title={t(runningSendCopy[mode].help)}
                   onClick={() => {
                     closeSendModeMenu();
-                    void onSendQueued(mode === "steer" ? "steer" : "followup");
+                    void onSendQueued(mode);
                   }}
                 >
-                  <span>{t(mode === "steer" ? "chat.steer" : "chat.queueSend")}</span>
+                  <span>{t(runningSendCopy[mode].label)}</span>
                   <AliIcon name="send" size={15} />
                 </button>
               ))}

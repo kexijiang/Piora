@@ -9,6 +9,7 @@ import { markdownEditorZh } from "./markdown-editor";
 import { roomSettingsZh } from "./room-settings";
 import { memesZh } from "./memes";
 import { browserPreviewZh } from "./browser-preview";
+import { computerStepZh } from "./computer-step";
 import { workflowsZh } from "./workflows";
 import { subagentsZh } from "./subagents";
 import { backgroundTasksZh } from "./background-tasks";
@@ -83,6 +84,7 @@ export const zhCNLocale: LocalePlugin = {
     ...roomSettingsZh,
     ...workflowsZh,
     ...browserPreviewZh,
+    ...computerStepZh,
     ...intelligentUiZh,
     ...subagentsZh,
     ...backgroundTasksZh,
@@ -96,7 +98,11 @@ export const zhCNLocale: LocalePlugin = {
     "permission.loading": "正在读取权限…",
     "permission.ask": "操作前询问",
     "settings.runningSendMode": "运行中发送方式",
-    "settings.runningSendModeHelp": "引导会介入当前任务，排队会等任务结束。",
+    "settings.runningSendModeHelp": "选择主对话运行时的默认发送方式，也可用发送按钮旁的箭头临时切换。",
+    "chat.interruptSend": "打断发送",
+    "chat.interruptSendHelp": "打断当前回复并发送新消息，支持后台运行的任务会继续。",
+    "chat.interruptStopSend": "终止并发送",
+    "chat.interruptStopSendHelp": "打断当前回复并请求停止正在运行的工具，再发送新消息。",
     "chat.steerSendHelp": "在下一个可介入点处理",
     "chat.queueSendHelp": "等待当前任务结束后处理",
     "chat.restoreQueue": "恢复排队",
@@ -294,8 +300,9 @@ export const zhCNLocale: LocalePlugin = {
     "models.fallback.title": "模型不可用时自动切换",
     "models.fallback.description": "当前模型触发限流、认证或服务端错误时，自动改用其他可用模型继续。",
     "computer.title": "电脑控制",
-    "computer.description": "优先通过 UIA 读取并操作 Windows 控件；控件不可用时，再用截图识别和鼠标键盘操作。一次仅允许一个任务控制电脑。",
-    "computer.setup": "UIA 后端随 Windows 安装包提供。另需安装 uv，首次连接 Windows-MCP 会下载固定版本运行环境；连接成功后在任务工具列表中启用 computer_control。",
+    "computer.backend": "电脑控制后端",
+    "computer.description": "选择后端并检查连接，成功后生效。每次仅一个任务可控制电脑。",
+    "computer.setup": "Piora Native 使用 Windows 控件和前台键鼠。DeepSeek Harness 需要支持 cua-mcp 的 dsh 命令。两者按应用授权并向视觉模型回传窗口截图。兼容模式 Windows-MCP 需安装 uv，授权覆盖整个桌面。请在任务工具中启用 computer_control。",
     "computer.uiaStatus": "UIA 语义操作",
     "computer.missing": "安装包中缺失",
     "computer.connect": "检查连接",

@@ -27,6 +27,24 @@ export interface ToolDisclosureSummary extends ToolSummary {
   subjectIsPath?: boolean;
 }
 
+/** Never infer a label from the first argument. Desktop calls can include
+ * keystrokes, typed credentials or an entire UI tree. */
+export function computerAction(input: unknown, details?: unknown) {
+  const action = (isRecord(input) ? input.operation : undefined) ?? (isRecord(details) ? details.operation : undefined);
+  switch (action) {
+    case "observe": case "zoom": case "verify": case "wait": case "click": case "drag":
+    case "scroll": case "invoke": case "type": case "key": case "status": case "stop":
+    case "release": case "help": return action;
+    case "Screenshot": case "Snapshot": return "observe";
+    case "Type": return "type";
+    case "Click": return "click";
+    case "Scroll": return "scroll";
+    case "Shortcut": return "key";
+    case "Wait": case "WaitFor": return "wait";
+    default: return "other";
+  }
+}
+
 /** Use an allow-list. The first string may be a password, a URL or a script. */
 export function browserAction(action: unknown) {
   switch (action) {
@@ -71,6 +89,10 @@ export function summarizeToolCall(
   const call = { type: "tool_call", toolCallId: "summary", toolName: safeName, input: recordInput } as ToolCallEvent;
   const resultEvent = toResultEvent(safeName, recordInput, result);
   const status = !result ? "running" : resultEvent?.isError ? "error" : "ok";
+
+  if (safeName === "computer_control") {
+    return { title: t("computer.title"), detail: t(`computerStep.action.${computerAction(recordInput, resultEvent?.details)}`), icon: "desktop", status };
+  }
 
   if (safeName === "browser") {
     if (isRecord(resultEvent?.details) && resultEvent.details.status === "skipped_after_handoff") {

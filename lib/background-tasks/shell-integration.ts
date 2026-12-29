@@ -12,6 +12,8 @@ import {
   parsePowerShellExitProbeMarker,
 } from "./detector";
 import { getBackgroundTaskManager } from "./manager";
+import { runPreservableShell } from "./interrupt";
+import { canPreserveCommand } from "./preservable-command";
 import type { BackgroundTaskShell } from "./types";
 
 const BG_TOOL_WRAPPED = Symbol.for("piora.background-tasks.tool-wrapped");
@@ -176,7 +178,17 @@ export function installSessionBackgroundShells(
         };
       }
 
-      // Path B: Ad-hoc background launch detection (`nohup ... &`, `Start-Process`, etc.).
+      // Path B: Run normally unless the user explicitly hands off this live job.
+      const [signal, update, context] = rest;
+      if (signal instanceof AbortSignal && canPreserveCommand(command, shell)) {
+        const toolCwd = (context as { cwd?: string } | undefined)?.cwd;
+        return runPreservableShell({
+          sessionId, toolCallId, shell, command, description, cwd: toolCwd || cwd, projectRoot,
+        }, signal, update, (localSignal, onUpdate) =>
+          originalExecute(toolCallId, params, localSignal, onUpdate, ...rest.slice(2)));
+      }
+
+      // Path C: Ad-hoc background launch detection (`nohup ... &`, `Start-Process`, etc.).
       if (!detectBackgroundIntent(command)) {
         return originalExecute(toolCallId, params, ...rest);
       }

@@ -50,13 +50,18 @@ export async function executeChatCommandOperation(record: SessionCommandRecord, 
         }
       }
       let theme: GeneratedTheme | undefined;
-      const receiveTheme = (value: GeneratedTheme) => {
-        context.assertActive();
-        if (theme || !isGeneratedTheme(value)) throw new Error("Invalid theme result");
-        theme = value;
-      };
+      const receiveTheme = fromTheme ? {
+        visionAgentLoaded: session.inner.resourceLoader.getExtensions().extensions.some(({ resolvedPath }) =>
+          getFirstPartyExtensionByPath(resolvedPath)?.id === "piora:vision-agent"),
+        phase: context.phase,
+        accept(value: GeneratedTheme) {
+          context.assertActive();
+          if (theme || !isGeneratedTheme(value)) throw new Error("Invalid theme result");
+          theme = value;
+        },
+      } : undefined;
       await session.executeChatCommand(record.commandId, `/${descriptor.name}${operation.arguments ? ` ${operation.arguments}` : ""}`, context.phase, {
-        uiLocale: record.uiLocale, ...(fromTheme ? { receiveTheme } : {}),
+        uiLocale: record.uiLocale, receiveTheme,
       });
       if (fromTheme) {
         if (!theme) throw new Error(record.uiLocale === "en" ? "No theme returned. Retry the command." : "未收到主题，请重新生成。");
