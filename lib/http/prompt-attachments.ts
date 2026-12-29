@@ -3,8 +3,8 @@ import { isAbsolute } from "node:path";
 import { getAllowedFileRoots, isExistingFilePathAllowed, isFilePathAllowed } from "../file-access";
 import { AttachmentLimitError } from "../file-attachments";
 import { getPromptFilesRoot } from "../prompt-files";
-import { attachmentsFit, MAX_PROMPT_MATERIAL_COUNT } from "../prompt-input-policy";
-import { resolvePromptMaterialReferences } from "../prompt-materials";
+import { attachmentsFit, MAX_PROMPT_MATERIAL_COUNT, type AttachmentSize } from "../prompt-input-policy";
+import { promptMaterialsRoot, resolvePromptMaterialReferences } from "../prompt-materials";
 
 export class InvalidAttachmentError extends Error {
   constructor() { super("The attachment is missing or outside the allowed folders."); }
@@ -16,8 +16,9 @@ export async function checkPromptAttachments(files: unknown = [], materials: unk
   if (!Array.isArray(files) || !Array.isArray(materials)) throw new InvalidAttachmentError();
   if (files.length + materials.length > MAX_PROMPT_MATERIAL_COUNT) throw new AttachmentLimitError();
   const checked: Array<{ name: string; size: number; path: string }> = [];
-  const sizes: { size: number }[] = [];
+  const sizes: AttachmentSize[] = [];
   if (files.length) {
+    const storedRoots = new Set([getPromptFilesRoot(), promptMaterialsRoot()]);
     const roots = new Set(await getAllowedFileRoots());
     roots.add(getPromptFilesRoot());
     for (const file of files) {
@@ -28,7 +29,10 @@ export async function checkPromptAttachments(files: unknown = [], materials: unk
       const info = await lstat(file.path).catch(() => null);
       if (!info?.isFile()) throw new InvalidAttachmentError();
       checked.push({ name: file.name, path: file.path, size: info.size });
-      sizes.push(info);
+      // A copied file also has a path. Derive its cost from on-disk location,
+      // including directory aliases, never a client-supplied flag or size.
+      const stored = isFilePathAllowed(file.path, storedRoots) || isExistingFilePathAllowed(file.path, storedRoots);
+      sizes.push({ size: info.size, pathReference: !stored });
     }
   }
   if (materials.length) {

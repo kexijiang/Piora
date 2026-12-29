@@ -1,15 +1,26 @@
 export const LARGE_PASTE_CHARACTER_THRESHOLD = 10_000;
-export const MAX_PROMPT_MATERIAL_COUNT = 8;
-export const MAX_ATTACHED_FILE_BYTES = 100 * 1024 * 1024;
+export const MAX_PROMPT_MATERIAL_COUNT = 32;
 export const MAX_PROMPT_MATERIAL_BYTES = 100 * 1024 * 1024;
-export const ATTACHMENT_LIMIT_MESSAGE = "Attach at most 8 files per message. Each file and the total must be 100 MiB or less.";
+export const MAX_PATH_REFERENCE_BYTES = 1024 ** 3;
+export const ATTACHMENT_LIMITS = {
+  count: MAX_PROMPT_MATERIAL_COUNT,
+  uploadMiB: MAX_PROMPT_MATERIAL_BYTES / (1024 ** 2),
+  referenceGiB: MAX_PATH_REFERENCE_BYTES / (1024 ** 3),
+};
+export const ATTACHMENT_LIMIT_MESSAGE = `Attach at most ${ATTACHMENT_LIMITS.count} files per message. Uploads and pasted text must total at most ${ATTACHMENT_LIMITS.uploadMiB} MiB. Each path reference can be up to ${ATTACHMENT_LIMITS.referenceGiB} GiB.`;
+
+export type AttachmentSize = { size: number; pathReference?: boolean };
 
 /** Images use their own decoded-byte and count limits. Pasted materials count as files. */
-export function attachmentsFit(files: readonly { size: number }[]): boolean {
+export function attachmentsFit(files: readonly AttachmentSize[]): boolean {
   if (files.length > MAX_PROMPT_MATERIAL_COUNT) return false;
   let total = 0;
-  for (const { size } of files) {
-    if (!Number.isSafeInteger(size) || size < 0 || size > MAX_ATTACHED_FILE_BYTES) return false;
+  for (const { size, pathReference } of files) {
+    if (!Number.isSafeInteger(size) || size < 0) return false;
+    if (pathReference) {
+      if (size > MAX_PATH_REFERENCE_BYTES) return false;
+      continue;
+    }
     total += size;
     if (total > MAX_PROMPT_MATERIAL_BYTES) return false;
   }

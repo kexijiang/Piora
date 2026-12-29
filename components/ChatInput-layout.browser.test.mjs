@@ -571,14 +571,16 @@ createRoot(document.getElementById("root")).render(<App/>);`);
           width: button.clientWidth,
           content: button.scrollWidth,
           height: button.offsetHeight,
-          help: button.title,
+          title: button.getAttribute("title"),
+          help: document.getElementById(button.getAttribute("aria-describedby"))?.textContent,
         })));
         assert.equal(actions.length, 4);
         for (const action of actions) {
           const context = `${locale} ${JSON.stringify(action)}`;
           assert.ok(action.content <= action.width + 1, context);
           assert.equal(action.height, 32, context);
-          assert.ok(action.help.length > 0, context);
+          assert.equal(action.title, null, context);
+          assert.ok(action.help?.length > 0, context);
         }
       };
       await hoverMenu.waitFor({state:'visible'});

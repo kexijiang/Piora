@@ -9,6 +9,7 @@ import lockfile from "proper-lockfile";
 import { appendRoomMessage, emitRoomPresence, findRoomMessage, getRoom, readRoomMessageFullContent } from "./room-store";
 import { isRoomBroadcast, resolveRoomMentions } from "./room-chat-routing";
 import { TeamError } from "./team-errors";
+import { ATTACHMENT_LIMITS } from "./prompt-input-policy";
 import { isCurrentRoomQuestion } from "./room-question";
 import { publishRoomMemberSelection, selectRoomMessageHandler, type RoomSelectionServices } from "./room-member-selection";
 import type { CollaborationRoom, RoomAttachment, RoomMention, RoomMessage, RoomRouteDecision, RoomSubmission } from "./room-types";
@@ -580,7 +581,10 @@ export async function submitRoomMessage(roomId: string, input: RoomSubmissionInp
     try {
       await checkPromptAttachments(input.attachments);
     } catch (error) {
-      if (error instanceof AttachmentLimitError) throw new TeamError("TEAM_INPUT_TOO_LARGE", "每条消息最多添加 8 个文件，单文件及合计均不能超过 100 MiB。");
+      if (error instanceof AttachmentLimitError) {
+        const { count, uploadMiB, referenceGiB } = ATTACHMENT_LIMITS;
+        throw new TeamError("TEAM_INPUT_TOO_LARGE", `每条消息最多添加 ${count} 个文件，上传和粘贴内容合计不超过 ${uploadMiB} MiB，路径引用每个不超过 ${referenceGiB} GiB。`);
+      }
       if (error instanceof InvalidAttachmentError) throw new TeamError("TEAM_INVALID_INPUT", "附件不存在或不在允许的目录中。");
       throw error;
     }

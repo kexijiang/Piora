@@ -6,6 +6,7 @@
   margin: 8px 0 0;
   padding: 0 2px;
   color: #dc2626;
+  overflow-wrap: anywhere;
   font-size: var(--text-xs);
 }
 

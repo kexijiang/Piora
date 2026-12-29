@@ -13,7 +13,7 @@ import { useLaboratorySettings } from "@/hooks/useLaboratorySettings";
 import { useDefaultToolPermission } from "@/hooks/useDefaultToolPermission";
 import { useCharacterDirectorState } from "@/hooks/useCharacterDirectorState";
 import type { AttachedFile } from "@/hooks/useAgentSession";
-import { fetchModelCatalog, MODEL_PROVIDER_NAMES_CHANGED, type ModelCatalogEntry } from "@/lib/model-catalog-client";
+import { fetchModelCatalog, ModelCatalogHttpError, MODEL_PROVIDER_NAMES_CHANGED, type ModelCatalogEntry } from "@/lib/model-catalog-client";
 import { buildSessionProjectGroups } from "@/lib/session-project-groups";
 import type { SessionInfo } from "@/lib/types";
 import type { SystemPromptSelection } from "@/lib/system-prompt-types";
@@ -27,6 +27,7 @@ import { DirectoryPicker } from "./DirectoryPicker";
 import { NewSessionLauncher } from "./NewSessionLauncher";
 import { NewSessionContextMenu, type WorktreeChoice } from "./new-session/NewSessionContextMenu";
 import { useLandingSlashCommands } from "./new-session/useLandingSlashCommands";
+import { ProjectAccessError, validateProjectDirectory } from "./new-session/project-access";
 import { HIDDEN_PROJECTS_STORAGE_KEY, REMEMBERED_PROJECTS_STORAGE_KEY, loadStoredStringSet } from "./sidebar/sidebar-utils";
 import type { NewSessionLaunch, ProjectChoice } from "./new-session-types";
 import styles from "./NewSessionProjectPicker.module.css";
@@ -80,6 +81,10 @@ export function NewSessionProjectPicker({
   const [projectlessError, setProjectlessError] = useState<string | null>(null);
   const [projectlessReloadKey, setProjectlessReloadKey] = useState(0);
   const [selectedProject, setSelectedProject] = useState(initialProject);
+  const [authorizedCwd, setAuthorizedCwd] = useState<string | null>(null);
+  const [accessError, setAccessError] = useState<ProjectAccessError["reason"] | null>(null);
+  const projectReady = !selectedProject || authorizedCwd === selectedProject.cwd;
+  const browsedCwd = useRef<string | null>(null);
   const [addedProjects, setAddedProjects] = useState<ProjectChoice[]>([]);
   const [worktree, setWorktree] = useState<WorktreeChoice | null>(null);
   const [gitBusy, setGitBusy] = useState(false);
@@ -133,13 +138,26 @@ export function NewSessionProjectPicker({
     const requestCwd = selectedProject?.cwd;
     setModelsLoading(true);
     setModelsError(null);
+    setAccessError(null);
+    setAuthorizedCwd(null);
     setLoadedModelCwd(undefined);
-    void fetchModelCatalog({
-      cwd: requestCwd,
-      settingsRevision: modelsRefreshKey,
-      forceRefresh: modelsReloadKey > 0 || modelsRefreshKey > 0,
-      signal: controller.signal,
-    })
+    const load = async () => {
+      // Both the dropdown and sidebar launcher arrive here, including after
+      // a restart when the server no longer remembers sessionless projects.
+      if (requestCwd) {
+        if (browsedCwd.current !== requestCwd) await validateProjectDirectory(requestCwd, controller.signal);
+        controller.signal.throwIfAborted();
+        setAuthorizedCwd(requestCwd);
+      }
+      browsedCwd.current = null;
+      return fetchModelCatalog({
+        cwd: requestCwd,
+        settingsRevision: modelsRefreshKey,
+        forceRefresh: modelsReloadKey > 0 || modelsRefreshKey > 0,
+        signal: controller.signal,
+      });
+    };
+    void load()
       .then((data) => {
         if (cancelled) return;
         const nextModels = data.modelList ?? [];
@@ -160,6 +178,10 @@ export function NewSessionProjectPicker({
         if (controller.signal.aborted || cancelled) return;
         setModels([]);
         setSelectedModelKey("");
+        if (error instanceof ProjectAccessError || (requestCwd && error instanceof ModelCatalogHttpError && error.status === 403)) {
+          setAuthorizedCwd(null);
+          setAccessError(error instanceof ProjectAccessError ? error.reason : "directoryDenied");
+        }
         setModelsError(error instanceof Error ? error.message : String(error));
         setLoadedModelCwd(requestCwd ?? null);
       })
@@ -228,23 +250,20 @@ export function NewSessionProjectPicker({
     setProjectValidating(true);
     setProjectError(null);
     try {
-      const response = await fetch("/api/cwd/validate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cwd: candidate }),
-      });
-      const data = await response.json().catch(() => ({})) as { cwd?: string; error?: string };
-      if (!response.ok || !data.cwd) throw new Error(data.error ?? `HTTP ${response.status}`);
-      const project = { root: data.cwd, cwd: data.cwd };
+      const cwd = await validateProjectDirectory(candidate);
+      const project = { root: cwd, cwd };
+      browsedCwd.current = cwd;
+      if (cwd === selectedProject?.cwd) setModelsReloadKey(key => key + 1);
       setAddedProjects((previous) => [...previous.filter((entry) => entry.root !== project.root), project]);
       chooseProject(project);
       setDirectoryPickerOpen(false);
     } catch (error) {
-      setProjectError(error instanceof Error ? error.message : String(error));
+      setProjectError(error instanceof ProjectAccessError ? t(`newSession.${error.reason}`, { cwd: candidate })
+        : error instanceof Error ? error.message : String(error));
     } finally {
       setProjectValidating(false);
     }
-  }, [chooseProject, projectValidating]);
+  }, [chooseProject, projectValidating, selectedProject?.cwd, t]);
 
   const browseForProject = useCallback(async () => {
     setProjectError(null);
@@ -277,7 +296,7 @@ export function NewSessionProjectPicker({
     retryOfPromptIds?: string[],
     commandInput?: ChatInputOptions,
   ): Promise<boolean> => {
-    if (permissionSavingRef.current || gitBusyRef.current) return false;
+    if (permissionSavingRef.current || gitBusyRef.current || !projectReady) return false;
     const cwd = selectedProject?.cwd ?? projectlessCwd;
     const commandSubmission = commandInput?.inputMode !== "text" && message.trimStart().startsWith("/");
     if (!cwd || !commandSubmission && (!selectedModel || !launchReady)) return false;
@@ -335,7 +354,7 @@ export function NewSessionProjectPicker({
       },
     });
     return true;
-  }, [changeGitBusy, launchReady, onLaunch, projectlessCwd, selectedModel, selectedProject, systemPromptSelection, t, toolPermission, permissionSavingRef, worktree]);
+  }, [changeGitBusy, launchReady, onLaunch, projectlessCwd, projectReady, selectedModel, selectedProject, systemPromptSelection, t, toolPermission, permissionSavingRef, worktree]);
 
   const modelsUnavailable = !modelsLoading && models.length === 0;
   const modelSelectionBlocked = modelsLoading
@@ -356,25 +375,25 @@ export function NewSessionProjectPicker({
           isStreaming={false}
           workflow={laboratory.planGoalEnabled ? { mode: "agent", turnBudget: DEFAULT_WORKFLOW_TURN_BUDGET } : undefined}
           workflowEnabled={laboratory.ready ? laboratory.planGoalEnabled : undefined}
-          sendDisabled={!laboratory.ready || gitBusy || !selectedProject && !projectlessCwd}
+          sendDisabled={!laboratory.ready || gitBusy || !projectReady || !selectedProject && !projectlessCwd}
           toolPermission={toolPermission}
           permissionSaving={permissionSaving}
           onToolPermissionChange={handleToolPermission}
-          model={selectedModel}
+          model={projectReady ? selectedModel : null}
           isAutoModelSelection={modelSelectionBlocked}
-          modelList={models}
+          modelList={projectReady ? models : []}
           modelError={models.length > 0 ? modelsError : null}
           onModelChange={async (provider, modelId) => {
             setSelectedModelKey(`${provider}/${modelId}`);
             return true;
           }}
           draftKey={draftKey}
-          cwd={selectedProject?.cwd ?? null}
+          cwd={projectReady ? selectedProject?.cwd ?? null : null}
           slashCommands={slashCommands}
           commandCatalog={commandCatalog}
           slashCommandsLoading={slashCommandsLoading}
           slashCommandsError={slashCommandsError}
-          onLoadSlashCommands={loadSlashCommands}
+          onLoadSlashCommands={projectReady ? loadSlashCommands : undefined}
           placeholder={selectedProject ? t("newSession.placeholder") : t("newSession.placeholderWithoutProject")}
           contextControl={(
             <NewSessionContextMenu
@@ -393,7 +412,7 @@ export function NewSessionProjectPicker({
           toolbarControl={(
             <SystemPromptSelector
               selection={systemPromptSelection}
-              projectRoot={selectedProject?.root}
+              projectRoot={projectReady ? selectedProject?.root : undefined}
               onChange={setSystemPromptSelection}
             />
           )}
@@ -401,7 +420,8 @@ export function NewSessionProjectPicker({
         {worktree && gitBusy && <p className={styles.statusRow} role="status">{t("newSession.preparingWorktree")}</p>}
         {(projectError || (!selectedProject && projectlessError) || modelsUnavailable) ? (
           <div className={styles.statusRow} role="alert">
-            <span>{projectError ?? (!selectedProject ? projectlessError : null) ?? modelsError ?? t("newSession.modelsUnavailable")}</span>
+            <span>{projectError ?? (!selectedProject ? projectlessError : accessError
+              ? t(`newSession.${accessError}`, { cwd: selectedProject.cwd }) : null) ?? modelsError ?? t("newSession.modelsUnavailable")}</span>
             {!projectError && !selectedProject && projectlessError ? (
               <button type="button" onClick={() => setProjectlessReloadKey((key) => key + 1)}>
                 <AliIcon name="reload" size={12} />
@@ -410,7 +430,7 @@ export function NewSessionProjectPicker({
             ) : !projectError && modelsUnavailable ? (
               <button type="button" disabled={modelsLoading} onClick={() => setModelsReloadKey((key) => key + 1)}>
                 <AliIcon name="reload" size={12} />
-                {t("newSession.retryModels")}
+                {t(accessError ? "newSession.reauthorize" : "newSession.retryModels")}
               </button>
             ) : null}
           </div>

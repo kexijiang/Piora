@@ -20,7 +20,7 @@ const sidebarCss = await readFile(new URL("./SessionSidebar.module.css", import.
 test("landing commands keep explicit follow-up and durable identity through the handoff without requiring a model", async () => {
   const callbacks = picker.slice(picker.indexOf("  const handleLandingSend = useCallback"), picker.indexOf("  const modelsUnavailable"));
   const calls = [];
-  const env = { gitBusyRef: { current: false }, worktree: null, t: key => key, changeGitBusy: () => {}, toolPermission: { mode: "ask" }, permissionSavingRef: { current: false }, useCallback: callback => callback, selectedProject: null, projectlessCwd: "F:/workspace", selectedModel: null, launchReady: false, systemPromptSelection: null,
+  const env = { gitBusyRef: { current: false }, worktree: null, t: key => key, changeGitBusy: () => {}, toolPermission: { mode: "ask" }, permissionSavingRef: { current: false }, useCallback: callback => callback, selectedProject: null, projectReady: true, projectlessCwd: "F:/workspace", selectedModel: null, launchReady: false, systemPromptSelection: null,
     createLaunchId: () => "launch-id", persistentChatInputOptions, savePendingPrompt: async record => calls.push(["saved", record]), onLaunch: request => calls.push(["launch", request]) };
   const js = ts.transpileModule(callbacks, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
   const send = new Function("env", `with(env) { ${js}; return handleLandingSend; }`)(env);
@@ -67,7 +67,7 @@ test("the new-task composer exposes workflows and durably hands off the selected
   assert.match(picker, /sendDisabled=\{!laboratory.ready/);
   const callbacks = picker.slice(picker.indexOf("  const handleLandingSend = useCallback"), picker.indexOf("  const modelsUnavailable"));
   const calls = [];
-  const env = { gitBusyRef: { current: false }, worktree: null, t: key => key, changeGitBusy: () => {}, toolPermission: { mode: "auto" }, permissionSavingRef: { current: false }, useCallback: callback => callback, selectedProject: null, projectlessCwd: "F:/workspace", selectedModel: { provider: "fixture", id: "fixture" }, launchReady: true, systemPromptSelection: { mode: "default" },
+  const env = { gitBusyRef: { current: false }, worktree: null, t: key => key, changeGitBusy: () => {}, toolPermission: { mode: "auto" }, permissionSavingRef: { current: false }, useCallback: callback => callback, selectedProject: null, projectReady: true, projectlessCwd: "F:/workspace", selectedModel: { provider: "fixture", id: "fixture" }, launchReady: true, systemPromptSelection: { mode: "default" },
     createLaunchId: () => "workflow-launch", persistentChatInputOptions, savePendingPrompt: async record => calls.push(["saved", record]), onLaunch: request => calls.push(["launch", request]) };
   const js = ts.transpileModule(callbacks, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
   const send = new Function("env", `with(env) { ${js}; return handleLandingSend; }`)(env);
@@ -98,7 +98,7 @@ test("new tasks start from one production composer with progressive context cont
 
   assert.match(picker, /fetchModelCatalog\(\{/);
   assert.match(picker, /useLandingSlashCommands\(selectedProject\?\.cwd \?\? null\)/);
-  assert.match(picker, /slashCommands=\{slashCommands\}[\s\S]*?commandCatalog=\{commandCatalog\}[\s\S]*?onLoadSlashCommands=\{loadSlashCommands\}/);
+  assert.match(picker, /slashCommands=\{slashCommands\}[\s\S]*?commandCatalog=\{commandCatalog\}[\s\S]*?onLoadSlashCommands=\{projectReady \? loadSlashCommands : undefined\}/);
   assert.match(picker, /cwd: requestCwd/);
   assert.match(picker, /const preferred = data\.defaultModel/);
   assert.match(picker, /const first = nextModels\[0\]/);
@@ -162,7 +162,10 @@ test("project browsing is selection-only and cancellation preserves projectless 
   assert.match(picker, /const selected = await selectDirectory\(\)/);
   assert.doesNotMatch(picker, /setSubmitAfterProjectSelection|pendingSubmissionClaimedRef/);
   assert.match(picker, /<DirectoryPicker/);
-  assert.match(picker, /fetch\("\/api\/cwd\/validate"/);
+  const access = await readFile(new URL("./new-session/project-access.ts", import.meta.url), "utf8");
+  assert.match(access, /fetch\("\/api\/cwd\/validate"/);
+  assert.match(picker, /await validateProjectDirectory\(candidate\)/);
+  assert.match(picker, /await validateProjectDirectory\(requestCwd, controller.signal\)[\s\S]*?return fetchModelCatalog\(/);
   assert.doesNotMatch(picker, /onNewSession|pendingLanding|openProjectPicker/);
   assert.match(preload, /selectDirectory\(\)[\s\S]*pi:directory-picker/);
   assert.match(desktopMain, /DIRECTORY_PICKER_CHANNEL[\s\S]*showOpenDialog[\s\S]*openDirectory/);

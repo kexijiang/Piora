@@ -39,6 +39,8 @@ type TooltipCssProperties = CSSProperties & {
 
 function findTitleTarget(target: EventTarget | null): Element | null {
   if (!(target instanceof Element)) return null;
+  // Native popovers cover the document tooltip regardless of its z-index.
+  if (target.closest("[popover]")) return null;
   // iframe titles are accessibility names, not hover hints.
   return target.closest("[title]:not(iframe)");
 }

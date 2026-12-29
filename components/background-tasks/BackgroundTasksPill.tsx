@@ -51,16 +51,14 @@ function TaskBar({ task, runningCount, foregroundBusy, onOpen }: {
   const label = running
     ? t(runningCount === 1 ? "backgroundTask.pillRunning" : "backgroundTask.pillRunningPlural", { count: runningCount })
     : t("activity.backgroundTasks") + " · " + t(`backgroundTask.status.${task.status}`);
-  const idleHint = running && !foregroundBusy ? t("backgroundTask.pillIdleHint") : null;
   return (
     <div className={styles.bar} role="status" data-testid="background-tasks-pill"
       style={notice ? { animationDelay: notice.animationDelay } : undefined}
       data-background-tasks-running={running ? "true" : "false"}>
-      <span className={taskDotClass(task.status)} aria-hidden="true" />
-      <span className={styles.lead} title={idleHint ? label + " · " + idleHint : label}>
+      <span className={taskDotClass(task.status)} aria-hidden="true" data-background-only={running && !foregroundBusy || undefined} />
+      <span className={styles.lead} title={label}>
         <span className={styles.fullLabel}>{label}</span>
         <span className={styles.shortLabel}>{running ? t("backgroundTask.pillCompact", { count: runningCount }) : t(`backgroundTask.status.${task.status}`)}</span>
-        {idleHint && <span className={styles.idleHint}> · {idleHint}</span>}
       </span>
       <button type="button" className={styles.pill} onClick={onOpen}
         title={task.command} data-testid={`bg-task-chip-${task.id}`}>

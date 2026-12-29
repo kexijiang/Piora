@@ -15,7 +15,7 @@ import type { ChatCommandCatalog, ChatInputOptions } from "@/lib/chat-command-ty
 import { parseChatInput } from "@/lib/chat-command-input";
 import { AgentCommandError } from "@/lib/agent-client";
 import commandStyles from "./ChatCommandComposer.module.css";
-import { AttachmentLimitError, prepareSelectedFiles } from "@/lib/file-attachments";
+import { AttachmentLimitError, planSelectedFiles, prepareSelectedFiles } from "@/lib/file-attachments";
 import { useFileReservations } from "./chat-input/useFileReservations";
 import { clearDraft, getDraft, setDraft, hydrateDraft, deferDraftPersistence, DRAFT_STORAGE_ERROR_EVENT } from "@/lib/draft-store";
 import {
@@ -26,6 +26,7 @@ import {
 } from "@/lib/image-attachments";
 import {
   LARGE_PASTE_CHARACTER_THRESHOLD,
+  ATTACHMENT_LIMITS,
   attachmentsFit,
   shouldMaterializeDirectPrompt,
 } from "@/lib/prompt-input-policy";
@@ -507,13 +508,14 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
     const nonImageFiles = files.filter((file) => !file.type.startsWith("image/"));
     if (!nonImageFiles.length) return;
     const originDraftKey = draftKeyRef.current;
-    const release = reserve(attachedFilesRef.current, nonImageFiles);
+    const selection = planSelectedFiles(nonImageFiles, getAttachmentFileName, cwd);
+    const release = reserve(attachedFilesRef.current, selection);
     if (!release) {
-      setAttachmentError(t("chat.attachmentLimits"));
+      setAttachmentError(t("chat.attachmentLimits", ATTACHMENT_LIMITS));
       return;
     }
     try {
-      const selected = await prepareSelectedFiles(nonImageFiles, getAttachmentFileName, cwd);
+      const selected = await prepareSelectedFiles(selection);
       // Recovery or hydration can change the destination while I/O is pending.
       if (mounted.current && draftKeyRef.current === originDraftKey) {
         const next = [...attachedFilesRef.current, ...selected];
@@ -527,7 +529,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
       }
     } catch (error) {
       if (mounted.current && draftKeyRef.current === originDraftKey) {
-        setAttachmentError(error instanceof AttachmentLimitError ? t("chat.attachmentLimits")
+        setAttachmentError(error instanceof AttachmentLimitError ? t("chat.attachmentLimits", ATTACHMENT_LIMITS)
           : t("chat.attachmentReadFailed", { error: error instanceof Error ? error.message : String(error) }));
       }
     } finally {
@@ -845,7 +847,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
       messageToSend = "";
     }
     if (!attachmentsFit(filesToSend)) {
-      setAttachmentError(t("chat.attachmentLimits"));
+      setAttachmentError(t("chat.attachmentLimits", ATTACHMENT_LIMITS));
       return;
     }
     const sentReplyDraft = replyDraftRef.current;
@@ -1464,7 +1466,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
       kind: "paste" as const,
     }];
     if (!fits(next)) {
-      setAttachmentError(t("chat.attachmentLimits"));
+      setAttachmentError(t("chat.attachmentLimits", ATTACHMENT_LIMITS));
       return;
     }
     setAttachmentError(null);

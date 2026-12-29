@@ -1,9 +1,8 @@
-import { ATTACHMENT_LIMIT_MESSAGE, attachmentsFit } from "./prompt-input-policy";
+import { ATTACHMENT_LIMIT_MESSAGE, attachmentsFit, type AttachmentSize } from "./prompt-input-policy";
 
 /** Serializable file references shared by the composer, drafts and send recovery. */
-export interface AttachedFile {
+export interface AttachedFile extends AttachmentSize {
   name: string;
-  size: number;
   text: string | null;
   kind?: "file" | "paste";
   /** Absolute path on the machine running the agent. No file bytes enter the prompt. */
@@ -36,23 +35,27 @@ export async function storeBrowserFiles(files: File[], names: string[]): Promise
   return files.map((file, index) => ({ name: names[index], size: file.size, text: null, path: body.files![index].path as string }));
 }
 
-/** Called only after the whole selection has passed the draft's limits. */
-export async function prepareSelectedFiles(files: File[], fileName: (file: File) => string, cwd?: string | null): Promise<AttachedFile[]> {
-  const uploads: File[] = [];
-  const selected = files.map((file) => {
+/** Resolve native paths once, before reserving bytes for concurrent selections.
+ * Browser files and files outside this workspace must be uploaded. */
+export function planSelectedFiles(files: File[], fileName: (file: File) => string, cwd?: string | null) {
+  const windows = cwd && /^(?:[a-z]:|[\\/]{2})/i.test(cwd);
+  const normalize = (path: string) => windows ? path.replaceAll("\\", "/").toLowerCase() : path;
+  const base = cwd && normalize(cwd).replace(/\/+$/, "") + "/";
+  return files.map(file => {
     let path = "";
     try { path = window.piDesktop?.files?.getPathForFile(file) ?? ""; } catch { /* Browser fallback. */ }
-    // A file picked outside the working directory may not be in any
-    // authorized server root. Preserve it via the normal File upload.
-    const base = cwd?.replaceAll("\\", "/").replace(/\/+$/, "");
-    const normalized = path.replaceAll("\\", "/");
-    if (path && (!base || normalized.startsWith(base + "/"))) {
-      return { name: fileName(file), size: file.size, text: null, path };
-    }
-    uploads.push(file);
-    return undefined;
+    const normalized = normalize(path);
+    const local = base && normalized.startsWith(base) && !normalized.split("/").includes("..");
+    return { file, name: fileName(file), size: file.size, path: local ? path : undefined, pathReference: Boolean(local) };
   });
-  const stored = uploads.length ? await storeBrowserFiles(uploads, uploads.map(fileName)) : [];
+}
+
+export async function prepareSelectedFiles(selection: ReturnType<typeof planSelectedFiles>): Promise<AttachedFile[]> {
+  if (!attachmentsFit(selection)) throw new AttachmentLimitError();
+  const uploads = selection.filter(item => !item.pathReference);
+  const stored = uploads.length ? await storeBrowserFiles(uploads.map(item => item.file), uploads.map(item => item.name)) : [];
   let index = 0;
-  return selected.map(file => file ?? stored[index++]!);
+  return selection.map(({ name, size, path }) => path
+    ? { name, size, path, text: null, pathReference: true }
+    : stored[index++]!);
 }

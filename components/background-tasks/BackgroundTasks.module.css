@@ -69,9 +69,9 @@
   animation: none;
 }
 
-.idleHint {
-  color: var(--text-muted);
-  font-weight: 400;
+.dot[data-background-only] {
+  animation: none;
+  background: var(--accent);
 }
 
 .pill, .barAction {
@@ -84,7 +84,7 @@
   color: inherit;
   cursor: pointer;
 }
-.pill { max-width: 50%; }
+.pill { flex: 0 1 auto; max-width: min(50%, 40ch); }
 .barAction { color: var(--accent); flex: none; }
 .pill:hover, .barAction:hover {
   color: var(--text);
@@ -95,9 +95,6 @@
 @container (max-width: 10em) {
   .moreCount { display: none; }
   .moreCompact { display: inline; }
-}
-@container (max-width: 660px) or (max-width: 36em) {
-  .idleHint { display: none; }
 }
 @container (max-width: 400px) or (max-width: 22em) {
   .pill { display: none; }

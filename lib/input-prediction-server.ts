@@ -5,7 +5,7 @@ import { getRpcSession } from "./rpc-manager";
 import { createTrustedModelServices } from "./model-runtime-context";
 import { resolveVisibleModels } from "./model-scope";
 import { hasJsonContentType, isApiRequestAllowed } from "./request-security";
-import { parseJsonWithinLimit } from "./bounded-json";
+import { InvalidJsonBodyError, JsonBodyTooLargeError, parseJsonWithinLimit } from "./bounded-json";
 import { latestReplySource } from "./reply-suggestions";
 import { normalizePredictionText, predictionContext, validatePredictionSettings } from "./input-prediction";
 import { getComposerSessionModel } from "./composer-assistance/session-model";
@@ -32,8 +32,27 @@ async function readSnapshot(id: string, requestedLeaf: string | null, sourceEntr
   return { cwd: session.getCwd(), leaf, conversation: predictionContext(context.messages), sessionModel };
 }
 
+type FailureReason = "model_unavailable" | "timeout" | "context_too_large" | "request_rejected"
+  | "provider_error" | "network_error" | "busy" | "failed";
+
 class PredictionUnavailable extends Error {
-  constructor(readonly reason: "model_unavailable" | "timeout") { super(reason); }
+  constructor(readonly reason: FailureReason) { super(reason); }
+}
+
+function failure(reason: FailureReason, status = 422, stage = "request") {
+  // Raw SDK errors can contain credentials, URLs and parts of the prompt.
+  console.warn(JSON.stringify({ type: "input_prediction_failed", status, reason, stage }));
+  return Response.json({ error: "Prediction unavailable", reason }, { status });
+}
+
+function providerFailure(error: unknown): FailureReason {
+  const detail = error as { message?: string; code?: string; cause?: { code?: string }; status?: number };
+  const message = [detail?.status, detail?.code, detail?.cause?.code, detail?.message ?? error].join(" ");
+  if (/context[_ ]length[_ ]exceeded|context (window|length|limit)|too many tokens|prompt is too long|\b413\b/i.test(message)) return "context_too_large";
+  if (/timeout|timed?\s*out|\b(408|504)\b/i.test(message)) return "timeout";
+  if (/fetch failed|network|ECONN|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|socket hang up/i.test(message)) return "network_error";
+  if (/\b(400|401|402|403|404|422)\b|invalid[_ ]request|unauthorized|forbidden/i.test(message)) return "request_rejected";
+  return "provider_error";
 }
 
 async function predict(key: string, signal: AbortSignal, run: (signal: AbortSignal) => Promise<string>) {
@@ -43,7 +62,7 @@ async function predict(key: string, signal: AbortSignal, run: (signal: AbortSign
 
   let flight = flights.get(key);
   if (!flight || flight.controller.signal.aborted) {
-    if (!flight && flights.size >= 16) throw new Error("Prediction is busy");
+    if (!flight && flights.size >= 16) throw new PredictionUnavailable("busy");
     const controller = new AbortController();
     const pending = run(controller.signal).then(text => {
       controller.signal.throwIfAborted();
@@ -73,8 +92,9 @@ async function predict(key: string, signal: AbortSignal, run: (signal: AbortSign
 }
 
 export async function handlePrediction(request: Request, id: string): Promise<Response> {
-  if (!isApiRequestAllowed(request)) return Response.json({ error: "Access denied" }, { status: 403 });
-  if (!hasJsonContentType(request)) return Response.json({ error: "JSON required" }, { status: 415 });
+  if (!isApiRequestAllowed(request)) return failure("request_rejected", 403);
+  if (!hasJsonContentType(request)) return failure("request_rejected", 415);
+  let stage = "request";
   try {
     const body = await parseJsonWithinLimit(request, 16 * 1024) as Record<string, unknown>;
     const settings = validatePredictionSettings(body);
@@ -83,17 +103,19 @@ export async function handlePrediction(request: Request, id: string): Promise<Re
     const { leafId, sourceEntryId } = body;
     if (typeof sourceEntryId !== "string" || !sourceEntryId || sourceEntryId.length > 256
       || (leafId != null && (typeof leafId !== "string" || !leafId || leafId.length > 256))) {
-      return Response.json({ error: "Invalid source" }, { status: 400 });
+      return failure("request_rejected", 400);
     }
     const requestedLeaf = typeof leafId === "string" ? leafId : null;
+    stage = "snapshot";
     const snapshot = await readSnapshot(id, requestedLeaf, sourceEntryId, !selection);
     if (!snapshot) return staleSource();
+    if (snapshot.conversation === null) return failure("context_too_large", 413, stage);
     const selectedModel = selection ?? snapshot.sessionModel;
     if (!selectedModel) throw new PredictionUnavailable("model_unavailable");
-    if (snapshot.conversation.length > 160_000) return Response.json({ error: "Context too large" }, { status: 413 });
     const locale = typeof body.locale === "string" ? body.locale.slice(0, 32) : "zh-CN";
     const context = JSON.stringify(snapshot);
     const key = createHash("sha256").update(JSON.stringify([id, snapshot, settings, locale])).digest("hex");
+    stage = "prediction";
     const text = await predict(key, request.signal, async (flightSignal) => {
       const signal = AbortSignal.any([flightSignal, AbortSignal.timeout(timeoutMs)]);
       const { modelRuntime, settingsManager } = await createTrustedModelServices(snapshot.cwd, "prediction");
@@ -116,18 +138,23 @@ export async function handlePrediction(request: Request, id: string): Promise<Re
         messages: [{ role: "user", content: JSON.stringify({ cwd, leaf, conversation, locale }), timestamp: Date.now() }],
       }, { reasoning: getComposerAssistanceReasoning(model), maxTokens: 1024, maxRetries: 0, timeoutMs, cacheRetention: "none", signal }).catch(error => {
         if (signal.reason?.name === "TimeoutError") throw new PredictionUnavailable("timeout");
-        throw error;
+        throw new PredictionUnavailable(providerFailure(error));
       });
       signal.throwIfAborted();
-      if (reply.stopReason !== "stop") throw new Error("Prediction incomplete");
+      if (reply.stopReason !== "stop") throw new PredictionUnavailable(providerFailure(reply.errorMessage));
       return normalizePredictionText(reply.content.filter(block => block.type === "text").map(block => block.text).join("\n"), maxCharacters);
     });
     request.signal.throwIfAborted();
+    stage = "recheck";
     if (JSON.stringify(await readSnapshot(id, requestedLeaf, sourceEntryId, !selection)) !== context) return staleSource();
     return Response.json({ text }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
+    if (request.signal.aborted) return Response.json({ error: "Cancelled" }, { status: 422 });
+    if (error instanceof JsonBodyTooLargeError) return failure("request_rejected", 413);
+    if (error instanceof InvalidJsonBodyError) return failure("request_rejected", 400);
     const reason = error instanceof PredictionUnavailable ? error.reason
-      : error instanceof Error && error.name === "TimeoutError" ? "timeout" : undefined;
-    return Response.json({ error: "Prediction unavailable", reason }, { status: 422 });
+      : error instanceof Error && error.name === "TimeoutError" ? "timeout"
+      : stage === "request" ? "request_rejected" : "failed";
+    return failure(reason, reason === "busy" ? 429 : 422, stage);
   }
 }

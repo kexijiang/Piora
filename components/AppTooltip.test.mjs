@@ -20,6 +20,7 @@ test("keeps the tooltip out of the body flex layout before stylesheets load", ()
 });
 
 test("delegates native title hover and focus without consuming iframe names", () => {
+  assert.match(tooltip, /if \(target\.closest\("\[popover\]"\)\) return null/);
   assert.match(tooltip, /closest\("\[title\]:not\(iframe\)"\)/);
   assert.match(tooltip, /document\.addEventListener\("pointerover", onPointerOver, true\)/);
   assert.match(tooltip, /document\.addEventListener\("focusin", onFocusIn, true\)/);

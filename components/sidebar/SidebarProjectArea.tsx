@@ -12,6 +12,7 @@ import type { SessionMoveTarget } from "./TaskContextMenu";
 import { isProjectNotificationMuted } from "@/lib/project-notification-preferences";
 import { useSectionDisclosure } from "./useSectionDisclosure";
 import { useSidebarClock } from "./useSidebarClock";
+import { ProjectAccessError, validateProjectDirectory } from "../new-session/project-access";
 
 interface Props {
   loading: boolean; error: string | null;
@@ -64,6 +65,22 @@ export function SidebarProjectArea(props: Props) {
   const dragRef = useRef<ProjectDragState | null>(null);
   const suppressClickRef = useRef<{ root: string; until: number } | null>(null);
   const [dragState, setDragState] = useState<ProjectDragState | null>(null);
+  const validation = useRef<AbortController | null>(null);
+  const [accessError, setAccessError] = useState<{ cwd: string; reason: ProjectAccessError["reason"] } | null>(null);
+  useEffect(() => () => validation.current?.abort(), [selectedProject, selectedSessionId]);
+  const selectProject = async (cwd: string, needsValidation: boolean) => {
+    validation.current?.abort();
+    setAccessError(null);
+    if (!needsValidation) return setSelectedCwd(cwd);
+    const controller = new AbortController();
+    validation.current = controller;
+    try {
+      const verified = await validateProjectDirectory(cwd, controller.signal);
+      if (!controller.signal.aborted) setSelectedCwd(verified);
+    } catch (cause) {
+      if (!controller.signal.aborted) setAccessError({ cwd, reason: cause instanceof ProjectAccessError ? cause.reason : "directoryCheckFailed" });
+    }
+  };
 
   const stopDragging = useCallback(() => {
     candidateRef.current = null;
@@ -218,6 +235,12 @@ export function SidebarProjectArea(props: Props) {
             </button>
           </div>
         )}
+        {accessError && projectGroups.some(group => group.preferredCwd === accessError.cwd) && (
+          <div role="alert" style={{ padding: "8px 14px", fontSize: "var(--text-xs)", overflowWrap: "anywhere" }}>
+            {t(`newSession.${accessError.reason}`, { cwd: accessError.cwd })}{" "}
+            <button type="button" onClick={() => void selectProject(accessError.cwd, true)}>{t("newSession.reauthorize")}</button>
+          </div>
+        )}
         {!loading && !error && projectGroups.length === 0 && (
           <div style={{ padding: "16px 14px", color: "var(--text-muted)", fontSize: "var(--text-sm)" }}>
             {t("sidebar.noSessions")}
@@ -235,7 +258,7 @@ export function SidebarProjectArea(props: Props) {
             unreadSessionIds={unreadSessionIds}
             moveTargets={moveTargets}
             onSelectProject={() => {
-              setSelectedCwd(group.preferredCwd);
+              void selectProject(group.preferredCwd, !group.sessions.some(session => session.cwd === group.preferredCwd));
             }}
             onToggleProject={() => {
               setCollapsedProjectKeys((previous) => {

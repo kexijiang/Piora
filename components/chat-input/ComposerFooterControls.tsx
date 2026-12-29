@@ -341,7 +341,7 @@ export function StreamingSubmitControl({
                   type="button"
                   role="menuitem"
                   data-mode={mode}
-                  title={t(runningSendCopy[mode].help)}
+                  aria-describedby={`${sendModeMenuId}-${mode}-help`}
                   onClick={() => {
                     closeSendModeMenu();
                     void onSendQueued(mode);
@@ -349,6 +349,7 @@ export function StreamingSubmitControl({
                 >
                   <span>{t(runningSendCopy[mode].label)}</span>
                   <AliIcon name="send" size={15} />
+                  <span hidden id={`${sendModeMenuId}-${mode}-help`}>{t(runningSendCopy[mode].help)}</span>
                 </button>
               ))}
             </div>

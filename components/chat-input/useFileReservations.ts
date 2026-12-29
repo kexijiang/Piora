@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
-import { attachmentsFit } from "@/lib/prompt-input-policy";
+import { attachmentsFit, type AttachmentSize } from "@/lib/prompt-input-policy";
 
-type Batch = { scope?: string; files: readonly { size: number }[] };
+type Batch = { scope?: string; files: readonly AttachmentSize[] };
 
 /** Reserve synchronously, before starting I/O. Consecutive drops may run
  * before React renders the first one. Only the originating draft is busy. */

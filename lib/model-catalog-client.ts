@@ -78,7 +78,7 @@ function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T>
   });
 }
 
-class ModelCatalogHttpError extends Error {
+export class ModelCatalogHttpError extends Error {
   constructor(
     message: string,
     readonly status: number,

@@ -3,8 +3,8 @@
 import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type Ref } from "react";
 import { clearDraft, deferDraftPersistence, getDraft, hydrateDraft, setDraft, type ChatDraft, type ChatDraftImage } from "@/lib/draft-store";
 import { confirmPendingPrompts, dismissPendingPrompt, dismissPendingPrompts, PROMPT_RECOVERY_CONFIRMED_EVENT, readPendingPrompts, savePendingPrompt, type PendingPrompt } from "@/lib/prompt-recovery";
-import { AttachmentLimitError, storeBrowserFiles } from "@/lib/file-attachments";
-import { attachmentsFit } from "@/lib/prompt-input-policy";
+import { AttachmentLimitError, planSelectedFiles, prepareSelectedFiles } from "@/lib/file-attachments";
+import { attachmentsFit, ATTACHMENT_LIMITS } from "@/lib/prompt-input-policy";
 import { useFileReservations } from "./chat-input/useFileReservations";
 import { getBase64DecodedByteLength, MAX_ATTACHED_IMAGE_BYTES, MAX_ATTACHED_IMAGES, MAX_ATTACHED_IMAGE_TOTAL_BYTES } from "@/lib/image-attachments";
 import { adjustRoomMentions } from "@/lib/room-composer";
@@ -413,10 +413,12 @@ export function RoomComposer({ room, actorSessionId, submissions, checkingSubmis
     setError(null);
     if (images.length) void addImageFiles(images);
     if (!nonImages.length) return;
-    const release = reserve(current.current.files, nonImages);
-    if (!release) { setError(t("chat.attachmentLimits")); return; }
+    const cwd = room.members.find(member => member.binding.sessionId === actorSessionId)?.binding.cwd ?? room.projectRoot;
+    const selection = planSelectedFiles(nonImages, file => file.name, cwd);
+    const release = reserve(current.current.files, selection);
+    if (!release) { setError(t("chat.attachmentLimits", ATTACHMENT_LIMITS)); return; }
     try {
-      const saved = await storeBrowserFiles(nonImages, nonImages.map((file) => file.name));
+      const saved = await prepareSelectedFiles(selection);
       if (currentScope.current === key) {
         const next = [...current.current.files, ...saved];
         if (!attachmentsFit(next)) throw new AttachmentLimitError();
@@ -428,7 +430,7 @@ export function RoomComposer({ room, actorSessionId, submissions, checkingSubmis
       }
     } catch (reason) {
       if (currentScope.current === key) setError(reason instanceof AttachmentLimitError
-        ? t("chat.attachmentLimits") : formatRoomError(reason, t));
+        ? t("chat.attachmentLimits", ATTACHMENT_LIMITS) : formatRoomError(reason, t));
     } finally {
       release();
     }
@@ -502,7 +504,7 @@ export function RoomComposer({ room, actorSessionId, submissions, checkingSubmis
     if (sending.current || uploading || isPending() || dismissing) return;
     const original = recovery?.draft ?? current.current;
     if (!hasDraftPayload(original)) return;
-    if (!attachmentsFit(original.files)) { setError(t("chat.attachmentLimits")); return; }
+    if (!attachmentsFit(original.files)) { setError(t("chat.attachmentLimits", ATTACHMENT_LIMITS)); return; }
     if (original.files.some(file => !file.path)) { setError(t("chat.attachmentMissingPath")); return; }
     if (!recovery && isStopOnlyDraft(original) && onStop) {
       commit({ value: "", images: [], files: [] }); clearDraft(scope); setSlashQuery(null); onStop(); focus();

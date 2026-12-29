@@ -136,6 +136,10 @@ createRoot(document.getElementById("root")!).render(<App />);`,
     const errors = [];
     await context.route("http://new-session-slash.test/**", async (route) => {
       const url = new URL(route.request().url());
+      if (url.pathname === "/api/cwd/validate") {
+        assert.equal(route.request().postDataJSON().cwd, projectCwd);
+        return route.fulfill({ json: { cwd: projectCwd } });
+      }
       if (url.pathname === "/api/agent/commands") {
         const requestedCwd = url.searchParams.get("cwd");
         commandRequests.push(requestedCwd);

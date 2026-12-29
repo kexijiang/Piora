@@ -4,7 +4,6 @@ export const backgroundTasksEn = {
   "backgroundTask.pillRunningPlural": "{count} background tasks running",
   "backgroundTask.pillSettled": "{count} background task finished",
   "backgroundTask.pillSettledPlural": "{count} background tasks finished",
-  "backgroundTask.pillIdleHint": "Chat idle · still running",
   "backgroundTask.pillOpen": "Details",
   "backgroundTask.pillMore": "More ({count})",
   "backgroundTask.pillCompact": "{count} running",
@@ -71,11 +70,10 @@ export const backgroundTasksEn = {
 
 export const backgroundTasksZh: Record<keyof typeof backgroundTasksEn, string> = {
   "activity.backgroundTasks": "后台任务",
-  "backgroundTask.pillRunning": "{count} 个后台任务运行中",
-  "backgroundTask.pillRunningPlural": "{count} 个后台任务运行中",
+  "backgroundTask.pillRunning": "后台 {count} 个任务运行中",
+  "backgroundTask.pillRunningPlural": "后台 {count} 个任务运行中",
   "backgroundTask.pillSettled": "{count} 个后台任务已结束",
   "backgroundTask.pillSettledPlural": "{count} 个后台任务已结束",
-  "backgroundTask.pillIdleHint": "对话已空闲 · 后台仍在运行",
   "backgroundTask.pillOpen": "查看详情",
   "backgroundTask.pillMore": "更多 ({count})",
   "backgroundTask.pillCompact": "后台 {count}",

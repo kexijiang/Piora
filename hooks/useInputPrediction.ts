@@ -18,13 +18,19 @@ export function usePredictionSettings(cwd?: string | null) {
   return scope?.cwd === cwd ? scope?.settings ?? defaultPredictionSettings() : defaultPredictionSettings();
 }
 
-type PredictionFailure = "failed" | "network" | "unavailable" | "timedOut" | "stale";
+type PredictionFailure = "failed" | "network" | "unavailable" | "timedOut" | "stale" | "tooLarge" | "rejected" | "provider" | "busy";
 type PredictionResult = { key: string; attempt: number; text: string; failure?: PredictionFailure };
 
 function predictionFailure(status: number, reason?: string): PredictionFailure {
   if (status === 409) return "stale";
-  if (reason === "timeout") return "timedOut";
+  if (reason === "request_rejected") return "rejected";
+  if (reason === "context_too_large" || status === 413) return "tooLarge";
+  if (reason === "timeout" || status === 408 || status === 504) return "timedOut";
   if (reason === "model_unavailable") return "unavailable";
+  if (reason === "network_error") return "network";
+  if (reason === "provider_error") return "provider";
+  if (reason === "busy" || status === 429) return "busy";
+  if (status >= 400 && status < 500 && status !== 422) return "rejected";
   return "failed";
 }
 
@@ -80,7 +86,7 @@ export function useInputPrediction(source: ReplySource | null, cwd: string | nul
           signal.throwIfAborted();
           response = await run();
         }
-        const data = await response.json();
+        const data = await response.json().catch(() => null);
         signal.throwIfAborted();
         if (!response.ok) return fail(predictionFailure(response.status, data?.reason));
         if (typeof data?.text !== "string") return fail("failed");
@@ -100,11 +106,11 @@ export function useInputPrediction(source: ReplySource | null, cwd: string | nul
   }, [key, cwd, attempt]);
 
   const current = key && result?.key === key && result.attempt === attempt ? result : undefined;
-  const status = !key || current?.text ? null : current ? current.failure ?? "empty" as const : "loading" as const;
-  const retry = () => {
-    if (!current || current.text) return;
+  const status = current?.failure ?? null;
+  const canRetry = status && status !== "tooLarge" && status !== "rejected" && status !== "unavailable";
+  const retry = canRetry ? () => {
     retryKey.current = key;
     setAttempt(value => value + 1);
-  };
+  } : undefined;
   return { text: current?.text ?? "", status, retry };
 }

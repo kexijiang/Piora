@@ -282,8 +282,10 @@ test("background tasks floating pill and drawer show live status, streaming logs
     // 1. Floating pill renders while foreground chat is idle and distinguishes background activity.
     const pill = page.getByTestId("background-tasks-pill");
     await pill.waitFor();
-    assert.match(await pill.innerText(), /2 个后台任务运行中/);
-    assert.match(await pill.innerText(), /对话已空闲 · 后台仍在运行/);
+    assert.match(await pill.innerText(), /后台 2 个任务运行中/);
+    assert.doesNotMatch(await pill.innerText(), /对话已空闲|后台仍在运行/);
+    assert.equal(await pill.locator("[data-background-only]").count(), 1);
+    assert.equal(await pill.getByTestId("bg-task-chip-bg_managed_1").getAttribute("title"), "npm run dev -- --port 3000");
     assert.doesNotMatch(await pill.innerText(), /\d+:\d\d/);
     assert.equal(await pill.getByTestId("bg-tasks-open-drawer").innerText(), "更多 (1)");
     const capture = process.env.PIORA_COMPOSER_NOTICE_SCREENSHOTS;

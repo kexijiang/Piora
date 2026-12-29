@@ -5,10 +5,8 @@ import styles from "../ReplySuggestionBar.module.css";
 export function PredictionStatus({ status, retry }: Pick<ReturnType<typeof useInputPrediction>, "status" | "retry">) {
   const { t } = useI18n();
   if (!status) return null;
-  const loading = status === "loading";
-  return <div role="status" aria-busy={loading} className={styles.extractionStatus}>
-    {loading && <span aria-hidden="true" className="compaction-progress-spinner" />}
+  return <div role="status" className={styles.extractionStatus}>
     <span>{t("prediction." + status)}</span>
-    {!loading && <button type="button" className={styles.action} onClick={retry}>{t("prediction.retry")}</button>}
+    {retry && <button type="button" className={styles.action} onClick={retry}>{t("prediction.retry")}</button>}
   </div>;
 }
