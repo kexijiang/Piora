@@ -105,11 +105,11 @@ const CONTEXT_LIMIT = 160_000;
 
 /** Reserve the latest exchange first. Fill the rest with a suffix of whole
  * messages, counting JSON punctuation and escapes but not media or reasoning. */
-export function predictionContext(messages: readonly { role: string }[]): string | null {
+export function predictionContext(messages: readonly { role: string }[], limit = CONTEXT_LIMIT): string | null {
   const answer = messages.findLastIndex(message => message.role === "assistant");
   const question = messages.findLastIndex((message, index) => message.role === "user" && (answer < 0 || index < answer));
   const selected = new Map<number, string>();
-  let remaining = CONTEXT_LIMIT - 2;
+  let remaining = Math.min(CONTEXT_LIMIT, limit) - 2;
   function include(index: number) {
     const json = JSON.stringify(messages[index], (key, value) =>
       key === "data" || key === "usage" || key === "thinking" ? undefined : value);

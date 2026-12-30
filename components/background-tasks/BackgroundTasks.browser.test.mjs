@@ -43,9 +43,13 @@ test("background tasks floating pill and drawer show live status, streaming logs
       function ComposerControls() {
         const [open, setOpen] = React.useState(false);
         const menuRef = React.useRef(null);
+        const files = location.search === "?stress"
+          ? Array.from({ length: 4799 }, (_, i) => ({ path: i + ".ts", additions: i ? 0 : 12345678, deletions: i ? 0 : 7654321 }))
+          : location.search === "?files"
+            ? [{ path: "a.ts", additions: 42, deletions: 8 }, { path: "b.ts" }, { path: "c.ts" }] : [];
         return <div style={{ padding: 16 }}>
           <BackgroundTasksPill sessionId="session-bg-1" foregroundBusy={false}>
-            <RunChangesSummary snapshot={{ sessionId: "session-bg-1", runId: "run-1", files: [], uncheckedCount: 24 }}
+            <RunChangesSummary snapshot={{ sessionId: "session-bg-1", runId: "run-1", files, uncheckedCount: 24 }}
               expanded={false} onToggle={() => {}} />
           </BackgroundTasksPill>
           <AttachmentAddMenu menuRef={menuRef} open={open} onToggle={() => setOpen(!open)}
@@ -285,6 +289,18 @@ test("background tasks floating pill and drawer show live status, streaming logs
     assert.match(await pill.innerText(), /后台 2 个任务运行中/);
     assert.doesNotMatch(await pill.innerText(), /对话已空闲|后台仍在运行/);
     assert.equal(await pill.locator("[data-background-only]").count(), 1);
+    assert.equal(await pill.locator('[aria-hidden="true"] svg').first().isVisible(), true, "task indicator has a terminal icon");
+    assert.equal(await pill.evaluate(bar => {
+      const style = getComputedStyle(bar);
+      return style.borderTopWidth === "1px" && style.backgroundColor !== "rgba(0, 0, 0, 0)"
+        && parseFloat(style.borderRadius) >= 12;
+    }), true, "running tasks have a tinted, rounded surface");
+    const indicator = pill.locator("[data-background-only]");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    assert.notEqual(await indicator.evaluate(dot => getComputedStyle(dot).animationName), "none");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    assert.equal(await indicator.evaluate(dot => getComputedStyle(dot).animationName), "none");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     assert.equal(await pill.getByTestId("bg-task-chip-bg_managed_1").getAttribute("title"), "npm run dev -- --port 3000");
     assert.doesNotMatch(await pill.innerText(), /\d+:\d\d/);
     assert.equal(await pill.getByTestId("bg-tasks-open-drawer").innerText(), "更多 (1)");
@@ -296,6 +312,7 @@ test("background tasks floating pill and drawer show live status, streaming logs
     }
     for (const width of [280, 380, 520, 640, 760, 1280]) {
       await page.setViewportSize({ width, height: 840 });
+      assert.equal(await pill.getByRole("button", { name: "更多 (1)" }).isVisible(), true, "details stay accessible at " + width);
       if (capture && width === 380) {
         await page.screenshot({ path: path.join(capture, "872-narrow.png"), clip: { x: 0, y: 120, width, height: 54 } });
       }
@@ -408,6 +425,91 @@ test("background tasks floating pill and drawer show live status, streaming logs
     await page.getByTestId("bg-task-chip-new").waitFor();
     assert.equal(await page.getByTestId("bg-task-chip-latest").count(), 0);
     assert.deepEqual(dismissCalls, ["bg_managed_1"], "only an explicit dismissal in the drawer removes a task");
+
+    await page.goto("http://bg-ui.test/?files");
+    await pill.waitFor();
+    await page.setViewportSize({ width: 320, height: 480 });
+    await page.evaluate(() => document.documentElement.style.setProperty("--ui-font-size", "24px"));
+    const files = page.getByRole("button", { name: /^本轮已更改 3 个文件/ });
+    assert.equal(await files.innerText(), "3 · +42 −8");
+    assert.equal(await files.evaluate(button => {
+      const row = button.closest("[data-run-changes-summary]").parentElement;
+      const task = row.querySelector('[data-testid="background-tasks-pill"]');
+      return task.getBoundingClientRect().bottom > button.getBoundingClientRect().top
+        && [row, task, button, ...button.querySelectorAll("span")].every(el => el.scrollWidth <= el.clientWidth + 1);
+    }), true, "large text keeps the file count and both line totals visible beside the task");
+    await pill.getByRole("button", { name: "查看详情" }).click();
+    await drawer.waitFor();
+    await page.keyboard.press("Escape");
+    const repeated = "开发服务器".repeat(60);
+    tasks = Array.from({ length: 120 }, (_, i) => ({
+      ...tasks[0], id: "same-" + i, description: repeated, command: "node " + "abc".repeat(200) + " --job=" + i,
+      status: "running", pid: 8000 + i, startedAt: Date.now() - 1000 * i, endedAt: undefined,
+      logMode: "unavailable", canViewFullLog: false, canStop: true,
+    }));
+    await page.goto("http://bg-ui.test/?stress");
+    await pill.waitFor();
+    const totals = page.getByRole("button", { name: /^本轮已更改 4799 个文件/ });
+    assert.match(await totals.getAttribute("title"), /\+12345678 −7654321/);
+    for (const [width, font] of [[960, 14], [390, 14], [320, 24], [280, 14], [960, 14]]) {
+      await page.setViewportSize({ width, height: 640 });
+      await page.evaluate(size => document.documentElement.style.setProperty("--ui-font-size", size + "px"), font);
+      await page.waitForFunction(() => {
+        const row = document.querySelector("[data-run-changes-summary]")?.parentElement;
+        return row && [row, ...row.querySelectorAll("[data-notice-text]")].every(el => el.scrollWidth <= el.clientWidth + 1);
+      }, undefined, { timeout: 2000 });
+      assert.match(await pill.innerText(), /120/);
+      const text = await totals.innerText();
+      assert.match(text, /4799/);
+      if (width === 960 || text.includes("+") || text.includes("−")) assert.match(text, /\+12345678 −7654321/);
+    }
+    await pill.getByRole("button", { name: "更多 (119)" }).click();
+    const search = drawer.getByRole("searchbox");
+    await search.fill("no-such-task");
+    await drawer.getByText("没有匹配的任务").waitFor();
+    assert.equal(await drawer.getByTestId("bg-task-stop").isVisible(), false);
+    await search.press("Tab");
+    assert.equal(await drawer.getByRole("button", { name: "当前会话" }).evaluate(el => document.activeElement === el), true,
+      "Tab wraps within the drawer instead of moving into hidden task actions");
+    await search.press("Escape");
+    await drawer.getByTestId("bg-task-pid").getByText("8000", { exact: true }).waitFor();
+    await search.fill("开发服务器");
+    assert.equal(await drawer.getByTestId("bg-task-results").getByRole("button").count(), 120);
+    await search.fill("--job=119");
+    await search.press("ArrowDown");
+    assert.equal(await drawer.getByTestId("bg-task-results").evaluate(el => el.contains(document.activeElement)), true);
+    await page.keyboard.press("Escape");
+    assert.equal(await search.evaluate(el => document.activeElement === el && !el.value), true);
+    await search.fill("--job=119");
+    await search.press("Enter");
+    await drawer.getByTestId("bg-task-pid").getByText("8119", { exact: true }).waitFor();
+    await drawer.getByRole("tab", { selected: true }).press("Home");
+    await drawer.getByTestId("bg-task-pid").getByText("8000", { exact: true }).waitFor();
+    await search.fill("8102");
+    await drawer.getByTestId("bg-task-results").getByRole("button").click();
+    await drawer.getByTestId("bg-task-pid").getByText("8102", { exact: true }).waitFor();
+    tasks.unshift({ ...tasks[0], id: "newest", pid: 9123 });
+    await refresh();
+    await page.getByRole("tab", { name: /PID 9123/ }).waitFor();
+    assert.equal(await drawer.getByTestId("bg-task-pid").innerText(), "8102", "updates preserve the selected task");
+    await page.keyboard.press("Escape");
+    await drawer.waitFor({ state: "detached" });
+    tasks[0] = { ...tasks[0], status: "failed", endedAt: Date.now(), canStop: false };
+    await refresh();
+    await pill.getByTestId("bg-task-recent-failure").click({ timeout: 4000 });
+    await drawer.getByTestId("bg-task-pid").getByText("9123", { exact: true }).waitFor();
+    assert.equal(await drawer.getByTestId("bg-task-status").innerText(), "已失败");
+    assert.match(await pill.innerText(), /120/);
+
+    tasks = tasks.slice(1, 7);
+    await refresh();
+    await drawer.getByTestId("bg-task-pid").getByText("8000", { exact: true }).waitFor();
+    assert.equal(await search.isVisible(), true, "six tasks still have a search box");
+    tasks = tasks.slice(0, 2);
+    await refresh();
+    await search.waitFor({ state: "detached" });
+    assert.deepEqual((await drawer.getByRole("tab").allInnerTexts()).map(label => label.match(/PID \d+/)?.[0]),
+      ["PID 8000", "PID 8001"], "a short list of identical task names still shows distinct PIDs");
     assert.deepEqual(pageErrors, []);
   } finally {
     await browser?.close();

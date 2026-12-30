@@ -19,7 +19,7 @@ export function useReplySuggestions(source: ReplySource | null, locale: string, 
   const [state, setState] = useState<{ key: string; result?: ReplyResult; error?: string; retried?: boolean }>({ key: "" });
   const completed = useRef({ key: "", count: 0 });
   useEffect(() => { const refresh = () => setSettings(readReplySettings()); refresh(); return subscribeReplySettings(refresh); }, []);
-  const key = source && settings?.enabled ? JSON.stringify([
+  const key = source?.text && settings?.enabled ? JSON.stringify([
     source, settings.model, settings.systemPrompt, locale, REPLY_PROTOCOL_VERSION,
     ...(settings.model ? [] : [sessionModel ?? null]),
   ]) : "";

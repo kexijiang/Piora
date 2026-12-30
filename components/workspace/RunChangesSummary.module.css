@@ -3,33 +3,82 @@
   align-items: center;
   min-width: 0;
   max-width: 100%;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: 0 2px 5px rgb(0 0 0 / 5%);
   color: var(--text-muted);
+  font-size: var(--text-sm);
 }
-.wrapper:not(:first-child) { max-width: 50%; }
+.wrapper:not(:first-child) { max-width: 52%; }
+.wrapper:has([aria-expanded="true"]) {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
 
 .summary, .dismiss {
+  display: inline-flex;
+  align-items: center;
   min-height: 24px;
-  padding: 0 4px;
+  padding: 0;
   border: 0;
+  border-radius: 999px;
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: var(--text-xs);
   cursor: pointer;
+}
+.summary:hover, .dismiss:hover, .summary[aria-expanded="true"] {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.summary:focus-visible, .dismiss:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .summary {
+  gap: 6px;
+  min-width: 0;
+  padding: 0 5px 0 8px;
+}
+.text {
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.stats { font-variant-numeric: tabular-nums; }
-.summary:hover, .dismiss:hover, .summary[aria-expanded="true"] { color: var(--text); }
-.summary:hover { text-decoration: underline; }
+.stats { font-variant-numeric: tabular-nums; font-weight: 600; }
+.additions { color: color-mix(in srgb, var(--status-ready) 75%, var(--text)); }
+.deletions { color: color-mix(in srgb, var(--status-failed) 90%, var(--text)); }
+.chevron { display: inline-flex; color: var(--text-dim); }
+.summary[aria-expanded="true"] .chevron { transform: rotate(90deg); }
 .dismiss {
-  display: inline-flex;
-  align-items: center;
   justify-content: center;
   flex: 0 0 24px;
+  color: var(--text-dim);
 }
+
+/* Share the composer row with tasks without pushing the line counts out of view. */
+.compactLabel, .unknownCount { display: none; }
+.wrapper[data-unchecked-only] .summary > svg { color: var(--status-attention); }
+@container (max-width: 36rem) {
+  .wrapper:not(:first-child) .fullLabel { display: none; }
+  .wrapper:not(:first-child) .compactLabel { display: inline; }
+}
+@container (max-width: 26rem) {
+  .summary { gap: 3px; padding-inline: 4px 2px; }
+  .wrapper:not(:first-child) .chevron { display: none; }
+}
+@container (max-width: 14rem) {
+  .wrapper:not(:first-child) { max-width: 60%; }
+}
+
+/* Never show just a sign or one half of a pair of line counts. */
+.wrapper[data-fit] .fullLabel { display: none; }
+.wrapper[data-fit] .compactLabel { display: inline; }
+.wrapper:is([data-fit="count"], [data-fit="minimal"]) .stats,
+.wrapper:is([data-fit="count"], [data-fit="minimal"])[data-unchecked-only] .compactLabel { display: none; }
+.wrapper:is([data-fit="count"], [data-fit="minimal"]) .unknownCount { display: inline; }
+.wrapper[data-fit="minimal"] .chevron { display: none; }
+.wrapper[data-fit="minimal"] .summary { font-size: var(--text-xs); gap: 2px; padding-inline: 2px; }

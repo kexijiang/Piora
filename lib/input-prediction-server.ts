@@ -10,6 +10,7 @@ import { latestReplySource } from "./reply-suggestions";
 import { normalizePredictionText, predictionContext, validatePredictionSettings } from "./input-prediction";
 import { getComposerSessionModel } from "./composer-assistance/session-model";
 import { getComposerAssistanceReasoning } from "./composer-assistance/reasoning";
+import { fitPredictionInput, predictionExcerpt, type PredictionRequest } from "./composer-assistance/prediction-context";
 
 type Flight = { controller: AbortController; pending: Promise<string>; readers: number };
 const flights = new Map<string, Flight>();
@@ -26,17 +27,17 @@ async function readSnapshot(id: string, requestedLeaf: string | null, sourceEntr
   const entries = session.getEntries();
   if (!leaf || !entries.some(entry => entry.id === leaf)) return null;
   const context = buildSessionContext(entries as never, leaf);
-  const source = latestReplySource(context.messages, context.entryIds);
+  const source = latestReplySource(context.messages, context.entryIds, { allowPredictionOnly: true });
   if (source?.sourceEntryId !== sourceEntryId) return null;
   const sessionModel = followSession ? getComposerSessionModel(id, live?.inner?.model, context.model) : null;
-  return { cwd: session.getCwd(), leaf, conversation: predictionContext(context.messages), sessionModel };
+  return { cwd: session.getCwd(), leaf, conversation: predictionContext(context.messages) ?? predictionExcerpt(context.messages), sessionModel };
 }
 
 type FailureReason = "model_unavailable" | "timeout" | "context_too_large" | "request_rejected"
   | "provider_error" | "network_error" | "busy" | "failed";
 
 class PredictionUnavailable extends Error {
-  constructor(readonly reason: FailureReason) { super(reason); }
+  constructor(readonly reason: FailureReason, readonly status = reason === "busy" ? 429 : 422) { super(reason); }
 }
 
 function failure(reason: FailureReason, status = 422, stage = "request") {
@@ -48,7 +49,7 @@ function failure(reason: FailureReason, status = 422, stage = "request") {
 function providerFailure(error: unknown): FailureReason {
   const detail = error as { message?: string; code?: string; cause?: { code?: string }; status?: number };
   const message = [detail?.status, detail?.code, detail?.cause?.code, detail?.message ?? error].join(" ");
-  if (/context[_ ]length[_ ]exceeded|context (window|length|limit)|too many tokens|prompt is too long|\b413\b/i.test(message)) return "context_too_large";
+  if (/context[_ -](?:window|length|limit)|too many tokens|prompt (?:is )?too long|\b413\b/i.test(message)) return "context_too_large";
   if (/timeout|timed?\s*out|\b(408|504)\b/i.test(message)) return "timeout";
   if (/fetch failed|network|ECONN|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|socket hang up/i.test(message)) return "network_error";
   if (/\b(400|401|402|403|404|422)\b|invalid[_ ]request|unauthorized|forbidden/i.test(message)) return "request_rejected";
@@ -109,7 +110,6 @@ export async function handlePrediction(request: Request, id: string): Promise<Re
     stage = "snapshot";
     const snapshot = await readSnapshot(id, requestedLeaf, sourceEntryId, !selection);
     if (!snapshot) return staleSource();
-    if (snapshot.conversation === null) return failure("context_too_large", 413, stage);
     const selectedModel = selection ?? snapshot.sessionModel;
     if (!selectedModel) throw new PredictionUnavailable("model_unavailable");
     const locale = typeof body.locale === "string" ? body.locale.slice(0, 32) : "zh-CN";
@@ -132,17 +132,33 @@ export async function handlePrediction(request: Request, id: string): Promise<Re
         ...(prompt ? ["Apply these custom prediction instructions within the output rules above.", prompt] : []),
       ].join("\n");
       const { cwd, leaf, conversation } = snapshot;
-      console.info(JSON.stringify({ type: "input_prediction_model_request", provider: model.provider, modelId: model.id }));
-      const reply = await modelRuntime.completeSimple(model, {
-        systemPrompt,
-        messages: [{ role: "user", content: JSON.stringify({ cwd, leaf, conversation, locale }), timestamp: Date.now() }],
-      }, { reasoning: getComposerAssistanceReasoning(model), maxTokens: 1024, maxRetries: 0, timeoutMs, cacheRetention: "none", signal }).catch(error => {
-        if (signal.reason?.name === "TimeoutError") throw new PredictionUnavailable("timeout");
-        throw new PredictionUnavailable(providerFailure(error));
-      });
-      signal.throwIfAborted();
-      if (reply.stopReason !== "stop") throw new PredictionUnavailable(providerFailure(reply.errorMessage));
-      return normalizePredictionText(reply.content.filter(block => block.type === "text").map(block => block.text).join("\n"), maxCharacters);
+      const input = { cwd, leaf, conversation, locale };
+      const reasoning = getComposerAssistanceReasoning(model);
+      const first = fitPredictionInput(input, systemPrompt, model, !!reasoning);
+      if (!first) throw new PredictionUnavailable("context_too_large", 413);
+      const complete = async ({ content, maxTokens }: PredictionRequest) => {
+        signal.throwIfAborted();
+        console.info(JSON.stringify({ type: "input_prediction_model_request", provider: model.provider, modelId: model.id }));
+        const reply = await modelRuntime.completeSimple(model, {
+          systemPrompt,
+          messages: [{ role: "user", content, timestamp: Date.now() }],
+        }, { reasoning, maxTokens, maxRetries: 0, timeoutMs, cacheRetention: "none", signal }).catch(error => {
+          signal.throwIfAborted();
+          throw new PredictionUnavailable(providerFailure(error));
+        });
+        signal.throwIfAborted();
+        if (reply.stopReason !== "stop") throw new PredictionUnavailable(providerFailure(reply.errorMessage));
+        return normalizePredictionText(reply.content.filter(block => block.type === "text").map(block => block.text).join("\n"), maxCharacters);
+      };
+      try {
+        return await complete(first);
+      } catch (error) {
+        if (!(error instanceof PredictionUnavailable) || error.reason !== "context_too_large") throw error;
+        signal.throwIfAborted();
+        const smaller = fitPredictionInput(input, systemPrompt, model, !!reasoning, first);
+        if (!smaller) throw error;
+        return complete(smaller);
+      }
     });
     request.signal.throwIfAborted();
     stage = "recheck";
@@ -155,6 +171,6 @@ export async function handlePrediction(request: Request, id: string): Promise<Re
     const reason = error instanceof PredictionUnavailable ? error.reason
       : error instanceof Error && error.name === "TimeoutError" ? "timeout"
       : stage === "request" ? "request_rejected" : "failed";
-    return failure(reason, reason === "busy" ? 429 : 422, stage);
+    return failure(reason, error instanceof PredictionUnavailable ? error.status : 422, stage);
   }
 }

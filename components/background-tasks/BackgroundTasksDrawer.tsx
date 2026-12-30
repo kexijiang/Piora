@@ -15,7 +15,8 @@ import {
 import type { BackgroundTaskStatus, BackgroundTaskSummary, TaskLogTarget } from "@/lib/background-tasks/types";
 import { AliIcon } from "../AliIcon";
 import { CommandLogViewer } from "../CommandLogViewer";
-import { formatByteSize, formatTaskDuration, getTaskDisplayLabel } from "./format";
+import { formatByteSize, formatTaskDuration } from "./format";
+import { BackgroundTaskNavigator } from "./BackgroundTaskNavigator";
 import styles from "./BackgroundTasks.module.css";
 
 interface Props {
@@ -34,13 +35,6 @@ const STATUS_I18N: Record<BackgroundTaskStatus, string> = {
   interrupted: "backgroundTask.status.interrupted",
 };
 
-function statusDotClass(status: BackgroundTaskStatus): string {
-  if (status === "running") return styles.dot;
-  if (status === "completed") return `${styles.dot} ${styles.dotCompleted}`;
-  if (status === "failed" || status === "interrupted") return `${styles.dot} ${styles.dotFailed}`;
-  return `${styles.dot} ${styles.dotNeutral}`;
-}
-
 export function BackgroundTasksDrawer({ sessionId, open, initialTaskKey, onClose }: Props) {
   const { t, locale } = useI18n();
   const titleId = useId();
@@ -48,8 +42,9 @@ export function BackgroundTasksDrawer({ sessionId, open, initialTaskKey, onClose
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   const [scope, setScope] = useState<BackgroundTasksScope>("session");
+  const [query, setQuery] = useState("");
   const [selectedKey, setSelectedKey] = useState<string | null>(initialTaskKey ?? null);
-  const [fullMode, setFullMode] = useState(false);
+  const [fullLogKey, setFullLogKey] = useState<string | null>(null);
   const [logSelection, setLogSelection] = useState<{ key: string; stream: TaskLogTarget["stream"] } | null>(null);
   const [wrap, setWrap] = useState(true);
   const [following, setFollowing] = useState(true);
@@ -61,14 +56,23 @@ export function BackgroundTasksDrawer({ sessionId, open, initialTaskKey, onClose
   const [actionError, setActionError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
-  const { tasks, runningCount, loading, error, refresh } = useSessionBackgroundTasks(sessionId, scope, open);
+  const { tasks: records, runningCount, loading, error, refresh } = useSessionBackgroundTasks(sessionId, scope, open);
+  // While switching back from all chats, the previous request may still be visible.
+  const tasks = useMemo(() => scope === "all" ? records : records.filter(task => task.sessionId === sessionId),
+    [records, scope, sessionId]);
 
-  useFocusTrap(drawerRef, open, { initialFocus: closeButtonRef, onEscape: onClose });
+  useFocusTrap(drawerRef, open, {
+    initialFocus: closeButtonRef,
+    onEscape: query ? () => {
+      setQuery("");
+      drawerRef.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
+    } : onClose,
+  });
 
   useEffect(() => {
     if (open && initialTaskKey) {
       setSelectedKey(initialTaskKey);
-      setFullMode(false);
+      setFullLogKey(null);
       setActionError(null);
     }
   }, [initialTaskKey, open]);
@@ -90,11 +94,14 @@ export function BackgroundTasksDrawer({ sessionId, open, initialTaskKey, onClose
   }, [selectedKey, tasks]);
 
   const selectedId = selectedTask ? `${selectedTask.sessionId}:${selectedTask.id}` : null;
+  const fullMode = selectedId !== null && fullLogKey === selectedId;
   const redirect = logSelection?.key === selectedId ? logSelection.stream : undefined;
   const output = useBackgroundTaskOutput(selectedTask, open, fullMode, redirect);
   const canViewLog = redirect ? !output.error : selectedTask?.canViewFullLog;
 
   useEffect(() => {
+    // A new task at the front of the list must not redirect a pending action.
+    if (selectedId) setSelectedKey(selectedId);
     setCopied(false);
     setLogSelection(null);
     setActionError(null);
@@ -109,7 +116,7 @@ export function BackgroundTasksDrawer({ sessionId, open, initialTaskKey, onClose
 
   const handleSelectTask = (task: BackgroundTaskSummary) => {
     setSelectedKey(`${task.sessionId}:${task.id}`);
-    setFullMode(false);
+    setFullLogKey(null);
     setFollowing(true);
     setActionError(null);
   };
@@ -229,32 +236,10 @@ export function BackgroundTasksDrawer({ sessionId, open, initialTaskKey, onClose
           </button>
         </header>
 
-        {tasks.length > 0 && (
-          <div className={styles.taskStrip} role="tablist" aria-label={t("backgroundTask.drawerTitle")}>
-            {tasks.map((task) => {
-              const key = `${task.sessionId}:${task.id}`;
-              const isSelected = selectedId === key;
-              const elapsed = (task.endedAt ?? now) - task.startedAt;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  className={styles.taskTab}
-                  onClick={() => handleSelectTask(task)}
-                  title={task.command}
-                >
-                  <span className={statusDotClass(task.status)} aria-hidden="true" />
-                  <span className={styles.taskTabLabel}>{getTaskDisplayLabel(task)}</span>
-                  <span className={styles.pillTime}>{formatTaskDuration(elapsed)}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
+        <BackgroundTaskNavigator tasks={tasks} selectedId={selectedId} now={now}
+          query={query} onQuery={setQuery} onSelect={handleSelectTask} />
 
-        <div className={styles.drawerBody}>
+        <div className={styles.drawerBody} hidden={!!query.trim()} inert={!!query.trim()}>
           {error && <div className={styles.alertBox} role="alert">{t("backgroundTask.loadFailed")}</div>}
           {loading && tasks.length === 0 ? (
             <div className={styles.emptyState}>{t("backgroundTask.loading")}</div>
@@ -266,7 +251,7 @@ export function BackgroundTasksDrawer({ sessionId, open, initialTaskKey, onClose
                 <div className={styles.statusRow}>
                   <div className={styles.badgeGroup}>
                     <span className={styles.statusBadge} data-testid="bg-task-status">
-                      <span className={statusDotClass(selectedTask.status)} aria-hidden="true" />
+                      <span className={styles.dot} data-status={selectedTask.status} aria-hidden="true" />
                       {t(STATUS_I18N[selectedTask.status])}
                     </span>
                     <span className={styles.sourceBadge} data-testid="bg-task-source">
@@ -375,7 +360,7 @@ export function BackgroundTasksDrawer({ sessionId, open, initialTaskKey, onClose
                           className={styles.actionBtn}
                           data-testid="bg-task-full-log"
                           disabled={!canViewLog || (fullMode && !output.tooLarge)}
-                          onClick={() => setFullMode(true)}
+                          onClick={() => setFullLogKey(selectedId)}
                         >
                           {output.loading && fullMode
                             ? t("backgroundTask.action.loadingFullLog")
@@ -414,7 +399,7 @@ export function BackgroundTasksDrawer({ sessionId, open, initialTaskKey, onClose
                       type="button" className={styles.actionBtn}
                       aria-pressed={redirect === target.stream}
                       onClick={() => {
-                        setFullMode(false);
+                        setFullLogKey(null);
                         setFollowing(true);
                         setLogSelection(redirect === target.stream || !selectedId ? null : { key: selectedId, stream: target.stream });
                       }}

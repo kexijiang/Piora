@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   defaultPredictionSettings, normalizePredictionText, readPredictionSettings, reportPredictionUnavailable, subscribePredictionSettings,
   type PredictionSettings,
@@ -18,35 +18,16 @@ export function usePredictionSettings(cwd?: string | null) {
   return scope?.cwd === cwd ? scope?.settings ?? defaultPredictionSettings() : defaultPredictionSettings();
 }
 
-type PredictionFailure = "failed" | "network" | "unavailable" | "timedOut" | "stale" | "tooLarge" | "rejected" | "provider" | "busy";
-type PredictionResult = { key: string; attempt: number; text: string; failure?: PredictionFailure };
-
-function predictionFailure(status: number, reason?: string): PredictionFailure {
-  if (status === 409) return "stale";
-  if (reason === "request_rejected") return "rejected";
-  if (reason === "context_too_large" || status === 413) return "tooLarge";
-  if (reason === "timeout" || status === 408 || status === 504) return "timedOut";
-  if (reason === "model_unavailable") return "unavailable";
-  if (reason === "network_error") return "network";
-  if (reason === "provider_error") return "provider";
-  if (reason === "busy" || status === 429) return "busy";
-  if (status >= 400 && status < 500 && status !== 422) return "rejected";
-  return "failed";
-}
-
+// Prediction is an optional placeholder. Only the settings panel needs availability hints.
 export function useInputPrediction(source: ReplySource | null, cwd: string | null | undefined, locale: string, model?: ReplyModel | null) {
   const settings = usePredictionSettings(cwd);
-  const [result, setResult] = useState<PredictionResult>();
-  const [attempt, setAttempt] = useState(0);
-  const retryKey = useRef("");
+  const [result, setResult] = useState<{ key: string; text: string }>();
   const key = source && settings.enabled
     ? JSON.stringify([source.sessionId, source.sourceEntryId, source.leafId, settings, locale, settings.model ?? model ?? null])
     : "";
 
   useEffect(() => {
     if (!key) return;
-    const manual = retryKey.current === key;
-    retryKey.current = "";
     const controller = new AbortController();
     const [sessionId, sourceEntryId, leafId, config, language, effectiveModel] = JSON.parse(key) as [
       string, string, string | null, PredictionSettings, string, ReplyModel | null,
@@ -59,11 +40,11 @@ export function useInputPrediction(source: ReplySource | null, cwd: string | nul
         if (effectiveModel) {
           const version = config.model ? "v3" : "follow:v1";
           cacheKey = `prediction:${version}:${await replyCacheKey([sessionId, sourceEntryId, leafId, effectiveModel, config.maxCharacters, config.prompt, language])}`;
-          const saved = manual ? null : await readComposerRecord<{ text: string }>("replies", cacheKey);
+          const saved = await readComposerRecord<{ text: string }>("replies", cacheKey);
           if (controller.signal.aborted) return;
           if (saved && typeof saved.text === "string") {
             reportPredictionUnavailable(cwd, null);
-            setResult({ key, attempt, text: normalizePredictionText(saved.text, config.maxCharacters) });
+            setResult({ key, text: normalizePredictionText(saved.text, config.maxCharacters) });
             return;
           }
         }
@@ -72,11 +53,11 @@ export function useInputPrediction(source: ReplySource | null, cwd: string | nul
       const url = `/api/sessions/${encodeURIComponent(sessionId)}/input-prediction`;
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(config.timeoutMs + 2_000)]);
       const run = () => fetch(url, { method: "POST", headers, body, signal });
-      const fail = (failure: PredictionFailure) => {
+      const skip = (reason?: string, status?: number) => {
         if (controller.signal.aborted) return;
-        if (failure === "unavailable") reportPredictionUnavailable(cwd, "model_unavailable");
-        if (failure === "timedOut") reportPredictionUnavailable(cwd, "timeout");
-        setResult({ key, attempt, text: "", failure });
+        if (reason === "model_unavailable") reportPredictionUnavailable(cwd, "model_unavailable");
+        else if (reason === "timeout" || status === 408 || status === 504) reportPredictionUnavailable(cwd, "timeout");
+        setResult(undefined);
       };
       try {
         let response = await run();
@@ -88,29 +69,21 @@ export function useInputPrediction(source: ReplySource | null, cwd: string | nul
         }
         const data = await response.json().catch(() => null);
         signal.throwIfAborted();
-        if (!response.ok) return fail(predictionFailure(response.status, data?.reason));
-        if (typeof data?.text !== "string") return fail("failed");
+        if (!response.ok || typeof data?.text !== "string") return skip(data?.reason, response.status);
         reportPredictionUnavailable(cwd, null);
         const text = normalizePredictionText(data.text, config.maxCharacters);
-        setResult({ key, attempt, text });
+        setResult({ key, text });
         if (cacheKey) void cacheComposerReply(cacheKey, { text }).catch(() => {});
-      } catch (error) {
-        fail(signal.reason?.name === "TimeoutError" ? "timedOut" : error instanceof TypeError ? "network" : "failed");
+      } catch {
+        skip(signal.reason?.name === "TimeoutError" ? "timeout" : undefined);
       }
     };
-    const timer = setTimeout(() => void requestPrediction(), manual ? 0 : 700);
+    const timer = setTimeout(() => void requestPrediction(), 700);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [key, cwd, attempt]);
+  }, [key, cwd]);
 
-  const current = key && result?.key === key && result.attempt === attempt ? result : undefined;
-  const status = current?.failure ?? null;
-  const canRetry = status && status !== "tooLarge" && status !== "rejected" && status !== "unavailable";
-  const retry = canRetry ? () => {
-    retryKey.current = key;
-    setAttempt(value => value + 1);
-  } : undefined;
-  return { text: current?.text ?? "", status, retry };
+  return result?.key === key ? result.text : "";
 }

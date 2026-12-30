@@ -213,6 +213,21 @@ test("run file changes settle after Stop, keep their scope distinct from Git, an
     assert.match(await summaryButton.getAttribute("title"), /\+2.*−2/);
     assert.equal(await summaryButton.innerText(), "本轮已更改 2 个文件 · +2 −2");
     assert.equal(await summaryButton.evaluate(button => getComputedStyle(button).borderTopWidth), "0px");
+    assert.equal(await summary.evaluate(node => {
+      const style = getComputedStyle(node);
+      return style.borderTopWidth === "1px" && parseFloat(style.borderRadius) >= 12
+        && style.backgroundColor !== "rgba(0, 0, 0, 0)" && style.boxShadow !== "none";
+    }), true, "the shared file summary capsule has a visible surface");
+    assert.equal(await summaryButton.locator("svg:visible").count(), 2, "file icon and expand arrow");
+    const channels = span => span.evaluate(node => {
+      const ctx = document.createElement("canvas").getContext("2d");
+      ctx.fillStyle = getComputedStyle(node).color;
+      ctx.fillRect(0, 0, 1, 1);
+      return [...ctx.getImageData(0, 0, 1, 1).data];
+    });
+    const [addedR, addedG] = await channels(summaryButton.getByText("+2", { exact: true }));
+    const [removedR, removedG] = await channels(summaryButton.getByText("−2", { exact: true }));
+    assert.ok(addedG > addedR && removedR > removedG, "added lines are green and removed lines red");
     assert.equal(await summaryButton.getAttribute("aria-expanded"), "true");
     if (capture) await summary.screenshot({ path: path.join(capture, "878-summary.png"), animations: "disabled" });
     await detail.getByText("new line", { exact: true }).waitFor();

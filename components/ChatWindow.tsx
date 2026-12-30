@@ -693,7 +693,7 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
 
   const replySource = useMemo(() => {
     if (!session?.id || loading || error || sessionBusy || streamState.isStreaming || replyHistorySettling || isCompacting || extensionDialog || extensionCustomUi) return null;
-    const source = latestReplySource(messages, entryIds);
+    const source = latestReplySource(messages, entryIds, { allowPredictionOnly: true });
     return source ? { ...source, sessionId: session.id, leafId: activeLeafId ?? null } : null;
   }, [session?.id, loading, error, sessionBusy, streamState.isStreaming, replyHistorySettling, isCompacting, extensionDialog, extensionCustomUi, messages, entryIds, activeLeafId]);
 

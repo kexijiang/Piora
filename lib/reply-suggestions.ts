@@ -36,9 +36,9 @@ function contentId(parts: string[]): string {
 }
 
 /** Analysis material only: never forward thinking, tools, quoted instructions or fenced examples. */
-export function replySourceText(text: string): string {
+function cleanReplyText(text: string): string {
   let fence: string | null = null;
-  const clean = text.split(/\r?\n/).filter((line) => {
+  return text.split(/\r?\n/).filter((line) => {
     const marker = line.match(/^\s{0,3}(`{3,}|~{3,})/);
     if (marker) {
       if (!fence) fence = marker[1];
@@ -47,21 +47,38 @@ export function replySourceText(text: string): string {
     }
     return !fence && !/^\s*>/.test(line) && !/^( {4}|\t)/.test(line);
   }).join("\n").trim();
-  if (unicodeLength(clean) <= REPLY_MAX_SOURCE) return clean;
-  const tail = Array.from(clean).slice(-REPLY_MAX_SOURCE).join("");
+}
+
+function completeReplyParagraphs(clean: string): string {
+  if (clean.length <= REPLY_MAX_SOURCE) return clean;
+  // Bound the allocation even when a single answer spans several megabytes.
+  // One extra code unit distinguishes an exact fit from a longer emoji-only paragraph.
+  const suffix = Array.from(clean.slice(-(2 * REPLY_MAX_SOURCE + 1)));
+  if (suffix.length <= REPLY_MAX_SOURCE) return clean;
+  const tail = suffix.slice(-REPLY_MAX_SOURCE).join("");
   const paragraph = tail.indexOf("\n\n");
   return paragraph >= 0 ? tail.slice(paragraph + 2).trim() : "";
 }
 
-export function latestReplySource(messages: AgentMessage[], entryIds: (string | null)[]): { sourceEntryId: string; text: string } | null {
+export function replySourceText(text: string): string {
+  return completeReplyParagraphs(cleanReplyText(text));
+}
+
+export function latestReplySource(
+  messages: AgentMessage[], entryIds: (string | null)[], options: { allowPredictionOnly?: boolean } = {},
+): { sourceEntryId: string; text: string } | null {
   // A later user/tool/error means the old answer is no longer a selectable completion.
   const index = messages.findLastIndex((m) => m.role === "assistant" || m.role === "user" || m.role === "toolResult");
   const message = messages[index];
   if (!message || message.role !== "assistant" || message.stopReason !== "stop" || message.errorMessage || message.content.some((b) => b.type === "toolCall")) return null;
   const sourceEntryId = entryIds[index];
   if (!sourceEntryId) return null;
-  const text = replySourceText(message.content.filter((b) => b.type === "text").map((b) => b.text).join("\n"));
-  return text ? { sourceEntryId, text } : null;
+  const clean = cleanReplyText(message.content.filter((b) => b.type === "text").map((b) => b.text).join("\n"));
+  if (!clean) return null;
+  // Quick replies need complete paragraphs as evidence. Prediction only needs
+  // the durable source id and reads its own bounded context on the server.
+  const text = completeReplyParagraphs(clean);
+  return text || options.allowPredictionOnly ? { sourceEntryId, text } : null;
 }
 
 export function validateReplySettings(value: unknown): ReplySettings {
