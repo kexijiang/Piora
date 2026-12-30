@@ -62,6 +62,7 @@ test("workspace browser keeps its selected tabs, controls and menus reachable wh
       url: "https://example.test/document/" + i,
     }));
     const state = { sessionId: "fixture", tabs, activeTabId: tabs[6].id, url: tabs[6].url, title: tabs[6].title,
+      tabOverview: { residentLimit: 20, residentCount: 20, groups: [], recent: [] }, tabCount: 27,
       profile: { isolated: true, label: "研发环境".repeat(12) }, canGoBack: true, canGoForward: true, loading: false };
     window.viewport = null;
     window.piDesktop = { browser: {
@@ -133,6 +134,7 @@ test("workspace browser keeps its selected tabs, controls and menus reachable wh
       reachable(tab, tab.parentElement);
       reachable(tab.querySelector('[role="button"]'), tab.parentElement);
       reachable(web.querySelector("." + styles.browserNewTab), web);
+      reachable(web.querySelector("." + styles.browserTabManagerButton), web);
       for (const button of web.querySelectorAll("." + styles.browserToolbar + " button")) reachable(button, web);
       const address = web.querySelector("." + styles.browserToolbar + " input");
       if (address.clientWidth < 70) failures.push("address too narrow " + address.clientWidth);

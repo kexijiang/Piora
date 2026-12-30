@@ -86,6 +86,7 @@ function bridgeState(): BridgeState {
 }
 
 export interface DesktopAgentCall {
+  taskFinished?: boolean;
   previewId?: string;
   pageToken?: string;
   leaseId?: string;
@@ -164,6 +165,7 @@ export function callDesktopAgentBrowser(input: DesktopAgentCall): Promise<unknow
     requestId,
     sessionId: input.sessionId,
     action: input.action,
+    ...(input.action === "idle" && input.taskFinished ? { taskFinished: true } : {}),
   };
   for (const key of ["tabId", "frame", "url", "selector", "ref", "files", "text", "key", "submit", "deltaX", "deltaY", "x", "y", "tabIndex", "fullPage", "reason", "purpose", "waitId", "confirmed", "navigationToken", "previewId", "pageToken", "leaseId", "size"] as const) {
     const value = input[key];
@@ -219,9 +221,9 @@ export function notifyDesktopAgentSessionClosed(sessionId: string): void {
   void callDesktopAgentBrowser({ sessionId, action: "session_closed" }).catch(() => undefined);
 }
 
-export function notifyDesktopAgentIdle(sessionId: string): void {
+export function notifyDesktopAgentIdle(sessionId: string, taskFinished = false): void {
   if (!hasDesktopAgentBridge() || !sessionId.trim()) return;
-  void callDesktopAgentBrowser({ sessionId, action: "idle" }).catch(() => undefined);
+  void callDesktopAgentBrowser({ sessionId, action: "idle", taskFinished }).catch(() => undefined);
 }
 
 function notifyIdleAfterAbort(input: { sessionId: string; action: string }): void {

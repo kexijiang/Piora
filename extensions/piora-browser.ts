@@ -1001,10 +1001,12 @@ export default function pioraBrowser(api: ExtensionAPI) {
       active: selected.includes("browser") && !hidden.has("browser"),
     });
   });
-  api.on?.("agent_end", (_event, ctx) => {
+  api.on?.("agent_end", (event, ctx) => {
     if (!desktopBackendSelected()) return;
     const sessionId = ctx.sessionManager.getSessionId();
-    if (sessionId) notifyDesktopAgentIdle(sessionId);
+    const last = event.messages.at(-1);
+    const finished = last?.role === "assistant" && last.stopReason === "stop";
+    if (sessionId) notifyDesktopAgentIdle(sessionId, finished);
   });
   api.on?.("session_shutdown", async (_event, ctx) => {
     // Pi emits this for quit, reload, new, resume, and fork — not for deleting a session.

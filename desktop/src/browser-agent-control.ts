@@ -11,7 +11,6 @@ import {
   CDP_TIMEOUT_MS,
   EVALUATE_DISABLED_ERROR,
   EVALUATE_PAGE_CHANGED_ERROR,
-  IDLE_UNLOAD_MS,
   ISOLATED_WORLD_ID,
   InFlightCounter,
   MANUAL_BROWSER_SESSION_ID,
@@ -66,8 +65,12 @@ import {
 } from "./browser/frame-logic.js";
 import { BrowserFrameRegistry, type CdpEventPayload } from "./browser/frame-registry.js";
 import { BrowserPreview, isPreviewRequest } from "./browser/preview.js";
+import { DEFAULT_TAB_POLICY, finishedTaskCleanup, type BrowserTabPolicy, type TabEligibility } from "./browser/tab-policy.js";
 
 export interface BrowserAgentTabState extends OwnedTabCandidate {
+  pinned?: boolean;
+  sleepProtected?: boolean;
+  userManaged?: boolean;
   vaultProtected?: boolean;
   url: string;
   title: string;
@@ -95,9 +98,12 @@ export interface BrowserAgentHost {
     warn(message: string, details?: unknown): void;
   };
   listTabs(): BrowserAgentTabState[];
+  tabPolicy?(): BrowserTabPolicy;
+  tabsChanged?(): void;
+  forgetSession?(sessionId: string): void;
   ensureReady(tabId: string): Promise<void>;
   createTab(sessionId: string, url: string): BrowserAgentTabState;
-  closeTab(tabId: string): void;
+  closeTab(tabId: string, removingSession?: boolean): void;
   loadURL(tabId: string, url: string): Promise<void>;
   goBack(tabId: string): Promise<void> | void;
   goForward(tabId: string): Promise<void> | void;
@@ -134,6 +140,7 @@ export interface BrowserAgentHost {
 }
 
 export interface BrowserAgentRequest {
+  taskFinished?: boolean;
   requestId: string;
   sessionId: string;
   action: string;
@@ -197,6 +204,7 @@ interface FileChooserEvent {
 
 interface TabMeta {
   agentOpened: boolean;
+  openedInTask?: boolean;
   refsInvalid: boolean;
   reloadedNotice: boolean;
 }
@@ -224,7 +232,7 @@ export class BrowserAgentControl {
   private readonly host: BrowserAgentHost;
   private readonly cdpTimeoutMs: number;
   private readonly navigationTimeoutMs: number;
-  private readonly idleUnloadMs: number;
+  private readonly idleUnloadMs: number | undefined;
   private readonly autoIdleMs: number;
   private readonly clearTimer: (handle: unknown) => void;
   private readonly clearIntervalTimer: (handle: unknown) => void;
@@ -294,7 +302,7 @@ export class BrowserAgentControl {
     });
     this.cdpTimeoutMs = options.cdpTimeoutMs ?? CDP_TIMEOUT_MS;
     this.navigationTimeoutMs = options.navigationTimeoutMs ?? NAVIGATION_TIMEOUT_MS;
-    this.idleUnloadMs = options.idleUnloadMs ?? IDLE_UNLOAD_MS;
+    this.idleUnloadMs = options.idleUnloadMs;
     this.autoIdleMs = options.autoIdleMs ?? AUTO_IDLE_MS;
     this.clearTimer = options.clearTimer ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>));
     this.clearIntervalTimer = options.clearIntervalTimer ?? ((handle) => clearInterval(handle as ReturnType<typeof setInterval>));
@@ -375,6 +383,8 @@ export class BrowserAgentControl {
     if (this.stopped) return;
     for (const [sessionId, tabId] of this.agentTabs) {
       if (!this.waiting.has(sessionId) && this.sessionActive.get(sessionId) !== true) continue;
+      // A restored WebContents is not ready for CDP until prepare() rebinds its debugger.
+      if (!this.watched.has(tabId)) continue;
       const tab = this.tab(tabId);
       if (!tab || tab.closed || tab.unloaded || tab.vaultProtected || this.recovery.active(tabId)) continue;
       // prepareSurface already reconciles visibility after each await. Avoid
@@ -443,66 +453,107 @@ export class BrowserAgentControl {
     this.frames.clearAll();
   }
 
-  /** Shared protection rules for manual cleanup and capacity reclamation. */
-  idleTabIds(): string[] {
-    return this.host.listTabs().filter(tab => !tab.closed && !tab.vaultProtected
-      && tab.sessionId !== MANUAL_BROWSER_SESSION_ID && this.meta.get(tab.id)?.agentOpened
-      && !this.host.isShowing(tab.id) && !this.waiting.has(tab.sessionId)
-      && !this.preview.owns(tab.sessionId)
-      && this.sessionActive.get(tab.sessionId) !== true && !(this.requestDepth.get(tab.sessionId) ?? 0))
-      .map(tab => tab.id);
+  private policy(): BrowserTabPolicy {
+    return this.host.tabPolicy?.() ?? DEFAULT_TAB_POLICY;
   }
 
-  closeIdleTabs(): void {
-    this.closeIdleTabIds(this.idleTabIds());
+  private protectedTab(tab: BrowserAgentTabState): boolean {
+    const { id, sessionId } = tab;
+    return !!(tab.closed || tab.pinned || tab.vaultProtected || tab.sleepProtected
+      || this.waiting.has(sessionId) || this.preview.owns(sessionId)
+      || this.requestDepth.has(sessionId) || this.outstanding.has(sessionId)
+      || this.inFlight(id) || this.surfaceUpdates.has(id) || this.recovery.active(id)
+      || (this.sessionActive.get(sessionId) && this.agentTabs.get(sessionId) === id)
+      || (!tab.unloaded && this.host.isShowing(id)));
   }
 
-  /** Free only one slot, preferring unloaded pages, then least recently used. */
-  reclaimIdleTab(): void {
-    const candidates = this.idleTabIds();
-    candidates.sort((a, b) => Number(Boolean(this.tab(b)?.unloaded)) - Number(Boolean(this.tab(a)?.unloaded))
-      || (this.lastUsed.get(a) ?? Infinity) - (this.lastUsed.get(b) ?? Infinity));
-    this.closeIdleTabIds(candidates.slice(0, 1));
+  /** Bulk operations and the UI share a single snapshot of eligible pages. */
+  tabEligibility(sessionId?: string, tabs = this.host.listTabs()): TabEligibility {
+    const idle = new Set<string>(), sleepable = new Set<string>();
+    for (const tab of tabs) {
+      if ((sessionId && sessionId !== tab.sessionId) || this.protectedTab(tab)) continue;
+      const owned = this.meta.get(tab.id)?.agentOpened;
+      if (owned && tab.sessionId !== MANUAL_BROWSER_SESSION_ID && !tab.userManaged && !this.sessionActive.get(tab.sessionId)) {
+        idle.add(tab.id);
+      }
+      // Only native hosts reporting protection for edits can opt manual pages into sleep.
+      if (!tab.unloaded && (owned || tab.sleepProtected === false)) sleepable.add(tab.id);
+    }
+    return { idle, sleepable };
+  }
+
+  idleTabIds(sessionId?: string): string[] {
+    return [...this.tabEligibility(sessionId).idle];
+  }
+
+  closeIdleTabs(sessionId: string): void {
+    this.closeIdleTabIds(this.idleTabIds(sessionId));
+  }
+
+  private finishTask(sessionId: string, completed: boolean): void {
+    const final = this.agentTabs.get(sessionId);
+    const tabs = this.sessionTabs(sessionId);
+    const created = new Set<string>();
+    for (const tab of tabs) {
+      const meta = this.meta.get(tab.id);
+      if (!meta?.openedInTask) continue;
+      created.add(tab.id);
+      delete meta.openedInTask;
+    }
+    if (!completed || !final || !created.size || !this.policy().tidyOnFinish) return;
+    const candidates = new Set(this.idleTabIds(sessionId).filter(id => created.has(id)));
+    this.closeIdleTabIds(finishedTaskCleanup(tabs, candidates, final));
   }
 
   private closeIdleTabIds(ids: string[]): void {
     for (const id of ids) {
       const tab = this.tab(id);
-      if (!tab) continue;
-      this.detachQuiet(id);
-      this.frames.clearTab(id);
+      if (!tab || this.protectedTab(tab)) continue;
       this.host.closeTab(id);
-      this.agentOpenedDelete(id);
-      this.lastUsed.delete(id);
-      if (this.agentTabs.get(tab.sessionId) === id) this.agentTabs.delete(tab.sessionId);
+      this.forgetTab(id, tab.sessionId);
       this.publish(tab.sessionId);
     }
   }
 
-  sweepIdle(now = this.host.now()): string[] {
+  private unwatchTab(id: string): void {
+    for (const unsubscribe of this.unsubscribers.get(id) ?? []) unsubscribe();
+    this.unsubscribers.delete(id);
+    this.watched.delete(id);
+    this.recovery.forget(id);
+    this.onDebuggerDetach(id);
+    this.selfChecked.delete(id);
+  }
+
+  forgetTab(id: string, sessionId: string): void {
+    this.unwatchTab(id);
+    this.meta.delete(id);
+    this.lastUsed.delete(id);
+    if (this.agentTabs.get(sessionId) === id) this.agentTabs.delete(sessionId);
+  }
+
+  /** Apply the soft live-page budget without removing any tab, even when all pages are busy. */
+  sweepIdle(now = this.host.now(), keepId?: string, sleepSession?: string): string[] {
+    const policy = this.policy();
+    const idleMs = this.idleUnloadMs ?? policy.idleMinutes * 60_000;
+    const live = this.host.listTabs().filter(tab => !tab.closed && !tab.unloaded);
+    const { sleepable } = this.tabEligibility(sleepSession, live);
+    const candidates = live.filter(tab => {
+      if (!this.lastUsed.has(tab.id)) this.lastUsed.set(tab.id, now);
+      return tab.id !== keepId && sleepable.has(tab.id);
+    }).sort((a, b) => this.lastUsed.get(a.id)! - this.lastUsed.get(b.id)!);
     const unloaded: string[] = [];
-    for (const tab of this.host.listTabs()) {
-      if (tab.closed || tab.unloaded) continue;
-      if (tab.sessionId === MANUAL_BROWSER_SESSION_ID) continue;
-      if (!this.metaOf(tab.id).agentOpened) continue;
-      const seen = this.lastUsed.get(tab.id);
-      if (seen === undefined) {
-        this.lastUsed.set(tab.id, now);
-        continue;
-      }
-      if (now - seen < this.idleUnloadMs) continue;
-      if (this.host.isShowing(tab.id)) continue;
-      const sessionId = tab.sessionId;
-      if (this.preview.owns(sessionId)) continue;
-      if (this.waiting.has(sessionId) && this.agentTabs.get(sessionId) === tab.id) continue;
-      if (this.sessionActive.get(sessionId) === true && this.agentTabs.get(sessionId) === tab.id) continue;
+    for (const tab of candidates) {
+      if (!sleepSession && live.length - unloaded.length <= policy.residentLimit && now - this.lastUsed.get(tab.id)! < idleMs) break;
+      this.unwatchTab(tab.id);
       this.detachQuiet(tab.id);
       this.frames.clearTab(tab.id);
       this.host.discardTab(tab.id);
       const meta = this.metaOf(tab.id);
       meta.refsInvalid = true;
+      meta.reloadedNotice = true;
       unloaded.push(tab.id);
     }
+    if (unloaded.length) this.host.tabsChanged?.();
     return unloaded;
   }
 
@@ -541,6 +592,14 @@ export class BrowserAgentControl {
       const request = normalizeRequest(message);
       if (!request) return { type: "pi-desktop:browser-agent-response", requestId, ok: false, error: "Invalid browser agent request" };
       const value = await this.execute(request);
+      if (request.action === "idle") {
+        this.finishTask(request.sessionId, !!request.taskFinished);
+        // The initial activity notification ran while this request still held the session.
+        this.host.tabsChanged?.();
+      }
+      if (request.action === "new_tab" || request.action === "open" || request.action === "switch_tab" || request.action === "idle") {
+        this.sweepIdle();
+      }
       return { type: "pi-desktop:browser-agent-response", requestId: request.requestId, ok: true, value };
     } catch (error) {
       return {
@@ -740,13 +799,15 @@ export class BrowserAgentControl {
     if (!target && request.tabIndex !== undefined) target = tabs[Math.floor(request.tabIndex)];
     if (!target) target = this.currentTab(request.sessionId) ?? undefined;
     if (!target || target.sessionId !== request.sessionId) throw new Error("Browser tab is closed.");
+    if (target.pinned) throw new Error("This browser tab is pinned. Ask the user to unpin it before closing.");
     const closingId = target.id;
     await this.releaseHold(closingId);
     this.detachQuiet(closingId);
     this.frames.clearTab(closingId);
+    const wasCurrent = this.agentTabs.get(request.sessionId) === closingId;
     this.host.closeTab(closingId);
-    this.agentOpenedDelete(closingId);
-    if (this.agentTabs.get(request.sessionId) === closingId) {
+    this.forgetTab(closingId, request.sessionId);
+    if (wasCurrent) {
       const remaining = this.sessionTabs(request.sessionId).find((candidate) => candidate.id !== closingId && !candidate.closed);
       if (remaining) this.rememberAgentTab(request.sessionId, remaining.id);
       else this.agentTabs.delete(request.sessionId);
@@ -1441,9 +1502,10 @@ export class BrowserAgentControl {
       await this.releaseHold(tab.id);
       this.detachQuiet(tab.id);
       this.frames.clearTab(tab.id);
-      this.host.closeTab(tab.id);
-      this.agentOpenedDelete(tab.id);
+      this.host.closeTab(tab.id, true);
+      this.forgetTab(tab.id, sessionId);
     }
+    this.host.forgetSession?.(sessionId);
     this.agentTabs.delete(sessionId);
     this.sessionActive.delete(sessionId);
     this.waiting.delete(sessionId);
@@ -1495,8 +1557,6 @@ export class BrowserAgentControl {
     if (this.recovery.active(tabId)) throw new Error("Browser tab is unresponsive. Recovery in progress.");
     this.sessionActive.set(sessionId, true);
     this.noteUsed(tabId);
-    this.watch(tabId);
-    this.ensureDebugger(tabId);
     const meta = this.metaOf(tabId);
     const tab = this.tab(tabId);
     if (tab?.unloaded) {
@@ -1508,6 +1568,8 @@ export class BrowserAgentControl {
       this.presented.delete(tabId);
       this.selfChecked.delete(tabId);
     }
+    this.watch(tabId);
+    this.ensureDebugger(tabId);
     await this.prepareSurface(tabId);
     this.throwIfAborted(signal);
     return meta.reloadedNotice ? RELOAD_NOTICE : undefined;
@@ -1629,16 +1691,19 @@ export class BrowserAgentControl {
   private createAgentTab(sessionId: string, url: string): BrowserAgentTabState {
     this.assertSession(sessionId);
     const open = this.host.listTabs().filter((tab) => tab.sessionId === sessionId && !tab.closed && this.metaOf(tab.id).agentOpened).length;
-    assertAgentTabCapacity(open);
+    assertAgentTabCapacity(open, this.policy().agentLimit);
     const tab = this.host.createTab(sessionId, url);
     const meta = this.metaOf(tab.id);
     meta.agentOpened = true;
+    meta.openedInTask = true;
     this.noteUsed(tab.id);
     this.watch(tab.id);
     return tab;
   }
 
   replaceLoginTab(previous: string, replacement: string): void {
+    const ownership = this.meta.get(previous);
+    if (ownership?.agentOpened) this.metaOf(replacement).agentOpened = true;
     for (const [sessionId, tabId] of this.agentTabs) {
       if (tabId !== previous) continue;
       this.rememberAgentTab(sessionId, replacement);
@@ -1980,12 +2045,6 @@ export class BrowserAgentControl {
     return created;
   }
 
-  private agentOpenedDelete(tabId: string): void {
-    this.recovery.forget(tabId);
-    const meta = this.meta.get(tabId);
-    if (meta) meta.agentOpened = false;
-  }
-
   private assertSession(sessionId: string): void {
     if (!sessionId || sessionId === MANUAL_BROWSER_SESSION_ID) {
       throw new Error("Refusing to control the manual browser session.");
@@ -2095,6 +2154,7 @@ function normalizeRequest(message: unknown): BrowserAgentRequest | null {
   const waitId = limited(candidate.waitId, 256);
   if (waitId) request.waitId = waitId;
   if (candidate.confirmed === true) request.confirmed = true;
+  if (request.action === "idle" && candidate.taskFinished === true) request.taskFinished = true;
   const navigationToken = limited(typeof candidate.navigationToken === "string" ? candidate.navigationToken : undefined, 20_000);
   if (navigationToken) request.navigationToken = navigationToken;
   return request;

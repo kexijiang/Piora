@@ -12,7 +12,7 @@ const repo = path.resolve(import.meta.dirname, "..");
 
 test("browser settings stays transparent over wallpaper without square wrapper and shows breadcrumbs only on subpages", { timeout: 120_000 }, async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "piora-browser-settings-ui-"));
-  const artifacts = path.join(repo, ".verification/browser-settings-ui");
+  const artifacts = path.join(repo, ".verification", process.env.PIORA_BROWSER_TEST_REPORT || "browser-settings-ui");
   let browser;
   try {
     await mkdir(artifacts, { recursive: true });
@@ -80,8 +80,11 @@ createRoot(document.getElementById("root")!).render(
     page.on("pageerror", error => errors.push(error.message));
     await page.addInitScript(() => {
       localStorage.setItem("pi-locale", "zh-CN");
+      window.tabPolicy = { residentLimit: 20, agentLimit: 20, idleMinutes: 5, tidyOnFinish: true, recentLimit: 50 };
       window.piDesktop = {
         browser: {
+          getTabPolicy: async () => window.tabPolicy,
+          setTabPolicy: async next => (window.tabPolicy = next),
           getPreferences: async () => ({ directory: "C:\\Users\\lyh\\Downloads", effectiveDirectory: "C:\\Users\\lyh\\Downloads", askEachTime: false }),
           setPreferences: async (next) => ({ directory: next.directory, effectiveDirectory: next.directory || "C:\\Users\\lyh\\Downloads", askEachTime: next.askEachTime }),
           tools: async (action) => {
@@ -106,6 +109,9 @@ createRoot(document.getElementById("root")!).render(
     await page.goto("http://browser-settings.test/");
     const section = page.locator('[data-profile-section="browser"]');
     await section.waitFor();
+    const resident = page.getByLabel("常驻页面目标", { exact: true });
+    await resident.waitFor();
+    assert.equal(await resident.inputValue(), "20");
 
     // 1. No opaque rectangular background behind browser settings over wallpaper
     const rootMetrics = await section.evaluate(el => {
@@ -121,7 +127,7 @@ createRoot(document.getElementById("root")!).render(
     });
     assert.equal(rootMetrics.homeBg, "rgba(0, 0, 0, 0)", "browser settings wrapper must stay transparent over wallpaper");
     assert.equal(rootMetrics.bodyPaddingLeft, "0px", "pageBody must not add redundant inner gutter");
-    assert.equal(rootMetrics.groups.length, 3);
+    assert.equal(rootMetrics.groups.length, 4);
     for (const group of rootMetrics.groups) {
       assert.equal(group.radius, "0px");
       assert.equal(group.background, "rgba(0, 0, 0, 0)");
@@ -139,6 +145,15 @@ createRoot(document.getElementById("root")!).render(
     // 2. Root browser page omits redundant disabled breadcrumb strip
     assert.equal(await page.getByRole("navigation", { name: "浏览器设置路径" }).count(), 0);
     await page.screenshot({ path: path.join(artifacts, "browser-root-wallpaper.png"), fullPage: true, animations: "disabled" });
+    await resident.fill("8");
+    await page.getByLabel("每个会话的智能体标签上限").fill("32");
+    await page.getByLabel("闲置后休眠（分钟）").fill("12");
+    await page.getByLabel("最近关闭记录上限").fill("0");
+    await page.getByRole("switch", { name: "任务结束后自动整理" }).click();
+    await page.getByRole("button", { name: "保存标签页设置" }).click();
+    await page.getByText("标签页设置已保存", { exact: true }).waitFor();
+    assert.deepEqual(await page.evaluate(() => window.tabPolicy),
+      { residentLimit: 8, agentLimit: 32, idleMinutes: 12, tidyOnFinish: false, recentLimit: 0 });
 
     // 3. Navigating into a subpage displays breadcrumbs and back/forward work
     await page.getByRole("button", { name: "历史记录" }).click();
@@ -150,6 +165,7 @@ createRoot(document.getElementById("root")!).render(
 
     await crumbs.getByRole("button", { name: "后退" }).click();
     await section.waitFor();
+    assert.equal(await resident.inputValue(), "8");
     // Forward stack is non-empty, so breadcrumbs stay available to go forward
     assert.equal(await crumbs.getByRole("button", { name: "前进" }).isDisabled(), false);
 

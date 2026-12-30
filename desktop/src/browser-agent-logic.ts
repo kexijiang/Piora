@@ -3,9 +3,7 @@
 export const AGENT_OFFSCREEN_BOUNDS = { x: -3000, y: 0, width: 1280, height: 800 } as const;
 export const AGENT_VIEWPORT = { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false } as const;
 export const ISOLATED_WORLD_ID = 1001;
-export const MAX_AGENT_TABS = 5;
 export const MAX_SNAPSHOT_NODES = 400;
-export const IDLE_UNLOAD_MS = 10 * 60 * 1000;
 export const AUTO_IDLE_MS = 3 * 60 * 1000;
 export const MANUAL_BROWSER_SESSION_ID = "__piora_browser_manual__";
 export const CDP_TIMEOUT_MS = 10_000;
@@ -15,7 +13,6 @@ export const REQUEST_TIMEOUT_MS = 40_000;
 export const EVALUATE_DISABLED_ERROR = "evaluate requires a matching inspected document token.";
 export const EVALUATE_PAGE_CHANGED_ERROR = "The page changed after inspection. evaluate was not run; take a new snapshot and try again.";
 export const UPLOAD_PAGE_CHANGED_ERROR = "The upload page changed. Take a new snapshot and verify the destination before retrying.";
-export const MAX_AGENT_TABS_ERROR = "This session already has 5 agent browser tabs. Close unused tabs before opening another.";
 export const REFS_INVALID_ERROR = "Element refs are invalid after the tab was reloaded. Take a new snapshot before interacting.";
 export const RENDERER_CRASHED_ERROR = "Browser tab renderer crashed.";
 export const BRIDGE_UNAVAILABLE_ERROR = "Desktop browser bridge unavailable.";
@@ -23,16 +20,10 @@ export const RELOAD_NOTICE = "This tab was unloaded while idle and has been relo
 export const PASSWORD_HINT = "A password field is present. You may type a password to complete the requested login. Call wait_for_user only if you cannot proceed without the user.";
 export const PASSWORD_FOCUS_UNCONFIRMED_ERROR = "Cannot inspect the focused element. Use a ref from snapshot, or call wait_for_user.";
 export const NAVIGATION_TIMEOUT_MS = 30_000;
-export const GLOBAL_BROWSER_TAB_CAP = 20;
-export const AGENT_GLOBAL_TAB_CAP_ERROR = "The browser tab limit of 20 has been reached. Close a tab before the agent opens another.";
 export const SENSITIVE_PAGE_HINT = "For login or verification, proceed with available credentials, including passwords; call wait_for_user only when blocked and user help is needed. Payment or account-security confirmations require wait_for_user with purpose: confirmation. Do not type payment details.";
 export const WAITING_FOR_USER_ERROR = "The browser is waiting for the user. Other browser actions are rejected until the user continues or cancels.";
 
 const SENSITIVE_PAGE_PATTERN = /login|sign[\s-]?in|captcha|verify|2fa|otp|checkout|payment|billing|security|登录|验证码|支付|账号安全/i;
-
-export function rejectAgentCreateAtCapacity(openTabs: number, cap = GLOBAL_BROWSER_TAB_CAP): void {
-  if (openTabs >= cap) throw new Error(AGENT_GLOBAL_TAB_CAP_ERROR);
-}
 
 export function isNonFatalNavigationError(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
@@ -184,8 +175,8 @@ export function resolveOwnedTab(input: {
   return { ok: true, tab };
 }
 
-export function assertAgentTabCapacity(openAgentTabs: number): void {
-  if (openAgentTabs >= MAX_AGENT_TABS) throw new Error(MAX_AGENT_TABS_ERROR);
+export function assertAgentTabCapacity(openAgentTabs: number, limit: number): void {
+  if (openAgentTabs >= limit) throw new Error(`This session already has ${limit} agent browser tabs. Reuse a tab or close unused tabs before opening another.`);
 }
 
 export interface SnapshotNode {

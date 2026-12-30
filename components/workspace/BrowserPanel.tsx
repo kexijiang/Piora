@@ -28,6 +28,7 @@ import { BackgroundAgentPreview } from "./browser/BackgroundAgentPreview";
 import { BrowserControls } from "./browser/BrowserControls";
 import { BrowserHome, type BrowserHomeShortcut } from "./browser/BrowserHome";
 import { BrowserProfileControl } from "./browser/BrowserProfileControl";
+import { BrowserTabManager } from "./browser/BrowserTabManager";
 import { useTabStrip } from "./useTabStrip";
 import type { ToolsBridge } from "./browser/shared";
 import styles from "./WorkspacePanel.module.css";
@@ -241,6 +242,8 @@ function DesktopBrowserPanel({ active, bridge, maximized, sessionId, workspace, 
   const { t } = useI18n();
   const [readySession, setReadySession] = useState<string | null | undefined>(undefined);
   const [state, setState] = useState<DesktopBrowserState | null>(null);
+  const [manageTabs, setManageTabs] = useState(false);
+  const manageButton = useRef<HTMLButtonElement>(null);
   const stripRef = useTabStrip(state?.activeTabId, state?.tabs.length ?? 0);
   const [address, setAddress] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -337,13 +340,13 @@ function DesktopBrowserPanel({ active, bridge, maximized, sessionId, workspace, 
       width: Math.max(0, Math.floor(right) - Math.ceil(left)),
       height: Math.max(0, Math.floor(bottom) - Math.ceil(top)),
     };
-    const show = panelActiveRef.current && readySession === sessionId && !deviceDragging && !resizingRef.current
+    const show = panelActiveRef.current && readySession === sessionId && !manageTabs && !deviceDragging && !resizingRef.current
       && visible && bounds.width > 0 && bounds.height > 0;
     const covered = show && browserViewportCovered(element.ownerDocument, bounds);
     viewportLayoutRef.current = { bounds, covered };
     if (covered) viewportSyncRef.current?.suspend(bounds);
     else viewportSyncRef.current?.sync(bounds, show);
-  }, [deviceDragging, readySession, sessionId, state?.url]);
+  }, [deviceDragging, manageTabs, readySession, sessionId, state?.url]);
 
   useLayoutEffect(() => {
     // WebContentsView lives above the renderer DOM and is not clipped by the
@@ -417,9 +420,12 @@ function DesktopBrowserPanel({ active, bridge, maximized, sessionId, workspace, 
   const act = useCallback(async (input: DesktopBrowserAction) => {
     try {
       applyState(await bridge.action(input));
+      if (["new_tab", "navigate", "show_agent_tab", "reopen_tab"].includes(input.action)
+        || (input.action === "switch_tab" && !input.followAgent)) setManageTabs(false);
       return true;
     } catch (actionError) {
-      setError(actionError instanceof Error ? actionError.message : t("browser.actionFailed"));
+      setError(actionError instanceof Error && actionError.message.includes("BROWSER_VIEW_UNAVAILABLE")
+        ? t("browser.tabAllocationFailed") : actionError instanceof Error ? actionError.message : t("browser.actionFailed"));
       return false;
     }
   }, [applyState, bridge, t]);
@@ -434,6 +440,7 @@ function DesktopBrowserPanel({ active, bridge, maximized, sessionId, workspace, 
   useRequestedNavigation(navigationRequest, active && Boolean(state) && readySession === sessionId, navigateRequested, onNavigationConsumed);
 
   useEffect(() => {
+    setManageTabs(false);
     if (!linkAgent) return;
     setFollowingAgent(true);
     followingRef.current = true;
@@ -450,7 +457,7 @@ function DesktopBrowserPanel({ active, bridge, maximized, sessionId, workspace, 
     return bridge.onAgentActivity((event) => {
       if (!sessionId || event.sessionId !== sessionId) return;
       setAgentActivity(event);
-      if (followingRef.current && event.tabId) void act({ action: "switch_tab", tabId: event.tabId });
+      if (followingRef.current && event.tabId) void act({ action: "switch_tab", tabId: event.tabId, followAgent: true });
     });
   }, [linkAgent, bridge, sessionId, act]);
 
@@ -591,7 +598,8 @@ function DesktopBrowserPanel({ active, bridge, maximized, sessionId, workspace, 
         type="button"
         role="tab"
         aria-selected={state.activeTabId === tab.id}
-        title={tab.url === "about:blank" ? blankTabTitle : tab.url}
+        data-sleeping={tab.unloaded || undefined}
+        title={tab.unloaded ? t("browser.tabSleeping") + " · " + tab.url : tab.url === "about:blank" ? blankTabTitle : tab.url}
         onClick={() => {
           if (linkAgent) {
             const follow = nextFollowState(tab.id, agentTabId);
@@ -601,7 +609,7 @@ function DesktopBrowserPanel({ active, bridge, maximized, sessionId, workspace, 
           void act({ action: "switch_tab", tabId: tab.id });
         }}
       >
-        <AliIcon name={tab.url === "about:blank" ? "plus" : "earth"} size={14} />
+        <AliIcon name={tab.pinned ? "pushpin" : tab.unloaded ? "pause" : tab.url === "about:blank" ? "plus" : "earth"} size={14} />
         <b>{tab.url === "about:blank" ? blankTabTitle : tab.title || tab.url}</b>
         {linkAgent && !followingAgent && agentTabId === tab.id ? <span
           className={styles.browserAgentMarker}
@@ -627,14 +635,17 @@ function DesktopBrowserPanel({ active, bridge, maximized, sessionId, workspace, 
         type="button"
         aria-label={emptyTabStrip ? blankTabTitle : t("browser.newTab")}
         title={t("browser.newTab")}
-        disabled={state?.tabCount !== undefined && state.tabCount >= (state.tabLimit ?? 20) && !state.idleTabCount}
         onClick={() => void act({ action: "new_tab" })}
       >
         <AliIcon name="plus" size={14} />
         {emptyTabStrip && <b>{blankTabTitle}</b>}
       </button>
+      {state?.tabOverview && <button type="button" ref={manageButton} className={styles.browserTabManagerButton}
+        aria-label={t("browser.manageTabs")} title={t("browser.manageTabs")} aria-expanded={manageTabs}
+        onClick={() => setManageTabs(open => !open)}>
+        <AliIcon name="layers" size={15} />{state.tabs.length}
+      </button>}
     </div>
-    {state?.tabCount !== undefined && state.tabCount >= (state.tabLimit ?? 20) ? <div className={styles.browserError} role="status">{t("browser.tabLimitReached", { limit: state.tabLimit ?? 20 })}</div> : null}
     {ready && sessionId && state?.profile && <BrowserProfileControl key={sessionId}
       profile={state.profile} hasTabs={state.tabs.length > 0}
       save={profile => act({ action: "set_profile", sessionId, profile })} />}
@@ -689,7 +700,15 @@ function DesktopBrowserPanel({ active, bridge, maximized, sessionId, workspace, 
     </div>
     <div ref={viewportRef} className={styles.browserViewport} data-browser-viewport="" data-busy={state?.loading ? "true" : undefined}>
       {!ready && !error && <div className={styles.browserLoading} role="status">{t("browser.starting")}</div>}
-      {showHome && <BrowserHome
+      {manageTabs && state?.tabOverview ? <BrowserTabManager key={state.sessionId} state={state}
+        dismiss={() => { setManageTabs(false); manageButton.current?.focus(); }}
+        act={input => {
+          if (linkAgent && (input.action === "switch_tab" || input.action === "reopen_tab")) {
+            followingRef.current = input.tabId === agentTabId;
+            setFollowingAgent(followingRef.current);
+          }
+          return act(input);
+        }} /> : showHome && <BrowserHome
         key={state?.activeTabId ?? "empty"}
         active={active}
         address={address}

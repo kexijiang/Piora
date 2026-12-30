@@ -22,6 +22,8 @@
 
 `node scripts/test-desktop-browser-navigation.mjs` 使用独立 Electron 配置检查真实 Agent 在设备预览显示、收起和恢复后的点击。加 `--dpi=1.25` 或 `--dpi=1.5` 可在单个测试进程下核对相应显示比例与菜单定位。
 
+加 `--tabs` 可用本地回环网页验证 24 个原生标签、常驻目标、固定页和表单保护、跨会话隔离、休眠唤醒、最近关闭、智能体重新读取页面与任务整理。此场景直接驱动桌面桥和浏览器控制器。标签管理按钮与设置交互由 `lib/browser-mode-browser.test.mjs`、`components/BrowserSettings.browser.test.mjs` 的浏览器夹具单独检查。
+
 ## 使用量月度与每日看板
 
 `npm run test:desktop:e2e -- --scenario usage-dashboard --step-timeout-ms 120000` 在独立 profile 中准备合成会话文件，通过真实 Electron 设置界面与本地鉴权 API 验证月度聚合、日期切换、逐日下钻、分时用量、空数据、可选范围、刷新、键盘切换和重载，并保存明暗主题与窄视口截图。使用量接口不 mock，不调用模型、不复制用户会话或凭据。

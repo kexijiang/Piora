@@ -1,9 +1,10 @@
 import { accessSync, constants, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join } from "node:path";
 import type { BrowserProfilePreference } from "./browser/profiles.js";
+import { DEFAULT_TAB_POLICY, parseTabPolicy, type BrowserTabPolicy } from "./browser/tab-policy.js";
 
 export interface BrowserDownloadPreferences { directory: string; askEachTime: boolean; effectiveDirectory: string }
-type Preferences = { directory: string; askEachTime: boolean; zoom: Record<string, number>; profiles: Record<string, BrowserProfilePreference> };
+type Preferences = { directory: string; askEachTime: boolean; zoom: Record<string, number>; profiles: Record<string, BrowserProfilePreference>; tabs: BrowserTabPolicy };
 const defaultConversationProfile = { isolated: true, label: "" };
 
 function normalizeProfile(input: unknown): BrowserProfilePreference {
@@ -22,10 +23,13 @@ export function browserOrigin(url: string): string | null {
 }
 
 export class BrowserPreferences {
-  private value: Preferences = { directory: "", askEachTime: false, zoom: {}, profiles: {} };
+  private value: Preferences = { directory: "", askEachTime: false, zoom: {}, profiles: {}, tabs: { ...DEFAULT_TAB_POLICY } };
   constructor(private readonly file: string) {
     try {
       const saved = JSON.parse(readFileSync(file, "utf8")) as Partial<Preferences>;
+      if (saved.tabs) {
+        try { this.value.tabs = parseTabPolicy(saved.tabs); } catch { /* Keep defaults and other settings. */ }
+      }
       if (typeof saved.directory === "string" && isAbsolute(saved.directory) && !/[\x00-\x1f]/.test(saved.directory)) this.value.directory = saved.directory;
       if (typeof saved.askEachTime === "boolean") this.value.askEachTime = saved.askEachTime;
       if (saved.zoom && typeof saved.zoom === "object") for (const [origin, level] of Object.entries(saved.zoom).slice(-1000)) {
@@ -36,6 +40,12 @@ export class BrowserPreferences {
         try { this.value.profiles[id] = normalizeProfile(profile); } catch { /* Ignore malformed preferences. */ }
       }
     } catch { /* A new or malformed profile uses browser defaults. */ }
+  }
+  tabPolicy(): BrowserTabPolicy { return this.value.tabs; }
+  setTabPolicy(input: unknown): BrowserTabPolicy {
+    const tabs = parseTabPolicy(input);
+    this.save({ ...this.value, tabs });
+    return tabs;
   }
   profile(id: string): BrowserProfilePreference {
     return this.value.profiles[id] ?? defaultConversationProfile;

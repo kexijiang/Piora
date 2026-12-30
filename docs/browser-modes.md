@@ -13,6 +13,14 @@ panel updates after a successful save; reopening a panel loads the saved mode.
   provides an interactive screenshot preview, and the agent uses the same
   background browser. No remote-debugging setup or connection prompt is needed.
 
+## Desktop tabs and memory
+
+Open **Manage tabs** at the right end of the tab strip to pin a page, put background pages to sleep by chat, close idle agent tabs or reopen pages recently closed in this chat. Other chats show counts only. Changing the chat's sign-in isolation, deleting the chat or closing the app clears its reopen list.
+
+In **Settings > Browser > Tabs and memory**, the default live page target is 20 across the desktop. The tab strip has no global count limit. Eligible tabs sleep in least-recently-used order above the target or after five minutes of inactivity. Pinned pages, detected form edits, audio, sign-in handoffs and active operations can temporarily keep more pages live. Returning to a sleeping page reloads its URL in the original profile. Pin pages that depend on unsaved in-memory state. The app does not take a snapshot of the entire document.
+
+The agent can open 20 tabs per chat by default, including sleeping tabs. Manually opened pages do not use that quota. Automatic cleanup preserves the final result and removes only eligible agent-created blanks, duplicates, and recognized search or redirect pages. The reopen list holds up to 50 entries in memory by default. Set its limit to zero to turn it off.
+
 ## Built-in browser menu
 
 On Windows desktop, use the menu beside the address bar to find text, print the current page, adjust site zoom, preview a device size or copy a screenshot of the visible page. A device preview follows its tab when the panel is hidden or expanded. You can set a default for new tabs.

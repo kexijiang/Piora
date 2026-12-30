@@ -66,13 +66,14 @@ async function assertSections(root, expectedRows) {
 export const browserSettings = {
   id: "browser-settings",
   scope: "Real Electron settings renderer, chat browser preview and persisted browser download preferences.",
-  coverage: ["default-on laboratory browser preview and reload persistence in both states", "single browser heading", "styled download controls and zoom help",
+  coverage: ["default-on laboratory browser preview and reload persistence in both states", "single browser heading", "tab budget defaults and persistence", "styled download controls and zoom help",
     "keyboard toggle", "save, reload, invalid input and reset", "flat browser and vault sections with dividers in light, dark and narrow layouts"],
   limits: ["native directory chooser interaction", "actual downloads", "browser tool execution"],
   async run({ page, directory, reload, screenshot, step, waitUntil }) {
     const dialog = page.getByRole("dialog", { name: /^(Settings|设置)$/ });
     const browser = dialog.locator('[data-profile-section="browser"]');
     const downloads = browser.locator('[data-settings-id="browser.downloads"]');
+    const tabs = browser.locator('[data-settings-id="browser.tabs"]');
     const location = downloads.getByRole("textbox", { name: /^(Download location|下载位置)$/ });
     const ask = downloads.getByRole("switch", { name: /Ask where|每次下载前/ });
     const save = downloads.getByRole("button", { name: /^(Save download settings|保存下载设置)$/ });
@@ -81,7 +82,10 @@ export const browserSettings = {
     const open = async section => {
       if (!await dialog.isVisible()) await page.getByRole("button", { name: /^(Settings|设置)$/ }).click();
       await dialog.getByTestId("settings-" + section).click();
-      if (section === "browser") await waitUntil(() => location.isEnabled(), "desktop download preferences are available");
+      if (section === "browser") {
+        await waitUntil(() => location.isEnabled(), "desktop download preferences are available");
+        await tabs.getByRole("spinbutton").first().waitFor();
+      }
     };
     const setTheme = async theme => {
       await open("appearance");
@@ -93,14 +97,15 @@ export const browserSettings = {
     };
     const assertBrowserSections = async () => {
       const headings = await browser.getByRole("heading", { level: 3 }).allTextContents();
-      assert.equal(headings.length, 3);
-      assert.match(headings[0], /^(Download preferences|下载偏好)$/);
-      assert.match(headings[1], /^(Page zoom|页面缩放)$/);
-      assert.match(headings[2], /^(Browsing data|浏览数据)$/);
+      assert.equal(headings.length, 4);
+      assert.match(headings[0], /^(Tabs and memory|标签页与内存)$/);
+      assert.match(headings[1], /^(Download preferences|下载偏好)$/);
+      assert.match(headings[2], /^(Page zoom|页面缩放)$/);
+      assert.match(headings[3], /^(Browsing data|浏览数据)$/);
       assert.deepEqual(await browser.locator("kbd").allTextContents(), ["Ctrl", "+", "−", "0"]);
       assert.equal(await browser.getByText(/Ctrl\/Cmd/).isVisible(), true);
-      // Three download rows, one zoom row, and seven navigation buttons plus the list boundary.
-      return assertSections(browser, [3, 1, 8]);
+      // Six tab settings rows, three download rows, one zoom row and the navigation list.
+      return assertSections(browser, [6, 3, 1, 8]);
     };
     const folder = join(directory, "browser-settings-downloads", "a separate test directory");
     await mkdir(folder, { recursive: true });
@@ -139,6 +144,18 @@ export const browserSettings = {
       assert.ok(layout.width <= layout.max && Math.abs(layout.width - layout.canvas) < 1, JSON.stringify(layout));
       assert.ok(layout.border !== "0px" && layout.height >= 32, JSON.stringify(layout));
       await screenshot("browser-settings-light.png");
+    });
+
+    await step("tab-policy-defaults-save-reload", async () => {
+      const values = () => tabs.getByRole("spinbutton").evaluateAll(inputs => inputs.map(input => input.valueAsNumber));
+      assert.deepEqual(await values(), [20, 20, 5, 50]);
+      assert.equal(await tabs.getByRole("switch").getAttribute("aria-checked"), "true");
+      await tabs.getByRole("spinbutton").first().fill("12");
+      await tabs.getByRole("button", { name: /Save tab settings|保存标签页设置/ }).click();
+      await tabs.getByRole("status").waitFor();
+      await reload();
+      await open("browser");
+      assert.deepEqual(await values(), [12, 20, 5, 50]);
     });
 
     await step("save-download-location-and-ask-switch", async () => {

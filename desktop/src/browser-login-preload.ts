@@ -94,6 +94,10 @@ if (process.isMainFrame) {
   function attach(doc: Document) {
     if (attached.has(doc) || doc.location.origin !== location.origin) return;
     attached.add(doc);
+    // Only report the presence of edits. Never send field names, values or document content.
+    const edited = () => ipcRenderer.send("piora:tab-edited");
+    doc.addEventListener("input", edited, { capture: true, once: true });
+    doc.addEventListener("change", edited, { capture: true, once: true });
     doc.addEventListener("submit", event => capture(doc, event, (event as SubmitEvent).submitter || undefined), true);
     doc.addEventListener("click", event => {
       if (event.isTrusted) humanAction.set(doc, Date.now());

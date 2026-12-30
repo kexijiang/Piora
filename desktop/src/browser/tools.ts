@@ -50,6 +50,7 @@ interface Host {
   empty(target: BrowserTarget): boolean;
   zoom(target: BrowserTarget, action: "zoom_in" | "zoom_out" | "zoom_reset"): void;
   viewportChanged(): void;
+  historyCleared?(): void;
   preferences(): BrowserDownloadPreferences;
   vault(): CredentialVault;
   download(row: Transfer): void;
@@ -292,6 +293,7 @@ export class BrowserTools {
       }
       case "clearApply": {
         const result = await this.services(profile ?? this.host.profile()).privacy.apply(String(value));
+        if (result.done.includes("history")) this.host.historyCleared?.();
         for (const key of result.done)
           if (key === "history" || key === "downloads" || key === "contacts") this.changed(key);
         return result;

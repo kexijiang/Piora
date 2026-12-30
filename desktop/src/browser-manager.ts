@@ -22,6 +22,7 @@ import {
 } from "electron";
 import { BrowserPreferences, browserFontPreferences, browserOrigin } from "./browser-preferences.js";
 import { BrowserTools } from "./browser/tools.js";
+import { RecentlyClosedTabs, tabOverview, type TabEntry, type TabEligibility, type TabOverview } from "./browser/tab-policy.js";
 import type { BrowserTarget } from "./browser/contracts.js";
 import type { BrowserPreview } from "./browser/preview.js";
 import { BrowserStorageProfile, conversationProfileId, type BrowserProfilePreference } from "./browser/profiles.js";
@@ -35,7 +36,6 @@ import {
   RENDERER_CRASHED_ERROR,
   formatNavigationToken,
   isNonFatalNavigationError,
-  rejectAgentCreateAtCapacity,
 } from "./browser-agent-logic.js";
 
 export const BROWSER_STATE_CHANNEL = "pi:browser-state";
@@ -50,14 +50,13 @@ export const BROWSER_AGENT_BACKEND_CHANNEL = "pi:browser-agent-backend";
 export const BROWSER_AGENT_BACKEND_GET_CHANNEL = "pi:browser-get-agent-backend";
 export const BROWSER_PREFERENCES_CHANNEL = "pi:browser-preferences";
 
-const MAX_TABS = 20;
 const MANUAL_BROWSER_SESSION_ID = "__piora_browser_manual__";
 
 export interface DesktopBrowserState {
   navigationEpoch?: number;
   zoomFactor?: number;
   tabCount?: number;
-  tabLimit?: number;
+  tabOverview?: TabOverview;
   idleTabCount?: number;
   vaultProtected?: boolean;
   vaultMatches?: number;
@@ -68,7 +67,7 @@ export interface DesktopBrowserState {
   canGoBack: boolean;
   canGoForward: boolean;
   loading: boolean;
-  tabs: Array<{ id: string; title: string; url: string }>;
+  tabs: TabEntry[];
   title: string;
   url: string;
   agentTabId?: string | null;
@@ -107,7 +106,9 @@ export interface ChromeBookmarkImportResult {
 }
 
 export interface DesktopBrowserAction {
-  action: "back" | "close_tab" | "close_idle_tabs" | "forward" | "navigate" | "new_tab" | "reload" | "set_session" | "set_profile" | "switch_tab" | "configure_login" | "show_agent_tab" | "zoom_in" | "zoom_out" | "zoom_reset";
+  action: "back" | "close_tab" | "close_idle_tabs" | "sleep_tabs" | "pin_tab" | "reopen_tab" | "clear_recent" | "forward" | "navigate" | "new_tab" | "reload" | "set_session" | "set_profile" | "switch_tab" | "configure_login" | "show_agent_tab" | "zoom_in" | "zoom_out" | "zoom_reset";
+  pinned?: boolean;
+  followAgent?: boolean;
   profile?: BrowserProfilePreference;
   sessionId?: string;
   tabId?: string;
@@ -128,9 +129,10 @@ interface BrowserAgentBinding {
   status(sessionId: string): { tabId: string | null; operating: boolean; recovering?: boolean; waiting: boolean; reason?: string; purpose?: "login" | "confirmation" };
   noteUsed(tabId: string): void;
   noteUserInteraction(sessionId: string, tabId: string): void;
-  idleTabIds(): string[];
-  closeIdleTabs(): void;
-  reclaimIdleTab(): void;
+  tabEligibility(): TabEligibility;
+  closeIdleTabs(sessionId: string): void;
+  sweepIdle(now?: number, keepId?: string, sleepSession?: string): string[];
+  forgetTab(id: string, sessionId: string): void;
 }
 
 export interface DesktopBrowserDownload {
@@ -141,6 +143,10 @@ export interface DesktopBrowserDownload {
 }
 
 type BrowserTab = {
+  pinned?: boolean;
+  edited?: boolean;
+  userManaged?: boolean;
+  restoring?: Promise<void>;
   profile: BrowserStorageProfile;
   loginEntryUrl?: string;
   loginParentTabId?: string;
@@ -295,6 +301,7 @@ function readChromeBookmarks(): ChromeBookmarkImportResult {
 
 export class DesktopBrowserManager {
   private readonly tabs: BrowserTab[] = [];
+  private readonly recent = new RecentlyClosedTabs();
   private readonly activeTabIds = new Map<string, string>();
   private displayedSessionId = MANUAL_BROWSER_SESSION_ID;
   private bounds: Rectangle | null = null;
@@ -329,6 +336,7 @@ export class DesktopBrowserManager {
       empty: target => Boolean(target && target.sessionId === this.displayedSessionId && target.tabId === "" && !this.activeTab(this.displayedSessionId)),
       zoom: (target, action) => this.changeZoom(this.locatePage(target).tab, action),
       viewportChanged: () => this.updateVisibility(),
+      historyCleared: () => { this.recent.clear(); this.sendState(); },
       preferences: () => this.preferences.downloads(this.defaultDownloadDirectory),
       vault: () => this.credentialVault(),
       download: row => this.sendDownload({
@@ -448,8 +456,7 @@ export class DesktopBrowserManager {
     }
   }
 
-  // Active partitions already share the tab cap and idle-agent LRU. Keep the
-  // manual partition, but never retain a conversation solely for its cookies.
+  // Sleeping tabs keep their partition. Recently closed records do not.
   private releaseUnusedProfile(profile: BrowserStorageProfile): void {
     const { id } = profile;
     if (!id || this.profiles.get(id) !== profile || this.tabs.some(tab => tab.profile === profile)) return;
@@ -509,6 +516,15 @@ export class DesktopBrowserManager {
     ipcMain.handle(BROWSER_PREFERENCES_CHANNEL, (event, input: unknown) => {
       if (!this.isTrustedSender(event)) throw new Error("Untrusted browser preferences request");
       if (input === undefined) return this.preferences.downloads(this.defaultDownloadDirectory);
+      const request = input as { action?: string; tabs?: unknown } | null;
+      if (request?.action === "get_tabs") return this.preferences.tabPolicy();
+      if (request?.action === "set_tabs") {
+        const policy = this.preferences.setTabPolicy(request.tabs);
+        this.recent.trim(policy.recentLimit);
+        this.agentControl?.sweepIdle();
+        this.sendState();
+        return policy;
+      }
       return this.preferences.updateDownloads(input, this.defaultDownloadDirectory, directory => {
         for (const profile of this.profiles.values()) profile.session.setDownloadPath(directory);
       });
@@ -566,29 +582,31 @@ export class DesktopBrowserManager {
     ipcMain.removeHandler(BROWSER_AGENT_BACKEND_GET_CHANNEL);
   }
 
-  private canCreateTab(): boolean {
-    return this.tabs.length < MAX_TABS || (this.agentControl?.idleTabIds().length ?? 0) > 0;
-  }
-
   private createTab(rawUrl: string, activate = true, sessionId = this.displayedSessionId, popupOptions?: BrowserWindowConstructorOptions & { webContents?: WebContents }, deferLoad = false): BrowserTab {
-    if (this.tabs.length >= MAX_TABS) this.agentControl?.reclaimIdleTab();
-    if (this.tabs.length >= MAX_TABS) {
-      throw new Error(`The browser tab limit of ${MAX_TABS} has been reached.`);
-    }
     const id = `tab-${this.nextTabId++}`;
     const profile = this.getProfile(sessionId);
-    const view = this.createBrowserView(profile, popupOptions);
+    let view: WebContentsView;
+    try { view = this.createBrowserView(profile, popupOptions); }
+    catch (error) {
+      this.releaseUnusedProfile(profile);
+      this.log.warn("Unable to allocate a browser view", error);
+      throw new Error("BROWSER_VIEW_UNAVAILABLE: Use Manage tabs to sleep or close idle pages before retrying.");
+    }
     const tab: BrowserTab = { attached: false, id, loading: false, sessionId, title: "", profile, view };
     this.tools.devices.get(id);
     this.installTabEvents(tab);
     this.tabs.push(tab);
     if (activate || !this.activeTabIds.has(sessionId)) this.activeTabIds.set(sessionId, id);
     const targetUrl = normalizeAddress(rawUrl);
+    this.noteTabUsed(tab);
+    this.agentControl?.sweepIdle(undefined, id);
     tab.loginEntryUrl = targetUrl;
     // Agent opens defer the load so the request can wait for did-stop-loading
     // instead of returning while the tab is still about:blank.
     if (!deferLoad && targetUrl !== "about:blank") {
+      tab.loading = true;
       void profile.ready().then(() => view.webContents.isDestroyed() ? undefined : view.webContents.loadURL(targetUrl)).catch((error) => {
+        tab.loading = false;
         this.log.warn("Browser tab failed to load", error);
       });
     }
@@ -671,6 +689,10 @@ export class DesktopBrowserManager {
       event.returnValue = policy;
     });
     const noteWaitInput = () => {
+      if (tab.view === view && this.showingTab(tab.id)) {
+        tab.userManaged = true;
+        this.noteTabUsed(tab);
+      }
       if (tab.view.webContents === contents) this.agentControl?.noteUserInteraction(tab.sessionId, tab.id);
     };
     contents.on("before-mouse-event", (_event, input) => {
@@ -686,6 +708,11 @@ export class DesktopBrowserManager {
     });
     contents.on("ipc-message", (event, channel, value: unknown) => {
       if (event.senderFrame !== contents.mainFrame || tab.view.webContents !== contents) return;
+      if (channel === "piora:tab-edited") {
+        tab.edited = true;
+        this.sendState();
+        return;
+      }
       if (tab.profile.id) {
         // Never stage or persist credentials from an isolated tab, including
         // popups and older preloads. Keep the submitted document private.
@@ -745,7 +772,7 @@ export class DesktopBrowserManager {
       if (isMainFrame && !isInPlace) delete tab.authHost;
     });
     contents.setWindowOpenHandler(({ url }) => {
-      if (isBrowserUrl(url) && this.canCreateTab()) {
+      if (isBrowserUrl(url)) {
         return {
           action: "allow",
           createWindow: (options) => {
@@ -780,21 +807,27 @@ export class DesktopBrowserManager {
       }
     });
     contents.on("page-title-updated", (_event, title) => {
+      if (tab.view !== view || tab.unloaded) return;
       tab.title = title;
       this.sendState();
     });
     contents.on("did-start-loading", () => {
+      if (tab.view !== view || tab.unloaded) return;
       tab.loading = true;
       this.sendState();
     });
     contents.on("did-stop-loading", () => {
+      if (tab.view !== view || tab.unloaded) return;
       tab.loading = false;
       this.settleNavigation(tab);
       tab.profile.scheduleFlush();
+      this.agentControl?.sweepIdle(undefined, tab.id);
       this.sendState();
       void this.autoFillCredential(tab).catch(() => this.setLoginNotice(tab, "failed"));
     });
     contents.on("did-navigate", () => {
+      if (tab.view !== view || tab.unloaded) return;
+      tab.edited = false;
       contents.setZoomLevel?.(this.preferences.zoomLevel(contents.getURL()));
       tab.documentEpoch = (tab.documentEpoch ?? 0) + 1;
       delete tab.automaticLoginKey;
@@ -809,11 +842,13 @@ export class DesktopBrowserManager {
       this.sendState();
     });
     contents.on("did-navigate-in-page", (_event, _url, isMainFrame) => {
+      if (tab.view !== view || tab.unloaded) return;
       if (isMainFrame === true) this.noteMainFrameNavigation(tab);
       tab.profile.scheduleFlush();
       this.sendState();
     });
     contents.on("did-fail-load", (_event, errorCode, errorDescription, validatedUrl, isMainFrame) => {
+      if (tab.view !== view || tab.unloaded) return;
       if (isMainFrame && errorCode !== -3) {
         this.log.warn("Browser navigation failed", { errorCode, errorDescription, validatedUrl });
         tab.loading = false;
@@ -829,9 +864,8 @@ export class DesktopBrowserManager {
     contents.on("context-menu", (_event, params) => {
       const template: Electron.MenuItemConstructorOptions[] = [];
       if (params.linkURL && isBrowserUrl(params.linkURL)) {
-        template.push({ label: "在新标签页中打开链接", enabled: this.canCreateTab(), click: () => {
-          // A menu can stay open while another session consumes the final slot.
-          if (this.canCreateTab()) this.createTab(params.linkURL, true, tab.sessionId);
+        template.push({ label: "在新标签页中打开链接", enabled: true, click: () => {
+          if (this.findTab(tab.id) === tab) this.createTab(params.linkURL, true, tab.sessionId);
         } });
         template.push({ type: "separator" });
       }
@@ -847,6 +881,7 @@ export class DesktopBrowserManager {
       Menu.buildFromTemplate(template).popup({ window: this.window });
     });
     contents.on("render-process-gone", (_event, details) => {
+      if (tab.view !== view || tab.unloaded) return;
       this.log.warn("Browser tab renderer exited", details);
       tab.loading = false;
       this.settleNavigation(tab, new Error(RENDERER_CRASHED_ERROR));
@@ -865,12 +900,15 @@ export class DesktopBrowserManager {
     const contents = active ? this.liveContents(active) : undefined;
     const url = active ? this.tabUrl(active) : "about:blank";
     const agent = this.agentControl?.status(sessionId);
+    const eligible = this.agentControl?.tabEligibility();
     return {
       sessionId,
       ...(sessionId !== MANUAL_BROWSER_SESSION_ID ? { profile: this.preferences.profile(conversationProfileId(sessionId)) } : {}),
       tabCount: this.tabs.length,
-      tabLimit: MAX_TABS,
-      idleTabCount: this.agentControl?.idleTabIds().length ?? 0,
+      idleTabCount: eligible?.idle.size ?? 0,
+      tabOverview: tabOverview(this.tabs, eligible,
+        id => id === MANUAL_BROWSER_SESSION_ID ? "" : this.preferences.profile(conversationProfileId(id)).label,
+        this.preferences.tabPolicy().residentLimit, this.recent.list(sessionId)),
       activeTabId: active?.id ?? "",
       navigationEpoch: active?.navigationEpoch ?? 0,
       canGoBack: contents ? contents.navigationHistory.canGoBack() : false,
@@ -878,6 +916,8 @@ export class DesktopBrowserManager {
       loading: active?.loading ?? false,
       tabs: this.tabs.filter((tab) => tab.sessionId === sessionId).map((tab) => ({
         id: tab.id,
+        ...(tab.pinned ? { pinned: true } : {}),
+        ...(tab.unloaded ? { unloaded: true } : {}),
         title: this.tabTitle(tab),
         url: this.tabUrl(tab),
       })),
@@ -981,8 +1021,11 @@ export class DesktopBrowserManager {
         const profile = this.profiles.get(conversationProfileId(previous));
         if (profile) this.releaseUnusedProfile(profile);
       }
-      // Selecting a conversation is read-only. Only explicit navigation or
-      // an agent browser action may create a tab for that conversation.
+      // Reuse the existing identity. Selecting an empty session never allocates a tab.
+      const selected = this.activeTab();
+      if (selected?.unloaded) await this.restoreTab(selected.id);
+      this.noteTabUsed(selected);
+      this.agentControl?.sweepIdle(undefined, selected?.id);
       this.updateVisibility();
       this.sendState();
       return;
@@ -990,7 +1033,9 @@ export class DesktopBrowserManager {
     if (input.action === "set_profile") {
       if (input.sessionId !== this.displayedSessionId || this.displayedSessionId === MANUAL_BROWSER_SESSION_ID) throw new Error("Browser conversation changed");
       const id = conversationProfileId(input.sessionId);
+      const isolated = this.preferences.profile(id).isolated;
       this.preferences.setProfile(id, input.profile, this.tabs.some(tab => tab.sessionId === input.sessionId));
+      if (isolated !== this.preferences.profile(id).isolated) this.recent.clear(input.sessionId);
       const previous = this.profiles.get(id);
       if (previous && !this.preferences.profile(id).isolated) this.releaseUnusedProfile(previous);
       this.sendState();
@@ -998,32 +1043,56 @@ export class DesktopBrowserManager {
     }
     if (input.action === "show_agent_tab") {
       const agentTabId = this.agentControl?.agentTabId(this.displayedSessionId);
-      if (agentTabId && this.tabs.some((tab) => tab.id === agentTabId && tab.sessionId === this.displayedSessionId && !tab.unloaded)) {
+      if (agentTabId && this.tabs.some((tab) => tab.id === agentTabId && tab.sessionId === this.displayedSessionId)) {
         this.activeTabIds.set(this.displayedSessionId, agentTabId);
+        await this.restoreTab(agentTabId);
         this.agentControl?.noteUsed(agentTabId);
       }
       this.updateVisibility();
       this.sendState();
       return;
     }
-    if (input.action === "close_idle_tabs") {
-      this.agentControl?.closeIdleTabs();
+    if (input.action === "sleep_tabs" || input.action === "close_idle_tabs") {
+      const target = input.sessionId ?? this.displayedSessionId;
+      if (!this.tabs.some(tab => tab.sessionId === target)) return;
+      if (input.action === "sleep_tabs") this.agentControl?.sweepIdle(undefined, undefined, target);
+      else this.agentControl?.closeIdleTabs(target);
       this.updateVisibility();
+      this.sendState();
+      return;
+    }
+    if (input.action === "pin_tab" || input.action === "reopen_tab" || input.action === "clear_recent") {
+      const sessionId = this.displayedSessionId;
+      if (input.sessionId !== sessionId) throw new Error("Browser conversation changed");
+      if (input.action === "clear_recent") this.recent.clear(sessionId);
+      else if (input.action === "reopen_tab") {
+        const row = this.recent.list(sessionId).find(entry => entry.id === input.tabId);
+        if (!row) throw new Error("Closed tab unavailable");
+        this.createTab(row.url, true, sessionId);
+        this.recent.clear(sessionId, row.id);
+      } else {
+        const tab = this.tabs.find(tab => tab.sessionId === sessionId && tab.id === input.tabId);
+        if (!tab || typeof input.pinned !== "boolean") return;
+        tab.pinned = input.pinned;
+        if (tab.pinned && tab.unloaded) await this.restoreTab(tab.id);
+        this.agentControl?.sweepIdle();
+      }
       this.sendState();
       return;
     }
     if (input.action === "close_tab" && typeof input.tabId === "string") {
       const closing = this.findTab(input.tabId);
       if (closing?.sessionId === this.displayedSessionId) this.abandonLogin(closing);
-      this.closeTab(input.tabId, this.displayedSessionId);
+      this.closeTab(input.tabId, this.displayedSessionId, true);
       return;
     }
     if (input.action === "switch_tab" && typeof input.tabId === "string") {
       const tab = this.tabs.find(tab => tab.id === input.tabId && tab.sessionId === this.displayedSessionId);
       if (!tab) return;
-      await this.restoreTab(tab.id);
       this.activeTabIds.set(this.displayedSessionId, tab.id);
+      if (!input.followAgent) tab.userManaged = true;
       this.noteTabUsed(tab);
+      await this.restoreTab(tab.id);
       this.updateVisibility();
       this.sendState();
       return;
@@ -1039,6 +1108,7 @@ export class DesktopBrowserManager {
     if (input.action === "configure_login") { this.showLoginMenu(active); return; }
     if (["navigate", "back", "forward", "reload"].includes(input.action)) this.abandonLogin(active);
     if (input.action === "navigate" && typeof input.url === "string") {
+      active.userManaged = true;
       await active.profile.ready();
       active.loginEntryUrl = normalizeAddress(input.url);
       await active.view.webContents.loadURL(normalizeAddress(input.url));
@@ -1104,12 +1174,16 @@ export class DesktopBrowserManager {
     menu.popup({ window: this.window });
   }
 
-  private closeTab(tabId: string, sessionId: string): void {
+  private closeTab(tabId: string, sessionId: string, remember = false): void {
     const sessionTabs = this.tabs.filter((tab) => tab.sessionId === sessionId);
     const index = this.tabs.findIndex((tab) => tab.id === tabId && tab.sessionId === sessionId);
     if (index < 0) return;
     const [tab] = this.tabs.splice(index, 1);
     if (!tab) return;
+    if (remember && !tab.vaultProtected && !tab.loginUsername && !this.loginRecoveries.has(tab.id)) {
+      this.recent.remember({ sessionId, id: tab.id, title: this.tabTitle(tab), url: this.tabUrl(tab) }, this.preferences.tabPolicy().recentLimit);
+    }
+    this.agentControl?.forgetTab(tabId, sessionId);
     this.tools.devices.forget(tabId);
     if (tab.attached && !this.window.isDestroyed()) this.window.contentView.removeChildView(tab.view);
     tab.attached = false;
@@ -1120,6 +1194,9 @@ export class DesktopBrowserManager {
       const next = remaining[Math.min(Math.max(sessionTabs.indexOf(tab), 0), Math.max(0, remaining.length - 1))];
       if (next) this.activeTabIds.set(sessionId, next.id);
       else this.activeTabIds.delete(sessionId);
+      if (remember && next?.unloaded && this.displayedSessionId === sessionId) {
+        void this.restoreTab(next.id).catch(error => this.log.warn("Unable to restore adjacent browser tab", error));
+      }
     }
     this.updateVisibility();
     this.sendState();
@@ -1333,11 +1410,13 @@ export class DesktopBrowserManager {
     }
     const url = tab.view.webContents.getURL();
     const notice = tab.loginNotice;
-    this.closeTab(tab.id, tab.sessionId);
     const next = this.createTab(url, false, tab.sessionId);
     if (notice) next.loginNotice = notice;
+    if (tab.pinned) next.pinned = true;
+    if (this.activeTabIds.get(tab.sessionId) === tab.id) this.activeTabIds.set(tab.sessionId, next.id);
     const replacement = next.id;
     this.agentControl?.replaceLoginTab(tabId, replacement);
+    this.closeTab(tab.id, tab.sessionId);
     this.sendState();
     return replacement;
   }
@@ -1500,6 +1579,7 @@ export class DesktopBrowserManager {
 
   private async ensureTabReady(tabId: string): Promise<void> {
     const tab = this.requireLiveTab(tabId);
+    if (tab.restoring) return tab.restoring;
     if (tab.initialLoad) return tab.initialLoad;
     if (tab.view.webContents.getURL()) return;
     // A new WebContentsView has no committed document. Sending CDP emulation
@@ -1514,10 +1594,18 @@ export class DesktopBrowserManager {
   }
 
   private tabState(tab: BrowserTab) {
+    const live = this.liveContents(tab);
     return {
       id: tab.id,
       sessionId: tab.sessionId,
-      webContentsId: this.liveContents(tab)?.id ?? -1,
+      webContentsId: live?.id ?? -1,
+      pinned: !!tab.pinned,
+      userManaged: !!tab.userManaged,
+      sleepProtected: Boolean(tab.vaultProtected || tab.edited || tab.loading || tab.initialLoad || tab.restoring || tab.navigationWait
+        || tab.loginUsername || this.loginControllers.has(tab.id) || this.loginRecoveries.has(tab.id)
+        || this.rememberedCandidates.has(tab.id) || this.protectedWatchers.has(tab.id)
+        || live?.isCurrentlyAudible?.() || live?.isLoadingMainFrame?.()
+        || (tab.sessionId === this.displayedSessionId && this.activeTabIds.get(tab.sessionId) === tab.id)),
       closed: false,
       url: tab.vaultProtected ? "about:blank" : this.tabUrl(tab),
       title: tab.vaultProtected ? "Private credential entry" : this.tabTitle(tab),
@@ -1543,6 +1631,7 @@ export class DesktopBrowserManager {
 
   private async restoreTab(tabId: string): Promise<void> {
     const tab = this.findTab(tabId);
+    if (tab?.restoring) return tab.restoring;
     if (!tab || !tab.unloaded) return;
     const url = tab.savedUrl && tab.savedUrl !== "about:blank" ? tab.savedUrl : "about:blank";
     const view = this.createBrowserView(tab.profile);
@@ -1552,8 +1641,17 @@ export class DesktopBrowserManager {
     tab.attached = false;
     tab.loading = url !== "about:blank";
     this.installTabEvents(tab);
-    if (url === "about:blank") return;
-    await this.loadTabUrl(tab, url);
+    this.noteTabUsed(tab);
+    // Rebalancing may trigger a visibility pass and CDP readiness checks.
+    // Publish this navigation first so they cannot start a competing blank load.
+    tab.restoring = url === "about:blank" ? Promise.resolve() : this.loadTabUrl(tab, url);
+    this.agentControl?.sweepIdle(undefined, tab.id);
+    try { await tab.restoring; }
+    finally {
+      delete tab.restoring;
+      this.updateVisibility();
+      this.sendState();
+    }
   }
 
   private showingTab(tabId: string): boolean {
@@ -1576,15 +1674,16 @@ export class DesktopBrowserManager {
       platform: process.platform,
       log: this.log,
       listTabs: () => this.tabs.map((tab) => this.tabState(tab)),
+      tabPolicy: () => this.preferences.tabPolicy(),
+      tabsChanged: () => { this.updateVisibility(); this.sendState(); },
+      forgetSession: (sessionId: string) => { this.recent.clear(sessionId); this.sendState(); },
       ensureReady: (tabId: string) => this.ensureTabReady(tabId),
       createTab: (sessionId: string, url: string) => {
-        if (this.tabs.length >= MAX_TABS) this.agentControl?.reclaimIdleTab();
-        rejectAgentCreateAtCapacity(this.tabs.length, MAX_TABS);
         return this.tabState(this.createTab(url, false, sessionId, undefined, true));
       },
-      closeTab: (tabId: string) => {
+      closeTab: (tabId: string, removingSession = false) => {
         const tab = this.findTab(tabId);
-        if (tab) this.closeTab(tabId, tab.sessionId);
+        if (tab) this.closeTab(tabId, tab.sessionId, !removingSession);
       },
       loadURL: (tabId: string, url: string) => this.loadTabUrl(this.requireLiveTab(tabId), url),
       goBack: async (tabId: string) => {

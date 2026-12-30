@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { BrowserDownloadPreferences } from "@/desktop/src/browser-preferences";
 import { useI18n } from "@/hooks/useI18n";
 import { ProfileSettingsHome } from "./workspace/browser/BrowserProfileSection";
+import { BrowserTabSettings } from "./workspace/browser/BrowserTabSettings";
 import { reopenFromSettings, type ToolsBridge } from "./workspace/browser/shared";
 import { SettingsPage, SettingsRow, SettingsSection, SettingsSwitch } from "./settings/SettingsPrimitives";
 import styles from "./BrowserSettings.module.css";
@@ -51,6 +52,7 @@ function BrowserPreferences() {
   const disabled = !preferences || busy;
   return (
     <SettingsPage title={t("browserPreferences.title")}>
+      <BrowserTabSettings />
       <SettingsSection title={t("browserPreferences.downloadsGroup")} settingsId="browser.downloads">
         <form className={styles.downloadForm} onSubmit={event => { event.preventDefault(); void save(); }}>
           <SettingsRow title={<label htmlFor="browser-download-directory">{t("browserPreferences.directory")}</label>}

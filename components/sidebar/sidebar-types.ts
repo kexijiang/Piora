@@ -1,4 +1,5 @@
 import type { SessionInfo } from "@/lib/types";
+import type { BrowserTabPolicy, TabEntry, TabOverview } from "@/desktop/src/browser/tab-policy";
 import type { CollaborationRoom } from "@/lib/room-types";
 import type { SettingsKey } from "@/lib/settings-search";
 import type { ProjectChoice } from "../new-session-types";
@@ -112,6 +113,8 @@ declare global {
         tools?: import("@/desktop/src/browser/contracts").BrowserToolInvoke;
         onToolsEvent?: (listener: (event: import("@/desktop/src/browser/contracts").BrowserToolsEvent) => void) => () => void;
         getPreferences?: () => Promise<import("@/desktop/src/browser-preferences").BrowserDownloadPreferences>;
+        getTabPolicy?: () => Promise<BrowserTabPolicy>;
+        setTabPolicy?: (tabs: BrowserTabPolicy) => Promise<BrowserTabPolicy>;
         setPreferences?: (input: { directory: string; askEachTime: boolean }) => Promise<import("@/desktop/src/browser-preferences").BrowserDownloadPreferences>;
         getState: () => Promise<DesktopBrowserState | null>;
         action: (input: DesktopBrowserAction) => Promise<DesktopBrowserState | null>;
@@ -148,7 +151,7 @@ export interface DesktopBrowserState {
   navigationEpoch?: number;
   zoomFactor?: number;
   tabCount?: number;
-  tabLimit?: number;
+  tabOverview?: TabOverview;
   idleTabCount?: number;
   vaultProtected?: boolean;
   vaultMatches?: number;
@@ -159,7 +162,7 @@ export interface DesktopBrowserState {
   canGoBack: boolean;
   canGoForward: boolean;
   loading: boolean;
-  tabs: Array<{ id: string; title: string; url: string }>;
+  tabs: TabEntry[];
   title: string;
   url: string;
   agentTabId?: string | null;
@@ -188,7 +191,9 @@ export interface DesktopBrowserProfile {
 }
 
 export interface DesktopBrowserAction {
-  action: "back" | "close_tab" | "close_idle_tabs" | "forward" | "navigate" | "new_tab" | "reload" | "set_session" | "set_profile" | "switch_tab" | "configure_login" | "show_agent_tab" | "zoom_in" | "zoom_out" | "zoom_reset";
+  action: "back" | "close_tab" | "close_idle_tabs" | "sleep_tabs" | "pin_tab" | "reopen_tab" | "clear_recent" | "forward" | "navigate" | "new_tab" | "reload" | "set_session" | "set_profile" | "switch_tab" | "configure_login" | "show_agent_tab" | "zoom_in" | "zoom_out" | "zoom_reset";
+  pinned?: boolean;
+  followAgent?: boolean;
   profile?: DesktopBrowserProfile;
   sessionId?: string;
   tabId?: string;

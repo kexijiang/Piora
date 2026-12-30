@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -17,6 +18,21 @@ const projectRoot = resolve(dirname(scriptPath), "..");
 
 if (!process.versions.electron) {
   const directory = mkdtempSync(join(tmpdir(), "piora-browser-navigation-"));
+  try {
+    await launchFixture(directory);
+  } finally {
+    assert.match(relative(resolve(tmpdir()), resolve(directory)), /^piora-browser-navigation-[\w-]+$/);
+    // Windows may still be releasing Chromium storage handles after the main process exits.
+    await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
+  }
+} else {
+  void runNativeTest().catch((error) => {
+    console.error(error);
+    require("electron").app.exit(1);
+  });
+}
+
+async function launchFixture(directory) {
   const compiler = resolve(require.resolve("@typescript/native/package.json"), "../lib/tsc.js");
   const built = spawnSync(
     process.execPath,
@@ -43,22 +59,15 @@ if (!process.versions.electron) {
     },
   );
   const timer = setTimeout(() => {
-    console.error("Native browser navigation test timed out after 60 seconds.");
+    console.error("Native browser navigation test timed out.");
     child.kill();
-  }, 60_000);
+  }, urls.includes("--tabs") ? 120_000 : 60_000);
   try {
     const [code] = await once(child, "exit");
     process.exitCode = code ?? 1;
   } finally {
     clearTimeout(timer);
-    assert.match(relative(resolve(tmpdir()), resolve(directory)), /^piora-browser-navigation-[\w-]+$/);
-    rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
-} else {
-  void runNativeTest().catch((error) => {
-    console.error(error);
-    require("electron").app.exit(1);
-  });
 }
 
 async function runNativeTest() {
@@ -75,6 +84,7 @@ async function runNativeTest() {
   const server = createServer((_request, response) => {
     response.setHeader("Content-Type", "text/html; charset=utf-8");
     response.end(`<title>Navigation fixture</title><p>Browser startup succeeded</p>
+      <input aria-label="notes">
       <style>button{position:fixed;left:225px;top:220px;width:100px;height:36px}</style>
       <button onclick="this.dataset.clicks=String(Number(this.dataset.clicks||0)+1)">Ready</button>
       <script>document.addEventListener("pointerdown",e=>document.documentElement.dataset.pointer=[e.clientX,e.clientY].join(","))</script>`);
@@ -89,6 +99,8 @@ async function runNativeTest() {
     `const {contextBridge,ipcRenderer} = require("electron");
     contextBridge.exposeInMainWorld("fixtureBrowser", {
       action: value => ipcRenderer.invoke("pi:browser-action", value),
+      state: () => ipcRenderer.invoke("pi:browser-get-state"),
+      preferences: value => ipcRenderer.invoke("pi:browser-preferences", value),
       device: value => ipcRenderer.invoke("pi:browser-tools", "device", value),
       menu: value => ipcRenderer.invoke("pi:browser-tools", "menu", value),
       viewport: (bounds, visible) => ipcRenderer.invoke("pi:browser-viewport", bounds, visible)
@@ -138,6 +150,7 @@ async function runNativeTest() {
     assert.equal(recovered.ok, true, JSON.stringify(recovered));
     console.log("PASS: navigation failure returns an error, process survives, and the next page opens.");
     await verifyDeviceControl(window, host, call, recovered.value.tabId);
+    if (process.argv.includes("--tabs")) await verifyTabLifecycle(window, host, call, localUrl, recovered.value.tabId);
     if (process.env.PIORA_BROWSER_FIXTURE_DPI)
       await verifyScaledMenu(window, recovered.value.tabId, Number(process.env.PIORA_BROWSER_FIXTURE_DPI));
   } catch (error) {
@@ -149,6 +162,88 @@ async function runNativeTest() {
     server.close();
     app.exit(exitCode);
   }
+}
+
+async function verifyTabLifecycle(window, host, call, origin, agentId) {
+  const { webContents } = require("electron");
+  const invoke = (method, value) => window.webContents.executeJavaScript(
+    `fixtureBrowser[${JSON.stringify(method)}](${JSON.stringify(value)})`,
+  );
+  const act = input => invoke("action", input);
+  const state = () => invoke("state");
+  const select = sessionId => act({ action: "set_session", sessionId });
+  const tab = id => host.listTabs().find(row => row.id === id);
+  const ready = async (id, url) => {
+    const end = Date.now() + 10_000;
+    do {
+      const contents = webContents.fromId(tab(id)?.webContentsId);
+      if (contents?.getURL() === url && !contents.isLoadingMainFrame()) return contents;
+      await new Promise(resolve => setTimeout(resolve, 30));
+    } while (Date.now() < end);
+    assert.fail("Page did not finish loading " + url);
+  };
+  const open = async name => {
+    const url = origin + "?page=" + name;
+    const { activeTabId: id } = await act({ action: "new_tab", url });
+    return { id, url, contents: await ready(id, url) };
+  };
+  const sessionId = "tabs-a";
+  const policy = await invoke("preferences", { action: "get_tabs" });
+  assert.deepEqual(policy, { residentLimit: 20, agentLimit: 20, idleMinutes: 5, tidyOnFinish: true, recentLimit: 50 });
+  assert.equal((await call({ action: "idle" })).ok, true);
+  const oldAgentContents = tab(agentId).webContentsId;
+  await select(sessionId);
+  const first = await open("first");
+  const pinned = await open("pinned");
+  await act({ action: "pin_tab", sessionId, tabId: pinned.id, pinned: true });
+  const edited = await open("edited");
+  await edited.contents.executeJavaScript(`const input = document.querySelector("input"); input.focus();`);
+  await edited.contents.insertText("unfinished form");
+  for (let page = 4; page <= 22; page++) await open(page);
+  const full = await state();
+  assert.equal(full.tabs.length, 22);
+  assert.equal(full.tabCount, 24);
+  assert.equal(full.tabOverview.residentCount, 20);
+  assert.equal(host.listTabs().filter(row => row.unloaded).length, 4);
+  assert.equal(tab(first.id).unloaded, true);
+  assert.equal(tab(first.id).title, "Navigation fixture");
+  assert.equal(tab(agentId).unloaded, true);
+  assert.equal(tab(pinned.id).webContentsId, pinned.contents.id);
+  assert.equal(await edited.contents.executeJavaScript("document.querySelector('input').value"), "unfinished form");
+  console.log("PASS: 24 tabs in three sessions, 20 resident, four asleep. Pinned page and unfinished form retained.");
+  await act({ action: "switch_tab", tabId: first.id });
+  await ready(first.id, first.url);
+  assert.equal((await state()).activeTabId, first.id);
+  assert.equal((await state()).tabOverview.residentCount, 20);
+  assert.ok(first.contents.isDestroyed());
+  await act({ action: "close_tab", tabId: first.id });
+  assert.equal((await state()).tabOverview.recent[0].url, first.url);
+  await select("tabs-b");
+  assert.equal((await state()).tabOverview.recent.length, 0);
+  await select(sessionId);
+  const reopened = await act({ action: "reopen_tab", sessionId, tabId: first.id });
+  assert.notEqual(reopened.activeTabId, first.id);
+  await ready(reopened.activeTabId, first.url);
+  assert.equal((await state()).tabOverview.recent.length, 0);
+  console.log("PASS: a sleeping native view reloaded with the original tab ID. Closed tabs reopened only in the original conversation.");
+  await invoke("preferences", { action: "set_tabs", tabs: { ...policy, residentLimit: 4 } });
+  assert.equal((await state()).tabOverview.residentCount, 4);
+  const snapshot = await call({ action: "snapshot" });
+  assert.equal(snapshot.ok, true, JSON.stringify(snapshot));
+  assert.match(snapshot.value.text, /Ready/);
+  assert.notEqual(tab(agentId).webContentsId, oldAgentContents);
+  assert.equal(tab(agentId).unloaded, false);
+  const duplicate = await call({ action: "new_tab", url: origin });
+  assert.equal(duplicate.ok, true, JSON.stringify(duplicate));
+  const result = await call({ action: "new_tab", url: origin });
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal((await call({ action: "idle", taskFinished: true })).ok, true);
+  assert.ok(tab(result.value.tabId));
+  assert.equal(tab(duplicate.value.tabId), undefined);
+  assert.equal(tab(pinned.id).unloaded, false);
+  assert.equal(tab(edited.id).unloaded, false);
+  assert.equal((await state()).tabs.length, 22);
+  console.log("PASS: live budget change, real CDP snapshot after wake, and task-end cleanup that preserves the result and other chats.");
 }
 
 async function verifyDeviceControl(window, host, call, tabId) {
