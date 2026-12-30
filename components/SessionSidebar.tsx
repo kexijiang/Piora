@@ -16,6 +16,7 @@ import { SidebarNavigation } from "./sidebar/SidebarNavigation";
 import { SidebarProjectArea } from "./sidebar/SidebarProjectArea";
 import { SidebarChatArea } from "./sidebar/SidebarChatArea";
 import { SidebarFooter } from "./sidebar/SidebarFooter";
+import { SidebarPlugins } from "./sidebar/SidebarPlugins";
 import { useSessionCatalog } from "./sidebar/useSessionCatalog";
 import { useProjectPicker } from "./sidebar/useProjectPicker";
 import { applyProjectOrder, applySessionOrder, getRecentProjects, moveProjectRoot, moveSessionId, reconcileProjectOrder } from "./sidebar/sidebar-utils";
@@ -98,7 +99,7 @@ export const SessionSidebar = memo(forwardRef<SessionSidebarHandle, Props>(funct
         if (!response.ok) return;
         const data = await response.json() as { flags?: SessionFlags };
         if (cancelled || version !== requestVersion) return;
-        setFlagsReady(true);
+        setFlagsReady(Boolean(data.flags && typeof data.flags === "object" && !Array.isArray(data.flags)));
         const incoming = data.flags ?? {};
         const nextConfirmed: SessionFlags = { ...confirmedSessionFlagsRef.current };
         const isProtected = (id: string) =>
@@ -612,6 +613,7 @@ export const SessionSidebar = memo(forwardRef<SessionSidebarHandle, Props>(funct
         onReorderSessions={reorderSessions}
       />
       </SubagentSidebarContext.Provider>
+      {flagsReady && <SidebarPlugins sessions={activeSessions} current={selectedSessionId ?? null} />}
       </div>
       <SidebarFooter
         deletedToast={deletedSessionToast}
