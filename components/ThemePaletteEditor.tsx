@@ -34,9 +34,13 @@ export function ThemePaletteEditor() {
       }
     };
     sync();
-    const pack = document.querySelector('link[data-theme-pack]');
-    pack?.addEventListener("load", sync);
-    return () => pack?.removeEventListener("load", sync);
+    // useTheme may append the stylesheet after this layout effect. Link load
+    // events do not bubble, so capture them on the document.
+    const onLoad = (event: Event) => {
+      if (event.target instanceof HTMLLinkElement && event.target.hasAttribute("data-theme-pack")) sync();
+    };
+    document.addEventListener("load", onLoad, true);
+    return () => document.removeEventListener("load", onLoad, true);
   }, [key, overrides, hydrated]);
 
   return <fieldset className={styles.editor} ref={group} data-theme-palette={key}
