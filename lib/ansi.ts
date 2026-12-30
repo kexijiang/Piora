@@ -133,7 +133,7 @@ export function ansi256Color(index: number): string | undefined {
   return undefined;
 }
 
-function applyAnsiCodes(style: CSSProperties, codes: number[]): CSSProperties {
+export function applyAnsiCodes(style: CSSProperties, codes: number[]): CSSProperties {
   const next: CSSProperties = { ...style };
   for (let i = 0; i < codes.length; i++) {
     const code = codes[i];

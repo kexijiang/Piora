@@ -39,6 +39,14 @@ export {
 const DEFAULT_TAIL_PREVIEW_BYTES = 4_096;
 const DEFAULT_SLICE_BYTES = 65_536;
 
+function completeUtf8End(buf: Buffer, start: number, end: number) {
+  let i = end - 1;
+  while (i >= start && end - i < 4 && (buf[i] & 0xc0) === 0x80) i--;
+  if (i < start || buf[i] < 0xc2 || buf[i] > 0xf4) return end;
+  const width = buf[i] < 0xe0 ? 2 : buf[i] < 0xf0 ? 3 : 4;
+  return i + width > end ? i : end;
+}
+
 export function writeTaskRecord(record: BackgroundTaskRecord): void {
   const dir = sessionTasksDirectory(record.sessionId);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -141,66 +149,38 @@ export async function readTaskLogSlice(
   const { handle, fileInfo } = await openRegularFileNoFollow(logPath);
   try {
     const size = fileInfo.size;
-    if (options.full) {
-      if (size > MAX_INLINE_BASH_OUTPUT_BYTES) {
-        const tailSize = Math.min(size, DEFAULT_SLICE_BYTES);
-        const start = size - tailSize;
-        const buf = Buffer.alloc(tailSize);
-        const res = await handle.read(buf, 0, tailSize, start);
-        return {
-          ...base,
-          content: buf.subarray(0, res.bytesRead).toString("utf8"),
-          offset: start,
-          nextOffset: start + res.bytesRead,
-          size,
-          truncated: true,
-          tooLarge: true,
-        };
-      }
-      const buf = Buffer.alloc(size);
-      let read = 0;
-      while (read < size) {
-        const res = await handle.read(buf, read, size - read, read);
-        if (res.bytesRead === 0) break;
-        read += res.bytesRead;
-      }
-      return {
-        ...base,
-        content: buf.subarray(0, read).toString("utf8"),
-        offset: 0,
-        nextOffset: read,
-        size,
-        truncated: false,
-      };
-    }
-
-    const maxBytes = Math.max(1_024, Math.min(options.maxBytes ?? DEFAULT_SLICE_BYTES, MAX_INLINE_BASH_OUTPUT_BYTES));
-    let start: number;
-    let truncated = false;
-    if (typeof options.offset === "number" && Number.isSafeInteger(options.offset) && options.offset >= 0) {
-      start = Math.min(options.offset, size);
-      if (size - start > maxBytes) {
-        start = size - maxBytes;
-        truncated = true;
-      }
-    } else {
-      start = Math.max(0, size - maxBytes);
-      truncated = start > 0;
-    }
-
-    const length = Math.min(maxBytes, Math.max(0, size - start));
-    if (length === 0) {
-      return { ...base, content: "", offset: start, nextOffset: start, size, truncated };
-    }
+    const tooLarge = options.full && size > MAX_INLINE_BASH_OUTPUT_BYTES;
+    const maxBytes = options.full && !tooLarge ? size
+      : Math.max(1_024, Math.min(options.maxBytes ?? DEFAULT_SLICE_BYTES, MAX_INLINE_BASH_OUTPUT_BYTES));
+    // Even a full view reads incrementally after the first request. Restart
+    // from a bounded tail on shrink or when a full log crosses the limit.
+    const offset = options.offset ?? 0;
+    const restart = tooLarge && offset <= MAX_INLINE_BASH_OUTPUT_BYTES;
+    const requested = !restart && Number.isSafeInteger(offset) && offset >= 0 && offset <= size ? offset : 0;
+    const start = Math.max(requested, size - maxBytes);
+    const length = size - start;
     const buf = Buffer.alloc(length);
-    const res = await handle.read(buf, 0, length, start);
+    let read = 0;
+    while (read < length) {
+      const { bytesRead } = await handle.read(buf, read, length - read, start + read);
+      if (!bytesRead) break;
+      read += bytesRead;
+    }
+    // A tail may start inside a UTF-8 character. Leave an incomplete final
+    // character for the next poll; offsets always refer to the original bytes.
+    let skip = 0;
+    if (start > requested) {
+      while (skip < read && (buf[skip] & 0xc0) === 0x80) skip++;
+    }
+    const end = record.status === "running" ? completeUtf8End(buf, skip, read) : read;
     return {
       ...base,
-      content: buf.subarray(0, res.bytesRead).toString("utf8"),
-      offset: start,
-      nextOffset: start + res.bytesRead,
+      content: buf.toString("utf8", skip, end),
+      offset: start + skip,
+      nextOffset: start + end,
       size,
-      truncated,
+      truncated: start > requested,
+      ...(tooLarge ? { tooLarge: true } : {}),
     };
   } finally {
     await handle.close();

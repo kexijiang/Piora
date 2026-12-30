@@ -1,8 +1,9 @@
 import { constants } from "node:fs";
 import { lstat, open } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
+import { MAX_INLINE_BASH_OUTPUT_BYTES } from "./shell/output-limits.ts";
 
-export const MAX_INLINE_BASH_OUTPUT_BYTES = 5 * 1024 * 1024;
+export { MAX_INLINE_BASH_OUTPUT_BYTES };
 
 export function resolveBashOutputPath(filePath: string, tempRoot: string): string | null {
   const resolvedPath = resolve(filePath);

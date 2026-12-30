@@ -1,16 +1,17 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { createJiti } from "jiti";
 import { chromium } from "playwright-core";
 
 const require = createRequire(import.meta.url);
 const { webpack } = require("next/dist/compiled/webpack/webpack.js");
 const repo = path.resolve(import.meta.dirname, "../..");
 
-test("background tasks floating pill and drawer show live status, streaming logs, full log, detached hint, stop and dismiss", { timeout: 120_000 }, async () => {
+test("background tasks floating pill and drawer show live status, streaming logs, full log, detached hint, stop and dismiss", { timeout: 120_000 }, async t => {
   const directory = await mkdtemp(path.join(tmpdir(), "piora-bg-ui-"));
   let browser;
   try {
@@ -201,7 +202,7 @@ test("background tasks floating pill and drawer show live status, streaming logs
         } });
       }
       if (url.pathname === "/api/agent/session-bg-1/background-tasks/bg_managed_1/output") {
-        if (url.searchParams.get("full") === "1") {
+        if (url.searchParams.get("full") === "1" && !url.searchParams.has("offset")) {
           fullLogRequested = true;
           const full = "HEADER_FULL_START\nserver booting...\nREADY ON :3000\n";
           return route.fulfill({
@@ -280,6 +281,94 @@ test("background tasks floating pill and drawer show live status, streaming logs
 
     const pageErrors = [];
     page.on("pageerror", (err) => pageErrors.push(err));
+
+    await t.test("a fast, redirected build keeps its latest colored line in the viewport", async t => {
+      const { readTaskLogSlice } = await createJiti(import.meta.url).import("../../lib/background-tasks/store.ts");
+      const logPath = path.join(directory, "build.log");
+      const running = { ...tasks[0], id: "bg_build", source: "detected", cwd: directory, logPath, logMode: "redirected",
+        redirects: [{ stream: "both", path: logPath }],
+        command: "hvigor > build.log 2>&1", description: "大日志编译", tailPreview: "" };
+      const viewport = page.viewportSize();
+      const previous = tasks;
+      tasks = [running, tasks[2]];
+      const url = "**/background-tasks/bg_build/output*";
+      await page.route(url, async route => {
+        const params = new URL(route.request().url()).searchParams;
+        const slice = await readTaskLogSlice(running, {
+          offset: params.has("offset") ? Number(params.get("offset")) : undefined,
+          maxBytes: params.has("maxBytes") ? Number(params.get("maxBytes")) : undefined,
+          full: params.get("full") === "1",
+        });
+        await route.fulfill({ json: slice });
+      });
+      const row = "\x1b[2m[hvigor]\x1b[22m " + "building module ".repeat(5) + "\r\n";
+      const block = row.repeat(Math.ceil(1024 * 1024 / Buffer.byteLength(row)));
+      const drawer = page.getByTestId("background-tasks-drawer");
+      const waitForLatest = async label => {
+        const start = Date.now();
+        await page.waitForFunction(label => {
+          const scroll = document.querySelector('[data-testid="background-tasks-drawer"] .cm-scroller');
+          const line = [...(scroll?.querySelectorAll(".cm-line") ?? [])].find(el => el.textContent.includes(label));
+          if (!line) return false;
+          const bounds = line.getBoundingClientRect();
+          return bounds.top >= scroll.getBoundingClientRect().top && bounds.bottom <= scroll.getBoundingClientRect().bottom + 1
+            && bounds.bottom <= window.innerHeight && scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight <= 8;
+        }, label, { timeout: 2_000 }).catch(async error => {
+          t.diagnostic(JSON.stringify(await drawer.locator(".cm-scroller").evaluate(el => ({
+            viewport: innerHeight, from: el.getBoundingClientRect().top, to: el.getBoundingClientRect().bottom,
+            distance: el.scrollHeight - el.scrollTop - el.clientHeight,
+            tail: el.querySelector(".cm-content")?.innerText.slice(-180),
+          }))));
+          throw error;
+        });
+        t.diagnostic(label + " visible after " + (Date.now() - start) + " ms");
+      };
+      try {
+        await writeFile(logPath, block.repeat(39) + "CURRENT_BUILD\n");
+        await page.setViewportSize({ width: 1280, height: 720 });
+        await page.goto("http://bg-ui.test/?bulk");
+        await page.getByTestId("bg-task-chip-bg_build").click();
+        await drawer.locator(".cm-content").waitFor();
+        await waitForLatest("CURRENT_BUILD");
+        for (let i = 1; i <= 4; i++) {
+          await appendFile(logPath, block.slice(0, 256 * 1024) + "\r\n\x1b[32m编译进度 " + i + "\x1b[39m done\r\n");
+          await waitForLatest("编译进度 " + i);
+        }
+        const content = drawer.locator(".cm-content");
+        assert.doesNotMatch(await content.innerText(), /\[(2|22|32|39)m/);
+        assert.equal(await content.getByText("编译进度 4", { exact: true }).evaluate(el => getComputedStyle(el).color),
+          "rgb(22, 163, 74)");
+        assert.match(await drawer.innerText(), /40\.\d MB/);
+        const scroller = drawer.locator(".cm-scroller");
+        await scroller.evaluate(el => { el.scrollTop -= 900; });
+        const follow = drawer.getByRole("button", { name: "回到底部" });
+        await follow.waitFor();
+        const appended = page.waitForResponse(async response =>
+          response.url().includes("/bg_build/output") && (await response.json()).content.includes("MANUAL_SCROLL"));
+        await appendFile(logPath, row.repeat(30) + "MANUAL_SCROLL\n");
+        await appended;
+        await follow.waitFor();
+        assert.ok(await scroller.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight > 500));
+        await follow.click();
+        await waitForLatest("MANUAL_SCROLL");
+        await drawer.getByRole("tab", { name: /重定向编译/ }).click();
+        await drawer.getByText(/暂未捕获到实时输出/).waitFor();
+        await drawer.getByRole("tab", { name: /大日志编译/ }).click();
+        await waitForLatest("MANUAL_SCROLL");
+        await appendFile(logPath, block + "\nBURST_END\n");
+        await waitForLatest("BURST_END");
+        await appendFile(logPath, row.repeat(40) + "BUILD_FINISHED\n");
+        Object.assign(running, { status: "completed", revision: 2, endedAt: Date.now(), exitCodeKnown: true, exitCode: 0 });
+        await page.evaluate(() => window.dispatchEvent(new Event("online")));
+        await drawer.getByTestId("bg-task-status").getByText("已完成").waitFor();
+        await waitForLatest("BUILD_FINISHED");
+      } finally {
+        await page.keyboard.press("Escape");
+        await page.unroute(url);
+        await page.setViewportSize(viewport);
+        tasks = previous;
+      }
+    });
 
     await page.goto("http://bg-ui.test");
 

@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { useI18n } from "@/hooks/useI18n";
+import { stripAnsi } from "@/lib/ansi";
 import {
   dismissBackgroundTask,
   downloadBackgroundTaskLog,
@@ -117,6 +118,7 @@ export function BackgroundTasksDrawer({ sessionId, open, initialTaskKey, onClose
   const handleSelectTask = (task: BackgroundTaskSummary) => {
     setSelectedKey(`${task.sessionId}:${task.id}`);
     setFullLogKey(null);
+    setEndRequest(0);
     setFollowing(true);
     setActionError(null);
   };
@@ -183,9 +185,10 @@ export function BackgroundTasksDrawer({ sessionId, open, initialTaskKey, onClose
   };
 
   const emptyOutput = selectedTask?.status === "running" ? t("backgroundTask.output.empty") : t("backgroundTask.output.emptyFinished");
+  const preview = !redirect && !output.layout && selectedTask?.tailPreview ? stripAnsi(selectedTask.tailPreview) : "";
   const displayOutput = redirect
     ? (output.error ? t("backgroundTask.output.redirect.unavailable") : output.content || emptyOutput)
-    : output.content || selectedTask?.tailPreview || (selectedTask?.redirects?.length ? t("backgroundTask.output.redirect.empty") : emptyOutput);
+    : output.content || preview || (selectedTask?.redirects?.length ? t("backgroundTask.output.redirect.empty") : emptyOutput);
 
   return createPortal(
     <div
@@ -400,6 +403,7 @@ export function BackgroundTasksDrawer({ sessionId, open, initialTaskKey, onClose
                       aria-pressed={redirect === target.stream}
                       onClick={() => {
                         setFullLogKey(null);
+                        setEndRequest(0);
                         setFollowing(true);
                         setLogSelection(redirect === target.stream || !selectedId ? null : { key: selectedId, stream: target.stream });
                       }}
@@ -425,7 +429,9 @@ export function BackgroundTasksDrawer({ sessionId, open, initialTaskKey, onClose
                     ) : null}
                     <div className={styles.logFrame}>
                       <CommandLogViewer
+                        key={`${selectedId}:${redirect ?? "captured"}`}
                         output={displayOutput}
+                        logLayout={output.content && !output.error ? output.layout : undefined}
                         wrap={wrap}
                         streaming={selectedTask.status === "running"}
                         endRequest={endRequest}

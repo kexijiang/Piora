@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createTaskLogBuffer, LIVE_LOG_READ_BYTES, type LogLayout } from "@/lib/background-tasks/live-log";
 import type {
   BackgroundTaskOutputSlice,
   BackgroundTaskSummary,
@@ -117,6 +118,7 @@ export function useSessionBackgroundTasks(
 
 export interface BackgroundTaskOutputState {
   content: string;
+  layout?: LogLayout;
   size: number;
   truncated: boolean;
   tooLarge: boolean;
@@ -139,122 +141,72 @@ export function useBackgroundTaskOutput(
   fullMode: boolean,
   redirect?: TaskLogTarget["stream"],
 ): BackgroundTaskOutputState {
-  const [state, setState] = useState<BackgroundTaskOutputState>(EMPTY_OUTPUT);
-  const nextOffsetRef = useRef<number | null>(null);
-  const loadedFullRef = useRef(false);
+  const [state, setState] = useState<BackgroundTaskOutputState & { source?: string }>(EMPTY_OUTPUT);
+  const active = useRef<{ source: string; buffer: ReturnType<typeof createTaskLogBuffer> } | null>(null);
 
   const taskId = task?.id;
   const taskSessionId = task?.sessionId;
   const taskStatus = task?.status;
   const taskLogMode = task?.logMode;
   const taskRevision = task?.revision;
+  const source = JSON.stringify([taskSessionId, taskId, taskLogMode, redirect, fullMode]);
 
   useEffect(() => {
-    nextOffsetRef.current = null;
-    loadedFullRef.current = false;
     if (!open || !taskId || !taskSessionId || (!redirect && taskLogMode === "unavailable")) {
+      active.current = null;
       setState(EMPTY_OUTPUT);
       return;
     }
 
-    let cancelled = false;
-    const fetchSlice = async (signal: AbortSignal, isInitial: boolean) => {
+    // Keep the same cursor through a status change so the final read doesn't
+    // discard the live window or jump back to the start of a large document.
+    if (active.current?.source !== source) {
+      active.current = { source, buffer: createTaskLogBuffer(fullMode) };
+      setState({ ...EMPTY_OUTPUT, source, loading: true });
+    }
+    const { buffer } = active.current;
+    const fetchSlice = async (signal: AbortSignal) => {
       const params = new URLSearchParams();
       if (redirect) params.set("redirect", redirect);
-      if (fullMode && !loadedFullRef.current) {
-        params.set("full", "1");
-      } else if (nextOffsetRef.current !== null) {
-        params.set("offset", String(nextOffsetRef.current));
+      const offset = buffer.nextOffset;
+      if (fullMode) params.set("full", "1");
+      if (offset !== undefined) {
+        params.set("offset", String(offset));
+        params.set("maxBytes", String(LIVE_LOG_READ_BYTES));
       }
       const qs = params.toString();
       const url = `/api/agent/${encodeURIComponent(taskSessionId)}/background-tasks/${encodeURIComponent(taskId)}/output${qs ? "?" + qs : ""}`;
-      if (isInitial) {
-        setState({ ...EMPTY_OUTPUT, loading: true });
-      }
       const response = await fetch(url, { cache: "no-store", signal });
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
       const slice = await response.json() as BackgroundTaskOutputSlice;
-      if (cancelled || signal.aborted) return;
+      if (signal.aborted) return;
 
       if (taskStatus === "running" && slice.status !== "running") markBackgroundTaskChanged(taskSessionId);
-      const requestedOffset = nextOffsetRef.current;
-      if (fullMode && !loadedFullRef.current) {
-        loadedFullRef.current = true;
-        nextOffsetRef.current = slice.nextOffset;
-        setState({
-          content: slice.content,
-          size: slice.size,
-          truncated: slice.truncated,
-          tooLarge: Boolean(slice.tooLarge),
-          loading: false,
-          error: null,
-        });
-        return;
-      }
-
-      if (requestedOffset === null || slice.offset < requestedOffset) {
-        nextOffsetRef.current = slice.nextOffset;
-        setState({
-          content: slice.content,
-          size: slice.size,
-          truncated: slice.truncated,
-          tooLarge: Boolean(slice.tooLarge),
-          loading: false,
-          error: null,
-        });
-      } else {
-        nextOffsetRef.current = slice.nextOffset;
-        setState((prev) => ({
-          content: slice.content ? prev.content + slice.content : prev.content,
-          size: slice.size,
-          truncated: prev.truncated || slice.truncated,
-          tooLarge: prev.tooLarge || Boolean(slice.tooLarge),
-          loading: false,
-          error: null,
-        }));
-      }
+      const output = buffer.append(slice);
+      setState(prev => prev.layout === output.layout && prev.size === output.size && !prev.error
+        ? prev : { ...output, source, loading: false, error: null });
     };
 
-    if (taskStatus === "running") {
-      let first = true;
-      const poller = pollVisibleDocument(async (signal) => {
-        const isInitial = first;
-        first = false;
-        try {
-          await fetchSlice(signal, isInitial);
-        } catch (err) {
-          if (cancelled || signal.aborted) return;
-          setState((prev) => ({
-            ...prev,
-            loading: false,
-            error: err instanceof Error ? err.message : String(err),
-          }));
-        }
-      }, 1_000);
-      return () => {
-        cancelled = true;
-        poller.stop();
-      };
-    }
-
-    const controller = new AbortController();
-    void fetchSlice(controller.signal, true).catch((err) => {
-      if (cancelled || controller.signal.aborted) return;
+    const refresh = (signal: AbortSignal) => fetchSlice(signal).catch(err => {
+      if (signal.aborted) return;
       setState((prev) => ({
         ...prev,
         loading: false,
         error: err instanceof Error ? err.message : String(err),
       }));
     });
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, [fullMode, open, redirect, taskId, taskLogMode, taskRevision, taskSessionId, taskStatus]);
+    if (taskStatus === "running") {
+      const poller = pollVisibleDocument(refresh, 500);
+      return () => poller.stop();
+    }
+    const controller = new AbortController();
+    void refresh(controller.signal);
+    return () => controller.abort();
+  }, [fullMode, open, redirect, source, taskId, taskLogMode, taskRevision, taskSessionId, taskStatus]);
 
-  return state;
+  return state.source === source ? state : EMPTY_OUTPUT;
 }
 
 export async function stopBackgroundTask(

@@ -5,6 +5,9 @@ import { search, searchKeymap, openSearchPanel, setSearchQuery, SearchQuery, fin
 import { Compartment, EditorState } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, drawSelection, highlightSpecialChars, keymap, lineNumbers } from "@codemirror/view";
 import { isCommandErrorLine } from "@/lib/command-execution";
+import type { LogLayout } from "@/lib/background-tasks/live-log";
+import { logAnsiMarks, setLogLayout } from "./command-log/ansi-marks";
+import { commandLogChange, logWindowChange } from "./command-log/text-change";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
@@ -34,6 +37,7 @@ const commandErrors = ViewPlugin.fromClass(class {
 
 interface Props {
   output: string;
+  logLayout?: LogLayout;
   wrap: boolean;
   streaming?: boolean;
   searchText?: string;
@@ -51,13 +55,15 @@ function scrollLogToEnd(view: EditorView) {
   });
 }
 
-export function CommandLogViewer({ output, wrap, streaming = false, searchText = "", searchRequest = 0, endRequest = 0, ariaLabel, onFollowChange, onOverflowChange }: Props) {
+export function CommandLogViewer({ output, logLayout, wrap, streaming = false, searchText = "", searchRequest = 0, endRequest = 0, ariaLabel, onFollowChange, onOverflowChange }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const followingRef = useRef(streaming);
   const streamingRef = useRef(streaming);
   streamingRef.current = streaming;
   const outputRef = useRef(output);
+  const appliedOutput = useRef(output);
+  const appliedLayout = useRef<LogLayout | undefined>(undefined);
   outputRef.current = output;
   const onFollowChangeRef = useRef(onFollowChange);
   const initialOptionsRef = useRef({ wrap, streaming });
@@ -81,6 +87,7 @@ export function CommandLogViewer({ output, wrap, streaming = false, searchText =
           EditorView.contentAttributes.of({ "aria-label": ariaLabel, "aria-multiline": "true", spellcheck: "false" }),
           lineNumbers(),
           commandErrors,
+          logAnsiMarks,
           highlightSpecialChars(),
           drawSelection(),
           search({ top: true }),
@@ -100,6 +107,8 @@ export function CommandLogViewer({ output, wrap, streaming = false, searchText =
       }),
     });
     viewRef.current = view;
+    appliedOutput.current = outputRef.current;
+    appliedLayout.current = undefined;
     onOverflowChangeRef.current?.(view.scrollDOM.scrollHeight > view.scrollDOM.clientHeight + 1);
     // Observe both viewport and content: wrapping, streamed lines and container
     // resizing can all turn a short log into a scrollable one.
@@ -127,15 +136,22 @@ export function CommandLogViewer({ output, wrap, streaming = false, searchText =
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
-    const document = view.state.toText(output);
-    if (document.eq(view.state.doc)) return;
-    const follow = streaming && followingRef.current;
+    const previous = appliedLayout.current;
+    const changes = logLayout && previous?.generation === logLayout.generation
+      ? logWindowChange(view.state, output, logLayout.start - previous.start)
+      : commandLogChange(view.state, appliedOutput.current, output);
+    appliedOutput.current = output;
+    appliedLayout.current = logLayout;
+    if (!changes && previous === logLayout) return;
+    const follow = (streaming || !!logLayout) && followingRef.current;
+    const changeSet = view.state.changes(changes ?? []);
     view.dispatch({
-      changes: { from: 0, to: view.state.doc.length, insert: document },
-      ...(follow ? { selection: { anchor: document.length } } : {}),
+      changes: changeSet,
+      effects: previous !== logLayout ? setLogLayout.of(logLayout) : undefined,
+      ...(follow ? { selection: { anchor: changeSet.newLength } } : {}),
     });
     if (follow) scrollLogToEnd(view);
-  }, [output, streaming]);
+  }, [ariaLabel, logLayout, output, streaming]);
 
   useEffect(() => {
     const view = viewRef.current;

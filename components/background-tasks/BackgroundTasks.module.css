@@ -662,22 +662,23 @@
 .logFrame {
   position: relative;
   flex: 1;
-  min-height: 200px;
-  display: flex;
-  flex-direction: column;
+  min-height: clamp(120px, 18vh, 200px);
 }
 
+/* Keep CodeMirror's virtual document out of the drawer's intrinsic height.
+   Only the editor should scroll when a running log grows. */
 .logFrame :global(.command-log-editor) {
-  flex: 1;
-  min-height: 200px;
+  position: absolute;
+  inset: 0;
 }
 
 .logFrame :global(.command-log-editor .cm-editor) {
   height: 100%;
 }
 
-.logFrame :global(.command-log-editor .cm-scroller) {
-  max-height: min(440px, 52vh);
+.logFrame :global(.command-log-editor .cm-scroller),
+.logFrame :global(.command-log-preview) {
+  max-height: 100%;
 }
 
 .unavailableNote {
