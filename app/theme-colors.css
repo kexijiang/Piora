@@ -1,0 +1,31 @@
+/* Derive related surfaces only when their base color was customized. */
+html[data-theme][data-theme-colors~="panel"] {
+  --assistant-bg: var(--bg-panel);
+  --tool-bg: var(--bg-panel);
+}
+html[data-theme]:is([data-theme-colors~="bg"], [data-theme-colors~="panel"], [data-theme-colors~="text"]) {
+  --bg-hover: color-mix(in srgb, var(--bg-panel), var(--text) 9%);
+  --bg-subtle: color-mix(in srgb, var(--bg-panel), var(--text) 4%);
+  --text-muted: color-mix(in srgb, var(--text) 78%, var(--bg));
+  --text-dim: color-mix(in srgb, var(--text) 68%, var(--bg));
+  --border: color-mix(in srgb, var(--bg-panel), var(--text) 16%);
+  --border-strong: color-mix(in srgb, var(--bg-panel), var(--text) 32%);
+}
+html[data-theme][data-theme-colors] {
+  --accent-subtle: color-mix(in srgb, var(--bg-panel), var(--accent) 13%);
+  --bg-selected: color-mix(in srgb, var(--bg-panel), var(--accent) 17%);
+  --user-bg: var(--accent-subtle);
+}
+html[data-theme][data-theme-colors~="accent"] {
+  --btn-primary-bg: var(--accent);
+  --accent-hover: color-mix(in srgb, var(--accent), var(--text) 14%);
+  --btn-primary-bg-hover: var(--accent-hover);
+}
+@supports (color: contrast-color(white)) {
+  html[data-theme][data-theme-colors~="accent"] { --btn-primary-fg: contrast-color(var(--accent)); }
+}
+
+/* Keep the original artwork intact, including static and reduced-motion modes. */
+html[data-app-background-active="true"][data-theme-colors~="accent"] :is(body, .settings-backdrop)::after {
+  background-image: radial-gradient(ellipse at 75% 20%, color-mix(in srgb, var(--accent) 23%, transparent), transparent 70%);
+}

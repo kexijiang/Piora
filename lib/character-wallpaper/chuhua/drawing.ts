@@ -32,9 +32,16 @@ export function pathPoint(path: Path, u: number): [number, number] {
 
 export function createBrush(c: CanvasRenderingContext2D) {
   const glowSprites = new Map<string, HTMLCanvasElement>();
+  let accent: string | undefined;
+  function setAccent(color?: string) {
+    if (accent === color) return;
+    accent = color;
+    glowSprites.clear();
+  }
 
   function halo(x: number, y: number, r: number, color: string, alpha: number, aspect = 1) {
     if (alpha < 0.002 || r <= 0) return;
+    if (accent && color !== white) color = accent;
     let stamp = glowSprites.get(color);
     if (!stamp) {
       stamp = document.createElement("canvas");
@@ -132,7 +139,7 @@ export function createBrush(c: CanvasRenderingContext2D) {
     c.restore();
   }
 
-  return { c, halo, line, dot, ray, comet, petal };
+  return { c, halo, line, dot, ray, comet, petal, setAccent };
 }
 
 export interface ChuhuaFrame {

@@ -5,6 +5,8 @@ import {
 import { characterDirectorState, type CharacterState } from "../character-director-state";
 import { createWallpaperFrameClock } from "../character-wallpaper-clock";
 import { createThreeMoodController } from "../three-wallpaper/mood-controller";
+import { hexToRgb } from "../three-wallpaper/presets";
+import { WALLPAPER_COLORS_CHANGED } from "../appearance/theme-colors";
 import type { ThreeWallpaperStage } from "../three-wallpaper/stage-engine";
 import type { ThreeWallpaperDebugSnapshot, ThreeWallpaperStagePreset } from "../three-wallpaper/types";
 
@@ -35,6 +37,7 @@ declare global {
 
 export type CharacterStage = Pick<ThreeWallpaperStage, "render" | "resize" | "dispose" | "effectIds"> & {
   triggerCue?(): void;
+  setAccent?(color?: string): void;
 };
 
 type StageStyle = Pick<ThreeWallpaperStagePreset, "id" | "focusX" | "accentColor" | "secondaryColor"> & {
@@ -95,6 +98,21 @@ export function attachCharacterStage(
       if (canvas.dataset.ready !== "true") canvas.dataset.ready = "true";
     }
   };
+
+  // The picker fires continuously. Recolor the current scene without decoding
+  // artwork again, recreating WebGL resources or restarting the animation.
+  function refreshColors() {
+    const root = document.documentElement;
+    const channels = root.dataset.themeColors?.split(" ");
+    const accent = channels?.includes("accent") && root.style.getPropertyValue("--accent");
+    const panel = channels?.includes("panel") && root.style.getPropertyValue("--bg-panel");
+    moodController.setColors(
+      accent ? hexToRgb(accent) : stagePreset.accentColor,
+      panel ? hexToRgb(panel) : stagePreset.secondaryColor,
+    );
+    stage.setAccent?.(accent || undefined);
+    if (!frame && canvas.dataset.ready === "true") drawFrame(0);
+  }
 
   function tick(now: number) {
     frame = null;
@@ -255,6 +273,8 @@ export function attachCharacterStage(
   }
 
   canvas.addEventListener(lostEvent, onContextLost);
+  refreshColors();
+  window.addEventListener(WALLPAPER_COLORS_CHANGED, refreshColors);
   canvas.addEventListener(restoredEvent, onContextRestored);
   document.addEventListener("visibilitychange", updatePlayback);
   window.addEventListener("focus", updatePlayback);
@@ -272,6 +292,7 @@ export function attachCharacterStage(
       delete window.__pioraThreeWallpaperDebug;
     }
     canvas.removeEventListener(lostEvent, onContextLost);
+    window.removeEventListener(WALLPAPER_COLORS_CHANGED, refreshColors);
     canvas.removeEventListener(restoredEvent, onContextRestored);
     document.removeEventListener("visibilitychange", updatePlayback);
     window.removeEventListener("focus", updatePlayback);

@@ -67,6 +67,7 @@ export function CharacterThemeLooks() {
     </div>
     <div className={styles.grid} data-group={group} role="group" aria-label={t("appearance.characters.title")}>
       {CHARACTER_THEMES.filter(look => group === "all" || look.group === group).map(look => {
+        const colors = { ...look.colors, ...preference.themeColors?.[look.id] };
         const selected = theme === look.id && preference.source === "builtin" && preference.presetId === look.id
           && preference.overlay === look.overlay && preference.blur === look.blur
           && preference.sidebarOverlay === look.sidebarOverlay && preference.filePanelOverlay === look.filePanelOverlay;
@@ -76,14 +77,14 @@ export function CharacterThemeLooks() {
             const rect = event.currentTarget.getBoundingClientRect();
             setThemeWithAction(look.id, () => applyBuiltinPreset(look.id, look), { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
           }}>
-          <span className={styles.artwork} style={{ backgroundColor: look.colors.bg }}>
+          <span className={styles.artwork} style={{ backgroundColor: colors.bg }}>
             {/* Pre-encoded local WebP; avoid an optimizer server for desktop/offline assets. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={look.asset} alt="" loading="lazy" width={1672} height={941} />
             {selected && <span className={styles.check} aria-hidden="true"><AliIcon name="check" size={14} strokeWidth={1.7} /></span>}
           </span>
           <span className={styles.caption}><span>{t(`theme.${look.id}.name`)}</span><small>{t(look.isDark ? "appearance.characters.dark" : "appearance.characters.light")}</small></span>
-          <span className={styles.colors} aria-hidden="true">{Object.values(look.colors).map((color, index) => <i key={index} style={{ backgroundColor: color }} />)}</span>
+          <span className={styles.colors} aria-hidden="true">{Object.entries(colors).map(([channel, color]) => <i key={channel} data-swatch={channel} style={{ backgroundColor: color }} />)}</span>
         </button>;
       })}
     </div>

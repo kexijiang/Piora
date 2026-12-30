@@ -18,6 +18,7 @@ interface MoodTarget {
 }
 
 export interface ThreeMoodController {
+  setColors(accent: RGBTuple, secondary: RGBTuple): void;
   triggerRipple(): void;
   triggerGreet(): void;
   step(
@@ -159,6 +160,11 @@ export function createThreeMoodController(
   }
 
   return {
+    setColors(accent, secondary) {
+      baseAccent = accent;
+      baseSecondary = secondary;
+      [accentR, accentG, accentB] = accent;
+    },
     triggerRipple,
     triggerGreet,
     step(delta, snapshot, directorState) {

@@ -36,7 +36,7 @@ const THEME_PACK_STYLESHEETS: Partial<Record<UiThemePackId, string>> = {
 const listeners = new Set<() => void>();
 let storageListenerAttached = false;
 
-function subscribe(cb: () => void): () => void {
+export function subscribeTheme(cb: () => void): () => void {
   if (!storageListenerAttached && typeof window !== "undefined") {
     storageListenerAttached = true;
     window.addEventListener("storage", (event) => {
@@ -132,7 +132,7 @@ function transitionToTheme(theme: Theme, origin?: ThemeChangeOrigin, appearanceA
 }
 
 export function useTheme() {
-  const theme = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const theme = useSyncExternalStore(subscribeTheme, getSnapshot, getServerSnapshot);
 
   // Recover from a cached or older document bootstrap as well as the normal
   // pre-hydration initializer. This keeps the persisted preference authoritative.

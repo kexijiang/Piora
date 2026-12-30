@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { subscribeTheme, type Theme } from "./useTheme";
+import { applyThemeColors, withThemeColor, type ColorChannel } from "@/lib/appearance/theme-colors";
 import {
   BACKGROUND_PREFERENCE_STORAGE_KEY,
   BACKGROUND_PRESETS,
@@ -68,6 +70,7 @@ function escapeCssUrl(value: string): string {
 function applyBackgroundToDocument(preference: BackgroundPreference): void {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
+  applyThemeColors(root, preference);
   const preset = preference.source === "builtin" ? getBackgroundPreset(preference.presetId) : undefined;
   const customAvailable = (preference.source === "custom" || preference.source === "generated") && Boolean(customObjectUrl);
   const active = Boolean(preset) || customAvailable;
@@ -176,6 +179,9 @@ async function hydrateBackground(force = false): Promise<void> {
 function attachStorageListener(): void {
   if (storageListenerAttached || typeof window === "undefined") return;
   storageListenerAttached = true;
+  subscribeTheme(() => {
+    if (state.hydrated) applyThemeColors(document.documentElement, state.preference);
+  });
   window.addEventListener("storage", (event) => {
     if (event.key === BACKGROUND_PREFERENCE_STORAGE_KEY) void hydrateBackground(true);
   });
@@ -230,12 +236,13 @@ export function useBackground() {
 
   const setNone = useCallback((options: Partial<Pick<BackgroundPreference, "overlay" | "blur" | "sidebarOverlay" | "filePanelOverlay">> = {}) => {
     replaceCustomObjectUrl(null);
-    commitPreference({ ...snapshot.preference, ...options, source: "none", presetId: null });
+    commitPreference({ ...snapshot.preference, ...options, themeColors: state.preference.themeColors, source: "none", presetId: null });
   }, [snapshot.preference]);
 
   const applyGeneratedTheme = useCallback((record: InstalledTheme, saved?: BackgroundPreference) => {
     const preference: BackgroundPreference = {
       ...(saved ?? { ...state.preference, overlay: 36, blur: 0 }),
+      themeColors: state.preference.themeColors,
       source: "generated", presetId: record.id,
     };
     operationRevision += 1;
@@ -345,6 +352,11 @@ export function useBackground() {
     });
   }, [snapshot.preference]);
 
+  const setThemeColor = useCallback((theme: Theme, change: { channel: ColorChannel; color: string } | null) => {
+    if (!state.hydrated || state.busy) return;
+    commitPreference(withThemeColor(state.preference, theme, change));
+  }, []);
+
   const setSidebarOverlay = useCallback((sidebarOverlay: number) => {
     commitPreference({
       ...snapshot.preference,
@@ -402,6 +414,7 @@ export function useBackground() {
     applyBuiltinPreset,
     selectStoredCustom,
     uploadCustom,
+    setThemeColor,
     setOverlay,
     setSidebarOverlay,
     setFilePanelOverlay,

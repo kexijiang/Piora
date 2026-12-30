@@ -38,6 +38,7 @@ function createScene(canvas: HTMLCanvasElement, theme: ChuhuaTheme): CharacterSt
   let top = 0;
   return {
     effectIds: [`chuhua-${theme.scene}`],
+    setAccent: frame.brush.setAccent,
     triggerCue() {
       frame.age = 0;
     },

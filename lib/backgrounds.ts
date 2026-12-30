@@ -5,6 +5,7 @@ import {
   FLAGSHIP_THEMES_ENABLED,
   isFlagshipTheme,
 } from "./appearance/flagship-themes";
+import { normalizeThemeColors, paletteInitializationScript, type ThemeColors } from "./appearance/theme-colors";
 import { CHARACTER_THEMES } from "./character-themes";
 import { isGeneratedThemeId } from "./three-wallpaper/generated/contract.ts";
 
@@ -78,6 +79,7 @@ export type BackgroundSource = "none" | "builtin" | "custom" | "generated";
 
 export interface BackgroundPreference {
   schemaVersion: 1;
+  themeColors?: ThemeColors;
   source: BackgroundSource;
   presetId: string | null;
   overlay: number;
@@ -201,7 +203,7 @@ const BACKGROUND_PREPAINT_PRESETS = JSON.stringify(Object.fromEntries(
 )).replace(/</g, "\\u003c");
 
 /** Restores a validated built-in background before React/IndexedDB hydration. */
-export const BACKGROUND_INITIALIZATION_SCRIPT = `(function(){try{var p=${BACKGROUND_PREPAINT_PRESETS},v=localStorage.getItem("${BACKGROUND_PREFERENCE_STORAGE_KEY}");if(!v)return;var s=JSON.parse(v),b=s&&s.source==="builtin"&&typeof s.presetId==="string"?p[s.presetId]:null;if(!b)return;var n=function(x,d,a,z){return typeof x==="number"&&isFinite(x)?Math.min(z,Math.max(a,Math.round(x))):d},o=n(s.overlay,58,0,90),l=n(s.blur,0,0,24),u=n(s.sidebarOverlay,36,0,90),f=n(s.filePanelOverlay,42,0,90),r=document.documentElement;if(localStorage.getItem("${CHARACTER_OVERLAY_MIGRATION_KEY}")!=="1"){var m=b.legacyCharacterOverlay===o&&u===82&&f===86&&l===0;if(m){u=36;f=42;s.sidebarOverlay=u;s.filePanelOverlay=f}try{if(m)localStorage.setItem("${BACKGROUND_PREFERENCE_STORAGE_KEY}",JSON.stringify(s));localStorage.setItem("${CHARACTER_OVERLAY_MIGRATION_KEY}","1")}catch(_){}}r.dataset.appBackgroundActive="true";r.dataset.appBackgroundSource="builtin";r.dataset.appBackgroundPreset=s.presetId;r.style.setProperty("--app-background-image",b.asset?'url("'+b.asset+'")':"none");r.style.setProperty("--app-background-fallback",b.fallback);r.style.setProperty("--app-background-overlay",o+"%");r.style.setProperty("--app-background-blur",l+"px");r.style.setProperty("--app-background-sidebar-overlay",u+"%");r.style.setProperty("--app-background-file-panel-overlay",f+"%")}catch(_){}})();`;
+export const BACKGROUND_INITIALIZATION_SCRIPT = paletteInitializationScript(BACKGROUND_PREFERENCE_STORAGE_KEY) + `(function(){try{var p=${BACKGROUND_PREPAINT_PRESETS},v=localStorage.getItem("${BACKGROUND_PREFERENCE_STORAGE_KEY}");if(!v)return;var s=JSON.parse(v),b=s&&s.source==="builtin"&&typeof s.presetId==="string"?p[s.presetId]:null;if(!b)return;var n=function(x,d,a,z){return typeof x==="number"&&isFinite(x)?Math.min(z,Math.max(a,Math.round(x))):d},o=n(s.overlay,58,0,90),l=n(s.blur,0,0,24),u=n(s.sidebarOverlay,36,0,90),f=n(s.filePanelOverlay,42,0,90),r=document.documentElement;if(localStorage.getItem("${CHARACTER_OVERLAY_MIGRATION_KEY}")!=="1"){var m=b.legacyCharacterOverlay===o&&u===82&&f===86&&l===0;if(m){u=36;f=42;s.sidebarOverlay=u;s.filePanelOverlay=f}try{if(m)localStorage.setItem("${BACKGROUND_PREFERENCE_STORAGE_KEY}",JSON.stringify(s));localStorage.setItem("${CHARACTER_OVERLAY_MIGRATION_KEY}","1")}catch(_){}}r.dataset.appBackgroundActive="true";r.dataset.appBackgroundSource="builtin";r.dataset.appBackgroundPreset=s.presetId;r.style.setProperty("--app-background-image",b.asset?'url("'+b.asset+'")':"none");r.style.setProperty("--app-background-fallback",b.fallback);r.style.setProperty("--app-background-overlay",o+"%");r.style.setProperty("--app-background-blur",l+"px");r.style.setProperty("--app-background-sidebar-overlay",u+"%");r.style.setProperty("--app-background-file-panel-overlay",f+"%")}catch(_){}})();`;
 
 const PRESETS_BY_ID = new Map(BACKGROUND_PRESETS.map((preset) => [preset.id, preset]));
 
@@ -229,8 +231,10 @@ export function normalizeBackgroundPreference(value: unknown): BackgroundPrefere
   const blur = clampInteger(value.blur, DEFAULT_BACKGROUND_PREFERENCE.blur, 0, 24);
   const sidebarOverlay = clampInteger(value.sidebarOverlay, DEFAULT_BACKGROUND_PREFERENCE.sidebarOverlay, 0, 90);
   const filePanelOverlay = clampInteger(value.filePanelOverlay, DEFAULT_BACKGROUND_PREFERENCE.filePanelOverlay, 0, 90);
+  const themeColors = normalizeThemeColors(value.themeColors, id => PRESETS_BY_ID.has(id) || isGeneratedThemeId(id));
   const settings = {
     schemaVersion: 1 as const,
+    ...(themeColors ? { themeColors } : {}),
     overlay,
     blur,
     sidebarOverlay,
