@@ -11,6 +11,8 @@
 }
 
 .notices {
+  /* Keep the 24px controls intact, adding breathing room only at larger type sizes. */
+  --notice-inset: clamp(0px, calc(0.75rem - 10.5px), 3px);
   container-type: inline-size;
   display: flex;
   align-items: center;
@@ -30,7 +32,7 @@
   min-width: 0;
   flex-wrap: nowrap;
   gap: 8px;
-  padding: 3px 4px 3px 10px;
+  padding: var(--notice-inset) 4px var(--notice-inset) 10px;
   border: 1px solid color-mix(in srgb, var(--task-color) 25%, var(--border));
   border-radius: 999px;
   background: var(--task-bg);

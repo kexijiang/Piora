@@ -3,7 +3,7 @@
   align-items: center;
   min-width: 0;
   max-width: 100%;
-  padding: 3px;
+  padding: var(--notice-inset, 3px) 3px;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--surface);
