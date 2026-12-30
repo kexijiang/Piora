@@ -207,6 +207,10 @@ test('one chat settings page preserves controls, legacy entries and searchable t
       assert.equal(await page.evaluate(() => localStorage.getItem('piora-running-send-mode:v1')), delivery);
     }
     assert.equal(await page.locator('[data-settings-id="conversation.autoScroll"] [id="conversation-auto-scroll-desc"]').count(), 0);
+    const margins = page.getByRole('switch', { name: '聊天区两侧留白', exact: true });
+    assert.equal(await margins.isChecked(), true);
+    await margins.click();
+    assert.equal(await page.evaluate(() => localStorage.getItem('pi-chat-column-fill')), 'true');
     const toggle = page.getByRole('switch', { name: '权限控制', exact: true });
     await toggle.waitFor();
     assert.equal(await toggle.isChecked(), true);
@@ -218,6 +222,9 @@ test('one chat settings page preserves controls, legacy entries and searchable t
     await page.getByRole('button', { name: '对话与任务', exact: true }).click();
     await toggle.waitFor();
     assert.equal(await runningMode.inputValue(), 'steer', 'the original explicit preference survives reload');
+    assert.equal(await margins.isChecked(), false);
+    await margins.click();
+    assert.equal(await page.evaluate(() => localStorage.getItem('pi-chat-column-fill')), 'false');
     assert.equal(await toggle.isChecked(), false);
     await toggle.click();
     await page.locator('[data-permission-trigger]').waitFor();

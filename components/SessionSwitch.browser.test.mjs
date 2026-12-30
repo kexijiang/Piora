@@ -38,6 +38,7 @@ test("session selection and drafting stay responsive with slow history, running 
 import{useRef,useState}from"react";import{createRoot}from"react-dom/client";
 import{ChatWindow}from"@/components/ChatWindow";import{I18nProvider}from"@/hooks/useI18n";import{useRunningTaskSnapshots}from"@/hooks/useTaskStatus";
 import{peekSessionHistory}from"@/lib/session-prefetch";
+import{useChatColumnFill}from"@/hooks/useChatColumnFill";
 const noop=()=>{},sessions=Object.fromEntries(${JSON.stringify([...recentIds, "broken", "long", "background"])}.map(id=>[id,{id,path:"",cwd:"C:/"+id,created:"",modified:"sidebar-"+id,messageCount:2,firstMessage:id,name:"Chat "+id}]));
 window.cachedHistory = id => peekSessionHistory(sessions[id]);
 window.sources=[];window.EventSource=class{static OPEN=1;static CLOSED=2;readyState=1;constructor(url){this.url=location.origin+url;window.sources.push(this);setTimeout(()=>this.onmessage?.({data:JSON.stringify({type:"connected"})}),0)}close(){this.readyState=2}};
@@ -54,6 +55,7 @@ function recordTaskControls(value) {
 }
 function App(){const[selectedSession,setSelectedSession]=useState(sessions.a),[sessionKey,setSessionKey]=useState(0),[focused,setFocusedEntryId]=useState(null);
   const runningTasks = useRunningTaskSnapshots();
+  window.setChatColumnFill = useChatColumnFill().setFill;
   const isRunning = id => id === "b" || runningTasks.some(task => task.id === id && task.runtime === "running");
   const selectedSessionIdRef=useRef(null);selectedSessionIdRef.current=selectedSession.id;
   const workspaceNavigationVersionRef=useRef(0),suppressCwdBumpRef=useRef(false),chatInputRef=useRef(null);
@@ -208,6 +210,21 @@ function App(){const[selectedSession,setSelectedSession]=useState(sessions.a),[s
     assert.equal(await page.evaluate(() => window.taskChanges.at(-1)?.disabled), true, "unresolved permissions keep actions disabled");
     release("permissions");
     await page.waitForFunction(() => window.taskChanges.at(-1)?.disabled === false);
+    checkpoint = "chat side margins";
+    const chatHandle = page.locator(".chat-column-resize-handle");
+    const columnWidths = () => page.locator(".chat-column:has(> [data-chat-content]), .composer-column").evaluateAll(columns => columns.map(el => el.offsetWidth));
+    await chatHandle.press("ArrowRight");
+    const resized = await columnWidths();
+    assert.equal(resized.length, 2);
+    await page.evaluate(() => window.setChatColumnFill(true));
+    await chatHandle.waitFor({ state: "hidden" });
+    const filled = await columnWidths();
+    assert.ok(filled[0] > resized[0] && filled[1] > resized[1]);
+    await page.evaluate(() => window.setChatColumnFill(false));
+    await chatHandle.waitFor();
+    assert.deepEqual(await columnWidths(), resized);
+    await chatHandle.press("Enter");
+    checkpoint = "initial history";
     const aReply = page.locator('[data-chat-entry-id="a-assistant"] .markdown-body');
     await aReply.locator(".markdown-code-action").waitFor({ state: "attached" });
     const codeSizes = await aReply.evaluate(element => {

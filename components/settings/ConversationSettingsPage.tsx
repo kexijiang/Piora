@@ -1,6 +1,7 @@
 "use client";
 
 import { useI18n } from "@/hooks/useI18n";
+import { useChatColumnFill } from "@/hooks/useChatColumnFill";
 import { useLiveOutputAutoScrollPreference } from "@/hooks/useLiveOutputAutoScrollPreference";
 import { runningSendCopy, runningSendModes, type RunningSendMode, useRunningSendMode } from "@/hooks/useRunningSendMode";
 import { AnswerLinkSettings } from "../AnswerLinkSettings";
@@ -33,6 +34,7 @@ export function ConversationSettingsPage({
   onOpenModelRuntime,
 }: Props) {
   const { t } = useI18n();
+  const { fill, setFill } = useChatColumnFill();
   const { mode: runningSendMode, setMode: setRunningSendMode } = useRunningSendMode();
   const { enabled: autoScrollEnabled, setEnabled: setAutoScrollEnabled } = useLiveOutputAutoScrollPreference();
 
@@ -41,6 +43,20 @@ export function ConversationSettingsPage({
       title={t("settings.conversation")}
     >
       <SettingsSection title={t("settings.section.interaction")}>
+        <SettingsRow
+          title={t("settings.chatColumnMargins")}
+          description={t("settings.chatColumnMarginsDescription")}
+          settingsId="conversation.chatColumnMargins"
+          descriptionId="chat-column-margins-desc"
+        >
+          <SettingsSwitch
+            checked={!fill}
+            label={t("settings.chatColumnMargins")}
+            describedBy="chat-column-margins-desc"
+            onToggle={() => setFill(!fill)}
+          />
+        </SettingsRow>
+
         <SettingsRow
           title={t("settings.liveOutputAutoScroll")}
           settingsId="conversation.autoScroll"

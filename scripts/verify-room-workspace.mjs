@@ -93,11 +93,11 @@ try {
  const handle = page.locator('[data-resize-handle="room-column"]');
  const handleBox = await handle.boundingBox();
  await page.mouse.move(handleBox.x + 5, handleBox.y + 80); await page.mouse.down();
- await page.mouse.move(handleBox.x - 95, handleBox.y + 80, { steps: 10 }); await page.mouse.up();
+ await page.mouse.move(handleBox.x + 105, handleBox.y + 80, { steps: 10 }); await page.mouse.up();
  check('dragging the group column widens both composer and conversation',await page.locator('.composerWrap').evaluate((element,before)=>element.getBoundingClientRect().width > before + 150,widthBefore));
  check('room width persists',Number(await page.evaluate(()=>localStorage.getItem('pi-room-column-width'))) > widthBefore);
  await handle.press('Enter');
- check('Enter restores the default room width',Math.abs(await page.locator('.composerWrap').evaluate(element=>element.getBoundingClientRect().width)-840)<2);
+ check('Enter restores the default room width',Math.abs(await page.locator('.composerWrap').evaluate(element=>element.getBoundingClientRect().width)-1040)<2);
  const stamp=Date.now();
  const roomMessages=[{id:'u1',roomId:'room',seq:1,author:{id:'user',kind:'user',name:'我'},content:'定位第一条群聊消息',createdAt:stamp-5000,payload:{}},{id:'a1',roomId:'room',seq:2,author:{id:'s0',kind:'agent',name:'协调者'},content:('长正文\n').repeat(1500),createdAt:stamp-4000,payload:{}}];
  await page.evaluate(messages=>window.roomEvents.onmessage({data:JSON.stringify({type:'snapshot',messages})}),roomMessages);

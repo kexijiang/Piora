@@ -1031,6 +1031,7 @@ select:focus:enabled {
   margin-inline: auto;
 }
 
+[data-chat-column-fill="true"] :is(.chat-column, .composer-column),
 [data-composer-variant="launcher"] > .composer-column {
   width: 100%;
 }

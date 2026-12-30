@@ -46,6 +46,7 @@ import { ToolReviewStatus } from "./ToolReviewStatus";
 import { useDragDrop } from "@/hooks/useDragDrop";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useResizablePanel } from "@/hooks/useResizablePanel";
+import { useChatColumnFill } from "@/hooks/useChatColumnFill";
 import type { ContextUsage, SessionStatsInfo } from "@/lib/pi-types";
 import { deriveCompanionActivityStatus, type CompanionActivity } from "@/lib/companion";
 import { getCharacterSessionPhase } from "@/lib/character-director-state";
@@ -197,6 +198,7 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
   const compactProcess = true;
   const isMobile = useIsMobile();
   const chatSurfaceRef = useRef<HTMLDivElement>(null);
+  const { fill: fillChatColumn } = useChatColumnFill();
   const chatColumnWidthRef = useRef(CHAT_COLUMN_DEFAULT_WIDTH);
   const getChatColumnMaxWidth = useCallback(() => {
     const surfaceWidth = chatSurfaceRef.current?.clientWidth
@@ -945,6 +947,7 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
     <div
       ref={chatSurfaceRef}
       data-chat-surface
+      data-chat-column-fill={fillChatColumn}
       data-session-id={session?.id}
       className="relative flex h-full flex-col overflow-hidden"
       onDragEnter={handleDragEnter}
@@ -996,7 +999,7 @@ export function ChatWindow({ visible = true, historyVisible = false, onHistoryCo
         />
       )}
 
-      {!isMobile && !flowOpen ? (
+      {!isMobile && !flowOpen && !fillChatColumn ? (
         <div
           {...chatColumnResizer.separatorProps}
           aria-label={t("layout.resizeChatColumnLeft")}

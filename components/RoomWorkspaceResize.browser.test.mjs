@@ -20,6 +20,7 @@ test("room details share space with chat during dragging and restore preferred w
 import {useState} from "react";
 import {createRoot} from "react-dom/client";
 import {I18nProvider} from "@/hooks/useI18n";
+import {useChatColumnFill} from "@/hooks/useChatColumnFill";
 import {ConfirmationHost} from "@/components/ConfirmDialog";
 import {RoomWorkspace} from "@/components/RoomWorkspace";
 import {createRoomChatProfile} from "@/lib/team-agent-templates";
@@ -94,7 +95,7 @@ window.fetch=async(url,init)=>{
   fixture.submissions=[...fixture.submissions.filter(item=>item.clientPromptId!==input.clientPromptId),submission];
   return Response.json({message,submission},{status:201});
 };
-function App(){const [width,setWidth]=useState(1200);window.setFixtureWidth=setWidth;return <I18nProvider><ConfirmationHost/><div id="fixture" style={{width,maxWidth:"100%",height:"100vh"}}><RoomWorkspace initialRoom={room} onRoomDeleted={id=>{window.deletedRoom=id}} onOpenBrowser={()=>{}}/></div></I18nProvider>}
+function App(){const [width,setWidth]=useState(1200);window.setFixtureWidth=setWidth;window.setChatColumnFill=useChatColumnFill().setFill;return <I18nProvider><ConfirmationHost/><div id="fixture" style={{width,maxWidth:"100%",height:"100vh"}}><RoomWorkspace initialRoom={room} onRoomDeleted={id=>{window.deletedRoom=id}} onOpenBrowser={()=>{}}/></div></I18nProvider>}
 createRoot(document.getElementById("root")).render(<App/>);`);
     const compiler = webpack({ mode: "development", target: "web", devtool: false,
       entry: path.join(directory, "entry.tsx"), output: { path: directory, filename: "bundle.js", publicPath: "/" },
@@ -148,6 +149,48 @@ createRoot(document.getElementById("root")).render(<App/>);`);
     await snapshot("welcome");
     await page.goto("https://room-resize.test/?conversation");
     await page.getByText(/临河的咖啡店/).first().waitFor();
+    await t.test("the group column edge tracks dragging and fill preserves the saved width", async () => {
+      const handle = page.locator('[data-resize-handle="room-column"]');
+      const messages = page.locator(".messageInner");
+      const expectWidth = async expected => {
+        await page.waitForFunction(value => document.querySelector(".messageInner")?.offsetWidth === value, expected);
+        assert.equal(await width(page.locator(".composerWrap")), expected);
+      };
+      await page.setViewportSize({width:1920,height:850});
+      await page.evaluate(() => window.setFixtureWidth(1920));
+      await expectWidth(1040);
+      await page.locator(".dayStamp").click();
+      assert.equal(await page.locator(".columnHint").count(), 0);
+      await page.locator(".messages").click({position:{x:100,y:100}});
+      await page.getByRole("status").filter({hasText:"拖动消息列右边缘"}).waitFor();
+      await snapshot("room-column-width");
+      const edge = await handle.boundingBox();
+      const box = await messages.boundingBox();
+      assert.equal(edge.x, box.x + box.width);
+      await page.mouse.move(edge.x + 6, edge.y + 90);
+      await page.mouse.down();
+      await page.mouse.move(edge.x + 106, edge.y + 90, {steps:5});
+      await page.mouse.up();
+      await expectWidth(1240);
+      assert.equal((await handle.boundingBox()).x, edge.x + 100);
+      await page.evaluate(() => window.setChatColumnFill(true));
+      await expectWidth(1872);
+      assert.equal(await handle.count(), 0);
+      assert.equal(await page.locator(".columnHint").count(), 0);
+      await page.reload();
+      await page.getByText(/临河的咖啡店/).first().waitFor();
+      await page.evaluate(() => window.setFixtureWidth(1920));
+      await expectWidth(1872);
+      await page.evaluate(() => window.setChatColumnFill(false));
+      await expectWidth(1240);
+      await handle.dblclick();
+      await expectWidth(1040);
+      assert.equal(await page.evaluate(() => localStorage.getItem("pi-room-column-width:ratio")), null);
+      await page.evaluate(() => window.setFixtureWidth(900));
+      await expectWidth(852);
+      await page.evaluate(() => window.setFixtureWidth(1200));
+      await page.setViewportSize({width:1120,height:760});
+    });
     const own = page.locator('[data-room-message="chat2"] .bubble');
     const reply = page.locator('[data-room-message="chat3"] .assistantBody');
     assert.ok((await own.boundingBox()).x > (await reply.boundingBox()).x + 120);
@@ -164,6 +207,7 @@ createRoot(document.getElementById("root")).render(<App/>);`);
     }), "short replies get a content-sized bubble");
     await stack.click();
     await details.getByRole("heading", { name: "成员", exact: true }).waitFor();
+    assert.equal(await page.locator('[data-resize-handle="room-column"]').count(), 0);
     await stack.click();
     await details.waitFor({ state: "hidden" });
     const composer = page.locator(".composer");

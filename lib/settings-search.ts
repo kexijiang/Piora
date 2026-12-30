@@ -110,6 +110,7 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
   { id: "conversation.replySuggestions", section: "conversation", labelKey: "reply.title", descriptionKey: "reply.description", keywords: ["chips", "quick replies", "提取", "快捷回复", "选项", "提示词"] },
   { id: "conversation.sendShortcut", section: "shortcuts", labelKey: "settings.sendShortcut", descriptionKey: "settings.sendShortcutDescription", keywords: ["enter", "ctrl enter", "发送", "换行"] },
   { id: "conversation.newlineShortcut", section: "shortcuts", labelKey: "settings.newlineShortcut", descriptionKey: "settings.newlineShortcutDescription", keywords: ["newline", "shift enter", "换行", "快捷键"] },
+  { id: "conversation.chatColumnMargins", section: "conversation", labelKey: "settings.chatColumnMargins", descriptionKey: "settings.chatColumnMarginsDescription", keywords: ["width", "margins", "群聊", "留白", "宽度", "铺满"] },
   { id: "conversation.autoScroll", section: "conversation", labelKey: "settings.liveOutputAutoScroll", descriptionKey: "settings.liveOutputAutoScrollDescription", keywords: ["scroll", "follow", "滚动", "跟随"] },
   { id: "conversation.notifications", section: "conversation", labelKey: "taskControls.notifications", descriptionKey: "taskControls.notificationsDescription", keywords: ["notify", "notification", "通知", "完成"] },
   { id: "prompts", section: "prompts", labelKey: "settings.page.prompts", descriptionKey: "settings.page.promptsDescription", keywords: ["prompt", "system", "title", "optimizer", "instructions", "提示词", "指令", "标题"] },
