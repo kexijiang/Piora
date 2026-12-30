@@ -67,6 +67,9 @@ export async function requestThemeModel(
   options: { review?: boolean; draft?: { timeoutMs: number; maxTokens: number } } = {},
 ): Promise<string> {
   const { review, draft } = options;
+  const hasImages = Array.isArray(content) && content.some(block => block.type === "image");
+  const unsupported = () => new Error(zh ? "当前模型不支持图片输入，请切换到支持图片的模型或移除参考图。" : "This model does not support image input. Choose an image model or remove the reference.");
+  if (!review && hasImages && !model.input?.includes("image")) throw unsupported();
   const timeoutMs = draft?.timeoutMs ?? (review ? 60_000 : 150_000);
   const timeout = AbortSignal.timeout(timeoutMs);
   const combined = AbortSignal.any([signal, timeout]);
@@ -110,7 +113,7 @@ export async function requestThemeModel(
       throw new DraftInterrupted("timeout", text || partial);
     }
     if (response.stopReason !== "stop") {
-      if (review && response.stopReason === "error" && rejectsImages(response.errorMessage, status)) throw new ImageInputRejected();
+      if (hasImages && response.stopReason === "error" && rejectsImages(response.errorMessage, status)) throw review ? new ImageInputRejected() : unsupported();
       throw new Error(zh ? "模型未能完成主题，请检查模型配置后重试。" : "The model could not finish the theme. Check the selected model and retry.");
     }
     return text;
@@ -122,7 +125,7 @@ export async function requestThemeModel(
       throw new DraftInterrupted("timeout", partial);
     }
     if (timeout.aborted) throw new Error(zh ? "生成主题超时，请重试。" : "Theme generation timed out. Please retry.");
-    if (review && error instanceof Error && rejectsImages(error.message, status)) throw new ImageInputRejected();
+    if (hasImages && error instanceof Error && rejectsImages(error.message, status)) throw review ? new ImageInputRejected() : unsupported();
     throw error;
   } finally {
     finished = true;

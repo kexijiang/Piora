@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import type { ImageContent } from "@earendil-works/pi-ai";
 import { GENERATED_THEME_MAX_BYTES, type GeneratedTheme, type ThemeReviewPhase } from "./contract.ts";
 import { DraftInterrupted, requestThemeModel, type ThemeContext, type ThemeModel } from "./model.ts";
 
@@ -25,6 +27,7 @@ export async function generateDraft(options: {
   ctx: ThemeContext;
   model: ThemeModel;
   prompt: string;
+  references?: readonly ImageContent[];
   timeoutMs: number;
   simple: boolean;
   zh: boolean;
@@ -36,7 +39,9 @@ export async function generateDraft(options: {
   const { ctx, model, prompt, timeoutMs, signal, zh, parse, phase } = options;
   signal.throwIfAborted();
   const session = ctx.sessionManager;
-  const key = JSON.stringify([session?.getSessionId(), model.provider, model.id, model.api, model.baseUrl, prompt, options.simple]);
+  const references = options.references ?? [];
+  const ids = references.map(image => createHash("sha256").update(image.mimeType).update(":").update(image.data).digest("hex"));
+  const key = JSON.stringify([session?.getSessionId(), model.provider, model.id, model.api, model.baseUrl, prompt, options.simple, ids]);
   const entry = /\bexport\s+default\s+function\s+createEffect\s*\(/;
   const continuation = (prefix: string) => JSON.stringify({ brief: prompt, prefix });
   // Approximate the text cost and reserve space for the script contract.
@@ -73,7 +78,8 @@ export async function generateDraft(options: {
     let text: string;
     let reason: DraftInterrupted["reason"] | undefined;
     try {
-      text = await requestThemeModel(ctx.modelRegistry, model, system, input, signal, zh, { draft: { timeoutMs, maxTokens } });
+      const content = references.length ? [{ type: "text" as const, text: input }, ...references] : input;
+      text = await requestThemeModel(ctx.modelRegistry, model, system, content, signal, zh, { draft: { timeoutMs, maxTokens } });
     } catch (error) {
       signal.throwIfAborted();
       if (!(error instanceof DraftInterrupted)) {

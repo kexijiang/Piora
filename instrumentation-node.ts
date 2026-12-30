@@ -3,6 +3,11 @@ import { bootstrapTeamRuntime } from "@/lib/team-bootstrap";
 
 export function registerNodeInstrumentation(): void {
   configureHttpDispatcher();
+  const agentApiConfig = process.env.PIORA_AGENT_API_CONFIG;
+  if (agentApiConfig) {
+    void import("@/lib/agent-api/start").then(({ startAgentApi }) => startAgentApi(agentApiConfig))
+      .catch(() => console.error("[piora-agent-api] Check the local Agent API configuration"));
+  }
   void Promise.all([import("@/lib/analytics-telemetry"), import("@/lib/session-control-store")])
     .then(([analytics, { SessionControlStore }]) => analytics.startAnalyticsJournalReconciliation(new SessionControlStore().root))
     .catch(() => { /* Organization statistics remain optional and never block startup. */ });

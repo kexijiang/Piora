@@ -65,7 +65,7 @@ export function createChatCommandCatalog(commands: Array<{ name: string; descrip
   return { revision: `commands-v1-${(hash >>> 0).toString(16)}`, commands: catalog, diagnostics };
 }
 
-export function parseChatInput(text: string, catalog: ChatCommandCatalog, options: ChatInputOptions & { hasAttachments?: boolean } = {}): ParsedChatInput {
+export function parseChatInput(text: string, catalog: ChatCommandCatalog, options: ChatInputOptions & { hasAttachments?: boolean; hasNonImageAttachments?: boolean } = {}): ParsedChatInput {
   if (options.inputMode === "text" || !text.trimStart().startsWith("/")) return { kind: "message", text };
   const match = text.trimStart().match(/^\/([^\s]+)(?:\s([\s\S]*))?$/);
   const name = match?.[1] ?? "";
@@ -83,7 +83,8 @@ export function parseChatInput(text: string, catalog: ChatCommandCatalog, option
   if (command.source === "prompt" && command.usesTemplateArguments === false && argumentsText.trim()) return { kind: "invalid", code: "UNUSED_TEMPLATE_ARGUMENTS", name };
   if (command.argumentMode === "none" && argumentsText.trim() && options.afterPrompt?.trim()) return { kind: "invalid", code: "AMBIGUOUS_AFTER_PROMPT", name };
   const afterPrompt = command.argumentMode === "none" && argumentsText.trim() ? argumentsText : options.afterPrompt;
-  if (options.hasAttachments && (command.source === "extension" || command.source === "builtin") && !afterPrompt?.trim()) return { kind: "invalid", code: "COMMAND_ATTACHMENTS_UNSUPPORTED", name };
+  const themeImages = isThemeCommand(command) && !options.hasNonImageAttachments;
+  if (options.hasAttachments && !themeImages && (command.source === "extension" || command.source === "builtin") && !afterPrompt?.trim()) return { kind: "invalid", code: "COMMAND_ATTACHMENTS_UNSUPPORTED", name };
   const args = command.argumentMode === "none" ? "" : argumentsText;
   return { kind: "command", command, arguments: args, invocation: `/${command.name}${args ? ` ${args}` : ""}`, ...(afterPrompt?.trim() ? { afterPrompt } : {}) };
 }

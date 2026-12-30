@@ -27,6 +27,40 @@ const copy = {
   },
 };
 
+type ProbeTarget = { providerName: string; modelId: string; model?: ModelEntry; provider?: ProviderEntry };
+
+export function visionOptions({ modelId, model, provider }: Omit<ProbeTarget, "providerName">) {
+  return JSON.stringify([
+    model?.api ?? provider?.api, model?.baseUrl ?? provider?.baseUrl, provider?.headers, provider?.compat,
+    provider?.modelOverrides?.[modelId], model?.compat, model?.reasoning, model?.thinkingLevelMap,
+    model?.samplingParams, model?.samplingParamsByThinkingLevel,
+  ]);
+}
+
+export async function testVision({ providerName, modelId, provider, model }: ProbeTarget, signal: AbortSignal): Promise<ComputerVisionResult> {
+  try {
+    const response = await fetch("/api/models-config/test", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.any([signal, AbortSignal.timeout(65_000)]),
+      body: JSON.stringify({ providerName, modelId, provider, model, computerVisionProbe: true }),
+    });
+    const result = await response.json() as ComputerVisionResult;
+    if (!response.ok || !result.stage || (result.ok && result.stage !== "complete")) throw new Error("Invalid probe response");
+    return result;
+  } catch (error) {
+    return { ok: false, stage: "input", latencyMs: 0, transport: "compat",
+      error: error instanceof DOMException && error.name === "TimeoutError" ? "timeout" : "request" };
+  }
+}
+
+export function VisionResult({ result, imageEnabled, draft }: { result: ComputerVisionResult; imageEnabled: boolean; draft: boolean }) {
+  const { locale } = useI18n();
+  const c = copy[locale === "zh-CN" ? "zh-CN" : "en"];
+  return <p role="status">{result.ok
+        ? <>{c.passed} · {c[result.transport]} · {result.latencyMs} ms{!imageEnabled && <><br />{draft ? c.enable : c.enableBuiltin}</>}</>
+        : `${c[result.error ?? "request"] ?? c.request}${result.status && result.status >= 400 ? ` (HTTP ${result.status})` : ""}`}</p>;
+}
+
 export function ComputerVisionProbe({ providerName, modelId, provider, model, disabled, imageEnabled }: {
   providerName: string;
   modelId: string;
@@ -41,11 +75,7 @@ export function ComputerVisionProbe({ providerName, modelId, provider, model, di
   const active = useRef<AbortController | null>(null);
   // Smart discovery refreshes the draft object and its display metadata.
   // Only invalidate results when the actual provider or request changes.
-  const requestOptions = JSON.stringify([
-    model?.api ?? provider?.api, model?.baseUrl ?? provider?.baseUrl, provider?.headers, provider?.compat,
-    provider?.modelOverrides?.[modelId], model?.compat, model?.reasoning, model?.thinkingLevelMap,
-    model?.samplingParams, model?.samplingParamsByThinkingLevel,
-  ]);
+  const requestOptions = visionOptions({ modelId, model, provider });
   useEffect(() => {
     setState("idle");
     return () => { active.current?.abort(); active.current = null; };
@@ -56,23 +86,10 @@ export function ComputerVisionProbe({ providerName, modelId, provider, model, di
     const controller = new AbortController();
     active.current = controller;
     setState("busy");
-    try {
-      const response = await fetch("/api/models-config/test", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(65_000)]),
-        body: JSON.stringify({ providerName, modelId, provider, model, computerVisionProbe: true }),
-      });
-      const result = await response.json() as ComputerVisionResult;
-      if (active.current !== controller) return;
-      if (!response.ok || !result.stage || (result.ok && result.stage !== "complete")) throw new Error("Invalid probe response");
-      setState(result);
-    } catch (error) {
-      if (active.current !== controller) return;
-      setState({ ok: false, stage: "input", latencyMs: 0, transport: "compat",
-        error: error instanceof DOMException && error.name === "TimeoutError" ? "timeout" : "request" });
-    } finally {
-      if (active.current === controller) active.current = null;
-    }
+    const result = await testVision({ providerName, modelId, provider, model }, controller.signal);
+    if (active.current !== controller) return;
+    active.current = null;
+    setState(result);
   }
 
   return <div data-computer-vision-probe style={{ marginTop: 8, fontSize: "var(--text-xs)", overflowWrap: "anywhere" }}>
@@ -85,9 +102,7 @@ export function ComputerVisionProbe({ providerName, modelId, provider, model, di
     </> : <>
       <button type="button" className={styles.button} disabled={disabled || !modelId.trim() || !providerName.trim()}
         onClick={() => setState("confirm")}>{c.title}</button>
-      {typeof state === "object" && <p role="status">{state.ok
-        ? <>{c.passed} · {c[state.transport]} · {state.latencyMs} ms{!imageEnabled && <><br />{model ? c.enable : c.enableBuiltin}</>}</>
-        : `${c[state.error ?? "request"] ?? c.request}${state.status && state.status >= 400 ? ` (HTTP ${state.status})` : ""}`}</p>}
+      {typeof state === "object" && <VisionResult result={state} imageEnabled={imageEnabled} draft={!!model} />}
     </>}
   </div>;
 }

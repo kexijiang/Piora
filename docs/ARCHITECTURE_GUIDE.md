@@ -5,6 +5,8 @@
 
 ---
 
+常驻客户端和插件可通过[本机 Agent API v1](./local-agent-api-v1.md)接入会话、消息流与人工审批。服务端模块位于 `lib/agent-api/`，默认关闭。
+
 ## 1. 一句话定位与工程体量
 
 **Piora = Pi Coding Agent 内核（本地执行） + Next.js 本地工作台（前后端一体） + Electron 桌面外壳（原生能力）**。

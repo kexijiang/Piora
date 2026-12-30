@@ -7,6 +7,9 @@ import { isTheme, useTheme, type Theme } from "@/hooks/useTheme";
 import { getBackgroundPreset, GLACIER_MOTION_BACKGROUND_ID, SUPPORTED_BACKGROUND_MIME_TYPES } from "@/lib/backgrounds";
 import { CharacterThemeLooks } from "./CharacterThemeLooks";
 import { FlagshipThemeLooks } from "./FlagshipThemeLooks";
+import { sampleArtwork } from "@/lib/appearance/artwork-palette";
+import { COLOR_CHANNELS, type ThemePalette } from "@/lib/appearance/theme-colors";
+import paletteStyles from "./ThemePaletteEditor.module.css";
 import { AliIcon } from "./AliIcon";
 
 interface AppearanceLook {
@@ -24,6 +27,7 @@ interface AppearanceLook {
 }
 
 interface SavedCustomLook {
+  colors?: ThemePalette;
   schemaVersion: 1;
   name: string;
   theme: Theme;
@@ -49,6 +53,8 @@ function parseSavedCustomLook(value: string | null): SavedCustomLook | null {
       schemaVersion: 1,
       name: parsed.name.trim().slice(0, 48),
       theme: parsed.theme,
+      ...(parsed.colors && COLOR_CHANNELS.every(k => typeof parsed.colors?.[k] === "string" && /^#[a-f0-9]{6}$/i.test(parsed.colors[k]))
+        ? { colors: parsed.colors } : {}),
       overlay: Math.min(90, Math.max(0, Math.round(parsed.overlay as number))),
       blur: Math.min(24, Math.max(0, Math.round(parsed.blur as number))),
       sidebarOverlay: Math.min(90, Math.max(0, Math.round(parsed.sidebarOverlay as number))),
@@ -400,6 +406,7 @@ export function AppearanceLooks() {
     hasStoredCustom,
     customName: customArtworkName,
     customPreviewUrl,
+    customArtwork,
     applyBuiltinPreset,
     selectStoredCustom,
     uploadCustom,
@@ -408,6 +415,27 @@ export function AppearanceLooks() {
   const [customLook, setCustomLook] = useState<SavedCustomLook | null>(null);
   const [customName, setCustomName] = useState("");
   const [customTheme, setCustomTheme] = useState<Theme>("light");
+  const [colors, setColors] = useState<ThemePalette>();
+  const [sampling, setSampling] = useState(false);
+  const [sampleFailed, setSampleFailed] = useState(false);
+  const generation = useRef(0);
+
+  async function extract(file?: File) {
+    const id = ++generation.current;
+    setSampling(true);
+    setSampleFailed(false);
+    try {
+      const blob = file ? await uploadCustom(file) : customArtwork;
+      if (!blob || id !== generation.current) return;
+      const palette = await sampleArtwork(blob).catch(() => null);
+      if (id !== generation.current) return;
+      setColors(palette?.colors);
+      setSampleFailed(!palette);
+      if (palette) setCustomTheme(palette.theme);
+    } finally {
+      if (id === generation.current) setSampling(false);
+    }
+  }
 
   useEffect(() => {
     const saved = parseSavedCustomLook(localStorage.getItem(CUSTOM_LOOK_STORAGE_KEY));
@@ -415,6 +443,7 @@ export function AppearanceLooks() {
     if (saved) {
       setCustomName(saved.name);
       setCustomTheme(saved.theme);
+      setColors(saved.colors);
     }
   }, []);
 
@@ -425,6 +454,7 @@ export function AppearanceLooks() {
       schemaVersion: 1,
       name,
       theme: customTheme,
+      colors,
       overlay: preference.overlay,
       blur: preference.blur,
       sidebarOverlay: preference.sidebarOverlay,
@@ -554,7 +584,7 @@ export function AppearanceLooks() {
             onClick={(event) => {
               const rect = event.currentTarget.getBoundingClientRect();
               setThemeWithAction(customLook.theme, () => {
-                void selectStoredCustom(customLook);
+                void selectStoredCustom({ ...customLook, colors: customLook.colors });
               }, { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
             }}
             style={{
@@ -603,7 +633,7 @@ export function AppearanceLooks() {
           </label>
           <label style={{ display: "grid", gap: 5, color: "var(--text-muted)", fontSize: "var(--text-xs)" }}>
             <span>{t("appearance.custom.palette")}</span>
-            <select value={customTheme} onChange={(event) => setCustomTheme(event.currentTarget.value as Theme)} style={{ minHeight: 34, padding: "6px 9px", border: "1px solid var(--border)", borderRadius: "var(--radius-control)", background: "var(--bg)", color: "var(--text)", font: "inherit" }}>
+            <select value={customTheme} disabled={sampling} onChange={(event) => { setColors(undefined); setCustomTheme(event.currentTarget.value as Theme); setSampleFailed(false); }} style={{ minHeight: 34, padding: "6px 9px", border: "1px solid var(--border)", borderRadius: "var(--radius-control)", background: "var(--bg)", color: "var(--text)", font: "inherit" }}>
               {themes.map((preset) => <option key={preset.id} value={preset.id}>{t(`theme.${preset.id}.name`)}</option>)}
             </select>
           </label>
@@ -612,11 +642,23 @@ export function AppearanceLooks() {
           <button type="button" disabled={busy} onClick={() => customFileRef.current?.click()} style={{ minHeight: 32, padding: "5px 10px", border: "1px solid var(--border)", borderRadius: "var(--radius-control)", background: "var(--bg)", color: "var(--text)", cursor: busy ? "not-allowed" : "pointer" }}>
             {hasStoredCustom ? t("appearance.custom.replaceArtwork") : t("appearance.custom.chooseArtwork")}
           </button>
-          <input ref={customFileRef} type="file" hidden accept={SUPPORTED_BACKGROUND_MIME_TYPES.join(",")} disabled={busy} onChange={(event) => { const file = event.currentTarget.files?.[0]; if (file) void uploadCustom(file); event.currentTarget.value = ""; }} />
+          <input ref={customFileRef} type="file" hidden accept={SUPPORTED_BACKGROUND_MIME_TYPES.join(",")} disabled={busy} onChange={(event) => { const file = event.currentTarget.files?.[0]; if (file) void extract(file); event.currentTarget.value = ""; }} />
           {hasStoredCustom ? <span style={{ color: "var(--text-dim)", fontSize: "var(--text-xs)" }}>{t("appearance.custom.artworkReady", { name: customArtworkName || t("background.localImage") })}</span> : null}
         </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-          <button type="button" disabled={!hydrated || busy || !hasStoredCustom || !customName.trim()} onClick={saveCustomLook} style={{ minHeight: 32, padding: "5px 11px", border: 0, borderRadius: "var(--radius-control)", background: "var(--btn-primary-bg, var(--accent))", color: "var(--btn-primary-fg, #fff)", cursor: !hydrated || busy || !hasStoredCustom || !customName.trim() ? "not-allowed" : "pointer", opacity: !hydrated || busy || !hasStoredCustom || !customName.trim() ? 0.55 : 1 }}>
+        {hasStoredCustom && <fieldset data-custom-palette className={paletteStyles.editor} disabled={sampling || busy}>
+          <div className={paletteStyles.heading}>
+            <span role="status">{t(sampling ? "appearance.custom.sampling" : sampleFailed ? "appearance.custom.sampleFailed" : colors ? "appearance.custom.adjustColors" : "appearance.custom.defaultColors")}</span>
+            <button type="button" className={paletteStyles.reset} onClick={() => void extract()}>{t("appearance.custom.resample")}</button>
+            <button type="button" className={paletteStyles.reset} disabled={!colors} onClick={() => setColors(undefined)}>{t("appearance.palette.reset")}</button>
+          </div>
+          {colors && <div className={paletteStyles.channels}>{COLOR_CHANNELS.map(channel =>
+            <label className={paletteStyles.field} key={channel}>
+              <input type="color" name={channel} value={colors[channel]} onInput={e => setColors({ ...colors, [channel]: e.currentTarget.value })} />
+              {t("appearance.palette." + channel)}
+            </label>)}</div>}
+        </fieldset>}
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+          <button type="button" disabled={!hydrated || busy || sampling || !hasStoredCustom || !customName.trim()} onClick={saveCustomLook} style={{ minHeight: 32, padding: "5px 11px", border: 0, borderRadius: "var(--radius-control)", background: "var(--btn-primary-bg, var(--accent))", color: "var(--btn-primary-fg, #fff)", cursor: !hydrated || busy || !hasStoredCustom || !customName.trim() ? "not-allowed" : "pointer", opacity: !hydrated || busy || !hasStoredCustom || !customName.trim() ? 0.55 : 1 }}>
             {t("appearance.custom.save")}
           </button>
           {customLook ? <button type="button" onClick={removeCustomLook} style={{ minHeight: 32, padding: "5px 11px", border: "1px solid var(--border)", borderRadius: "var(--radius-control)", background: "transparent", color: "var(--text-muted)", cursor: "pointer" }}>{t("appearance.custom.delete")}</button> : null}

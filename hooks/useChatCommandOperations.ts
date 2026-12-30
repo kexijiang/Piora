@@ -312,10 +312,10 @@ export function useChatCommandOperations(options: Options) {
     const initial = latest.current;
     const currentGeneration = generation.current;
     let catalog = initial.catalog;
-    let parsed = parseChatInput(message, catalog, { ...inputOptions, hasAttachments: Boolean(images.length || files.length) });
+    let parsed = parseChatInput(message, catalog, { ...inputOptions, hasAttachments: Boolean(images.length || files.length), hasNonImageAttachments: files.length > 0 });
     if (parsed.kind === "invalid" && parsed.code === "UNKNOWN_COMMAND") {
       catalog = await initial.loadCatalog();
-      parsed = parseChatInput(message, catalog, { ...inputOptions, hasAttachments: Boolean(images.length || files.length) });
+      parsed = parseChatInput(message, catalog, { ...inputOptions, hasAttachments: Boolean(images.length || files.length), hasNonImageAttachments: files.length > 0 });
     }
     if (parsed.kind === "invalid") throw new Error(t(`chatCommands.error.${parsed.code}`, { name: parsed.name }));
     const id = inputOptions.submissionId ?? crypto.randomUUID();

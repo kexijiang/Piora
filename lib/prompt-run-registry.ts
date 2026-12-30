@@ -10,6 +10,7 @@ import type { BrowserPreviewRun } from "./browser/preview-run";
 import type { GeneratedTheme, ThemeReviewPhase } from "./three-wallpaper/generated/contract";
 
 export interface ThemeReceiver {
+  readonly referenceImages?: readonly import("@earendil-works/pi-ai").ImageContent[];
   visionAgentLoaded: boolean;
   phase(phase: ThemeReviewPhase): void;
   accept(theme: GeneratedTheme): void;

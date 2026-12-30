@@ -86,7 +86,7 @@ export async function dispatchChatInput(sessionId: string, body: Record<string, 
     if (body.catalogRevision !== undefined && body.catalogRevision !== catalog.revision) throw new ChatInputDispatchError("COMMAND_CATALOG_CHANGED", name, 409);
   }
   const parsed = parseChatInput(body.message, catalog, { inputMode: body.inputMode as ChatInputOptions["inputMode"], commandKey: body.commandKey as string | undefined,
-    afterPrompt: body.afterPrompt as string | undefined, hasAttachments: Boolean(input.images?.length || input.materials?.length || input.promptSuffix) });
+    afterPrompt: body.afterPrompt as string | undefined, hasNonImageAttachments: Boolean(input.materials?.length || input.promptSuffix), hasAttachments: Boolean(input.images?.length || input.materials?.length || input.promptSuffix) });
   if (parsed.kind === "invalid") throw new ChatInputDispatchError(parsed.code, parsed.name);
   if (parsed.kind === "command") {
     if (interrupting) throw new ChatInputDispatchError("INVALID_SESSION_MESSAGE", "");

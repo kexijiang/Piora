@@ -51,6 +51,7 @@ export async function executeChatCommandOperation(record: SessionCommandRecord, 
       }
       let theme: GeneratedTheme | undefined;
       const receiveTheme = fromTheme ? {
+        referenceImages: record.images?.map(({ data, mimeType }) => ({ type: "image" as const, data, mimeType })),
         visionAgentLoaded: session.inner.resourceLoader.getExtensions().extensions.some(({ resolvedPath }) =>
           getFirstPartyExtensionByPath(resolvedPath)?.id === "piora:vision-agent"),
         phase: context.phase,

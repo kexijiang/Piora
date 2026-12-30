@@ -41,8 +41,9 @@ function UnconfirmedPaths({ snapshot }: { snapshot: PromptFileChanges }) {
   const paths = snapshot.uncheckedPaths ?? [];
   const count = snapshot.uncheckedCount ?? paths.length;
   const label = count ? t(count === 1 ? "files.runUncheckedOne" : "files.runUnchecked", { count }) : null;
-  if (!paths.length) return <div className={styles.runNotice}>{label && <div>{label}</div>}{t("files.runPartial")}</div>;
-  return <details className={styles.runNotice} onToggle={event => setLimit(event.currentTarget.open ? 50 : 0)}>
+  const limitMessage = snapshot.scanSummary && t(snapshot.scanSummary.reason === "budget_exhausted" ? "files.runBudgetSummary" : "files.runScanSummary", { count: snapshot.scanSummary.checked });
+  if (!paths.length) return <div className={styles.runNotice}>{label && <div>{label}</div>}{limitMessage || t("files.runPartial")}</div>;
+  return <>{limitMessage && <div className={styles.runNotice}>{limitMessage}</div>}<details className={styles.runNotice} onToggle={event => setLimit(event.currentTarget.open ? 50 : 0)}>
     <summary>{label}</summary>
     <ul>{paths.slice(0, limit).map(({ path, reason }) => {
       const { directory, name } = formatRunFileDisplay(path, snapshot.cwd);
@@ -50,7 +51,7 @@ function UnconfirmedPaths({ snapshot }: { snapshot: PromptFileChanges }) {
         <span>{t(`files.runUncheckedReason.${reason}`)}</span></li>;
     })}</ul>
     {limit < paths.length && <button type="button" onClick={() => setLimit(n => n + 50)}>{t("files.runMorePaths")}</button>}
-  </details>;
+  </details></>;
 }
 
 export const RunChangesPane = memo(function RunChangesPane({

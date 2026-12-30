@@ -121,6 +121,25 @@ export async function reloadAllNormalSessionSystemPrompts(): Promise<{
 }
 
 const DEFAULT_MAX_IDLE_RPC_SESSIONS = 4;
+const agentServerKey = Symbol.for("piora.rpc.localAgentServer");
+const runtime = globalThis as typeof globalThis & { [agentServerKey]?: import("node:http").Server };
+
+export function registerAgentServer(server: import("node:http").Server) {
+  if (runtime[agentServerKey]) return false;
+  runtime[agentServerKey] = server;
+  server.once("close", () => { if (runtime[agentServerKey] === server) delete runtime[agentServerKey]; });
+  getRegistry();
+  return true;
+}
+
+function stopAgentServer() {
+  const server = runtime[agentServerKey];
+  if (!server) return;
+  delete runtime[agentServerKey];
+  server.close();
+  server.closeAllConnections();
+}
+
 const destroyAllSessionsKey = Symbol.for("piora.rpc.destroyAllSessions");
 
 function maxIdleRpcSessions(): number {
@@ -130,6 +149,7 @@ function maxIdleRpcSessions(): number {
 }
 
 export async function destroyAllRpcSessions(timeoutMs = 2_500): Promise<void> {
+  stopAgentServer();
   const sessions = Array.from(globalThis.__piSessions?.values() ?? []);
   for (const session of sessions) session.destroy("process_shutdown");
   const drain = Promise.allSettled([
@@ -171,6 +191,7 @@ export function getRegistry(): Map<string, AgentSessionWrapper> {
   if (!globalThis.__piSessions) {
     globalThis.__piSessions = new Map();
     const cleanup = () => {
+      stopAgentServer();
       globalThis.__piSessions?.forEach((s) => s.destroy("process_shutdown"));
       void shutdownManagedBackgroundTasks();
     };

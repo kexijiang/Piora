@@ -17,6 +17,7 @@ function belongsToRun(snapshot: PromptFileChanges, start: RunStart | null) {
 function sameSnapshot(previous: PromptFileChanges | null, next: PromptFileChanges) {
   return previous?.sessionId === next.sessionId && previous.runId === next.runId
     && previous.status === next.status && previous.finishedAt === next.finishedAt
+    && previous.scanSummary?.checked === next.scanSummary?.checked && previous.scanSummary?.reason === next.scanSummary?.reason
     && previous.partial === next.partial && previous.uncheckedCount === next.uncheckedCount
     && previous.uncheckedPaths?.length === next.uncheckedPaths?.length
     && (!previous.uncheckedPaths || previous.uncheckedPaths.every((entry, i) =>

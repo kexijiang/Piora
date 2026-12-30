@@ -46,6 +46,7 @@ export function BackgroundSettings({ compact = false, className }: BackgroundSet
     hasStoredCustom,
     customName,
     generatedPreviewUrl,
+    customPreviewUrl,
     error,
     presets,
     setNone,
@@ -70,8 +71,8 @@ export function BackgroundSettings({ compact = false, className }: BackgroundSet
       ? `url("${selectedPreset.asset}"), ${selectedPreset.fallback}`
       : selectedPreset.fallback
     : generatedPreviewUrl ? `url("${generatedPreviewUrl}")`
-    : preference.source === "custom"
-      ? "linear-gradient(135deg, color-mix(in srgb, var(--accent) 25%, var(--bg)), var(--bg-panel))"
+    : preference.source === "custom" && customPreviewUrl
+      ? `url("${customPreviewUrl}")`
       : "linear-gradient(135deg, var(--bg), var(--bg-panel))";
 
   return (

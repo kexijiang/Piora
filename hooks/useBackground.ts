@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { subscribeTheme, type Theme } from "./useTheme";
-import { applyThemeColors, withThemeColor, type ColorChannel } from "@/lib/appearance/theme-colors";
+import { applyThemeColors, withThemeColor, type ColorChannel, type ThemePalette, COLOR_CHANNELS } from "@/lib/appearance/theme-colors";
 import {
   BACKGROUND_PREFERENCE_STORAGE_KEY,
   BACKGROUND_PRESETS,
@@ -48,6 +48,7 @@ const SERVER_STATE: BackgroundState = Object.freeze({
 let state: BackgroundState = SERVER_STATE;
 let storedCustom: StoredCustomBackground | null = null;
 let customObjectUrl: string | null = null;
+let generatedObjectUrl: string | null = null;
 let hydratePromise: Promise<void> | null = null;
 let operationRevision = 0;
 let storageListenerAttached = false;
@@ -58,6 +59,7 @@ function emit(): void {
 }
 
 function setState(next: BackgroundState): void {
+  if (next.preference.source !== "generated" && generatedObjectUrl) replaceGeneratedUrl(null);
   state = next.preference.source !== "generated" && next.generated ? { ...next, generated: undefined } : next;
   applyBackgroundToDocument(next.preference);
   emit();
@@ -72,7 +74,8 @@ function applyBackgroundToDocument(preference: BackgroundPreference): void {
   const root = document.documentElement;
   applyThemeColors(root, preference);
   const preset = preference.source === "builtin" ? getBackgroundPreset(preference.presetId) : undefined;
-  const customAvailable = (preference.source === "custom" || preference.source === "generated") && Boolean(customObjectUrl);
+  const artworkUrl = preference.source === "custom" ? customObjectUrl : preference.source === "generated" ? generatedObjectUrl : null;
+  const customAvailable = Boolean(artworkUrl);
   const active = Boolean(preset) || customAvailable;
 
   if (!active) {
@@ -98,7 +101,7 @@ function applyBackgroundToDocument(preference: BackgroundPreference): void {
   const imageUrl = preset?.artworkStatus === "available"
     ? preset.asset
     : customAvailable
-      ? customObjectUrl
+      ? artworkUrl
       : null;
   root.style.setProperty(
     "--app-background-image",
@@ -127,7 +130,14 @@ function persistPreference(preference: BackgroundPreference): void {
   }
 }
 
-function replaceCustomObjectUrl(record: { blob: Blob } | null): void {
+function replaceGeneratedUrl(poster: Blob | null) {
+  if (generatedObjectUrl) URL.revokeObjectURL(generatedObjectUrl);
+  generatedObjectUrl = poster ? URL.createObjectURL(poster) : null;
+}
+
+function replaceCustomObjectUrl(record: StoredCustomBackground | null): void {
+  if (record && storedCustom === record && customObjectUrl) return;
+  storedCustom = record;
   if (customObjectUrl) URL.revokeObjectURL(customObjectUrl);
   customObjectUrl = record ? URL.createObjectURL(record.blob) : null;
 }
@@ -135,7 +145,9 @@ function replaceCustomObjectUrl(record: { blob: Blob } | null): void {
 async function hydrateBackground(force = false): Promise<void> {
   if (!force && state.hydrated) return;
   if (hydratePromise && !force) return hydratePromise;
-  const startingRevision = operationRevision;
+  // A newer storage event can start a second IndexedDB read before the
+  // previous one finishes. Only the latest operation may replace live URLs.
+  const startingRevision = ++operationRevision;
   const task = (async () => {
     const preference = readPreference();
     const [custom, generated] = await Promise.all([
@@ -144,8 +156,8 @@ async function hydrateBackground(force = false): Promise<void> {
     ]);
     if (startingRevision !== operationRevision) return;
 
-    storedCustom = custom;
-    replaceCustomObjectUrl(generated ? { blob: generated.poster } : preference.source === "custom" ? custom : null);
+    replaceCustomObjectUrl(custom);
+    replaceGeneratedUrl(generated?.poster ?? null);
     const missingCustom = (preference.source === "custom" && !custom) || (preference.source === "generated" && !generated);
     const effectivePreference = missingCustom
       ? { ...preference, source: "none" as const, presetId: null }
@@ -235,7 +247,6 @@ export function useBackground() {
   }, []);
 
   const setNone = useCallback((options: Partial<Pick<BackgroundPreference, "overlay" | "blur" | "sidebarOverlay" | "filePanelOverlay">> = {}) => {
-    replaceCustomObjectUrl(null);
     commitPreference({ ...snapshot.preference, ...options, themeColors: state.preference.themeColors, source: "none", presetId: null });
   }, [snapshot.preference]);
 
@@ -246,14 +257,13 @@ export function useBackground() {
       source: "generated", presetId: record.id,
     };
     operationRevision += 1;
-    replaceCustomObjectUrl({ blob: record.poster });
+    replaceGeneratedUrl(record.poster);
     persistPreference(preference);
     setState({ ...state, preference, generated: record, hydrated: true, busy: false, error: null });
   }, []);
 
   const setBuiltin = useCallback((presetId: string) => {
     if (!getBackgroundPreset(presetId)) return;
-    replaceCustomObjectUrl(null);
     commitPreference(activateBackground(snapshot.preference, "builtin", presetId));
   }, [snapshot.preference]);
 
@@ -267,7 +277,6 @@ export function useBackground() {
     } = {},
   ) => {
     if (!getBackgroundPreset(presetId)) return;
-    replaceCustomObjectUrl(null);
     commitPreference({
       ...activateBackground(snapshot.preference, "builtin", presetId),
       overlay: Math.min(90, Math.max(0, Math.round(options.overlay ?? snapshot.preference.overlay))),
@@ -278,6 +287,8 @@ export function useBackground() {
   }, [snapshot.preference]);
 
   const selectStoredCustom = useCallback(async (options: {
+    theme?: Theme;
+    colors?: ThemePalette;
     overlay?: number;
     blur?: number;
     sidebarOverlay?: number;
@@ -289,9 +300,14 @@ export function useBackground() {
       const record = storedCustom ?? await readCustomBackground();
       if (!record) throw new BackgroundStorageError("missing-custom", "No saved custom background exists");
       if (revision !== operationRevision) return;
-      storedCustom = record;
       replaceCustomObjectUrl(record);
-      const basePreference = activateBackground(state.preference, "custom", null);
+      let basePreference = activateBackground(state.preference, "custom", null);
+      if (options.theme && "colors" in options) {
+        basePreference = withThemeColor(basePreference, options.theme, null);
+        if (options.colors) for (const channel of COLOR_CHANNELS) {
+          basePreference = withThemeColor(basePreference, options.theme, { channel, color: options.colors[channel] });
+        }
+      }
       const preference = {
         ...basePreference,
         overlay: Math.min(90, Math.max(0, Math.round(options.overlay ?? basePreference.overlay))),
@@ -325,9 +341,9 @@ export function useBackground() {
         name: file.name.slice(0, 160) || "Local background",
         updatedAt: Date.now(),
       };
+      if (revision !== operationRevision) return;
       await saveCustomBackground(record);
       if (revision !== operationRevision) return;
-      storedCustom = record;
       replaceCustomObjectUrl(record);
       const preference = activateBackground(state.preference, "custom", null);
       persistPreference(preference);
@@ -339,6 +355,7 @@ export function useBackground() {
         customName: record.name,
         error: null,
       });
+      return record.blob;
     } catch (error) {
       if (revision !== operationRevision) return;
       setState({ ...state, busy: false, error: errorCode(error) });
@@ -392,7 +409,6 @@ export function useBackground() {
 
   const reset = useCallback(async () => {
     operationRevision += 1;
-    storedCustom = null;
     replaceCustomObjectUrl(null);
     try {
       localStorage.removeItem(BACKGROUND_PREFERENCE_STORAGE_KEY);
@@ -405,8 +421,9 @@ export function useBackground() {
 
   return {
     ...snapshot,
-    customPreviewUrl: snapshot.preference.source === "custom" ? customObjectUrl : null,
-    generatedPreviewUrl: snapshot.generated ? customObjectUrl : null,
+    customPreviewUrl: snapshot.hasStoredCustom ? customObjectUrl : null,
+    customArtwork: snapshot.hasStoredCustom ? storedCustom?.blob : undefined,
+    generatedPreviewUrl: snapshot.generated ? generatedObjectUrl : null,
     applyGeneratedTheme,
     presets: BACKGROUND_PRESETS,
     setNone,

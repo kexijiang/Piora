@@ -206,6 +206,7 @@ export async function performQueuedInputAction(
           const catalog = { revision: command.operation.catalogRevision, commands: [command.operation.command], diagnostics: [] };
           const parsed = parseChatInput(text, catalog, {
             ...command.operation.inputOptions,
+            hasNonImageAttachments: Boolean(command.materials?.length || command.promptSuffix),
             hasAttachments: Boolean(command.images?.length || command.materials?.length || command.promptSuffix),
           });
           if (parsed.kind !== "command") {

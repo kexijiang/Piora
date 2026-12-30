@@ -5,6 +5,7 @@ import type { ThemeCapture } from "./capture.ts";
 import { ImageInputRejected, requestThemeModel, waitForOutput, type ThemeContext, type ThemeModel } from "./model.ts";
 
 export interface ThemeReviewHost {
+  readonly referenceImages?: readonly import("@earendil-works/pi-ai").ImageContent[];
   visionAgentLoaded: boolean;
   phase(phase: ThemeReviewPhase): void;
 }

@@ -26,6 +26,7 @@ export interface GeneratedTheme {
   readonly accent: string;
   readonly source: string;
   readonly review?: ThemeReview;
+  readonly referenceCount?: number;
   readonly recovery?: typeof recoveryKinds[number];
 }
 
@@ -40,6 +41,7 @@ export function isGeneratedTheme(value: unknown): value is GeneratedTheme {
   if (!value || typeof value !== "object") return false;
   const data = value as Partial<GeneratedTheme>;
   return (data.review === undefined || isThemeReview(data.review))
+    && (data.referenceCount === undefined || (Number.isSafeInteger(data.referenceCount) && data.referenceCount > 0))
     && (data.recovery === undefined || recoveryKinds.includes(data.recovery))
     && typeof data.title === "string" && data.title.length > 0 && data.title.length <= 80
     && (data.mode === "dark" || data.mode === "light")

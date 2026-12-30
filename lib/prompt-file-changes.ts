@@ -38,7 +38,9 @@ const MAX_GIT_TRACKED_FILES = 100_000;
 const MAX_DEPTH = 8;
 const MAX_RUN_DIFF_TOTAL_MS = 2_500;
 const LIVE_CACHE_TTL_MS = 1_500;
-const SKIP = new Set(["node_modules", ".git", ".next", "dist", "build", "coverage", ".cache", ".turbo", "vendor", "target", "__pycache__"]);
+const GENERATED = new Set([".verification", "verification-output", ".tmp", "out", ".pnpm-store"]);
+const directoryKey = (name: string) => process.platform === "win32" ? name.toLowerCase() : name;
+const SKIP = new Set([...GENERATED, "node_modules", ".git", ".next", "dist", "build", "coverage", ".cache", ".turbo", "vendor", "target", "__pycache__"]);
 
 export interface PromptFileChange {
   path: string;
@@ -59,6 +61,7 @@ export interface PromptFileChanges {
   finishedAt?: number;
   status: "running" | "complete" | "aborted" | "error" | "unavailable";
   partial: boolean;
+  scanSummary?: { checked: number; reason: "budget_exhausted" | "scan_limit" };
   uncheckedCount?: number;
   uncheckedPaths?: UncheckedPath[];
   files: PromptFileChange[];
@@ -199,21 +202,31 @@ function deferOrMarkBudgetExceeded(
 async function diffSnapshots(before: Snapshot, after: Snapshot, capture: PromptFileCapture) {
   const pending: PendingDiffEntry[] = [];
   const uncheckedPaths: UncheckedPath[] = [];
+  let checked = 0;
+  let limited: "budget_exhausted" | "scan_limit" | undefined = before.pathsTruncated || after.pathsTruncated ? "scan_limit" : undefined;
   const allKeys = new Set([...before.versions.keys(), ...after.versions.keys(), ...capture.touchedPaths]);
   for (const key of allKeys) {
-    const oldVersion = before.versions.get(key) ?? capture.touchedBaselines.get(key);
+    const oldVersion = capture.touchedBaselines.get(key) ?? before.versions.get(key);
     const newVersion = after.versions.get(key);
     // A skipped read cannot establish a content change, even if the timestamps
     // differ. A path outside a truncated scan is not evidence of an add/delete.
     if (oldVersion === "unchecked" || newVersion === "unchecked"
       || (before.pathsTruncated && oldVersion === undefined)
       || (after.pathsTruncated && newVersion === undefined)) {
-      const reason = after.uncheckedReasons.get(key) ?? before.uncheckedReasons.get(key)
-        ?? capture.touchedBudget.uncheckedReasons.get(key) ?? "scan_limit";
+      // A truncated listing is one limitation of the scan. It gives no
+      // per-file evidence about every index entry on the other side.
+      const reasons = [after.uncheckedReasons.get(key), capture.touchedBudget.uncheckedReasons.get(key), before.uncheckedReasons.get(key)];
+      const reason = reasons.find(value => value && value !== "budget_exhausted" && value !== "scan_limit");
+      if (!reason) {
+        if (reasons.includes("budget_exhausted")) limited = "budget_exhausted";
+        else limited ??= "scan_limit";
+        continue;
+      }
       const displayPath = after.paths.get(key) ?? before.paths.get(key) ?? capture.touchedDisplayPaths.get(key) ?? key;
       uncheckedPaths.push({ path: displayPath, reason });
       continue;
     }
+    checked++;
     const beforePath = before.paths.get(key);
     const afterPath = after.paths.get(key);
     const caseOnlyRename = Boolean(
@@ -335,7 +348,7 @@ async function diffSnapshots(before: Snapshot, after: Snapshot, capture: PromptF
   const files = pending
     .map((item) => item.change)
     .sort((a, b) => a.path.localeCompare(b.path));
-  return { files, ...(uncheckedPaths.length ? { uncheckedCount: uncheckedPaths.length, uncheckedPaths } : {}) };
+  return { files, ...(limited ? { scanSummary: { checked, reason: limited } } : {}), ...(uncheckedPaths.length ? { uncheckedCount: uncheckedPaths.length, uncheckedPaths } : {}) };
 }
 
 function runScope(record: RecordedPromptFileChanges): PromptFileChangesScope {
@@ -469,7 +482,10 @@ function safeAbsolute(root: string, relative: string): string | null {
 
 async function gitPaths(root: string): Promise<{ paths: string[]; partial: boolean }> {
   const { stdout } = await execFileAsync("git", [...captureGitArgs(root), "-c", "status.relativePaths=false", "status", "--porcelain=v1", "-z", "--untracked-files=all"], { timeout: 15000, maxBuffer: 32 * 1024 * 1024, encoding: "utf8", windowsHide: true });
-  return selectSnapshotPaths(parseGitPorcelainV1(stdout), MAX_FILES, SKIP);
+  // Never filter tracked edits, including tracked files in generated folders.
+  const entries = parseGitPorcelainV1(stdout).filter(entry => entry.worktreeStatus !== "?" ||
+    !entry.path.split("/").slice(0, -1).some(part => GENERATED.has(directoryKey(part))));
+  return selectSnapshotPaths(entries, MAX_FILES, SKIP);
 }
 
 async function gitTrackedVersions(root: string): Promise<{ versions: Map<string, string>; paths: Map<string, string>; partial: boolean }> {
@@ -508,6 +524,7 @@ async function gitSnapshot(
   const gitHash = [...versions.values()].some((version) => version.length === 68) ? "sha256" : "sha1";
   const dirtyPaths = new Set<string>();
   const candidates = new Map<string, string>();
+  const touched = new Map<string, string>();
   const texts = new Map<string, DecodedRunText>();
   for (const relative of listing.paths) {
     const absolute = safeAbsolute(root.path, relative);
@@ -523,22 +540,23 @@ async function gitSnapshot(
     const diskPath = process.platform === "win32" ? canonicalPath(absolute) : absolute;
     if (!workspaceContainsPath(root.path, diskPath)) continue;
     const key = pathKey(diskPath);
-    if (!candidates.has(key)) candidates.set(key, diskPath);
+    touched.set(key, candidates.get(key) ?? diskPath);
+    candidates.delete(key);
     paths.set(key, diskPath);
   }
   if (previousDirtyPaths) {
     for (const previous of previousDirtyPaths) {
       const key = pathKey(previous);
-      if (!candidates.has(key)) candidates.set(key, previous);
+      if (!touched.has(key) && !candidates.has(key)) candidates.set(key, previous);
       if (!paths.has(key)) paths.set(key, previous);
     }
   }
-  const budget = createFingerprintBudget(listing.partial || tracked.partial || candidates.size > MAX_FILES);
+  const budget = createFingerprintBudget(listing.partial || tracked.partial || candidates.size + touched.size > MAX_FILES);
   let hashed = 0;
-  for (const [key, absolute] of candidates) {
+  for (const [key, absolute] of [...touched, ...candidates]) {
     // Keep Git's normalized blob for clean tracked files, including CRLF
     // checkouts. Explicitly touched ignored files are still fingerprinted.
-    if (versions.has(key) && !dirtyPaths.has(key)) continue;
+    if (versions.has(key) && !dirtyPaths.has(key) && (!listing.partial || !touched.has(key))) continue;
     if (hashed >= MAX_FILES) {
       versions.set(key, markUnchecked(budget, key, "scan_limit"));
       continue;
@@ -577,7 +595,7 @@ async function plainSnapshot(
     }
     catch { budget.partial = true; continue; }
     for (const entry of entries) {
-      if (SKIP.has(entry.name)) continue;
+      if (entry.isDirectory() && SKIP.has(directoryKey(entry.name))) continue;
       const absolute = path.join(directory, entry.name);
       if (entry.isDirectory()) {
         if (depth < MAX_DEPTH) queue.push({ directory: absolute, depth: depth + 1 });
@@ -649,7 +667,7 @@ export async function recordPromptFileTouch(sessionId: string, rawPath: string, 
   if (!pending) {
     pending = (async () => {
       const existingVersion = initialSnap?.versions.get(key);
-      if (existingVersion !== undefined) {
+      if (existingVersion !== undefined && existingVersion !== "unchecked") {
         capture.touchedBaselines.set(key, existingVersion);
         // If the file was already dirty before this run and initial text capture
         // skipped it due to snapshot budget, backfill only if fingerprint matches

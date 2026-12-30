@@ -409,10 +409,12 @@ test("run file changes settle after Stop, keep their scope distinct from Git, an
     await review.getByText("3 workspace changes", { exact: true }).waitFor();
 
     snapshot = { ...identity, runId: "run-unchecked", startedAt: 5, status: "complete", partial: true, uncheckedCount: 2,
+      scanSummary: { checked: 629, reason: "budget_exhausted" },
       uncheckedPaths: [{ path: "C:/fixture/builds/large.bin", reason: "too_large" }, { path: "C:/fixture/reports", reason: "not_a_file" }], files: [] };
     await page.reload();
     const unchecked = summary.getByRole("button", { name: "Could not verify changes for 2 paths" });
     await unchecked.waitFor();
+    await page.getByText("Checked 629 paths before reaching the read limit. Other paths are excluded.").waitFor();
     assert.doesNotMatch(await unchecked.innerText(), /Changed/);
     const notice = page.locator("#file-panel details").filter({ hasText: "Could not verify changes for 2 paths" });
     await notice.locator("summary").click();

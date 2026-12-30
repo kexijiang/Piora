@@ -7,6 +7,9 @@ import styles from "../settings/SettingsPrimitives.module.css";
 import type { ModelEntry, ProviderEntry } from "./types";
 import type { Feature, ProbeFeatures } from "@/lib/models/model-feature-probe";
 
+import { testVision, visionOptions, VisionResult } from "./ComputerVisionProbe";
+import type { ComputerVisionResult } from "@/lib/computer/vision-probe";
+
 const FIELDS = [
   ["contextWindow", "models.form.contextWindow"],
   ["maxTokens", "models.form.maxTokens"],
@@ -25,7 +28,9 @@ export function ModelLimitsProbe({ providerName, provider, model, onApply }: {
   onApply: (changes: ProbePatch) => void;
 }) {
   const { t } = useI18n();
-  const [confirming, setConfirming] = useState(false);
+  const [onlyLimits, setOnlyLimits] = useState(false);
+  const [vision, setVision] = useState<ComputerVisionResult | "running" | "skipImage" | "skipTools" | "skipUnknown" | null>(null);
+  const options = visionOptions({ model, modelId: model.id, provider });
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ProbeResponse | null>(null);
   const [selected, setSelected] = useState<Set<Selection>>(new Set());
@@ -35,13 +40,13 @@ export function ModelLimitsProbe({ providerName, provider, model, onApply }: {
 
   useEffect(() => {
     setResult(null);
-    setConfirming(false);
+    setVision(null);
     setBusy(false);
     return () => {
       active.current?.abort();
       active.current = null;
     };
-  }, [providerName, provider.apiKey, provider.headers, model.id, api, baseUrl]);
+  }, [providerName, provider.apiKey, options, model.id, api, baseUrl]);
 
   const limits = result?.limits ?? {};
   const patch: ProbePatch = {};
@@ -80,10 +85,11 @@ export function ModelLimitsProbe({ providerName, provider, model, onApply }: {
     if (active.current || !baseUrl?.trim() || !model.id.trim()) return;
     const controller = new AbortController();
     active.current = controller;
-    setConfirming(false);
+    setVision(null);
     setBusy(true);
     setResult(null);
     setSelected(new Set());
+    if (capabilityProbe) setVision("skipUnknown");
     try {
       const response = await fetch("/api/models-config/test", {
         method: "POST",
@@ -94,7 +100,20 @@ export function ModelLimitsProbe({ providerName, provider, model, onApply }: {
       const next = await response.json() as ProbeResponse;
       if (active.current !== controller) return;
       setSelected(new Set(FIELDS.map(([field]) => field).filter(field => positiveTokenCount(next.limits?.[field]) !== undefined)));
-      setResult(response.ok && next.ok !== false ? next : { problem: response.status === 401 || response.status === 403 ? "authentication" : "unknown" });
+      if (!response.ok || next.ok === false) {
+        setResult({ problem: response.status === 401 || response.status === 403 ? "authentication" : "unknown" });
+        return;
+      }
+      setResult(next);
+      if (!capabilityProbe || next.problem === "authentication") return;
+      const { image, tools } = next.features ?? {};
+      if (image !== "accepted" || tools !== "accepted") {
+        setVision(image === "rejected" ? "skipImage" : tools === "rejected" ? "skipTools" : "skipUnknown");
+        return;
+      }
+      setVision("running");
+      const check = await testVision({ providerName, modelId: model.id, provider, model }, controller.signal);
+      if (active.current === controller) setVision(check);
     } catch (error) {
       if (active.current !== controller || controller.signal.aborted) return;
       setResult({ problem: error instanceof DOMException && error.name === "TimeoutError" ? "timeout" : "network" });
@@ -110,33 +129,30 @@ export function ModelLimitsProbe({ providerName, provider, model, onApply }: {
     {model.toolCalling !== undefined && <p data-tool-acceptance>
       {t("models.limits.tools")} · {t(model.toolCalling ? "models.limits.accepted" : "models.limits.rejected")}
     </p>}
-    {busy ? (
-      <button type="button" className={styles.button} onClick={() => {
-        active.current?.abort();
-        active.current = null;
-        setBusy(false);
-      }}>{t("models.limits.cancelProbe")}</button>
-    ) : confirming ? (
-      <>
-        <p>{t("models.limits.probeCost")}</p>
-        <button type="button" className={styles.buttonPrimary} onClick={() => void probe(true)}>{t("models.limits.startProbe")}</button>
-        {" "}
-        <button type="button" className={styles.button} onClick={() => void probe(false)}>{t("models.limits.limitsOnly")}</button>
-        {" "}
-        <button type="button" className={styles.button} onClick={() => setConfirming(false)}>{t("i18n.cancel")}</button>
-      </>
-    ) : (
-      <button type="button" className={styles.button} disabled={!baseUrl?.trim() || !model.id.trim()}
-        title={t("models.limits.probeCost")} onClick={() => { setResult(null); setConfirming(true); }}>{t("models.limits.probe")}</button>
-    )}
+    <p style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)" }}>{t("models.limits.probeCost")}</p>
+    <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+      <button type="button" className={styles.buttonPrimary} disabled={!baseUrl?.trim() || !model.id.trim()}
+        onClick={() => {
+          if (!busy) return void probe(!onlyLimits);
+          active.current?.abort();
+          active.current = null;
+          setBusy(false);
+          setVision(null);
+        }}>{t(busy ? "models.limits.cancelProbe" : "models.limits.probe")}</button>
+      <label><input type="checkbox" checked={onlyLimits} disabled={busy} onChange={e => setOnlyLimits(e.target.checked)} /> {t("models.limits.limitsOnly")}</label>
+    </div>
     {(result?.features || FIELDS.some(([field]) => positiveTokenCount(limits[field]) !== undefined)) && (
       <div role="status">
+        <strong>{t("models.limits.sectionLimits")}</strong>
         <p>{t("models.limits.probeGateway")}</p>
         <ul style={{ padding: 0 }}>
           {FIELDS.map(([field, label]) => {
             const value = positiveTokenCount(limits[field]);
             return choice(field, t(label), value === undefined ? t("models.limits.unknown") : `${model[field] ?? "—"} → ${value}`, value !== undefined);
           })}
+        </ul>
+        {result?.features && <strong>{t("models.limits.sectionFeatures")}</strong>}
+        <ul style={{ padding: 0 }}>
           {result?.features && FEATURES.map(key => {
             const value = result.features?.[key] ?? "unknown";
             return choice(key, t(`models.limits.${key}`), t(`models.limits.${value}`), value === "accepted" || value === "rejected");
@@ -144,12 +160,18 @@ export function ModelLimitsProbe({ providerName, provider, model, onApply }: {
         </ul>
         {result?.features && <p>{t("models.limits.probeEvidence")}</p>}
         {conflict ? <p>{t("models.limits.probeConflict")}</p> : null}
-        <button type="button" className={styles.buttonPrimary} disabled={conflict || !Object.keys(patch).length} onClick={() => {
+        <button type="button" className={styles.buttonPrimary} disabled={busy || conflict || !Object.keys(patch).length} onClick={() => {
           onApply(patch);
+          setVision(null);
           setResult(null);
         }}>{t("models.limits.applyProbe")}</button>
       </div>
     )}
+    {result && vision && <div data-computer-vision-probe>
+      <strong>{t("models.limits.sectionVision")}</strong>
+      {typeof vision === "string" ? <p role="status">{t("models.limits." + vision)}</p> :
+        <VisionResult result={vision} draft imageEnabled={model.input?.includes("image") === true} />}
+    </div>}
     {result?.problem && <p role="status">{t("models.limits.probeProblem." + result.problem)}</p>}
   </div>;
 }
