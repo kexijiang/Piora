@@ -27,7 +27,7 @@ function json(res: ServerResponse, value: unknown, status = 200) {
 
 function events(res: ServerResponse, session: BridgeSession, id: string) {
   if (res.destroyed) return;
-  res.writeHead(200, { "Content-Type": "text/event-stream", "X-Accel-Buffering": "no" });
+  res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no" });
   const disposers: Array<() => void> = [];
   const heartbeat = setInterval(() => write(": keep-alive\n\n"), 15_000);
   function close() {
