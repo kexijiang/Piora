@@ -1,6 +1,7 @@
-export type SidebarClient = { id: string; source: string };
+export type SidebarClient = { id: string; source: string; state?: unknown };
 export type SidebarSnapshot = {
   locale: string;
+  state: unknown;
   current: string | null;
   sessions: { id: string; name: string; messageCount: number }[];
 };
@@ -39,8 +40,8 @@ function parseSections(payload: unknown): Section[] {
   return value;
 }
 
-export function mountSidebarClient(client: SidebarClient, runtime: string, initial: SidebarSnapshot,
-  publish: (views: Section[] | null) => void) {
+export function mountSidebarClient(client: SidebarClient, runtime: string, initial: Omit<SidebarSnapshot, "state">,
+  publish: (views: Section[] | null, actionFailed?: boolean) => void) {
   const frame = document.createElement("iframe");
   frame.hidden = true;
   frame.setAttribute("sandbox", "allow-scripts");
@@ -48,12 +49,16 @@ export function mountSidebarClient(client: SidebarClient, runtime: string, initi
   const { port1, port2 } = new MessageChannel();
   let disposed = false;
   let busy = true;
-  let snapshot = initial;
-  let sent = initial;
+  let clicked = false;
+  let posting = false;
+  const controller = new AbortController();
+  let snapshot: SidebarSnapshot = { ...initial, state: client.state ?? null };
+  let sent = snapshot;
   let timer = window.setTimeout(fail, 5000);
 
   function dispose() {
     disposed = true;
+    controller.abort();
     window.clearTimeout(timer);
     port1.close();
     frame.remove();
@@ -66,34 +71,63 @@ export function mountSidebarClient(client: SidebarClient, runtime: string, initi
   }
 
   function send(action?: number) {
-    if (disposed || busy) return;
+    if (disposed || busy || posting) return;
     const events: string[] = [];
     if (sent.sessions !== snapshot.sessions) events.push("sessions.changed");
     if (sent.current !== snapshot.current) events.push("session.changed");
     if (sent.locale !== snapshot.locale) events.push("locale.changed");
+    if (sent.state !== snapshot.state) events.push("state.changed");
     if (!events.length && action === undefined) return;
     busy = true;
+    clicked = action !== undefined;
     timer = window.setTimeout(fail, 3000);
     port1.postMessage(action === undefined ? { snapshot, events } : { action });
     if (action === undefined) sent = snapshot;
   }
 
   port1.onmessageerror = fail;
-  port1.onmessage = ({ data }) => {
+  port1.onmessage = async ({ data }) => {
     if (disposed) return;
     if (!busy) return fail();
     window.clearTimeout(timer);
     busy = false;
-    try { publish(parseSections(data)); } catch { return fail(); }
+    try {
+      const sections = parseSections(data?.sections);
+      let actionFailed = false;
+      if (data.effect != null) {
+        // The worker cannot choose another client or send an effect on mount,
+        // on a snapshot update, or without a pending button click.
+        if (!clicked || typeof data.effect !== "string" || data.effect.length > 4096) return fail();
+        const { run, payload } = JSON.parse(data.effect);
+        if (typeof run !== "string") return fail();
+        posting = true;
+        try {
+          const response = await fetch("/api/plugins/sidebar/action", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ plugin: client.id, action: run, payload }),
+            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]),
+          });
+          actionFailed = !response.ok;
+        } catch { actionFailed = true; }
+        posting = false;
+        if (disposed) return;
+      }
+      publish(sections, actionFailed);
+    } catch { return fail(); }
     send();
   };
   frame.onload = () => {
-    if (!disposed) frame.contentWindow?.postMessage({ runtime, source: client.source, snapshot: initial }, "*", [port2]);
+    if (!disposed) frame.contentWindow?.postMessage({ runtime, source: client.source, snapshot: sent }, "*", [port2]);
   };
   document.body.append(frame);
   return {
     dispose,
-    update(next: SidebarSnapshot) { snapshot = next; send(); },
+    update(next: Omit<SidebarSnapshot, "state">) { snapshot = { ...next, state: snapshot.state }; send(); },
+    updateState(state: unknown) {
+      if (disposed || JSON.stringify(snapshot.state) === JSON.stringify(state)) return;
+      snapshot = { ...snapshot, state };
+      send();
+    },
     click: (action: number) => send(action),
   };
 }

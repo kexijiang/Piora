@@ -9,6 +9,9 @@ export async function GET(request: Request) {
   const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
   try {
     const clients = await readSidebarClients(getAgentDir());
+    if (new URL(request.url).searchParams.get("states") === "1") {
+      return Response.json({ states: Object.fromEntries(clients.map(({ id, state }) => [id, state ?? null])) }, { headers });
+    }
     if (!clients.length) return Response.json({ clients }, { headers });
     return Response.json({ clients, runtime: await sidebarRuntime() }, { headers });
   } catch {

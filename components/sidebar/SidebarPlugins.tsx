@@ -8,6 +8,7 @@ import styles from "./SidebarPlugins.module.css";
 
 type Catalog = { clients: SidebarClient[]; runtime: string };
 type Mounted = ReturnType<typeof mountSidebarClient>;
+type View = { sections: Section[] | null; actionFailed: boolean };
 
 const tags = new Set(["div", "span", "p", "strong", "small", "em", "ul", "li", "button", "br"]);
 const colors = new Set(["var(--accent)", "var(--text)", "var(--text-muted)"]);
@@ -42,7 +43,7 @@ function SectionBody({ content, click }: { content: unknown; click: Mounted["cli
 export function SidebarPlugins({ sessions, current }: { sessions: SessionInfo[]; current: string | null }) {
   const { locale, t } = useI18n();
   const [catalog, setCatalog] = useState<Catalog | null>(null);
-  const [views, setViews] = useState(new Map<string, Section[] | null>());
+  const [views, setViews] = useState(new Map<string, View>());
   const mounted = useRef(new Map<string, Mounted>());
   const summaries = useMemo(() => catalog?.clients.length
     ? sessions.map(({ id, name, messageCount }) => ({ id, name: name ?? "", messageCount })) : [], [catalog, sessions]);
@@ -72,11 +73,39 @@ export function SidebarPlugins({ sessions, current }: { sessions: SessionInfo[];
         previous.update(snapshot);
         continue;
       }
-      const publish = (next: Section[] | null) => setViews(old => new Map(old).set(client.id, next));
+      const publish = (sections: Section[] | null, actionFailed = false) =>
+        setViews(old => new Map(old).set(client.id, { sections, actionFailed }));
       try { mounted.current.set(client.id, mountSidebarClient(client, catalog.runtime, snapshot, publish)); }
       catch { publish(null); }
     }
   }, [catalog, snapshot]);
+
+  useEffect(() => {
+    if (!catalog) return;
+    const controller = new AbortController();
+    let pending = false;
+    async function poll() {
+      if (pending || document.hidden) return;
+      pending = true;
+      try {
+        const response = await fetch("/api/plugins/sidebar?states=1", {
+          cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]),
+        });
+        if (!response.ok) return;
+        const { states } = await response.json();
+        if (controller.signal.aborted || !states) return;
+        for (const [id, client] of mounted.current) client.updateState(Object.hasOwn(states, id) ? states[id] : null);
+      } catch { /* Keep the last good snapshot and retry on the next poll. */ }
+      finally { pending = false; }
+    }
+    const timer = window.setInterval(poll, 2500);
+    document.addEventListener("visibilitychange", poll);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", poll);
+    };
+  }, [catalog]);
 
   useEffect(() => {
     const clients = mounted.current;
@@ -86,15 +115,17 @@ export function SidebarPlugins({ sessions, current }: { sessions: SessionInfo[];
     };
   }, []);
 
-  const sections = Array.from(views).flatMap(([plugin, entries]) =>
-    (entries ?? [{ id: "error", title: plugin, order: 0, content: null }]).map(entry => ({ ...entry, plugin })));
+  const sections = Array.from(views).flatMap(([plugin, { sections, actionFailed }]) =>
+    (sections ?? [{ id: "error", title: plugin, order: 0, content: null }]).map((entry, index) =>
+      ({ ...entry, plugin, actionFailed: actionFailed && index === 0 })));
   if (!sections.length) return null;
   sections.sort((a, b) => a.order - b.order || a.plugin.localeCompare(b.plugin) || a.id.localeCompare(b.id));
   const fallback = <small>{t("sidebar.pluginUnavailable")}</small>;
   return <div className={styles.plugins} data-sidebar-plugins="">
-    {sections.map(({ plugin, id, title, content }) => (
+    {sections.map(({ plugin, id, title, content, actionFailed }) => (
       <section key={plugin + ":" + id} aria-label={title}>
         <h3>{title}</h3>
+        {actionFailed && <small role="alert">{t("sidebar.pluginActionFailed")}</small>}
         <SectionBoundary fallback={fallback}>
           {content === null ? fallback : <SectionBody content={content} click={action => mounted.current.get(plugin)?.click(action)} />}
         </SectionBoundary>

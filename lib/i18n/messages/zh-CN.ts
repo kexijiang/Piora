@@ -2799,6 +2799,7 @@ export const zhCNLocale: LocalePlugin = {
     "sidebar.cancelTitleOptimization": "取消 AI 标题生成",
     "sidebar.optimizeTitleFailed": "AI 标题优化失败：{error}",
     "sidebar.pluginUnavailable": "侧栏插件暂不可用",
+    "sidebar.pluginActionFailed": "未能确认操作，请检查插件状态。",
     "sidebar.delete": "删除",
     "sidebar.deletedToast": "已删除 {title}",
     "sidebar.undo": "撤销",
