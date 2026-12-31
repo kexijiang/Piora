@@ -1068,12 +1068,15 @@ export class SessionMessageRouter {
     const runId = admission?.runId ?? command.runId;
     let abort: Promise<{ value?: unknown; error?: unknown }> | undefined;
     const ownsAdmission = admission?.started === true && active?.commandId === command.commandId;
-    const ownsRun = active?.commandId === command.commandId && !!runId && session?.getActivePromptRunId() === runId;
-    const pendingAdmission = ownsAdmission && !runId && !session?.getActivePromptRunId() && !session?.isRunning();
-    if (session?.isAlive() && (ownsRun || pendingAdmission)) {
+    const activeSessionRunId = session?.getActivePromptRunId();
+    const ownsCommand = active?.commandId === command.commandId && session?.getActiveCommandId?.() === command.commandId;
+    const ownsRun = active?.commandId === command.commandId && !!runId && activeSessionRunId === runId;
+    const pendingAdmission = ownsAdmission && !runId && (!activeSessionRunId || ownsCommand);
+    if (session?.isAlive() && (ownsRun || ownsCommand || pendingAdmission)) {
+      const effectiveRunId = runId ?? (ownsCommand ? activeSessionRunId : undefined);
       // AgentSessionWrapper.send(abort) signals abortGeneration synchronously.
       // No await can admit a newer run between identity check and this call.
-      abort = session.send({ type: "abort", commandId: command.commandId, ...(runId ? { runId } : {}), ...(preserveBackground ? { preserveBackground: true } : {}) })
+      abort = session.send({ type: "abort", commandId: command.commandId, ...(effectiveRunId ? { runId: effectiveRunId } : {}), ...(preserveBackground ? { preserveBackground: true } : {}) })
         .then(value => ({ value }), error => ({ error }));
     } else if (priorStatus === "running" || priorStatus === "delivered" || ownsAdmission) {
       command.status = "interrupted";

@@ -398,6 +398,26 @@ test("the unified stop cancels a pure background child through the parent withou
   assert.deepEqual(commands, [{ id: "session", command: { type: "abort" } }]);
   assert.deepEqual(background.calls, []);
 });
+
+test("stop falls back to aborting the live run when the tracked submission has already completed", async () => {
+  const commands = [];
+  const stale = abortHarness({
+    promptSubmissionRef: { current: { runId: 1, sid: "session", idempotencyKey: "old-key", pending: false, commandId: "cmd_11111111-1111-4111-8111-111111111111" } },
+    serverPromptRef: { current: { sid: "session", id: "live-server-run" } },
+    sendAgentCommand: async (id, command) => {
+      commands.push({ id, command });
+      if (command.type === "cancel_prompt_submission") return { accepted: true, status: "completed", commandId: command.promptCommandId };
+      return { accepted: true };
+    },
+  });
+  await stale.run();
+  assert.deepEqual(commands, [
+    { id: "session", command: { type: "cancel_prompt_submission", idempotencyKey: "old-key", promptCommandId: "cmd_11111111-1111-4111-8111-111111111111" } },
+    { id: "session", command: { type: "abort", runId: "live-server-run" } },
+  ]);
+  assert.deepEqual(stale.calls, ["finish"]);
+});
+
 test("retry lineage is durable before the replacement prompt is admitted", async () => {
   let acknowledged;
   const { env, run } = sendHarness();

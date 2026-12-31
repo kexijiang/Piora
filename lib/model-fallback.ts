@@ -184,6 +184,7 @@ export async function runPromptWithModelFallback(options: {
       model: to,
       extra: { from, to, attempt: switches },
     });
+    assertActive();
     const details = { from, to, attempt: switches, reason };
     options.onSwitch(details);
     const notice = {
@@ -195,7 +196,10 @@ export async function runPromptWithModelFallback(options: {
     if (admitted) {
       // A custom continuation avoids resubmitting the user prompt or discarding
       // tool results, and still uses SDK retry/compaction/extension settlement.
-      invoke = () => session.sendCustomMessage(notice, { triggerTurn: true });
+      invoke = () => {
+        assertActive();
+        return session.sendCustomMessage(notice, { triggerTurn: true });
+      };
     } else {
       await session.sendCustomMessage(notice, { triggerTurn: false });
       assertActive();

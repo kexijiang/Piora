@@ -54,7 +54,7 @@ export async function handleAbortCommand(host: RpcCommandHost, command?: Session
   });
   // Keep the handoff available when the client retries a lost stop reply.
   // A new prompt clears it, so a later stop cannot replay the previous queue.
-  if (host.stopping || (!host.isRunning() && host.abortedQueuedMessages)) {
+  if (host.stopping || (!host.isRunning() && !host.activePromptRun && host.promptTasks.size === 0 && !host.inner.isRetrying && host.abortedQueuedMessages)) {
     await host.stoppedInputRecovery;
     return receipt();
   }
@@ -93,6 +93,7 @@ export async function handleAbortCommand(host: RpcCommandHost, command?: Session
   };
   // Promotion must run synchronously before the SDK aborts the tool signal.
   const shellHandoff = preserveBackground ? signal(() => preserveRunningShells(host.sessionId)) : undefined;
+  const retryTask = signal(() => host.inner.abortRetry?.());
   const abortTask = signal(() => host.inner.abort());
   const compactionTask = signal(() => host.inner.abortCompaction());
   const bashTask = signal(() => host.inner.abortBash());
@@ -118,6 +119,7 @@ export async function handleAbortCommand(host: RpcCommandHost, command?: Session
   deadline?.unref?.();
   host.abortCleanupTask = Promise.allSettled([
     shellHandoff,
+    retryTask,
     abortTask,
     compactionTask,
     bashTask,

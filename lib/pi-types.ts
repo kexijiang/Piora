@@ -172,6 +172,7 @@ export interface AgentSessionLike {
   readonly sessionFile: string | undefined;
   readonly isStreaming: boolean;
   readonly isCompacting: boolean;
+  readonly isRetrying?: boolean;
   readonly autoCompactionEnabled: boolean;
   readonly autoRetryEnabled: boolean;
   readonly model: ModelLike | undefined;
@@ -180,6 +181,7 @@ export interface AgentSessionLike {
   readonly settingsManager: SettingsManager;
   readonly agent: {
     prompt?: Agent["prompt"];
+    continue?: Agent["continue"];
     steer?: Agent["steer"];
     followUp?: Agent["followUp"];
     peekQueuedMessages?: Agent["peekQueuedMessages"];
@@ -216,6 +218,7 @@ export interface AgentSessionLike {
     preflightResult?: PromptOptions["preflightResult"];
   }): Promise<void>;
   abort(): Promise<void>;
+  abortRetry?(): void;
   waitForIdle?(): Promise<void>;
   sendCustomMessage(message: { customType: string; content: string; display: boolean; details?: Record<string, unknown> }, options?: { triggerTurn?: boolean; deliverAs?: "steer" | "followUp" | "nextTurn" }): Promise<void>;
   executeBash(command: string, onChunk?: (chunk: string) => void, options?: { excludeFromContext?: boolean; operations?: unknown }): Promise<{ output: string; exitCode?: number; cancelled?: boolean; truncated?: boolean; fullOutputPath?: string }>;

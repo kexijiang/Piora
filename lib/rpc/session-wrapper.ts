@@ -281,10 +281,17 @@ export class AgentSessionWrapper {
         await options?.beforeSessionStart?.();
       },
     });
-    // Fence late starts inside the SDK's agent.prompt try/finally, so its
-    // active-run state and idle waiters also settle after preflight cancellation.
+    // Fence late starts inside the SDK's agent.prompt/continue try/finally, so
+    // active-run state and idle waiters also settle after cancellation.
     const agentPrompt = inner.agent.prompt;
     if (agentPrompt) inner.agent.prompt = new Proxy(agentPrompt, {
+      apply: (target, receiver, args) => {
+        if (!this._alive || this.stopping) throw new Error("Prompt cancelled");
+        return Reflect.apply(target, receiver, args);
+      },
+    });
+    const agentContinue = inner.agent.continue;
+    if (agentContinue) inner.agent.continue = new Proxy(agentContinue, {
       apply: (target, receiver, args) => {
         if (!this._alive || this.stopping) throw new Error("Prompt cancelled");
         return Reflect.apply(target, receiver, args);
@@ -307,7 +314,13 @@ export class AgentSessionWrapper {
     };
     const sendCustomMessage = inner.sendCustomMessage?.bind(inner);
     if (sendCustomMessage) inner.sendCustomMessage = (message, options) => {
+      if (options?.triggerTurn && (!this._alive || this.stopping)) {
+        return Promise.reject(new Error("Prompt cancelled"));
+      }
       const execute = () => {
+        if (options?.triggerTurn && (!this._alive || this.stopping)) {
+          return Promise.reject(new Error("Prompt cancelled"));
+        }
         if (options?.triggerTurn) this.chatCommandActivities.phase("model");
         return this.chatCommandActivities.track(sendCustomMessage(message, options));
       };
@@ -551,6 +564,10 @@ export class AgentSessionWrapper {
     return this.activePromptRun?.runId;
   }
 
+  getActiveCommandId(): string | undefined {
+    return this.activeCommandId;
+  }
+
   /** Start one ordinary prompt with a stable command correlation id. */
   async startTrackedPrompt(input: {
     uiLocale?: Locale;
@@ -603,7 +620,7 @@ export class AgentSessionWrapper {
     if (!this._alive) return "idle";
     if (this.stopping) return "stopping";
     if (this.inner.isCompacting) return "compacting";
-    if (this.inputAdmissions || this.promptAdmissionBusy || this.promptRunning || this.inner.isStreaming || this.inner.isBashRunning) return "running";
+    if (this.inputAdmissions || this.promptAdmissionBusy || this.promptRunning || this.inner.isStreaming || this.inner.isRetrying || this.inner.isBashRunning) return "running";
     return "idle";
   }
 

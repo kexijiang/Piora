@@ -1788,6 +1788,9 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         break;
       case "prompt_started":
         if (typeof event.sessionId === "string" && typeof event.runId === "string" && typeof event.timestamp === "number") {
+          if (typeof event.commandId === "string" && promptSubmissionRef.current?.commandId && promptSubmissionRef.current.commandId !== event.commandId) {
+            promptSubmissionRef.current = null;
+          }
           serverPromptRef.current = { sid: event.sessionId, id: event.runId };
           onPromptStarted?.(event.sessionId, event.runId, event.timestamp);
         }
@@ -1807,6 +1810,9 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         }
         break;
       case "agent_start":
+        if (!agentRunningRef.current && promptSubmissionRef.current && !promptSubmissionRef.current.pending) {
+          promptSubmissionRef.current = null;
+        }
         liveOutputFollowRef.current = true;
         setLiveOutputFollowPaused(false);
         agentRunningRef.current = true;
@@ -2763,6 +2769,11 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           ...(submission.commandId ? { promptCommandId: submission.commandId } : {}) }
         : { type: "abort" };
       const stopped = await sendAgentCommand<PromptCancellationReceipt>(sid, command, { timeoutMs: 10_000 });
+      if (tracked && !target && (stopped?.status === "completed" || stopped?.status === "failed" || stopped?.status === "expired")) {
+        const active = serverPromptRef.current;
+        const fallbackAbort = active?.sid === sid ? { type: "abort", runId: active.id } : { type: "abort" };
+        await sendAgentCommand<AbortReceipt>(sid, fallbackAbort, { timeoutMs: 10_000 });
+      }
       if (target) {
         const original = target.expectedRunId ? { type: "abort", runId: target.expectedRunId }
           : target.expectedSubmissionId ? { type: "cancel_prompt_submission", idempotencyKey: target.expectedSubmissionId }
