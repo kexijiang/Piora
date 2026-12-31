@@ -5,6 +5,7 @@ import { join } from "path";
 import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { installModelThinkingCompat } from "@/lib/model-thinking-compat";
+import { installGoogleVertexCompat } from "@/lib/models/google-vertex-auth";
 import { clampThinkingLevel, getSupportedThinkingLevels } from "@earendil-works/pi-ai/models";
 import { resolveSamplingParams } from "@earendil-works/pi-ai/api/simple-options";
 import { modelSamplingError, samplingParamsError, SAMPLING_APIS, SAMPLING_THINKING_LEVELS, type SamplingThinkingLevel } from "@/lib/model-sampling";
@@ -101,6 +102,7 @@ export async function POST(req: Request) {
     }
 
     installModelThinkingCompat(modelRuntime);
+    installGoogleVertexCompat(modelRuntime);
     const { installAnalyticsModelObserver } = await import("@/lib/analytics-telemetry");
     installAnalyticsModelObserver(modelRuntime, "model_test");
     const loadError = modelRuntime.getError();

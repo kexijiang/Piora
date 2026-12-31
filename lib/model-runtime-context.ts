@@ -10,6 +10,7 @@ import { getAllowedFileRoots, isExistingFilePathAllowed } from "@/lib/file-acces
 import { getProjectlessChatWorkspace } from "@/lib/projectless-chat-server";
 import { sessionPathKey } from "@/lib/session-path";
 import { installModelThinkingCompat } from "./model-thinking-compat";
+import { installGoogleVertexCompat } from "./models/google-vertex-auth";
 import { installAnalyticsModelObserver } from "./analytics-telemetry";
 
 export class ModelRequestCwdError extends Error {
@@ -68,6 +69,7 @@ export async function createTrustedModelServices(cwd: string, analyticsSource = 
     agentDir,
   });
   installModelThinkingCompat(services.modelRuntime);
+  installGoogleVertexCompat(services.modelRuntime);
   installAnalyticsModelObserver(services.modelRuntime, analyticsSource);
   return services;
 }
@@ -84,6 +86,7 @@ export async function createCoreModelServices(cwd: string) {
     modelsPath: join(agentDir, "models.json"),
   });
   installModelThinkingCompat(modelRuntime);
+  installGoogleVertexCompat(modelRuntime);
   installAnalyticsModelObserver(modelRuntime);
   return {
     modelRuntime,

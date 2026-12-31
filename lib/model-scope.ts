@@ -8,6 +8,7 @@ import {
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { readRemovedProviders } from "./removed-providers";
 import { installModelThinkingCompat } from "./model-thinking-compat";
+import { installGoogleVertexCompat } from "./models/google-vertex-auth";
 import { orderByProvider } from "./provider-order";
 import { readProviderOrder } from "./provider-order-store";
 
@@ -79,6 +80,7 @@ export async function resolveVisibleModels(
   removedProviders = readRemovedProviders(),
 ): Promise<ModelScopeResult> {
   installModelThinkingCompat(modelRuntime);
+  installGoogleVertexCompat(modelRuntime);
   const rawScope = await resolveUnfilteredModels(modelRuntime, patterns);
   // Scope patterns control visibility and thinking pins, not display order.
   const available = rawScope.scopedModels.length ? await modelRuntime.getAvailable() : rawScope.visible;

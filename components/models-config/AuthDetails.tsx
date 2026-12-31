@@ -6,6 +6,7 @@ import { AliIcon } from "../AliIcon";
 import { requestConfirmation } from "../ConfirmDialog";
 import { ModelErrorText } from "../ModelErrorText";
 import { Field, SecretTextInput, SectionTitle } from "./FormFields";
+import { GoogleVertexAuthForm } from "./GoogleVertexAuthForm";
 import type { ApiKeyProvider, OAuthLoginState, OAuthProvider } from "./types";
 
 export function OAuthDetail({ provider, onRefresh }: { provider: OAuthProvider; onRefresh: () => void }) {
@@ -268,6 +269,13 @@ export function OAuthDetail({ provider, onRefresh }: { provider: OAuthProvider; 
 }
 
 export function ApiKeyDetail({ provider, onRefresh }: { provider: ApiKeyProvider; onRefresh: () => void }) {
+  if (provider.id === "google-vertex") {
+    return <GoogleVertexAuthForm provider={provider} onRefresh={onRefresh} />;
+  }
+  return <StandardApiKeyDetail provider={provider} onRefresh={onRefresh} />;
+}
+
+function StandardApiKeyDetail({ provider, onRefresh }: { provider: ApiKeyProvider; onRefresh: () => void }) {
   const [apiKey, setApiKey] = useState("");
   const [saving, setSaving] = useState(false);
   const [removing, setRemoving] = useState(false);

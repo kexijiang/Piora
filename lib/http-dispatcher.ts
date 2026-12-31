@@ -1,5 +1,6 @@
 import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import * as undici from "undici";
 import { hasDesktopNetworkBridge, resolveDesktopSystemProxy, systemProxyUrl } from "./desktop-network-proxy";
@@ -22,6 +23,61 @@ type DispatcherGlobal = typeof globalThis & {
 
 const dispatcherGlobal = globalThis as DispatcherGlobal;
 const originalGlobalFetch = globalThis.fetch;
+const GAXIOS_FETCH_BRIDGE_INSTALLED = Symbol.for("piora.http-dispatcher.gaxios-fetch-bridge");
+
+/**
+ * Route google-auth-library's CJS `gaxios` requests through `globalThis.fetch`
+ * (undici's active global dispatcher) when the caller did not specify custom
+ * mTLS certificates, an explicit proxy option, or a custom fetch implementation.
+ * Without this, `gaxios` falls back to `node-fetch`, which ignores Piora's
+ * desktop system proxy dispatcher (`DesktopSystemProxyDispatcher`) and runtime
+ * proxy switches when acquiring Google OAuth tokens.
+ */
+function configureGaxiosFetchBridge(): void {
+  try {
+    const require = createRequire(import.meta.url);
+    const gaxiosModule = require("gaxios") as {
+      Gaxios?: {
+        prototype?: {
+          _defaultAdapter?: (config: Record<string, unknown>) => Promise<unknown>;
+          defaults?: { fetchImplementation?: unknown };
+          [GAXIOS_FETCH_BRIDGE_INSTALLED]?: boolean;
+        };
+      };
+    };
+    const proto = gaxiosModule.Gaxios?.prototype;
+    if (!proto || typeof proto._defaultAdapter !== "function" || proto[GAXIOS_FETCH_BRIDGE_INSTALLED]) {
+      return;
+    }
+    const originalAdapter = proto._defaultAdapter;
+    proto._defaultAdapter = function bridgedDefaultAdapter(
+      this: { defaults?: { fetchImplementation?: unknown } },
+      config: Record<string, unknown>,
+    ) {
+      if (
+        config.fetchImplementation
+        || this.defaults?.fetchImplementation
+        || config.proxy
+        || config.cert
+        || config.key
+      ) {
+        return originalAdapter.call(this, config);
+      }
+      const nextConfig: Record<string, unknown> = {
+        ...config,
+        fetchImplementation: (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) =>
+          globalThis.fetch(input, init),
+      };
+      // Undici's global dispatcher already applies Piora's system/manual/direct
+      // proxy rules; drop the node-fetch HttpsProxyAgent gaxios synthesized.
+      delete nextConfig.agent;
+      return originalAdapter.call(this, nextConfig);
+    };
+    proto[GAXIOS_FETCH_BRIDGE_INSTALLED] = true;
+  } catch {
+    // gaxios is an optional transitive dependency of google-auth-library.
+  }
+}
 const dispatcherWarnLastAt = new Map<string, number>();
 const DISPATCHER_WARN_WINDOW_MS = 5_000;
 const logUndiciDispatcherError = (error: unknown): void => {
@@ -218,6 +274,7 @@ export function applyNetworkProxySettings(
   if (globalThis.fetch === originalGlobalFetch) {
     undici.install?.();
   }
+  configureGaxiosFetchBridge();
 
   dispatcherGlobal.__piWebHttpDispatcherConfigured = true;
   if (previous && previous !== dispatcher) {

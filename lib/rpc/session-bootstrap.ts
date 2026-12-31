@@ -18,6 +18,7 @@ import { installAnalyticsFileObserver, installAnalyticsModelObserver } from "../
 import { installSessionBackgroundShells } from "../background-tasks/shell-integration";
 import { installModelAwareCompactionSettings } from "../compaction-settings";
 import { installSessionEnvModelOverlay, installSessionEnvTools, resolveSessionRuntimeEnv } from "../identities/env-runtime";
+import { installGoogleVertexCompat } from "../models/google-vertex-auth";
 import { readDefaultModel } from "../default-model-store";
 import { applyExtensionLoadPlan, installExtensionLoadPlanReload, resolveExtensionLoadPlan } from "../extension-config";
 import { FILE_REFERENCE_INSTRUCTIONS } from "../file-references";
@@ -309,6 +310,7 @@ export async function startRpcSession(
     await services.settingsManager.reload();
     installModelAwareCompactionSettings(services.settingsManager);
     installProviderPayloadValidation(services.modelRuntime);
+    installGoogleVertexCompat(services.modelRuntime);
     installSessionEnvModelOverlay(services.modelRuntime, runtimeSessionId, projectRoot);
     installAnalyticsModelObserver(services.modelRuntime, "chat");
     installModelStallGuard(services.modelRuntime, process.env, services.settingsManager);

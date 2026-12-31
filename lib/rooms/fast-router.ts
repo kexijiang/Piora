@@ -7,6 +7,7 @@ import { readDefaultModel } from "../default-model-store";
 import { resolveDefaultModelPreference } from "../model-policy";
 import { resolveVisibleModels, selectInitialModelScope } from "../model-scope";
 import { installModelThinkingCompat } from "../model-thinking-compat";
+import { installGoogleVertexCompat } from "../models/google-vertex-auth";
 import { roomMessageSender } from "../room-sender";
 import { listRoomMessages } from "../room-store";
 import { getRoomMemberName, type CollaborationRoom, type RoomRouteDecision, type RoomRouteMode } from "../room-types";
@@ -131,6 +132,7 @@ async function createFastRouterModelServices(cwd: string, includeExtensions: boo
   if (includeExtensions) {
     const services = await createAgentSessionServices({ cwd, agentDir });
     installModelThinkingCompat(services.modelRuntime);
+    installGoogleVertexCompat(services.modelRuntime);
     installAnalyticsModelObserver(services.modelRuntime, "system");
     return services;
   }
@@ -139,6 +141,7 @@ async function createFastRouterModelServices(cwd: string, includeExtensions: boo
     modelsPath: join(agentDir, "models.json"),
   });
   installModelThinkingCompat(modelRuntime);
+  installGoogleVertexCompat(modelRuntime);
   installAnalyticsModelObserver(modelRuntime, "system");
   return {
     modelRuntime,
