@@ -34,7 +34,7 @@ function App(){
  const [model,select]=useState({provider,modelId:"model-1"});
  return <main className="workspace-main" style={{display:"flex",flexDirection:"column",justifyContent:"flex-end",height:"100dvh"}}>
    <div style={{paddingInline:16}}><BackgroundTasksPill sessionId={sessionId}>
-     <RunChangesSummary snapshot={{sessionId,runId:"run",files:[],uncheckedCount:24}} expanded={false} onToggle={noop}/>
+     <RunChangesSummary snapshot={{sessionId,runId:"run",files:[{path:"a.ts",kind:"modified",additions:42,deletions:8},{path:"b.ts",kind:"added"}],uncheckedCount:24}} expanded={false} onToggle={noop}/>
    </BackgroundTasksPill></div>
    <ChatInput onSend={noop} onAbort={noop} isStreaming={false} variant="conversation" onOpenBackgroundTasks={()=>openBackgroundTasksDrawer(sessionId)}
      replySource={{sessionId,sourceEntryId:"source",leafId:"leaf",text:"请选择下一步"}}
@@ -128,7 +128,7 @@ test("composer menus and notices remain reachable across narrow, short and rotat
       await capture(key);
       await checkBounds(popup,key);
       await checkBounds(tasks,key+" background tasks");
-      await checkBounds(summary,key+" unchecked changes");
+      await checkBounds(summary,key+" run file changes");
       await checkBounds(page.locator(".chat-composer-footer"),key+" footer");
       const controls = page.locator(".chat-composer-footer :is(.model-settings-trigger, [aria-haspopup=listbox])");
       assert.ok(await controls.evaluateAll(buttons => buttons.length >= 3 && buttons.every(button =>
@@ -137,8 +137,13 @@ test("composer menus and notices remain reachable across narrow, short and rotat
       await checkFocus(popup,key);
       assert.equal(await input.inputValue(),draft);
       assert.equal(await tasks.evaluate(bar => {
-        const row = bar.parentElement;
-        return row.scrollWidth <= row.clientWidth && row.clientHeight <= 1.6 * parseFloat(getComputedStyle(document.documentElement).fontSize) + 4;
+        const dock = bar.parentElement;
+        const summaryRow = dock.querySelector("[data-run-changes-summary]");
+        const fontSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
+        const maxRowHeight = Math.max(42, 1.8 * fontSize + 10);
+        return dock.scrollWidth <= dock.clientWidth
+          && bar.clientHeight <= maxRowHeight
+          && (!summaryRow || summaryRow.clientHeight <= maxRowHeight);
       }),true,key+" status line wraps");
       const triggerBounds = await trigger.boundingBox();
       const menuBounds = await popup.boundingBox();

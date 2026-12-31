@@ -68,9 +68,9 @@ function TaskBar({ task, runningCount, failure, foregroundBusy, onOpen }: {
       style={notice ? { animationDelay: notice.animationDelay } : undefined}
       data-background-tasks-running={running ? "true" : "false"} data-task-status={task.status}>
       <span className={styles.indicator} aria-hidden="true">
-        <AliIcon name={running ? "terminal" : task.status === "completed" ? "check-circle"
-          : task.status === "failed" || task.status === "interrupted" ? "alert" : "stop"} size={16} />
         <span className={styles.dot} data-status={task.status} data-background-only={running && !foregroundBusy || undefined} />
+        <AliIcon name={running ? "terminal" : task.status === "completed" ? "check-circle"
+          : task.status === "failed" || task.status === "interrupted" ? "alert" : "stop"} size={14} />
       </span>
       <span className={styles.lead} title={label} data-notice-text>
         <span className={styles.fullLabel}>{label}</span>
@@ -81,18 +81,21 @@ function TaskBar({ task, runningCount, failure, foregroundBusy, onOpen }: {
         title={task.command} data-testid={`bg-task-chip-${task.id}`}>
         {getTaskDisplayLabel(task)}
       </button>
-      {failure && <RecentFailure key={`${failure.id}:${failure.endedAt}`} task={failure} onOpen={() => onOpen(failure)} />}
-      <button type="button" className={styles.barAction} onClick={() => onOpen(task)} data-testid="bg-tasks-open-drawer"
-        aria-label={action} title={`${label}\n${action}`}>
-        <span className={styles.actionLabel}>{action}</span>
-        <span className={styles.actionIcon}><AliIcon name="ellipsis" size={16} /></span>
-      </button>
-      {!running && (
-        <button type="button" className={styles.barIconBtn} data-testid="bg-tasks-dismiss-settled"
-          onClick={() => setHidden(true)} aria-label={t("backgroundTask.drawerClose")} title={t("backgroundTask.drawerClose")}>
-          <AliIcon name="close" size={13} />
+      <div className={styles.barEnd}>
+        {failure && <RecentFailure key={`${failure.id}:${failure.endedAt}`} task={failure} onOpen={() => onOpen(failure)} />}
+        <button type="button" className={styles.barAction} onClick={() => onOpen(task)} data-testid="bg-tasks-open-drawer"
+          aria-label={action} title={`${label}\n${action}`}>
+          <span className={styles.actionLabel}>{action}</span>
+          <span className={styles.actionChevron} aria-hidden="true"><AliIcon name="chevron-right" size={12} /></span>
+          <span className={styles.actionIcon}><AliIcon name="ellipsis" size={15} /></span>
         </button>
-      )}
+        {!running && (
+          <button type="button" className={styles.barIconBtn} data-testid="bg-tasks-dismiss-settled"
+            onClick={() => setHidden(true)} aria-label={t("backgroundTask.drawerClose")} title={t("backgroundTask.drawerClose")}>
+            <AliIcon name="close" size={13} />
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -137,7 +140,7 @@ export function BackgroundTasksPill({
   const task = running[0] ?? latest;
   return (
     <>
-      <div className={styles.notices} ref={row}>
+      <div className={styles.notices} ref={row} data-composer-status-dock="true">
         {task && <TaskBar key={`${sessionId}:${task.id}:${task.status}:${task.endedAt}`}
           task={task} runningCount={running.length} foregroundBusy={foregroundBusy} failure={running.length ? latest : undefined}
           onOpen={(item) => {

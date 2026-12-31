@@ -267,7 +267,7 @@ export const workspaceAppearance = {
       await capture("file-source");
 
       const summary = page.locator("[data-run-changes-summary]");
-      await summary.getByRole("button", { name: /^(?:Changed 1 file this run · 1 unchecked|本轮已更改 1 个文件 · 1 个未检查)$/ }).click();
+      await summary.getByRole("button", { name: exact("Changed 1 file this run", "本轮已更改 1 个文件") }).click();
       const runChanges = filePanel.locator("[data-run-file-diff]");
       await runChanges.getByRole("button", { name: exact("Unified", "合并视图") }).click();
       const changedLine = runChanges.locator("[data-diff-line]").filter({ hasText: "0x1234" });

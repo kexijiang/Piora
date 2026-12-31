@@ -209,7 +209,7 @@ test("run file changes settle after Stop, keep their scope distinct from Git, an
     const summary = page.locator("[data-run-changes-summary]");
     const summaryButton = summary.getByRole("button", { name: /^本轮已更改 2 个文件/ });
     const detail = page.getByRole("region", { name: "本轮文件差异" });
-    assert.equal(await summaryButton.getAttribute("aria-label"), "本轮已更改 2 个文件 · 无法确认 24 个路径是否有改动");
+    assert.equal(await summaryButton.getAttribute("aria-label"), "本轮已更改 2 个文件");
     assert.match(await summaryButton.getAttribute("title"), /\+2.*−2/);
     assert.equal(await summaryButton.innerText(), "本轮已更改 2 个文件 · +2 −2");
     assert.equal(await summaryButton.evaluate(button => getComputedStyle(button).borderTopWidth), "0px");
@@ -412,21 +412,13 @@ test("run file changes settle after Stop, keep their scope distinct from Git, an
       scanSummary: { checked: 629, reason: "budget_exhausted" },
       uncheckedPaths: [{ path: "C:/fixture/builds/large.bin", reason: "too_large" }, { path: "C:/fixture/reports", reason: "not_a_file" }], files: [] };
     await page.reload();
-    const unchecked = summary.getByRole("button", { name: "Could not verify changes for 2 paths" });
-    await unchecked.waitFor();
-    await page.getByText("Checked 629 paths before reaching the read limit. Other paths are excluded.").waitFor();
-    assert.doesNotMatch(await unchecked.innerText(), /Changed/);
-    const notice = page.locator("#file-panel details").filter({ hasText: "Could not verify changes for 2 paths" });
-    await notice.locator("summary").click();
-    await notice.getByText("builds/large.bin", { exact: true }).waitFor();
-    assert.match(await notice.locator("li").first().innerText(), /per-file size limit/);
-    assert.match(await notice.locator("li").last().innerText(), /reports[\s\S]*non-regular file/);
-    assert.equal(await notice.getByRole("button").count(), 0, "an unverified path never becomes a diff action");
-    if (capture) await notice.screenshot({ path: path.join(capture, "878-paths.png"), animations: "disabled" });
-    await page.getByText("No file changes could be confirmed.", { exact: true }).waitFor();
+    await page.getByText("No file content changed in this run.", { exact: true }).first().waitFor();
+    assert.equal(await summary.count(), 0, "unconfirmed paths alone are hidden from the composer summary");
+    assert.equal(await page.locator("#file-panel details").count(), 0, "unconfirmed path details are not shown in the run pane");
+    assert.equal(await page.getByText(/Could not verify changes|Checked 629 paths/).count(), 0);
     snapshot = { ...identity, runId: "run-mixed", startedAt: 6, status: "complete", partial: true, uncheckedCount: 2, files: [changedFile, pendingFile, binaryFile] };
     await page.reload();
-    const mixedSummary = summary.getByRole("button", { name: /Changed 3 files this run · 1 viewable · 1 on demand · 1 unavailable · Could not verify changes for 2 paths/ });
+    const mixedSummary = summary.getByRole("button", { name: /^Changed 3 files this run · 1 viewable · 1 on demand · 1 unavailable$/ });
     await mixedSummary.waitFor();
     assert.equal(await mixedSummary.innerText(), "Changed 3 files this run · +2 −1");
     const filePanel = page.locator("#file-panel");

@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useState, type ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import { AliIcon } from "../AliIcon";
 import styles from "./WorkspacePanel.module.css";
@@ -35,25 +35,6 @@ function formatRunFileDisplay(filePath: string, cwd?: string): { name: string; d
   return { name, directory: fullDir || null };
 }
 
-function UnconfirmedPaths({ snapshot }: { snapshot: PromptFileChanges }) {
-  const { t } = useI18n();
-  const [limit, setLimit] = useState(0);
-  const paths = snapshot.uncheckedPaths ?? [];
-  const count = snapshot.uncheckedCount ?? paths.length;
-  const label = count ? t(count === 1 ? "files.runUncheckedOne" : "files.runUnchecked", { count }) : null;
-  const limitMessage = snapshot.scanSummary && t(snapshot.scanSummary.reason === "budget_exhausted" ? "files.runBudgetSummary" : "files.runScanSummary", { count: snapshot.scanSummary.checked });
-  if (!paths.length) return <div className={styles.runNotice}>{label && <div>{label}</div>}{limitMessage || t("files.runPartial")}</div>;
-  return <>{limitMessage && <div className={styles.runNotice}>{limitMessage}</div>}<details className={styles.runNotice} onToggle={event => setLimit(event.currentTarget.open ? 50 : 0)}>
-    <summary>{label}</summary>
-    <ul>{paths.slice(0, limit).map(({ path, reason }) => {
-      const { directory, name } = formatRunFileDisplay(path, snapshot.cwd);
-      return <li key={path}><span title={path}>{directory ? directory + "/" + name : name}</span>
-        <span>{t(`files.runUncheckedReason.${reason}`)}</span></li>;
-    })}</ul>
-    {limit < paths.length && <button type="button" onClick={() => setLimit(n => n + 50)}>{t("files.runMorePaths")}</button>}
-  </details></>;
-}
-
 export const RunChangesPane = memo(function RunChangesPane({
   runChanges,
   selectedRunFilePath,
@@ -76,8 +57,6 @@ export const RunChangesPane = memo(function RunChangesPane({
         <span title={runChanges ? t("files.runScope") : undefined}>{runChanges?.status === "running" ? t("files.runRunning") : runChanges?.status === "aborted" ? t("files.runAborted") : runChanges?.status === "error" ? t("files.runError") : runChanges?.status === "unavailable" ? t("files.runUnavailable") : t("files.thisRun")}</span>
         <button type="button" onClick={onOpenReview}>{t("files.reviewAll")}</button>
       </div>
-      {runChanges && (runChanges.partial || !!runChanges.uncheckedCount) &&
-        <UnconfirmedPaths key={runChanges.runId} snapshot={runChanges} />}
       {runChanges?.files.length ? runChanges.files.map((file) => {
         const { name, directory } = formatRunFileDisplay(file.path, runChanges.cwd);
         const hasLineStats = (file.additions ?? 0) > 0 || (file.deletions ?? 0) > 0;
@@ -104,7 +83,7 @@ export const RunChangesPane = memo(function RunChangesPane({
             <small>{t(`files.run.${file.kind}`)}</small>
           </button>
         );
-      }) : <div className={styles.runEmpty}>{!runChanges ? t("files.runNever") : runChanges.status === "running" ? t("files.runPending") : runChanges.status === "unavailable" ? t("files.runUnavailable") : runChanges.partial ? t("files.runNoConfirmedChanges") : t("files.runEmpty")}</div>}
+      }) : <div className={styles.runEmpty}>{!runChanges ? t("files.runNever") : runChanges.status === "running" ? t("files.runPending") : runChanges.status === "unavailable" ? t("files.runUnavailable") : t("files.runEmpty")}</div>}
     </div>
   </>;
 });

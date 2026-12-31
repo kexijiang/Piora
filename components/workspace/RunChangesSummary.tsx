@@ -18,23 +18,19 @@ export function RunChangesSummary({ snapshot, expanded, onToggle }: {
     try { return window.sessionStorage.getItem(dismissalKey) === snapshot.runId; }
     catch { return false; }
   });
-  const unchecked = snapshot.uncheckedCount ?? 0;
-  if (dismissed || (!snapshot.files.length && unchecked < 1)) return null;
+  if (dismissed || !snapshot.files.length) return null;
   const totals = snapshot.files.reduce((total, file) => ({
     additions: total.additions + (file.additions ?? 0),
     deletions: total.deletions + (file.deletions ?? 0),
   }), { additions: 0, deletions: 0 });
   const unavailable = snapshot.files.filter((file) => file.unavailableReason).length;
   const pending = snapshot.files.filter((file) => file.diffOnDemand && !file.unavailableReason).length;
-  const labels = snapshot.files.length
-    ? [t(snapshot.files.length === 1 ? "files.runChangedFile" : "files.runChangedFiles", { count: snapshot.files.length })]
-    : [];
+  const labels = [t(snapshot.files.length === 1 ? "files.runChangedFile" : "files.runChangedFiles", { count: snapshot.files.length })];
   if (pending || unavailable) {
     labels.push(t("files.runDiffCountViewable", { count: snapshot.files.length - pending - unavailable }));
     if (pending) labels.push(t("files.runDiffCountPending", { count: pending }));
     if (unavailable) labels.push(t("files.runDiffCountUnavailable", { count: unavailable }));
   }
-  if (unchecked > 0) labels.push(t(unchecked === 1 ? "files.runUncheckedOne" : "files.runUnchecked", { count: unchecked }));
   const label = labels.join(" · ");
   const actionLabel = t(expanded ? "files.closeRunChanges" : "files.openRunChanges");
 
@@ -42,19 +38,22 @@ export function RunChangesSummary({ snapshot, expanded, onToggle }: {
   const removed = totals.deletions > 0 ? `−${totals.deletions}` : "";
   const stats = [added, removed].filter(Boolean).join(" ");
   const details = stats ? `${label}\n${t("files.runTextStats")} ${stats}` : label;
-  return <div className={styles.wrapper} data-run-changes-summary data-unchecked-only={!snapshot.files.length || undefined}>
+  return <div className={styles.wrapper} data-run-changes-summary>
     <button type="button" className={styles.summary} aria-expanded={expanded}
       aria-label={label} aria-describedby={stats ? statsId : undefined} title={`${actionLabel}\n${details}`} onClick={onToggle}>
-      <AliIcon name={snapshot.files.length ? "file" : "alert"} size={15} />
+      <span className={styles.icon} aria-hidden="true">
+        <AliIcon name="file" size={14} />
+      </span>
       <span className={styles.text} data-notice-text>
         <span className={styles.fullLabel}>{labels[0]}</span>
-        <span className={styles.compactLabel}>{snapshot.files.length || t("files.runUncheckedCompact", { count: unchecked })}</span>
-        {!snapshot.files.length && <span className={styles.unknownCount}>{unchecked}</span>}
-        {stats && <span className={styles.stats}> · {added && <span className={styles.additions}>{added}</span>}
+        <span className={styles.compactLabel}>{snapshot.files.length}</span>
+        {stats && <span className={styles.stats}>{" "}<span className={styles.statsSep}>·</span>{" "}{added && <span className={styles.additions}>{added}</span>}
           {added && removed && " "}{removed && <span className={styles.deletions}>{removed}</span>}
         </span>}
       </span>
-      <span className={styles.chevron}><AliIcon name="chevron-right" size={13} /></span>
+      <span className={styles.actionCue}>
+        <span className={styles.chevron}><AliIcon name="chevron-right" size={12} /></span>
+      </span>
     </button>
     {stats && <span hidden id={statsId}>{t("files.runTextStats")} {stats}</span>}
     <button type="button" className={styles.dismiss} title={t("files.dismissRunChanges")} aria-label={t("files.dismissRunChanges")}

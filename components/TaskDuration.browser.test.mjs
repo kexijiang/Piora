@@ -114,15 +114,32 @@ html{font-size:14px}body{--bg:#fff;--bg-panel:#f7f7f8;--text:#18181b;--text-mute
     await page.clock.runFor(65000);
     assert.equal(await value.innerText(), "1:05");
     const speed = page.locator("[data-task-token-speed]");
+    const durationBar = page.locator("[data-task-duration]");
+    const summaryRow = page.locator(".piora-task-summary");
+    const readGeometry = async () => ({
+      bar: await durationBar.boundingBox(),
+      summary: await summaryRow.boundingBox(),
+      status: await status.boundingBox(),
+    });
+    const assertNoShift = (before, after, context) => {
+      assert.ok(Math.abs(before.bar.height - after.bar.height) <= 0.5, `${context}: bar height shifted (${before.bar.height} -> ${after.bar.height})`);
+      assert.ok(Math.abs(before.summary.y - after.summary.y) <= 0.5, `${context}: summary y shifted (${before.summary.y} -> ${after.summary.y})`);
+      assert.ok(Math.abs(before.summary.height - after.summary.height) <= 0.5, `${context}: summary height shifted (${before.summary.height} -> ${after.summary.height})`);
+      assert.ok(Math.abs(before.summary.width - after.summary.width) <= 0.5, `${context}: summary width shifted (${before.summary.width} -> ${after.summary.width})`);
+      assert.ok(Math.abs(before.status.y - after.status.y) <= 0.5, `${context}: status y shifted (${before.status.y} -> ${after.status.y})`);
+    };
     assert.equal(await speed.count(), 0, "no invented speed before a server sample");
+    const desktopBeforeSpeed = await readGeometry();
     for (const [button, expected] of [["速度采样", "≈42.5 t/s"], ["速度变化", "≈7.2 t/s"], ["输出暂停", "≈0.0 t/s"]]) {
       await page.getByRole("button", { name: button, exact: true }).click();
       assert.equal(await speed.innerText(), expected);
       assert.equal(await value.innerText(), "1:05", "speed updates preserve total elapsed time");
+      assertNoShift(desktopBeforeSpeed, await readGeometry(), `desktop ${button}`);
     }
     for (const button of ["清除速度", "无效速度", "无限速度", "负速度"]) {
       await page.getByRole("button", { name: button, exact: true }).click();
       assert.equal(await speed.count(), 0);
+      assertNoShift(desktopBeforeSpeed, await readGeometry(), `desktop ${button}`);
     }
     for (const name of ["工具", "重试", "压缩"]) {
       await page.getByRole("button", { name, exact: true }).click();
@@ -223,8 +240,11 @@ html{font-size:14px}body{--bg:#fff;--bg-panel:#f7f7f8;--text:#18181b;--text-mute
     await page.getByRole("button", { name: "工具", exact: true }).click();
     await page.getByRole("button", { name: "主题", exact: true }).click();
     await page.setViewportSize({ width: 390, height: 750 });
+    await page.getByRole("button", { name: "清除速度", exact: true }).click();
+    const narrowBeforeSpeed = await readGeometry();
     await page.getByRole("button", { name: "速度采样", exact: true }).click();
     assert.equal(await speed.innerText(), "≈42.5 t/s");
+    assertNoShift(narrowBeforeSpeed, await readGeometry(), "narrow 390px speed appear");
     await checkSpeedContrast();
     await checkCenteredSpeed();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

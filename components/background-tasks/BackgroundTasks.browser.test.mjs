@@ -46,8 +46,9 @@ test("background tasks floating pill and drawer show live status, streaming logs
         const menuRef = React.useRef(null);
         const files = location.search === "?stress"
           ? Array.from({ length: 4799 }, (_, i) => ({ path: i + ".ts", additions: i ? 0 : 12345678, deletions: i ? 0 : 7654321 }))
-          : location.search === "?files"
-            ? [{ path: "a.ts", additions: 42, deletions: 8 }, { path: "b.ts" }, { path: "c.ts" }] : [];
+          : location.search === "?unchecked-only"
+            ? []
+            : [{ path: "a.ts", additions: 42, deletions: 8 }, { path: "b.ts" }, { path: "c.ts" }];
         return <div style={{ padding: 16 }}>
           <BackgroundTasksPill sessionId="session-bg-1" foregroundBusy={false}>
             <RunChangesSummary snapshot={{ sessionId: "session-bg-1", runId: "run-1", files, uncheckedCount: 24 }}
@@ -155,9 +156,9 @@ test("background tasks floating pill and drawer show live status, streaming logs
       const req = route.request();
       const url = new URL(req.url());
 
-      if (url.pathname === "/bundle.js") {
+      if (/^\/[\w.-]+\.js$/.test(url.pathname)) {
         return route.fulfill({
-          body: await readFile(path.join(directory, "bundle.js")),
+          body: await readFile(path.join(directory, path.basename(url.pathname))),
           contentType: "text/javascript",
         });
       }
@@ -380,10 +381,12 @@ test("background tasks floating pill and drawer show live status, streaming logs
     assert.equal(await pill.locator("[data-background-only]").count(), 1);
     assert.equal(await pill.locator('[aria-hidden="true"] svg').first().isVisible(), true, "task indicator has a terminal icon");
     assert.equal(await pill.evaluate(bar => {
-      const style = getComputedStyle(bar);
-      return style.borderTopWidth === "1px" && style.backgroundColor !== "rgba(0, 0, 0, 0)"
-        && parseFloat(style.borderRadius) >= 12;
-    }), true, "running tasks have a tinted, rounded surface");
+      const dock = bar.parentElement;
+      const dockStyle = getComputedStyle(dock);
+      const barStyle = getComputedStyle(bar);
+      return dockStyle.borderTopWidth === "1px" && dockStyle.backgroundColor !== "rgba(0, 0, 0, 0)"
+        && parseFloat(dockStyle.borderRadius) >= 12 && barStyle.backgroundImage.includes("linear-gradient");
+    }), true, "running tasks sit inside a rounded status dock with a subtle status wash");
     const indicator = pill.locator("[data-background-only]");
     await page.emulateMedia({ reducedMotion: "no-preference" });
     assert.notEqual(await indicator.evaluate(dot => getComputedStyle(dot).animationName), "none");
@@ -397,21 +400,25 @@ test("background tasks floating pill and drawer show live status, streaming logs
     if (capture) {
       await mkdir(capture, { recursive: true });
       await page.setViewportSize({ width: 960, height: 720 });
-      await page.screenshot({ path: path.join(capture, "872.png"), clip: { x: 0, y: 120, width: 960, height: 54 } });
+      await page.screenshot({ path: path.join(capture, "872.png"), clip: { x: 0, y: 116, width: 960, height: 110 } });
     }
     for (const width of [280, 380, 520, 640, 760, 1280]) {
       await page.setViewportSize({ width, height: 840 });
       assert.equal(await pill.getByRole("button", { name: "更多 (1)" }).isVisible(), true, "details stay accessible at " + width);
       if (capture && width === 380) {
-        await page.screenshot({ path: path.join(capture, "872-narrow.png"), clip: { x: 0, y: 120, width, height: 54 } });
+        await page.screenshot({ path: path.join(capture, "872-narrow.png"), clip: { x: 0, y: 116, width, height: 110 } });
       }
       assert.equal(await pill.evaluate(bar => {
-        const row = bar.parentElement;
-        const summary = row.querySelector("[data-run-changes-summary]");
-        const bottom = bar.getBoundingClientRect().bottom;
-        return bar.scrollWidth <= bar.clientWidth && row.scrollWidth <= row.clientWidth
-          && summary.getBoundingClientRect().top < bottom && row.clientHeight < 36;
-      }), true, `single-line, no overflow at ${width}px`);
+        const dock = bar.parentElement;
+        const summary = dock.querySelector("[data-run-changes-summary]");
+        const barRect = bar.getBoundingClientRect();
+        const summaryRect = summary.getBoundingClientRect();
+        return bar.scrollWidth <= bar.clientWidth + 1 && dock.scrollWidth <= dock.clientWidth + 1
+          && summaryRect.top >= barRect.bottom - 1
+          && Math.abs(barRect.left - summaryRect.left) <= 1
+          && Math.abs(barRect.width - summaryRect.width) <= 1
+          && barRect.height <= 42 && summaryRect.height <= 42;
+      }), true, `stacked full-width dock rows with no overflow at ${width}px`);
     }
 
     // 2. Clicking the managed task chip opens the drawer with command, PID, status, and live logs.
@@ -424,10 +431,12 @@ test("background tasks floating pill and drawer show live status, streaming logs
 
     // Live incremental log poll appends READY ON :3000 into CodeMirror viewer.
     await drawer.getByText("READY ON :3000").waitFor({ timeout: 5_000 });
+    await drawer.locator(".cm-content").getByText("READY ON :3000").waitFor({ timeout: 5_000 });
 
     // 3. Clicking View Full Log loads full log content.
     await page.getByTestId("bg-task-full-log").click();
     await drawer.getByText("HEADER_FULL_START").waitFor({ timeout: 5_000 });
+    await drawer.locator(".cm-content").getByText("HEADER_FULL_START").waitFor({ timeout: 5_000 });
     assert.equal(fullLogRequested, true);
 
     // 4. Switching to detached task tab shows honest log-unavailable banner.
@@ -515,6 +524,10 @@ test("background tasks floating pill and drawer show live status, streaming logs
     assert.equal(await page.getByTestId("bg-task-chip-latest").count(), 0);
     assert.deepEqual(dismissCalls, ["bg_managed_1"], "only an explicit dismissal in the drawer removes a task");
 
+    await page.goto("http://bg-ui.test/?unchecked-only");
+    await pill.waitFor();
+    assert.equal(await page.locator("[data-run-changes-summary]").count(), 0, "unconfirmed-only snapshots do not render a file summary row");
+
     await page.goto("http://bg-ui.test/?files");
     await pill.waitFor();
     await page.setViewportSize({ width: 320, height: 480 });
@@ -522,11 +535,12 @@ test("background tasks floating pill and drawer show live status, streaming logs
     const files = page.getByRole("button", { name: /^本轮已更改 3 个文件/ });
     assert.equal(await files.innerText(), "3 · +42 −8");
     assert.equal(await files.evaluate(button => {
-      const row = button.closest("[data-run-changes-summary]").parentElement;
-      const task = row.querySelector('[data-testid="background-tasks-pill"]');
-      return task.getBoundingClientRect().bottom > button.getBoundingClientRect().top
-        && [row, task, button, ...button.querySelectorAll("span")].every(el => el.scrollWidth <= el.clientWidth + 1);
-    }), true, "large text keeps the file count and both line totals visible beside the task");
+      const summary = button.closest("[data-run-changes-summary]");
+      const dock = summary.parentElement;
+      const task = dock.querySelector('[data-testid="background-tasks-pill"]');
+      return summary.getBoundingClientRect().top >= task.getBoundingClientRect().bottom - 1
+        && [dock, task, button, ...button.querySelectorAll("span")].every(el => el.scrollWidth <= el.clientWidth + 1);
+    }), true, "large text keeps the file count and both line totals visible in a stacked row below the task");
     await pill.getByRole("button", { name: "查看详情" }).click();
     await drawer.waitFor();
     await page.keyboard.press("Escape");
