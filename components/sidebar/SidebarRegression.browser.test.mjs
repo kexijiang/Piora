@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { promisify } from "node:util";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { chromium } from "playwright-core";
+import { createJiti } from "jiti";
 import { sidebarRuntime } from "../../lib/sidebar-plugins/catalog.ts";
 
 const require = createRequire(import.meta.url);
@@ -192,6 +195,7 @@ async function setupSidebarPage(options = {}) {
   const patchWaiters = [];
   const state = {
     failPage2: Boolean(options.failPage2),
+    sidebarRequests: [],
     holdFlagPatches: Boolean(options.holdFlagPatches),
     heldFlagPatches,
     patchLog: [],
@@ -240,8 +244,15 @@ async function setupSidebarPage(options = {}) {
     const pathname = url.pathname;
     const method = req.method();
 
+    if (options.sidebarApi && (pathname === "/api/plugins/sidebar" || pathname === "/api/plugins/sidebar/action")) {
+      return options.sidebarApi(route);
+    }
     if (pathname === "/api/plugins/sidebar") {
+      state.sidebarRequests.push(url.search);
       const clients = options.clients ?? [];
+      if (url.searchParams.has("states")) {
+        return route.fulfill({ json: { states: Object.fromEntries(clients.map(c => [c.id, c.state ?? null])) } });
+      }
       return route.fulfill({ json: { clients, runtime: clients.length ? await sidebarRuntime() : "" } });
     }
 
@@ -423,6 +434,105 @@ test("sidebar mounts opt-in ESM sections, isolates failures and follows the curr
   } finally { await page.close(); }
 });
 
+test("sidebar routes a click to its own inbox and polls the consumer's result without a reload", { timeout: 90000 }, async t => {
+  const agent = await mkdtemp(path.join(tmpdir(), "piora-sidebar-action-"));
+  t.after(() => rm(agent, { recursive: true, force: true }));
+  const root = path.join(agent, "piora/sidebar-plugins");
+  const demo = path.join(root, "refresh");
+  await cp(path.join(repo, "examples/sidebar-plugins/refresh"), demo, { recursive: true });
+  await writeFile(path.join(demo, "state.json"), '{"refreshedAt":"Initial status"}');
+  await mkdir(path.join(root, "probe"));
+  await writeFile(path.join(root, "probe/state.json"), '{"count":5}');
+  await writeFile(path.join(root, "probe/client.js"), `export default host => {
+    let changes = 0;
+    host.events.on("state.changed", () => ++changes);
+    host.register("sidebar.section", { id: "probe", title: "Probe", render() {
+      const copy = host.state;
+      if (copy) copy.count++;
+      return host.React.createElement("p", null, host.state?.count ?? "empty", "/", changes);
+    } });
+  }`);
+  await writeFile(path.join(root, "enabled.json"), '["refresh","probe"]');
+  // Only the SDK's agent directory is stubbed. Exercise the real routes and filesystem.
+  const sdk = path.join(agent, "sdk.cjs");
+  await writeFile(sdk, `exports.getAgentDir = () => ${JSON.stringify(agent)};`);
+  const jiti = createJiti(import.meta.url, { alias: { "@": repo, "@earendil-works/pi-coding-agent": sdk } });
+  const { GET } = await jiti.import("../../app/api/plugins/sidebar/route.ts");
+  const { POST } = await jiti.import("../../app/api/plugins/sidebar/action/route.ts");
+  const posts = [];
+  const { page, errors } = await setupSidebarPage({ locale: "zh-CN", async sidebarApi(route) {
+    const req = route.request();
+    const url = new URL(req.url());
+    const headers = { host: "localhost", origin: "https://localhost", "content-type": req.headers()["content-type"] ?? "" };
+    const request = new Request("https://localhost" + url.pathname + url.search, { method: req.method(), headers, body: req.postData() });
+    if (req.method() === "POST") posts.push(req.postDataJSON());
+    const response = await (url.pathname.endsWith("/action") ? POST(request) : GET(request));
+    await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() });
+  } });
+  try {
+    const panels = page.locator("[data-sidebar-plugins]");
+    await panels.getByText("Initial status").waitFor({ timeout: 12000 });
+    await panels.getByText("5/0", { exact: true }).waitFor();
+    assert.deepEqual(posts, []);
+    const button = panels.getByRole("button", { name: "刷新状态" });
+    const accepted = page.waitForResponse(r => r.url().endsWith("/sidebar/action") && r.status() === 202);
+    await button.click();
+    await accepted;
+    assert.deepEqual(posts, [{ plugin: "refresh", action: "refresh", payload: null }]);
+    const inbox = path.join(demo, "inbox.json");
+    const first = JSON.parse(await readFile(inbox, "utf8"));
+    assert.equal(first.action, "refresh");
+    assert.equal(first.payload, null);
+    await button.click();
+    await panels.getByRole("alert").waitFor();
+    assert.deepEqual(JSON.parse(await readFile(inbox, "utf8")), first);
+    await promisify(execFile)(process.execPath, [path.join(demo, "consumer.mjs"), "--once"]);
+    await assert.rejects(readFile(inbox), { code: "ENOENT" });
+    const status = JSON.parse(await readFile(path.join(demo, "state.json"), "utf8"));
+    await panels.getByText(status.refreshedAt).waitFor({ timeout: 12000 });
+    if (process.env.PIORA_ISSUE_SCREENSHOTS) {
+      await panels.getByRole("region", { name: "本地状态" }).screenshot({
+        path: path.join(process.env.PIORA_ISSUE_SCREENSHOTS, "935-sidebar-refresh.png"),
+      });
+    }
+    assert.equal(await panels.getByRole("alert").count(), 0);
+    assert.equal(await panels.getByText("5/0", { exact: true }).count(), 1);
+    await writeFile(path.join(root, "probe/state.json"), "{");
+    await panels.getByText("empty/1", { exact: true }).waitFor({ timeout: 12000 });
+    assert.equal(posts.length, 2);
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+});
+
+test("a timed-out sidebar action cannot block another client or replay on a state change", { timeout: 30000 }, async () => {
+  const clients = [
+    { id: "refresh", source: await readFile(path.join(repo, "examples/sidebar-plugins/refresh/client.js"), "utf8") },
+    { id: "overview", source: await readFile(path.join(repo, "examples/sidebar-plugins/overview/client.js"), "utf8") },
+    { id: "slow", source: `export default ({ register, React }) => register("sidebar.section", {
+      id: "slow", title: "Slow", render: () => React.createElement("button", {
+        onClick: () => new Promise(() => {})
+      }, "Wait forever")
+    })` },
+  ];
+  const { page, errors } = await setupSidebarPage({ clients });
+  let count = 0;
+  await page.route("**/api/plugins/sidebar/action", () => { count++; });
+  await page.route("**/api/plugins/sidebar?states=1", () => {}, { times: 1 });
+  try {
+    const panels = page.locator("[data-sidebar-plugins]");
+    await panels.getByRole("button", { name: "Wait forever" }).click();
+    await panels.getByRole("button", { name: "Refresh status" }).click();
+    await panels.getByRole("region", { name: "Session overview" }).getByRole("button").click();
+    await panels.getByText("Sessions · 1").waitFor();
+    await panels.getByRole("alert").waitFor({ timeout: 10000 });
+    await panels.getByRole("region", { name: "Slow" }).getByText("Sidebar plugin unavailable").waitFor();
+    clients[0].state = { refreshedAt: "Recovered" };
+    await panels.getByText("Recovered").waitFor({ timeout: 15000 });
+    assert.equal(count, 1);
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+});
+
 test("R6: archive + immediate undo ignores late out-of-order archive response", { timeout: 90000 }, async () => {
   const { page, state, errors } = await setupSidebarPage({ holdFlagPatches: true });
   try {
@@ -565,7 +675,7 @@ test("a session moves above newer history immediately and stays there when a sta
 });
 
 test("shared runtime status updates session activity when a run starts and finishes without rereading the catalog", { timeout: 90000 }, async () => {
-  const { page, errors } = await setupSidebarPage({ paginated: true });
+  const { page, state, errors } = await setupSidebarPage({ paginated: true });
   try {
     const sessionId = "task-page2-target";
     const rows = page.locator("[data-session-drag-id]");
@@ -592,6 +702,8 @@ test("shared runtime status updates session activity when a run starts and finis
     await page.waitForFunction(({ sessionId, startTime }) => window.sidebarFixture.findSession(sessionId)?.modified > startTime, { sessionId, startTime });
     await page.waitForResponse(runtimePoll);
     assert.equal(catalogRequests, 0, "runtime transitions must not trigger a catalog reload");
+    assert.deepEqual(state.sidebarRequests, [""], "an empty sidebar catalog never starts state polling");
+    assert.equal(await page.locator("[data-sidebar-plugins]").count(), 0);
     assert.equal(await rows.first().getAttribute("data-session-drag-id"), sessionId);
     assert.deepEqual(errors, []);
   } finally {
