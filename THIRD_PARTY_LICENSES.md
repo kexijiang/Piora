@@ -2,7 +2,7 @@
 
 > Deterministically generated from the committed npm lockfile. Do not edit by hand; run `npm run licenses:generate`.
 
-Lockfile SHA-256: `a57dc705493f54ad2b561d1ac2c34e32b6e287cf8e8f728940740efc26c50f97`
+Lockfile SHA-256: `55fc933cd3f0a50ad4d794bafe36d26e6787175851f7c742c17c455832532712`
 
 Unique locked packages: **1269**. Runtime packages: **767**. Build/development-only packages: **502**.
 
@@ -767,7 +767,7 @@ Every locked package declares a license.
 | `which` | `2.0.2` | ISC | No |
 | `wrap-ansi` | `7.0.0` | MIT | No |
 | `wrappy` | `1.0.2` | ISC | No |
-| `ws` | `8.23.2` | MIT | No |
+| `ws` | `8.23.4` | MIT | No |
 | `xmlbuilder` | `10.1.1` | MIT | No |
 | `xmlbuilder2` | `3.1.1` | MIT | No |
 | `xmldom` | `0.9.12` | MIT | No |
