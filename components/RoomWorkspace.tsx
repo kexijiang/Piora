@@ -12,6 +12,7 @@ import { shouldShowScrollToBottom } from "@/lib/chat-scroll";
 import { roomActor, mergeRoomMessages, mergeRoomSubmissions, useRoomData } from "@/hooks/useRoomData";
 import { useI18n } from "@/hooks/useI18n";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
+import { useChatColumnFill } from "@/hooks/useChatColumnFill";
 import { useResizablePanel } from "@/hooks/useResizablePanel";
 import { AliIcon } from "./AliIcon";
 import { LazyMarkdownBody as MarkdownBody } from "./LazyMarkdownBody";
@@ -45,7 +46,7 @@ import styles from "./RoomWorkspace.module.css";
 export interface RoomWorkspaceHandle { guideMember: (sessionId: string | null, prompt?: string) => void }
 type Panel = "members" | "tasks" | "memory" | "artifacts" | "thread";
 const terminal = new Set(["completed", "failed", "cancelled"]);
-const defaultColumnWidth = 780;
+const defaultColumnWidth = 1040;
 
 export function RoomWorkspace({ initialRoom, onRoomChange, onRoomDeleted, onOpenBrowser, handleRef }: {
   initialRoom: CollaborationRoom; onRoomChange?: (room: CollaborationRoom) => void;
@@ -87,11 +88,19 @@ export function RoomWorkspace({ initialRoom, onRoomChange, onRoomDeleted, onOpen
   const pinned = useRef(true);
   const currentRoomId = useRef(room.id);
   currentRoomId.current = room.id;
+  const { fill: fillChatColumn } = useChatColumnFill();
+  const canResizeColumn = !overlay && !panel && !fillChatColumn;
+  const [showColumnHint, setShowColumnHint] = useState(false);
+  useEffect(() => {
+    if (!showColumnHint) return;
+    const timer = setTimeout(() => setShowColumnHint(false), 3500);
+    return () => clearTimeout(timer);
+  }, [showColumnHint]);
   const columnWidth = useRef(defaultColumnWidth);
   const getMaxWidth = useCallback(() => Math.max(260, (conversationRef.current?.clientWidth ?? 880) - 48), []);
   const getDefaultWidth = useCallback(() => Math.min(defaultColumnWidth, getMaxWidth()), [getMaxWidth]);
-  const resizer = useResizablePanel({ ariaLabel: t("roomUx.resizeColumn"), cssVariable: "--room-column-width", defaultWidth: defaultColumnWidth,
-    getDefaultWidth, getMaxWidth, growthDirection: "left", dragScale: 2, followDefaultWidth: true,
+  const resizer = useResizablePanel({ ariaLabel: t("roomUx.resizeColumn"), cssVariable: "--room-preferred-column-width", defaultWidth: defaultColumnWidth,
+    getDefaultWidth, getMaxWidth, growthDirection: "right", dragScale: 2, followDefaultWidth: true,
     proportional: true, maxWidth: Number.MAX_SAFE_INTEGER, minWidth: 260, panelRef: conversationRef, storageKey: "pi-room-column-width", widthRef: columnWidth });
   const detailsWidth = useRef(324);
   const getDetailsMaxWidth = useCallback(() => (contentRef.current?.clientWidth ?? 1000) - 400, []);
@@ -549,9 +558,14 @@ export function RoomWorkspace({ initialRoom, onRoomChange, onRoomDeleted, onOpen
     {renderPinnedGoal()}
     {renderRunProgress()}
     <div className={styles.content} ref={contentRef}>
-      <div className={styles.conversation} ref={conversationRef}>
-        {!overlay && !panel ? <div {...resizer.separatorProps} className={styles.columnResizeHandle} data-resize-handle="room-column" data-resize-growth-direction="left" /> : null}
+      <div className={styles.conversation} ref={conversationRef} data-chat-column-fill={fillChatColumn}
+        onClick={event => {
+          if (canResizeColumn && (event.target === viewport.current || event.target === event.currentTarget)) setShowColumnHint(true);
+        }}>
+        {canResizeColumn ? <div {...resizer.separatorProps} className={styles.columnResizeHandle} data-resize-handle="room-column"
+          data-highlighted={showColumnHint || resizer.isResizing} title={t("roomUx.resizeColumnHint")} /> : null}
         <div className={styles.messageViewport}>
+          {canResizeColumn && showColumnHint ? <div className={styles.columnHint} role="status">{t("roomUx.resizeColumnHint")}</div> : null}
           <div ref={viewport} className={styles.messages} data-room-message-list="" onScroll={() => {
             const element = viewport.current!; const away = shouldShowScrollToBottom({ scrollHeight: element.scrollHeight, scrollTop: element.scrollTop, clientHeight: element.clientHeight, threshold: 80 }); pinned.current = !away; setShowLatest(away);
           }}>
