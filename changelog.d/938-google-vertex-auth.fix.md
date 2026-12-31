@@ -1,2 +1,0 @@
-- 修复 Google Vertex AI 渠道缺少 GCP Project ID 与 Location 配置项的问题，支持在模型设置中切换 API Key、服务账号 JSON（自动读取 project_id）与 gcloud ADC 认证并提供连接测试。
-- 修复 `~/.pi/agent/auth.json` 中 `google-vertex` 凭据级 `env` 未透传及缺少明确中文错误提示的问题，并使 Google OAuth 令牌请求复用 Piora 的系统代理与手动代理配置。

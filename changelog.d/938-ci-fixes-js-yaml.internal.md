@@ -1,1 +1,0 @@
-- 补充 `rpc-startup-cleanup.test.mjs` 的 `installGoogleVertexCompat` 桩函数、保留原有超时错误文案断言，并将 `js-yaml` 覆盖升级至 `4.3.3` 以修复运行依赖安全审计（GHSA-2xrw-5p2q-h55j）。
