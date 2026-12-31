@@ -2,7 +2,7 @@
 
 > Deterministically generated from the committed npm lockfile. Do not edit by hand; run `npm run licenses:generate`.
 
-Lockfile SHA-256: `291e24257109b0013e8321a4184cd633b0cdd2979ceeead8a6c1d665564ca882`
+Lockfile SHA-256: `70ce83dabc6edb4afb82d401ffce42517043944081fdd636ee246afc8d1b6932`
 
 Unique locked packages: **1269**. Runtime packages: **767**. Build/development-only packages: **502**.
 
@@ -505,7 +505,7 @@ Every locked package declares a license.
 | `isexe` | `2.0.0` | ISC | No |
 | `jiti` | `2.7.0` | MIT | No |
 | `jose` | `6.2.12` | MIT | No |
-| `js-yaml` | `4.3.2` | MIT | No |
+| `js-yaml` | `4.3.3` | MIT | No |
 | `json-bigint` | `1.0.0` | MIT | No |
 | `json-schema-to-ts` | `3.1.1` | MIT | No |
 | `json-schema-traverse` | `1.0.0` | MIT | No |

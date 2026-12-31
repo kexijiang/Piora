@@ -10,7 +10,7 @@ const reasons: Array<[RegExp, string, string]> = [
   [/\b403\b|forbidden|access denied/i, "没有访问权限，请检查账号权限和模型授权。", "Access denied. Check account permissions and model access."],
   [/\b429\b|rate.?limit|too many requests/i, "请求过于频繁或已达到额度上限，请稍后重试。", "Rate or quota limit reached. Try again later."],
   [/\b5\d\d\b|internal server error|bad gateway|service unavailable/i, "服务暂时异常，请稍后重试。", "The service is temporarily unavailable. Try again later."],
-  [/timed?\s*out|timeout|ETIMEDOUT|aborted/i, "请求超时或已取消，请检查网络或「设置 → 网络代理」后重试。", "The request timed out or was cancelled. Check the connection or Settings → Network Proxy and retry."],
+  [/timed?\s*out|timeout|ETIMEDOUT|aborted/i, "请求超时或已取消，请检查网络后重试。", "The request timed out or was cancelled. Check the connection and retry."],
   [/fetch failed|failed to fetch|network|ECONN|ENOTFOUND|certificate|SSL/i, "连接失败，请检查服务地址、网络、代理和证书。", "Connection failed. Check the service URL, network, proxy and certificate."],
   [/no api key|api.?key.*(?:required|missing|not found)/i, "尚未配置 API Key，请先填写凭据。", "No API key is configured. Add credentials first."],
   [/(?:base.?url|url).*(?:invalid|required)/i, "请输入有效的服务地址（Base URL）。", "Enter a valid service URL (Base URL)."],
