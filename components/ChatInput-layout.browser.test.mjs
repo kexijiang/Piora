@@ -536,9 +536,9 @@ createRoot(document.getElementById("root")).render(<App/>);`);
       await page.evaluate(() => window.setStopping(false));
       await primary.waitFor();
       const modeLabels = locale === "zh-CN"
-        ? { interrupt: "打断发送", interrupt_stop: "终止并发送", steer: "引导", next_turn: "排队" }
-        : { interrupt: "Interrupt", interrupt_stop: "Stop & send", steer: "Steer", next_turn: "Queue" };
-      assert.equal(await primary.getAttribute("aria-label"), modeLabels.interrupt);
+        ? { interrupt_stop: "终止并发送", steer: "引导", next_turn: "排队" }
+        : { interrupt_stop: "Stop & send", steer: "Steer", next_turn: "Queue" };
+      assert.equal(await primary.getAttribute("aria-label"), modeLabels.interrupt_stop);
       assert.equal(await page.evaluate(() => localStorage.getItem("piora-running-send-mode:v1")), null);
       await page.evaluate(() => { window.rejectSteer = true; });
       await hoverSendMode();
@@ -548,7 +548,7 @@ createRoot(document.getElementById("root")).render(<App/>);`);
       await page.evaluate(() => { window.rejectSteer = false; });
       await editor.press("Enter");
       await page.waitForFunction(count => window.queuedInputs?.length === count, ++queuedCount);
-      assert.deepEqual(await page.evaluate(() => window.queuedInputs.at(-1)), { text: "Keep this draft when stopping", delivery: "interrupt" });
+      assert.deepEqual(await page.evaluate(() => window.queuedInputs.at(-1)), { text: "Keep this draft when stopping", delivery: "interrupt_stop" });
       for (const channel of ["side", "shell"]) {
         await page.evaluate(channel => window.setChannel(channel), channel);
         await editor.fill("No interrupt on " + channel);
@@ -574,7 +574,7 @@ createRoot(document.getElementById("root")).render(<App/>);`);
           title: button.getAttribute("title"),
           help: document.getElementById(button.getAttribute("aria-describedby"))?.textContent,
         })));
-        assert.equal(actions.length, 4);
+        assert.equal(actions.length, 3);
         for (const action of actions) {
           const context = `${locale} ${JSON.stringify(action)}`;
           assert.ok(action.content <= action.width + 1, context);
@@ -619,7 +619,7 @@ createRoot(document.getElementById("root")).render(<App/>);`);
           await page.waitForFunction(count => window.queuedInputs?.length === count, ++queuedCount);
           assert.deepEqual(await page.evaluate(() => window.queuedInputs.at(-1)), { text, delivery: behavior });
         }
-        const override = { steer: "next_turn", next_turn: "steer", interrupt: "interrupt_stop", interrupt_stop: "interrupt" }[behavior];
+        const override = { steer: "next_turn", next_turn: "steer", interrupt_stop: "steer" }[behavior];
         await editor.fill("Temporary override");
         await hoverSendMode();
         await conversation.locator('.streaming-mode-menu').waitFor({ state: 'visible' });
@@ -630,7 +630,7 @@ createRoot(document.getElementById("root")).render(<App/>);`);
         const mainBounds = await conversation.locator('.streaming-send-button').boundingBox();
         assert.ok(Math.abs(menuBounds.width - mainBounds.width) < 1, 'alternative matches the send button width');
         assert.ok(Math.abs(menuBounds.x - mainBounds.x) < 1, 'alternative aligns with the send button');
-        assert.equal(await conversation.locator('.streaming-mode-actions > button').count(), 4);
+        assert.equal(await conversation.locator('.streaming-mode-actions > button').count(), 3);
         await checkSendActions();
         await conversation.locator('[data-mode="' + override + '"]').click();
         await conversation.locator('.streaming-mode-menu').waitFor({ state: 'hidden' });
@@ -646,6 +646,28 @@ createRoot(document.getElementById("root")).render(<App/>);`);
         assert.equal(await conversation.locator('.streaming-mode-menu').isVisible(), false, 'Escape stays dismissed while the pointer remains over the arrow');
         assert.equal(await page.evaluate(() => localStorage.getItem('piora-running-send-mode:v1')), behavior);
       }
+      // Enabling "Keep background tasks on interrupt" sends `interrupt` while keeping Stop & send as the single interrupt option.
+      await page.evaluate(() => {
+        const modeKey = "piora-running-send-mode:v1";
+        const bgKey = "piora-interrupt-preserve-background:v1";
+        localStorage.setItem(modeKey, "interrupt");
+        localStorage.setItem(bgKey, "1");
+        window.dispatchEvent(new StorageEvent("storage", { key: modeKey, newValue: "interrupt" }));
+        window.dispatchEvent(new StorageEvent("storage", { key: bgKey, newValue: "1" }));
+      });
+      await editor.fill("Preserve background interrupt");
+      assert.equal(await primary.getAttribute("aria-label"), modeLabels.interrupt_stop);
+      await editor.press("Enter");
+      await page.waitForFunction(count => window.queuedInputs?.length === count, ++queuedCount);
+      assert.deepEqual(await page.evaluate(() => window.queuedInputs.at(-1)), { text: "Preserve background interrupt", delivery: "interrupt" });
+      await page.evaluate(() => {
+        const modeKey = "piora-running-send-mode:v1";
+        const bgKey = "piora-interrupt-preserve-background:v1";
+        localStorage.setItem(modeKey, "next_turn");
+        localStorage.setItem(bgKey, "0");
+        window.dispatchEvent(new StorageEvent("storage", { key: modeKey, newValue: "next_turn" }));
+        window.dispatchEvent(new StorageEvent("storage", { key: bgKey, newValue: "0" }));
+      });
       await editor.fill('No default guidance binding');
       await editor.press('Control+Enter');
       assert.equal(await page.evaluate(() => window.queuedInputs.length), queuedCount);

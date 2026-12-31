@@ -199,13 +199,26 @@ test('one chat settings page preserves controls, legacy entries and searchable t
     await assertContentInset();
     const runningMode = page.getByRole('combobox', { name: '运行中发送方式', exact: true });
     const runningHelp = page.locator('#running-send-mode-desc');
-    assert.equal(await runningMode.inputValue(), 'interrupt');
-    assert.deepEqual(await runningMode.locator('option').allTextContents(), ['打断发送', '终止并发送', '引导', '排队']);
-    for (const [delivery, hint] of [['interrupt_stop', '停止'], ['interrupt', '后台'], ['next_turn', '结束'], ['steer', '介入']]) {
+    const preserveBg = page.getByRole('switch', { name: '打断时保留后台任务', exact: true });
+    assert.equal(await runningMode.inputValue(), 'interrupt_stop');
+    assert.deepEqual(await runningMode.locator('option').allTextContents(), ['终止并发送', '引导', '排队']);
+    assert.equal(await preserveBg.isChecked(), false);
+    await runningHelp.filter({ hasText: '停止' }).waitFor();
+    await preserveBg.click();
+    assert.equal(await preserveBg.isChecked(), true);
+    assert.equal(await page.evaluate(() => localStorage.getItem('piora-interrupt-preserve-background:v1')), '1');
+    await runningHelp.filter({ hasText: '后台' }).waitFor();
+    await preserveBg.click();
+    assert.equal(await preserveBg.isChecked(), false);
+    assert.equal(await page.evaluate(() => localStorage.getItem('piora-interrupt-preserve-background:v1')), '0');
+    await runningHelp.filter({ hasText: '停止' }).waitFor();
+    for (const [delivery, hint] of [['interrupt_stop', '停止'], ['next_turn', '结束'], ['steer', '介入']]) {
       await runningMode.selectOption(delivery);
       await runningHelp.filter({ hasText: hint }).waitFor();
       assert.equal(await page.evaluate(() => localStorage.getItem('piora-running-send-mode:v1')), delivery);
     }
+    await preserveBg.click();
+    assert.equal(await preserveBg.isChecked(), true);
     assert.equal(await page.locator('[data-settings-id="conversation.autoScroll"] [id="conversation-auto-scroll-desc"]').count(), 0);
     const margins = page.getByRole('switch', { name: '聊天区两侧留白', exact: true });
     assert.equal(await margins.isChecked(), true);
@@ -222,6 +235,7 @@ test('one chat settings page preserves controls, legacy entries and searchable t
     await page.getByRole('button', { name: '对话与任务', exact: true }).click();
     await toggle.waitFor();
     assert.equal(await runningMode.inputValue(), 'steer', 'the original explicit preference survives reload');
+    assert.equal(await preserveBg.isChecked(), true, 'interrupt preserve-background preference survives reload');
     assert.equal(await margins.isChecked(), false);
     await margins.click();
     assert.equal(await page.evaluate(() => localStorage.getItem('pi-chat-column-fill')), 'false');

@@ -2,7 +2,7 @@
 
 import React from "react";
 import { useI18n } from "@/hooks/useI18n";
-import { runningSendCopy, runningSendModes, type RunningSendMode } from "@/hooks/useRunningSendMode";
+import { runningSendCopy, runningSendHelpKey, runningSendModes, type RunningSendMode } from "@/hooks/useRunningSendMode";
 import { useAnchoredMenuPosition } from "@/hooks/useAnchoredMenuPosition";
 import { AliIcon } from "../AliIcon";
 
@@ -240,6 +240,7 @@ export interface StreamingSubmitControlProps {
   canQueueStreamingMessage: boolean;
   canInterrupt: boolean;
   runningSendMode: RunningSendMode;
+  interruptPreserveBackground?: boolean;
   sendModeMenuId: string;
   sendModeButtonRef: React.RefObject<HTMLDivElement | null>;
   sendModeMenuRef: React.RefObject<HTMLDivElement | null>;
@@ -257,6 +258,7 @@ export function StreamingSubmitControl({
   canQueueStreamingMessage,
   canInterrupt,
   runningSendMode,
+  interruptPreserveBackground = false,
   sendModeMenuId,
   sendModeButtonRef,
   sendModeMenuRef,
@@ -271,6 +273,7 @@ export function StreamingSubmitControl({
 }: StreamingSubmitControlProps) {
   const { t } = useI18n();
   const primary = runningSendCopy[runningSendMode];
+  const primaryHelp = runningSendHelpKey(runningSendMode, interruptPreserveBackground);
   const alternatives = runningSendModes.filter(mode =>
     mode !== runningSendMode && (canInterrupt || mode === "steer" || mode === "next_turn"));
   return (
@@ -287,7 +290,7 @@ export function StreamingSubmitControl({
             type="button"
             className="streaming-action-primary"
             onClick={onSubmitStreamingMessage}
-            title={t(primary.help)}
+            title={t(primaryHelp)}
             aria-label={t(primary.label)}
           >
             <span>{t(primary.label)}</span>
@@ -349,7 +352,7 @@ export function StreamingSubmitControl({
                 >
                   <span>{t(runningSendCopy[mode].label)}</span>
                   <AliIcon name="send" size={15} />
-                  <span hidden id={`${sendModeMenuId}-${mode}-help`}>{t(runningSendCopy[mode].help)}</span>
+                  <span hidden id={`${sendModeMenuId}-${mode}-help`}>{t(runningSendHelpKey(mode, interruptPreserveBackground))}</span>
                 </button>
               ))}
             </div>

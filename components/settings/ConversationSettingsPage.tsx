@@ -3,7 +3,7 @@
 import { useI18n } from "@/hooks/useI18n";
 import { useChatColumnFill } from "@/hooks/useChatColumnFill";
 import { useLiveOutputAutoScrollPreference } from "@/hooks/useLiveOutputAutoScrollPreference";
-import { runningSendCopy, runningSendModes, type RunningSendMode, useRunningSendMode } from "@/hooks/useRunningSendMode";
+import { runningSendCopy, runningSendHelpKey, runningSendModes, type RunningSendMode, useRunningSendMode } from "@/hooks/useRunningSendMode";
 import { AnswerLinkSettings } from "../AnswerLinkSettings";
 import { ReplySuggestionsSettings } from "../ReplySuggestionsSettings";
 import { RunningStatusSettings } from "../RunningStatusSettings";
@@ -35,7 +35,12 @@ export function ConversationSettingsPage({
 }: Props) {
   const { t } = useI18n();
   const { fill, setFill } = useChatColumnFill();
-  const { mode: runningSendMode, setMode: setRunningSendMode } = useRunningSendMode();
+  const {
+    mode: runningSendMode,
+    setMode: setRunningSendMode,
+    preserveBackground: interruptPreserveBackground,
+    setPreserveBackground: setInterruptPreserveBackground,
+  } = useRunningSendMode();
   const { enabled: autoScrollEnabled, setEnabled: setAutoScrollEnabled } = useLiveOutputAutoScrollPreference();
 
   return (
@@ -89,7 +94,7 @@ export function ConversationSettingsPage({
 
         <SettingsRow
           title={t("settings.runningSendMode")}
-          description={t(runningSendCopy[runningSendMode].help)}
+          description={t(runningSendHelpKey(runningSendMode, interruptPreserveBackground))}
           settingsId="conversation.runningSendMode"
           titleId="running-send-mode-label"
           descriptionId="running-send-mode-desc"
@@ -104,6 +109,20 @@ export function ConversationSettingsPage({
           >
             {runningSendModes.map(mode => <option key={mode} value={mode}>{t(runningSendCopy[mode].label)}</option>)}
           </select>
+        </SettingsRow>
+
+        <SettingsRow
+          title={t("settings.interruptPreserveBackground")}
+          description={t("settings.interruptPreserveBackgroundHelp")}
+          settingsId="conversation.interruptPreserveBackground"
+          descriptionId="interrupt-preserve-background-desc"
+        >
+          <SettingsSwitch
+            checked={interruptPreserveBackground}
+            label={t("settings.interruptPreserveBackground")}
+            describedBy="interrupt-preserve-background-desc"
+            onToggle={() => setInterruptPreserveBackground(!interruptPreserveBackground)}
+          />
         </SettingsRow>
 
         <AnswerLinkSettings inline />

@@ -100,6 +100,8 @@ export const zhCNLocale: LocalePlugin = {
     "permission.ask": "操作前询问",
     "settings.runningSendMode": "运行中发送方式",
     "settings.runningSendModeHelp": "选择主对话运行时的默认发送方式，也可用发送按钮旁的箭头临时切换。",
+    "settings.interruptPreserveBackground": "打断时保留后台任务",
+    "settings.interruptPreserveBackgroundHelp": "开启后，使用「终止并发送」打断当前回复时，支持后台运行的命令和后台子代理会继续运行；关闭时会一并请求停止。",
     "chat.interruptSend": "打断发送",
     "chat.interruptSendHelp": "打断当前回复并发送新消息，支持后台运行的任务会继续。",
     "chat.interruptStopSend": "终止并发送",

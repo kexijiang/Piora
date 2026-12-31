@@ -100,6 +100,8 @@ export const enLocale: LocalePlugin = {
     "permission.ask": "Ask before actions",
     "settings.runningSendMode": "Send while running",
     "settings.runningSendModeHelp": "Choose how to send while the main chat is busy. Use the arrow beside Send to override this for one message.",
+    "settings.interruptPreserveBackground": "Keep background tasks on interrupt",
+    "settings.interruptPreserveBackgroundHelp": "When enabled, Stop & send lets supported commands and background subagents keep running instead of asking them to stop.",
     "chat.interruptSend": "Interrupt",
     "chat.interruptSendHelp": "Interrupt the reply and send your message. Supported tasks keep running in the background.",
     "chat.interruptStopSend": "Stop & send",

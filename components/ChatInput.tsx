@@ -36,7 +36,7 @@ import { useI18n } from "@/hooks/useI18n";
 import { useApplicationShortcuts } from "@/hooks/useApplicationShortcuts";
 import { useLocalDictation } from "@/hooks/useLocalDictation";
 import { isPlainEnter, matchesSendShortcut } from "@/lib/send-shortcut";
-import { type RunningSendMode, useRunningSendMode } from "@/hooks/useRunningSendMode";
+import { resolveRunningSendDelivery, type RunningSendMode, useRunningSendMode } from "@/hooks/useRunningSendMode";
 import { useSendShortcut } from "@/hooks/useSendShortcut";
 import { formatShortcutBinding, isMacPlatform, shortcutMatchesEvent, shouldPreserveApplicationShortcut } from "@/lib/keyboard-shortcuts";
 import { AliIcon } from "./AliIcon";
@@ -229,10 +229,10 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
 }: Props, ref) {
   const sendDisabled = disabled || isStopping;
   const { t, locale } = useI18n();
-  const { mode: defaultSendMode } = useRunningSendMode();
+  const { mode: defaultSendMode, preserveBackground: interruptPreserveBackground } = useRunningSendMode();
   // Side chats and standalone shell commands have no interruptible Agent turn.
   const canInterrupt = surfacePlacement === "main" && Boolean(onQueueInput && onSteer);
-  const runningSendMode = !canInterrupt && (defaultSendMode === "interrupt" || defaultSendMode === "interrupt_stop")
+  const runningSendMode = !canInterrupt && defaultSendMode === "interrupt_stop"
     ? "steer" : defaultSendMode;
   const {
     sendModeMenuId,
@@ -821,7 +821,12 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
     const commandSubmission = parsed.kind !== "message";
     if (!commandSubmission && msg.startsWith("/")) sentCommandOptions.inputMode = "text";
     // Never replay an interrupt from a recovered draft or pass it to a slash command.
-    if (!commandSubmission) sentCommandOptions.delivery = isStreaming ? overrideOptions?.delivery ?? runningSendMode : "next_turn";
+    if (!commandSubmission) {
+      const requestedDelivery = overrideOptions?.delivery ?? runningSendMode;
+      sentCommandOptions.delivery = isStreaming
+        ? (requestedDelivery === "interrupt_stop" ? resolveRunningSendDelivery("interrupt_stop", interruptPreserveBackground) : requestedDelivery)
+        : "next_turn";
+    }
     else if (sentCommandOptions.delivery === "interrupt" || sentCommandOptions.delivery === "interrupt_stop") delete sentCommandOptions.delivery;
     if (!msg && !attachedImages.length && !attachedFiles.length) return;
     if (sendDisabled || permissionSaving || (isStreaming && !onQueueInput) || isProcessingImages || isPending() || (isAutoModelSelection && !commandSubmission)) return;
@@ -933,7 +938,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
     } catch (error) {
       setAttachmentError(error instanceof Error ? error.message : String(error));
     } finally { sendingRef.current = false; }
-  }, [attachedImages, attachedFiles, sendDisabled, permissionSaving, isStreaming, isProcessingImages, isPending, isAutoModelSelection, onBuiltinCommand, onSend, onQueueInput, clearInput, contextUsage, t, replyDraftRef, resetReplyDraft, commandInputOptions, runningSendMode, commandCatalog, workflow, workflowEnabled]);
+  }, [attachedImages, attachedFiles, sendDisabled, permissionSaving, isStreaming, isProcessingImages, isPending, isAutoModelSelection, onBuiltinCommand, onSend, onQueueInput, clearInput, contextUsage, t, replyDraftRef, resetReplyDraft, commandInputOptions, runningSendMode, interruptPreserveBackground, commandCatalog, workflow, workflowEnabled]);
 
   useEffect(() => {
     submitRef.current = () => { void handleSend(); };
@@ -1992,6 +1997,7 @@ export const ChatInput = React.memo(forwardRef<ChatInputHandle, Props>(function 
                 canQueueStreamingMessage={canQueueStreamingMessage}
                 canInterrupt={canInterrupt}
                 runningSendMode={runningSendMode}
+                interruptPreserveBackground={interruptPreserveBackground}
                 sendModeMenuId={sendModeMenuId}
                 sendModeButtonRef={sendModeButtonRef}
                 sendModeMenuRef={sendModeMenuRef}

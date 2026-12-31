@@ -150,12 +150,18 @@ function App(){const [draft,setDraft]=useState("image-draft-a"),[sessionBusy,set
       { delivery: "steer", text: "", source: "paste", images: [second] },
       { delivery: "steer", text: "参照这张图继续处理", source: "drop", images: [png] },
       { delivery: "next_turn", text: "", source: "paste", images: [png] },
-      { delivery: "interrupt", text: "先看这张图", source: "drop", images: [second] },
-      { delivery: "interrupt_stop", text: "停止工具后看这张图", source: "paste", images: [png] },
+      { delivery: "interrupt", preserveBackground: true, text: "先看这张图", source: "drop", images: [second] },
+      { delivery: "interrupt_stop", preserveBackground: false, text: "停止工具后看这张图", source: "paste", images: [png] },
     ];
     for (const [index, scenario] of scenarios.entries()) {
       const interrupts = scenario.delivery.startsWith("interrupt");
-      await page.evaluate(running => window.setAgentRunning(running), interrupts);
+      await page.evaluate(({ running, preserveBackground }) => {
+        window.setAgentRunning(running);
+        const key = "piora-interrupt-preserve-background:v1";
+        const next = preserveBackground ? "1" : "0";
+        localStorage.setItem(key, next);
+        window.dispatchEvent(new StorageEvent("storage", { key, newValue: next }));
+      }, { running: interrupts, preserveBackground: Boolean(scenario.preserveBackground) });
       await input.fill(scenario.text);
       if (scenario.source === "picker") {
         await page.evaluate(() => window.holdImageRead=true);
@@ -174,7 +180,8 @@ function App(){const [draft,setDraft]=useState("image-draft-a"),[sessionBusy,set
       else {
         await page.locator(".streaming-mode-picker").focus();
         await page.locator(".streaming-mode-picker").press("ArrowUp");
-        await page.locator(`.streaming-mode-menu [data-mode="${scenario.delivery}"]`).click();
+        const menuMode = interrupts ? "interrupt_stop" : scenario.delivery;
+        await page.locator(`.streaming-mode-menu [data-mode="${menuMode}"]`).click();
       }
       await receipt;
       await page.waitForFunction(count => window.pending().then(records => records.length >= count), index + 1);

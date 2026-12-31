@@ -7,6 +7,7 @@ import { createJiti } from "jiti";
 const { attachmentsFit } = await createJiti(import.meta.url).import("../lib/prompt-input-policy.ts");
 const { AgentCommandError } = await createJiti(import.meta.url).import("../lib/agent-client.ts");
 const { createChatCommandCatalog, parseChatInput } = await createJiti(import.meta.url).import("../lib/chat-command-input.ts");
+const { resolveRunningSendDelivery } = await createJiti(import.meta.url).import("../hooks/useRunningSendMode.ts");
 
 const source = readFileSync(new URL("./ChatInput.tsx", import.meta.url), "utf8");
 const start = source.indexOf("  const handleSend = useCallback");
@@ -20,7 +21,7 @@ function composer(onSend) {
     value: " original\nmessage ",
     attachedImages: [{ data: "YWJj", mimeType: "image/png", previewUrl: "blob:preview" }],
     attachedFiles: [{ name: "notes.txt", text: "full attachment", size: 15 }],
-    sendDisabled: false, permissionSaving: false, isStreaming: false, isProcessingImages: false, isAutoModelSelection: false, runningSendMode: "steer",
+    sendDisabled: false, permissionSaving: false, isStreaming: false, isProcessingImages: false, isAutoModelSelection: false, runningSendMode: "steer", interruptPreserveBackground: false, resolveRunningSendDelivery,
     isPending: () => false, attachmentsFit, AgentCommandError,
     onBuiltinCommand: undefined, onQueueInput: undefined, contextUsage: null,
     commandInputOptions: {},
