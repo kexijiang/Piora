@@ -414,9 +414,9 @@ test("background tasks floating pill and drawer show live status, streaming logs
         return bar.scrollWidth <= bar.clientWidth + 1 && dock.scrollWidth <= dock.clientWidth + 1
           && summaryRect.top >= barRect.bottom - 1
           && Math.abs(barRect.left - summaryRect.left) <= 1
-          && Math.abs(barRect.width - summaryRect.width) <= 1
+          && summaryRect.width <= barRect.width + 1
           && barRect.height <= 42 && summaryRect.height <= 42;
-      }), true, `stacked full-width dock rows with no overflow at ${width}px`);
+      }), true, `stacked dock rows with a content-sized summary and no overflow at ${width}px`);
     }
 
     // 2. Clicking the managed task chip opens the drawer with command, PID, status, and live logs.
