@@ -119,7 +119,11 @@ test("reply cards stream silent H.264 MP4 and VP9 WebM through the file route an
       window.piDesktop = { openPath: async () => { throw Error("unexpected external open"); } };
     });
     await page.goto("http://127.0.0.1:" + server.address().port);
-    const openCard = name => page.locator(".replyCard").filter({ hasText: name }).getByRole("button", { name: "预览", exact: true }).click();
+    const openCard = async name => {
+      const expandReplyFiles = page.getByRole("button", { name: /^展开其余 \d+ 个文件$/ });
+      if (await expandReplyFiles.isVisible()) await expandReplyFiles.click();
+      await page.locator(".replyCard").filter({ hasText: name }).getByRole("button", { name: "预览", exact: true }).click();
+    };
     const video = page.locator("video");
     const remember = () => page.evaluate(() => { window.previous = document.querySelector("video,audio"); });
     // Chromium can retain the last currentSrc string on an unloaded, detached node.
