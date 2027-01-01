@@ -298,17 +298,17 @@ createRoot(document.getElementById("root")).render(location.search.includes("flo
     assert.notEqual(await transform(), zoomed);
     await graph.locator('[data-flow-action="follow"]').click();
     assert.equal(await transform(), initial);
-    const commandNode = graph.locator('[data-flow-kind="tool"]').filter({ hasText: "npm run test" });
+    const commandNode = graph.locator('[data-flow-kind="tool"]').filter({ hasText: "验证聊天窗口的移动端布局" });
     assert.equal(await commandNode.locator("strong").innerText(), "验证聊天窗口的移动端布局");
     assert.equal(await commandNode.getAttribute("data-state"), "running");
-    await commandNode.getByText("npm run test").click();
+    await commandNode.click();
     const inspector = graph.locator("[data-flow-details]");
     await inspector.getByText("运行界面测试…").waitFor();
     assert.equal(await inspector.locator("h3").innerText(), "验证聊天窗口的移动端布局");
     assert.equal(await inspector.locator("pre").first().innerText(), "npm run test");
     const englishGraph = flow.locator("[data-turn-flow]");
     await switchLocale(flow, "en", englishGraph.locator("[data-flow-details] h3"), "Run tests");
-    assert.equal(await englishGraph.locator('[data-flow-kind="tool"]').filter({ hasText: "npm run test" }).locator("strong").innerText(), "Run tests");
+    assert.equal(await englishGraph.locator('[data-flow-kind="tool"]').filter({ hasText: "Run tests" }).locator("strong").innerText(), "Run tests");
     assert.equal(await englishGraph.locator("[data-flow-details] h3").innerText(), "Run tests");
     assert.equal(await englishGraph.locator("[data-flow-details] pre").first().innerText(), "npm run test");
     await switchLocale(flow, "zh-CN", inspector.locator("h3"), "验证聊天窗口的移动端布局");
@@ -594,9 +594,8 @@ createRoot(document.getElementById("root")).render(location.search.includes("flo
     assert.equal(await page.locator(".chat-process-stack-heading").count(), 0);
     const commandLabels = ["运行测试", "检查第二条命令的输出", "运行命令"];
     assert.deepEqual(await page.locator(".command-execution-card .chat-disclosure-label").allInnerTexts(), commandLabels);
-    assert.ok(await page.locator(".command-execution-toggle").evaluateAll(rows => rows.every(row =>
-      Math.abs(row.querySelector(".chat-disclosure-label").getBoundingClientRect().top - row.querySelector(".command-summary-preview").getBoundingClientRect().top) < 1
-    )), "short titles and commands share a line");
+    assert.equal(await page.locator(".command-summary-preview").count(), 0);
+    assert.equal((await page.locator(".command-execution-card").allInnerTexts()).some(text => /npm run test|echo second|echo third/.test(text)), false, "concrete commands are hidden in the row summary");
     assert.equal(await page.locator("[data-tool-activity], .tool-activity-toggle, .tool-activity-heading").count(), 0);
     assert.match(await page.locator(".compact-process-toggle").innerText(), /执行 3 条命令/);
     assert.equal(await page.locator(".command-execution-card").count(), 3);
@@ -610,14 +609,14 @@ createRoot(document.getElementById("root")).render(location.search.includes("flo
     assert.equal(await page.locator(".command-execution-card, .thinking-block").count(), 0);
     assert.deepEqual(await page.locator(".compact-process-step-label").allInnerTexts(), commandLabels);
     assert.equal(await page.locator(".compact-process-step-detail, .compact-process-preview .command-summary-preview").count(), 0);
-    assert.deepEqual(await page.locator(".compact-process-step-label").evaluateAll(labels => labels.map(label => label.title)), ["npm run test", "echo second", "echo third"]);
+    assert.deepEqual(await page.locator(".compact-process-step-label").evaluateAll(labels => labels.map(label => label.title)), commandLabels);
     assert.equal(await page.locator(".compact-process-step-status").count(), 3);
     await switchLocale(page, "en", page.locator(".compact-process-step-label"), "Run tests");
     const englishLabels = ["Run tests", "Run command", "Run command"];
     assert.deepEqual(await page.locator(".compact-process-step-label").allInnerTexts(), englishLabels);
     await processHeading.click();
     assert.deepEqual(await page.locator(".command-execution-card .chat-disclosure-label").allInnerTexts(), englishLabels);
-    assert.equal(await page.locator(".command-summary-preview").nth(1).innerText(), "echo second");
+    assert.equal(await page.locator(".command-summary-preview").count(), 0);
     await switchLocale(page, "zh-CN", page.locator(".command-execution-card .chat-disclosure-label"), "检查第二条命令的输出");
     assert.deepEqual(await page.locator(".command-execution-card .chat-disclosure-label").allInnerTexts(), commandLabels);
     await processHeading.click();
@@ -732,10 +731,9 @@ createRoot(document.getElementById("root")).render(location.search.includes("flo
     if (await beforePreview.getAttribute("aria-expanded") === "true") await beforePreview.click();
     await page.locator(".compact-process-preview").waitFor();
     assert.equal(await page.locator(".compact-command-tail, .command-output-section").count(), 0);
-    const inspectedCommand = (await page.locator(".compact-process-preview .compact-process-step").filter({ has: page.locator(".compact-command-expand") }).first().locator(".compact-process-step-label").getAttribute("title")).replace(/\s+/g, " ").trim();
     await page.locator(".compact-process-preview .compact-command-expand").first().click();
     await page.locator(".command-execution-card.is-expanded .cm-content").waitFor();
-    assert.equal((await page.locator(".command-execution-card.is-expanded .command-summary-preview").innerText()).replace(/\s+/g, " ").trim(), inspectedCommand);
+    assert.equal(await page.locator(".command-execution-card.is-expanded .command-summary-preview").count(), 0);
     assert.match(await page.locator(".command-execution-card.is-expanded .cm-content").innerText(), /six/);
     assert.equal(await page.locator(".compact-process-detail .message-response-meta").count(), 0);
     await page.evaluate(() => window.finish());
@@ -917,55 +915,36 @@ createRoot(document.getElementById("root")).render(location.search.includes("flo
     assert.equal(await activitiesPage.evaluate(()=>window.openedFile),"Z:/workspace/CreateMyCard/docs/guide.md");
     if (process.env.PIORA_COMPACT_SCREENSHOTS) await activitiesPage.screenshot({path:path.join(repo,"test-results","compact-process","file-results.png")});
     for (let i=0;i<4;i++) await fileCards.nth(i).locator('.tool-call-toggle').click();
-    const preview = activitiesPage.locator('.command-summary-preview');
     const commandLabel = activitiesPage.locator(".command-execution-toggle .chat-disclosure-label");
-    const powershell = await preview.textContent();
+    const powershell = "Get-Content Z:/workspace/CreateMyCard/docs/project-overview.md -TotalCount 80";
     await activitiesPage.evaluate(cmd => window.activities(cmd, "Review the project overview"), powershell);
     await switchLocale(activitiesPage, "en", commandLabel, "Review the project overview", page);
     assert.equal(await commandLabel.innerText(), "Review the project overview");
     await switchLocale(activitiesPage, "zh-CN", commandLabel, "读取 project-overview.md", page);
     assert.equal(await commandLabel.innerText(), "读取 project-overview.md");
-    assert.equal(await preview.textContent(), powershell);
-    // The file-specific title and full PowerShell path now share the same line.
-    assert.ok(await preview.evaluate(element => element.clientWidth > 0 && element.scrollWidth > element.clientWidth &&
-      getComputedStyle(element).textOverflow === "ellipsis"), "the path is clipped in the default 760px column");
-    const wideChat = await activitiesPage.addStyleTag({content: "main, .chat-column { --chat-column-width: 100%; max-width: none; }"});
-    assert.ok(await preview.evaluate(element => element.clientWidth > 0 && element.scrollWidth <= element.clientWidth + 1),
-      "a command that fits the row is not prematurely clipped");
-    await wideChat.evaluate(style => style.remove());
+    assert.equal(await activitiesPage.locator(".command-summary-preview").count(), 0);
+    assert.equal((await activitiesPage.locator(".command-execution-toggle").innerText()).includes(powershell), false);
     if (process.env.PIORA_COMPACT_SCREENSHOTS) await activitiesPage.screenshot({path:path.join(repo,"test-results","compact-process","activity-types.png")});
     const longCommand = "Get-Content Z:/workspace/" + "long-directory/".repeat(25) + "README.md";
-    await activitiesPage.evaluate(command => window.activities(command),longCommand);
-    await activitiesPage.waitForFunction(command => document.querySelector('.command-summary-preview')?.textContent === command,longCommand);
-    const widths=[];
-    for (const width of [1200,700]) {
+    await activitiesPage.evaluate(command => window.activities(command), longCommand);
+    await activitiesPage.waitForFunction(() => document.querySelector(".command-execution-toggle .chat-disclosure-label")?.textContent?.includes("README.md"));
+    assert.equal(await activitiesPage.locator(".command-summary-preview").count(), 0);
+    for (const width of [1200, 700]) {
       await activitiesPage.setViewportSize({width,height:900});
-      const metrics=await preview.evaluate(element => {
-        const row = element.closest("button");
-        const title = row.querySelector(".chat-disclosure-label");
-        const status = row.querySelector(".chat-disclosure-meta");
-        return {
-          width:element.getBoundingClientRect().width, available:element.parentElement.getBoundingClientRect().width,
-          clipped:element.scrollWidth > element.clientWidth, ellipsis:getComputedStyle(element).textOverflow,
-          fullTitle:title.scrollWidth <= title.clientWidth + 1,
-          sameLine:Math.abs(element.getBoundingClientRect().top - title.getBoundingClientRect().top) < 1,
-          statusInside:status.getBoundingClientRect().right <= row.getBoundingClientRect().right + 1,
-        };
+      const row = activitiesPage.locator(".command-execution-toggle");
+      const metrics = await row.evaluate(element => {
+        const title = element.querySelector(".chat-disclosure-label");
+        const status = element.querySelector(".chat-disclosure-meta");
+        return { fullTitle:title.scrollWidth <= title.clientWidth + 1, statusInside:status.getBoundingClientRect().right <= element.getBoundingClientRect().right + 1 };
       });
-      assert.ok(metrics.fullTitle && metrics.sameLine,"long commands leave a short intent intact on the same line");
-      assert.ok(Math.abs(metrics.width-metrics.available)<1,"long commands use all available description space");
-      assert.ok(metrics.clipped && metrics.ellipsis === "ellipsis","only overflowing commands get an ellipsis");
-      assert.ok(metrics.statusInside,"execution status remains inside the row");
-      assert.equal(await preview.getAttribute('title'),longCommand,"the tooltip preserves the complete command");
-      widths.push(metrics.width);
+      assert.ok(metrics.fullTitle && metrics.statusInside, "long hidden commands leave room for the intent and status");
+      assert.equal((await row.innerText()).includes("long-directory"), false);
       assert.ok(await activitiesPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     }
-    assert.ok(widths[0]>widths[1],"preview width follows the available window width");
     await activitiesPage.setViewportSize({width:1200,height:900});
     const purpose = "核对项目文档中的测试步骤和构建说明";
     await activitiesPage.evaluate(([cmd, title]) => window.activities(cmd, title), [longCommand, purpose]);
     await activitiesPage.locator(".command-execution-toggle").getByText(purpose, { exact: true }).waitFor();
-    assert.ok(await commandLabel.evaluate(label => label.scrollWidth <= label.clientWidth + 1));
     if (process.env.PIORA_COMPACT_SCREENSHOTS) {
       await activitiesPage.mouse.move(0, 0);
       for (const [width, name] of [[1200, "intent-first"], [320, "intent-narrow"]]) {
@@ -981,25 +960,21 @@ createRoot(document.getElementById("root")).render(location.search.includes("flo
     for (const command of ["ls", longCommand]) {
       await activitiesPage.locator("#root").evaluate(root => root.style.removeProperty("width"));
       await activitiesPage.evaluate(([cmd, title]) => window.activities(cmd, title), [command, intent]);
-      await activitiesPage.waitForFunction(([cmd, title]) => document.querySelector('.command-summary-preview')?.textContent === cmd &&
-        document.querySelector(".command-execution-toggle .chat-disclosure-label")?.textContent === title, [command, intent]);
-      assert.ok(await commandLabel.evaluate(title => title.clientWidth > title.parentElement.clientWidth / 2 &&
-        title.scrollWidth <= title.clientWidth + 1), "the intent can use more than half the caption without being clipped");
+      await activitiesPage.waitForFunction(title => document.querySelector(".command-execution-toggle .chat-disclosure-label")?.textContent === title, intent);
+      assert.equal(await activitiesPage.locator(".command-summary-preview").count(), 0);
       for (const width of [420, 320]) {
         await activitiesPage.locator("#root").evaluate((root, width) => root.style.width = width + "px", width);
         assert.equal(await activitiesPage.locator(".command-execution-toggle .chat-disclosure-label").getAttribute("title"), intent);
-        assert.equal(await preview.getAttribute("title"), command);
-        assert.ok(await preview.evaluate(element => {
-          const row = element.closest("button");
-          const title = row.querySelector(".chat-disclosure-label");
-          const status = row.querySelector(".chat-disclosure-meta");
-          return title.clientWidth > 0 && status.clientWidth > 0 && getComputedStyle(element).display === "none" &&
-            title.clientWidth === title.parentElement.clientWidth && title.scrollWidth > title.clientWidth &&
+        assert.ok(await activitiesPage.locator(".command-execution-toggle").evaluate(element => {
+          const title = element.querySelector(".chat-disclosure-label");
+          const status = element.querySelector(".chat-disclosure-meta");
+          return title.clientWidth > 0 && status.clientWidth > 0 &&
+            title.scrollWidth > title.clientWidth &&
             getComputedStyle(title).textOverflow === "ellipsis" &&
-            status.getBoundingClientRect().right <= row.getBoundingClientRect().right + 1 &&
+            status.getBoundingClientRect().right <= element.getBoundingClientRect().right + 1 &&
             title.getBoundingClientRect().right <= status.getBoundingClientRect().left &&
             Math.abs(title.getBoundingClientRect().top - status.getBoundingClientRect().top) < 1;
-        }), "a narrow pane uses all space before the status for the intent, hiding the command first");
+        }), "a narrow pane keeps the intent readable without exposing the command");
       }
     }
     await activitiesPage.locator("#root").evaluate(root => {
@@ -1014,9 +989,8 @@ createRoot(document.getElementById("root")).render(location.search.includes("flo
     await commandToggle.click();
     await activitiesPage.evaluate(cmd => window.activities(cmd, "读取文档"), longCommand);
     await commandToggle.getByText("读取文档", { exact: true }).waitFor();
-    assert.ok(await preview.evaluate(element => element.clientWidth > 0 && element.scrollWidth > element.clientWidth &&
-      Math.abs(element.getBoundingClientRect().top - element.closest("button").querySelector(".chat-disclosure-label").getBoundingClientRect().top) < 1),
-      "a narrow viewport still shows the command on the same line when the intent leaves room");
+    assert.equal(await activitiesPage.locator(".command-summary-preview").count(), 0);
+    assert.equal((await commandToggle.innerText()).includes("long-directory"), false);
     await activitiesPage.close();
     const mixed = await context.newPage();
     mixed.on("pageerror", error => errors.push(error.message));

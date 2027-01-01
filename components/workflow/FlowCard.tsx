@@ -59,7 +59,7 @@ function useFlowNode({ box, active, sessionId, live, phase, queued }: NodeProps)
     const summary = summarizeToolDisclosure(toolName, input, undefined, t, locale);
     const icon: AliIconName = browser ? "earth" : subagent ? "robot" : toolActivityIcons[toolActivityKind(toolName)];
     const title = subagent ? subagent.actionLabel ?? t("chat.flow.agent") : summary.title;
-    const subject = subagent?.title ?? (command && typeof input?.command === "string" ? input.command : summary.subject ?? summary.detail);
+    const subject = subagent?.title ?? (command ? undefined : summary.subject ?? summary.detail);
     const state = queued && !agent && !result ? "pending" : toolStatus;
     if (toolName === "computer_control") {
       const step = computerStep(input, result, active);
@@ -77,7 +77,7 @@ function useFlowNode({ box, active, sessionId, live, phase, queued }: NodeProps)
       ? agent.endedAt === undefined ? undefined : agent.endedAt - (agent.attemptStartedAt ?? agent.startedAt)
       : result?.isStreaming ? undefined : result?.durationMs;
     return { title, subject, status, call, result, agent, durationMs, icon, state, kind: subagent ? "agent" : "tool",
-      summary: subject || toolName, output };
+      summary: command ? t("command.command") : subject || toolName, output };
   }
 
   const message = box.kind === "message" ? box.step.message : live?.role === "assistant" ? live : undefined;

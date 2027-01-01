@@ -51,7 +51,8 @@ test("live nested summaries batch updates, settle cancellation and restore saved
   await page.locator("li").last().waitFor();
   assert.equal(await page.locator("li").count(), 100);
   assert.equal(await page.locator(".command-execution-toggle .chat-disclosure-label").innerText(), "Inspect the uploaded files");
-  assert.equal(await page.locator(".command-summary-preview").innerText(), "ls -lh");
+  assert.equal(await page.locator(".command-summary-preview").count(), 0);
+  assert.equal(await page.locator(".nested-tool-calls").innerText().then(text => text.includes("ls -lh")), false);
   assert.ok(await page.evaluate(() => window.renders < 10), "child updates must be batched");
   await page.evaluate(() => {
     window.store.record({ type: "tool_execution_end", toolCallId: "root/0", parentToolCallId: "root", isError: true, result: { content: [{ type: "text", text: "fixture failure" }] } });
