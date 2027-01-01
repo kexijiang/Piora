@@ -3,7 +3,6 @@ import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { Readable } from "node:stream";
 import { mkdtemp, mkdir, writeFile, readFile, copyFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { createJiti } from "jiti";
@@ -56,7 +55,8 @@ async function renderFixture(directory, paths, sessionId) {
 // Both fixtures are 160 × 90 canvas recordings of a moving rectangle, made with
 // Edge MediaRecorder and captureStream(10). No microphone or audio track.
 test("reply cards stream silent H.264 MP4 and VP9 WebM through the file route and release hidden players", { timeout: 120000 }, async t => {
-  const directory = await mkdtemp(path.join(tmpdir(), "piora-media-"));
+  // Keep fixtures outside OS temp directories so the process-file filter does not hide deliverables.
+  const directory = await mkdtemp(path.join(repo, "piora-media-test-"));
   const previousRoots = globalThis.__piAllowedRootsCache;
   const previousSessions = globalThis.__piSessionPathCache;
   let browser, server;
@@ -120,6 +120,7 @@ test("reply cards stream silent H.264 MP4 and VP9 WebM through the file route an
     });
     await page.goto("http://127.0.0.1:" + server.address().port);
     const openCard = async name => {
+      await page.locator(".replyCard").first().waitFor();
       const expandReplyFiles = page.getByRole("button", { name: /^展开其余 \d+ 个文件$/ });
       if (await expandReplyFiles.isVisible()) await expandReplyFiles.click();
       await page.locator(".replyCard").filter({ hasText: name }).getByRole("button", { name: "预览", exact: true }).click();
@@ -210,7 +211,7 @@ test("reply cards stream silent H.264 MP4 and VP9 WebM through the file route an
     server?.close();
     globalThis.__piAllowedRootsCache = previousRoots;
     globalThis.__piSessionPathCache = previousSessions;
-    assert.ok(path.resolve(directory).startsWith(path.join(path.resolve(tmpdir()), "piora-media-")));
+    assert.ok(path.resolve(directory).startsWith(path.join(path.resolve(repo), "piora-media-test-")));
     await rm(directory, { recursive: true, force: true });
   }
 });
