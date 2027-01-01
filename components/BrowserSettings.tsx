@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { BrowserDownloadPreferences } from "@/desktop/src/browser-preferences";
 import { useI18n } from "@/hooks/useI18n";
+import { CredentialVaultSettings } from "./CredentialVaultSettings";
 import { ProfileSettingsHome } from "./workspace/browser/BrowserProfileSection";
 import { BrowserTabSettings } from "./workspace/browser/BrowserTabSettings";
 import { reopenFromSettings, type ToolsBridge } from "./workspace/browser/shared";
@@ -91,6 +92,7 @@ function BrowserPreferences() {
           </div>
         </form>
       </SettingsSection>
+      <CredentialVaultSettings />
       <SettingsSection title={t("browserPreferences.zoom")}>
         <SettingsRow title={t("browserPreferences.zoomHelp")}>
           <div className={styles.zoomKeys} aria-hidden="true">

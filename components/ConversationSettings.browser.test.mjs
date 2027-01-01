@@ -343,6 +343,7 @@ test('one chat settings page preserves controls, legacy entries and searchable t
           if (input.action === 'remember-remove') remembered.entries = [];
           return structuredClone({ available: true, initialized: false, unlocked: false, autofill: false, entries: [], audit: [], remembered });
         } },
+        browser: { getPreferences: async () => ({ directory: 'F:/fixture/downloads', effectiveDirectory: 'F:/fixture/downloads', askEachTime: false }) },
         getAgentDataDirectory: async () => ({ currentDirectory: 'F:/fixture/agent', defaultDirectory: 'F:/fixture/agent', configuredBy: 'default', environmentOverride: false }),
         getRuntimeLog: async () => ({ filePath: 'F:/fixture/logs/runtime.log', defaultDirectory: 'F:/fixture/logs', fileLoggingAvailable: true, settings: { directory: 'F:/fixture/logs', level: 'info', maxSizeMiB: 5, backups: 1 } }),
       };
@@ -358,6 +359,13 @@ test('one chat settings page preserves controls, legacy entries and searchable t
     assert.equal(await page.getByRole('textbox', { name: '目标数据目录', exact: true }).inputValue(), 'F:/fixture/agent');
     await page.getByRole('button', { name: '关闭', exact: true }).click();
     await page.locator('[data-settings-id="general.runtimeLog"]').getByText('F:/fixture/logs/runtime.log', { exact: true }).waitFor();
+    for (const text of ['完整备份与迁移', '界面偏好（兼容旧版 JSON）', '本地凭据库', '组织使用统计']) {
+      assert.equal(await page.getByText(text, { exact: true }).count(), 0, `${text} is removed from Data & Diagnostics`);
+    }
+    assert.equal(requests.some(pathname => /analytics|vault|backup/.test(pathname)), false, 'opening the remaining page does not initialize removed cards');
+    await page.getByRole('heading', { name: '数据与诊断', exact: true }).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(repo, '.verification/chat-settings/data-diagnostics.png') });
+    await page.getByRole('button', { name: '浏览器', exact: true }).click();
     await page.getByRole('heading', { name: '网页登录账户', exact: true }).waitFor();
     const websiteAccounts = page.locator('details[data-settings-id="data.websiteAccounts"]');
     assert.equal(await websiteAccounts.evaluate(element => element.open), false);
@@ -373,12 +381,6 @@ test('one chat settings page preserves controls, legacy entries and searchable t
     assert.ok(await page.evaluate(() => window.vaultCalls.some(input => input.action === 'remember-configure' && input.enabled === false)));
     await page.getByText('凭据库（本地加密）', { exact: true }).click();
     assert.equal(await page.getByRole('button', { name: '创建凭据库', exact: true }).isVisible(), true, 'the encrypted credential manager is reachable');
-    for (const text of ['完整备份与迁移', '界面偏好（兼容旧版 JSON）', '本地凭据库', '组织使用统计']) {
-      assert.equal(await page.getByText(text, { exact: true }).count(), 0, `${text} is removed from Data & Diagnostics`);
-    }
-    assert.equal(requests.some(pathname => /analytics|vault|backup/.test(pathname)), false, 'opening the remaining page does not initialize removed cards');
-    await page.getByRole('heading', { name: '数据与诊断', exact: true }).scrollIntoViewIfNeeded();
-    await page.screenshot({ path: path.join(repo, '.verification/chat-settings/data-diagnostics.png') });
     for (const query of ['完整备份', '界面偏好', '组织使用统计']) {
       await page.getByPlaceholder('搜索设置…').fill(query);
       await page.getByRole('main').getByText('没有匹配的设置项', { exact: true }).waitFor();

@@ -99,11 +99,13 @@ export function NativeMcpConfig({ cwd, sessionId, onReloaded, onOpenProjectTools
               <SettingsSwitch checked={data.enabled} label={t("nativeMcp.enable")} disabled={busy}
                 onToggle={() => { void mutate({ action: "integration", enabled: !data.enabled }); }} />
             </SettingsRow>
+            {!data.live && <p className={styles.nativeHint}>{t("nativeMcp.noLiveSession")}</p>}
+            <p className={styles.nativeHint}>{t("nativeMcp.permissions")}</p>
             {canReload && <SettingsRow title={t("nativeMcp.reloadHint")}
               description={data.running ? t("nativeMcp.block.running") : notLoaded ? t("nativeMcp.replacementHint") : undefined}>
               <button type="button" className={controls.button} disabled={busy || data.running} onClick={() => { void reload(); }}>{t("i18n.reloadSession")}</button>
             </SettingsRow>}
-            {data.paths && <SettingsDisclosure summary={zh ? "配置文件与高级信息" : "Config files & details"}>
+            {data.paths && <SettingsDisclosure summary={t("nativeMcp.configFiles")}>
               <div className={styles.nativeServerDetails}>
                 <p>{t("nativeMcp.owner", { owner: t(data.owner === "native" ? "nativeMcp.native" : data.owner === "replacement" ? "nativeMcp.replacement" : "nativeMcp.notStarted") })}</p>
                 <p>{t("nativeMcp.global")} · <code>{data.paths.global}</code></p>

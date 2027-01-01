@@ -120,10 +120,16 @@ test("native MCP configuration shows live ownership, explicit connection actions
   await page.getByRole("button", { name: "Refresh status", exact: true }).waitFor();
   assert.equal(await page.getByRole("button", { name: "Reload task", exact: true }).count(), 0);
   assert.equal(await page.getByText("Native MCP connections and tools follow Pi defaults. Settings → Project tools can restrict individual tools and server resources.", { exact: true }).count(), 1);
+  const openRawJson = async () => {
+    await page.getByText("Advanced: raw JSON", { exact: true }).click();
+    const rawToggle = page.getByRole("switch", { name: "Submit raw JSON", exact: true });
+    if ((await rawToggle.getAttribute("aria-checked")) !== "true") await rawToggle.click();
+  };
+  await openRawJson();
   await page.getByLabel("Server name", { exact: true }).fill("fixture-private");
   const editor = page.getByLabel("Server definition (strict JSON)", { exact: true });
   await editor.fill('{"url":"https://fixture.invalid/mcp","headers":{"Authorization":"FIXTURE_PRIVATE_HEADER"},"enabled":false}');
-  assert.equal(await page.locator("form").getByRole("group", { name: "Scope", exact: true }).getByRole("button", { name: "Project", exact: true }).isDisabled(), true);
+  assert.equal(await page.locator("form").getByRole("group", { name: "Scope", exact: true }).getByRole("button", { name: "Current project", exact: true }).isDisabled(), true);
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.waitForFunction(() => document.querySelector("textarea").value === "");
   assert.ok(mutations.some(m => m.config?.headers?.Authorization === "FIXTURE_PRIVATE_HEADER" && m.scope === "global"));
@@ -165,6 +171,7 @@ test("native MCP configuration shows live ownership, explicit connection actions
   pendingPut = new Promise(resolve => { releasePut = resolve; });
   const putsBefore = mutations.length;
   const savedResponse = page.waitForResponse(response => new URL(response.url()).pathname === "/api/mcp" && response.request().method() === "PUT");
+  await openRawJson();
   await page.getByLabel("Server name", { exact: true }).fill("pending-server");
   await editor.fill('{"command":"node","enabled":false}');
   await page.evaluate(() => { const form = document.querySelector("form"); form.requestSubmit(); form.requestSubmit(); });
@@ -174,6 +181,7 @@ test("native MCP configuration shows live ownership, explicit connection actions
   await panel.waitFor({ state: "detached" });
   await page.evaluate(() => window.setFixtureOpen(true));
   await page.getByRole("button", { name: "Refresh status", exact: true }).waitFor();
+  await openRawJson();
   await page.getByLabel("Server name", { exact: true }).fill("fresh-name");
   await editor.fill('{"command":"fresh-editor","enabled":false}');
   releasePut(); pendingPut = undefined;
@@ -201,7 +209,9 @@ test("native MCP configuration shows live ownership, explicit connection actions
   await page.getByRole("button", { name: "Open project tools", exact: true }).click();
   assert.deepEqual(await page.evaluate(() => window.toolsFocus), { name: "fixture-http", toolNames: [] });
   state.owner = "replacement"; state.reloadRequired = false;
-  await page.getByRole("button", { name: "Refresh status", exact: true }).click(); await page.getByText("Connection owner: Replacement extension", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Refresh status", exact: true }).click();
+  await page.getByText("Configuration files", { exact: true }).click();
+  await page.getByText("Connection owner: Replacement extension", { exact: true }).waitFor();
   assert.equal(await page.getByRole("button", { name: "Reconnect", exact: true }).isDisabled(), true);
   await page.getByText(/Native MCP did not start with this task/).waitFor();
   await page.evaluate(() => { window.onFixtureCommand = null; });

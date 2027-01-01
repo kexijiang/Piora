@@ -107,7 +107,7 @@ async function measure(page, name) {
     const part = cls => main.querySelector("." + cls);
     const body = part(({ automations: tasks.list, extensions: extensions.scroll })[name] || skills.body);
     const header = main.querySelector("h2");
-    const first = name === "automations" ? part(tasks.listItem) : name === "extensions" ? body.querySelector("section") : body.firstElementChild;
+    const first = name === "automations" ? part(tasks.listRow) : name === "extensions" ? body.querySelector("section") : body.firstElementChild;
     const errors = [];
     const check = (condition, note) => { if (!condition) errors.push(note); };
     const doc = document.documentElement;

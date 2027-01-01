@@ -5,6 +5,7 @@ import test from "node:test";
 const card = fs.readFileSync(new URL("./SettingsPortabilityCard.tsx", import.meta.url), "utf8");
 const settings = fs.readFileSync(new URL("./SettingsDialog.tsx", import.meta.url), "utf8");
 const dataPage = fs.readFileSync(new URL("./settings/DataSettingsPage.tsx", import.meta.url), "utf8");
+const browserPage = fs.readFileSync(new URL("./BrowserSettings.tsx", import.meta.url), "utf8");
 const shell = fs.readFileSync(new URL("./AppShell.tsx", import.meta.url), "utf8");
 
 test("Data & Diagnostics exposes website accounts, data location and logs without legacy cards", () => {
@@ -12,7 +13,8 @@ test("Data & Diagnostics exposes website accounts, data location and logs withou
   assert.match(settings, /<DataSettingsPage/);
   assert.doesNotMatch(settings, /SettingsPortabilityCard|ApplicationBackupCard|OrganizationAnalyticsSettings|general\.portability/);
   assert.doesNotMatch(dataPage, /SettingsPortabilityCard|ApplicationBackupCard|OrganizationAnalyticsSettings|general\.portability/);
-  assert.match(dataPage, /<CredentialVaultSettings\s*\/>/);
+  assert.doesNotMatch(dataPage, /<CredentialVaultSettings\s*\/>/);
+  assert.match(browserPage, /<CredentialVaultSettings\s*\/>/);
   assert.match(dataPage, /getAgentDataDirectory/);
   assert.match(dataPage, /<RuntimeLogSettings\s*\/>/);
 });

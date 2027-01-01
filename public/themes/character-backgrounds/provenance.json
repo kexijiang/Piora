@@ -483,6 +483,12 @@
       "referenceSha256": "8ffbfc7094944ab6c92544a75b9008fa7eba6dbeeea430e9a1909eabdde35459",
       "originalSha256": "b0e09ee0beed81f83ed594357fd3ca45b5eac156a6141e45bd08c341f41a5198",
       "prompt": "Edit/expand the attached confirmed Doubao meme into a polished 16:9 landscape desktop wallpaper, at least 1920x1080. The reference is the exact desired character and expression, NOT a loose inspiration. Preserve the recognizable comically blank, silly face: very round soft cartoon face, huge round dark eyes gazing vacantly, asymmetrical side-part straight dark brown chin-length bob with no bangs across forehead, slightly open slack mouth and a thin little string of drool, vivid RED SCARF and plain WHITE long-sleeve shirt. Preserve the reference's stylized 3D ANIMATED CARTOON proportions and identity, not a realistic adult portrait, not a glamorous pretty anime woman, no change to hairstyle. Keep the humorous vacant expression endearing and recognizable. Place the character at far right, head center x=82%, y=35%, chest-up portrait with whole head visible and scarf visible down to bottom. Give her a slight head tilt just like reference, both arms resting relaxed below frame, no mug or props. Expand into a seamless pale powder-blue and soft white atmospheric background, with extremely subtle winter window light far right only; left 65% almost empty with very low contrast so chat text can be placed there. Clean gentle lighting. No text, no UI, no logos, no watermark, no additional characters. The result should read as the SAME silly short-haired red-scarf Doubao meme in a wide wallpaper, not a different character.\n"
+    },
+    {
+      "id": "character-kitty-sakura-desk",
+      "date": "2027-01-01",
+      "method": "User-supplied Hello Kitty Sakura Desk illustration encoded as 1672x941 WebP",
+      "outputSha256": "096cf00deaefbd6a8e06bc30a8944236c989b543c55f7f0d453a1d0e0298aef3"
     }
   ]
 }

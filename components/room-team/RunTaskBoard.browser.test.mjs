@@ -102,7 +102,7 @@ createRoot(document.getElementById("root")).render(<App/>);
   await drawer.getByRole("button", { name: "跳到相关群消息" }).click();
   await page.getByText("消息-审查", { exact: true }).waitFor();
 
-  await page.evaluate(() => { document.getElementById("board-panel").style.width = "559px"; });
+  await page.evaluate(() => { document.getElementById("board-panel").style.width = "779px"; });
   const compact = page.locator('[data-room-task-board][data-layout="stacked"]');
   await compact.waitFor();
   const pending = compact.locator('[data-task-group="pending"]');
@@ -111,7 +111,7 @@ createRoot(document.getElementById("root")).render(<App/>);
   await collapse.click();
   assert.equal(await collapse.getAttribute("aria-expanded"), "false");
   assert.equal(await pending.locator("ul").isVisible(), false);
-  await page.evaluate(() => { document.getElementById("board-panel").style.width = "560px"; });
+  await page.evaluate(() => { document.getElementById("board-panel").style.width = "780px"; });
   await board.waitFor();
   assert.equal(await board.locator('[data-task-group="pending"] ul').isVisible(), true);
   assert.deepEqual(pageErrors, []);

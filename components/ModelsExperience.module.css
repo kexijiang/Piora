@@ -4,8 +4,8 @@
 .headerActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .channelSwitch { display: none; }
 .header h2 { margin: 0; font-size: var(--settings-title-size, calc(var(--ui-font-size) * 2)); font-weight: 650; letter-spacing: -.7px; }
-.workspace { display: grid; grid-template-columns: clamp(176px, 22%, 260px) minmax(0, 1fr); flex: 1; min-width: 0; border: 1px solid var(--settings-rule, var(--border)); border-radius: var(--radius-surface, 12px); background: var(--settings-panel-background, color-mix(in srgb, var(--bg) 78%, transparent)); backdrop-filter: blur(8px); overflow: hidden; }
-.root[data-embedded=true] .workspace { border: 1px solid var(--settings-rule, var(--border)); border-radius: var(--radius-surface, 12px); background: var(--settings-panel-background, color-mix(in srgb, var(--bg) 78%, transparent)); backdrop-filter: blur(8px); }
+.workspace { display: grid; grid-template-columns: clamp(176px, 22%, 260px) minmax(0, 1fr); flex: 1; min-width: 0; border: 1px solid var(--settings-rule, var(--border)); border-radius: var(--radius-surface, 12px); background: var(--settings-panel-background, color-mix(in srgb, var(--bg) 78%, transparent)); overflow: hidden; }
+.root[data-embedded=true] .workspace { border: 1px solid var(--settings-rule, var(--border)); border-radius: var(--radius-surface, 12px); background: var(--settings-panel-background, color-mix(in srgb, var(--bg) 78%, transparent)); }
 .sidebar { padding: 6px 12px 16px; border-inline-end: 1px solid var(--settings-rule, var(--border)); min-width: 0; }
 .sidebar h3, .groupLabel { font-size: var(--text-xs); font-weight: 500; color: var(--text-muted); margin: 8px 8px 12px; }
 .sidebar h3:not(:first-child) { margin-top: 24px; }

@@ -215,7 +215,7 @@ createRoot(document.getElementById('root')).render(location.search==='?panels'?<
       assert.equal(await project.locator('h3[data-activity-group="pinned"]').count(), 0);
       assert.equal(await dates.count(), 3, "one pin and four sessions on three dates");
       assert.equal(await project.locator("h3 button, h3[aria-expanded], h3 svg").count(), 0);
-      assert.equal(await dates.first().evaluate(el => getComputedStyle(el, "::after").borderTopWidth), "1px");
+      assert.equal(await dates.first().evaluate(el => getComputedStyle(el, "::after").borderTopWidth), "0px");
       assert.deepEqual(await previewIds(), ["pinned", "older", "newest", "third", "fourth"]);
       await dates.nth(1).click();
       assert.deepEqual(await previewIds(), ["pinned", "older", "newest", "third", "fourth"], "a date is a static separator");

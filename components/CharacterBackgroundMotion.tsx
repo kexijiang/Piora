@@ -5,12 +5,14 @@ import { setCharacterMotionFailure } from "@/lib/character-wallpaper/motion-stat
 import { findChuhuaTheme } from "@/lib/character-wallpaper/chuhua/themes";
 
 function mountKittyBlinkOverlay(signal: AbortSignal) {
-  const ART_W = 1344;
-  const ART_H = 756;
-  const EYE_CX = 1073;
-  const EYE_CY = 507;
-  const EYE_W = 15;
-  const EYE_H = 21;
+  const ART_W = 1672;
+  const ART_H = 941;
+  const S = ART_W / 1344;
+  const SY = ART_H / 756;
+  const EYE_CX = 1073 * S;
+  const EYE_CY = 507 * SY;
+  const EYE_W = 15 * S;
+  const EYE_H = 21 * SY;
 
   const canvas = document.createElement("canvas");
   canvas.className = "character-background-motion";
@@ -80,8 +82,8 @@ function mountKittyBlinkOverlay(signal: AbortSignal) {
     const cy = (EYE_CY - cropTop) * scale;
 
     // Erase the static left eye with seamless face white (tight enough to preserve cheek blush).
-    const eraseRx = (EYE_W * 0.5 + 2.0) * scale;
-    const eraseRy = (EYE_H * 0.5 + 1.8) * scale;
+    const eraseRx = (EYE_W * 0.5 + 2.0 * S) * scale;
+    const eraseRy = (EYE_H * 0.5 + 1.8 * SY) * scale;
     ctx.save();
     ctx.fillStyle = "#FFFFFF";
     ctx.beginPath();
@@ -96,18 +98,18 @@ function mountKittyBlinkOverlay(signal: AbortSignal) {
     if (close < 0.45) {
       const k = close / 0.45;
       const eyeRx = (EYE_W * 0.5) * (1 + k * 0.14) * scale;
-      const eyeRy = Math.max(2.0 * scale, (EYE_H * 0.5) * (1 - k * 0.8) * scale);
+      const eyeRy = Math.max(2.0 * SY * scale, (EYE_H * 0.5) * (1 - k * 0.8) * scale);
       ctx.fillStyle = "rgb(137, 82, 93)";
       ctx.beginPath();
       ctx.ellipse(0, 0, eyeRx, eyeRy, 0, 0, Math.PI * 2);
       ctx.fill();
     } else {
       const k = (close - 0.45) / 0.55;
-      const halfW = (7.8 + k * 1.7) * scale;
-      const archH = (1.5 + k * 4.0) * scale;
-      const baseY = (1.2 + k * 1.3) * scale;
+      const halfW = (7.8 + k * 1.7) * S * scale;
+      const archH = (1.5 + k * 4.0) * S * scale;
+      const baseY = (1.2 + k * 1.3) * S * scale;
       ctx.strokeStyle = "rgb(137, 82, 93)";
-      ctx.lineWidth = Math.max(2.2, 3.6 * scale);
+      ctx.lineWidth = Math.max(2.2, 3.6 * S * scale);
       ctx.lineCap = "round";
       ctx.beginPath();
       ctx.moveTo(-halfW, baseY);
