@@ -146,10 +146,11 @@
 .sideHandle { width: 6px; cursor: ew-resize; }
 .bottomHandle { height: 6px; cursor: ns-resize; }
 .navList { display: grid; }
-.home .navRow { width: 100%; min-height: 43px; padding: 8px 2px; justify-content: flex-start; gap: 12px; border-radius: 0; text-align: start; border-bottom: 1px solid var(--settings-rule, var(--border)); }
+.home .navRow { width: 100%; min-height: 48px; padding: 12px 18px; justify-content: flex-start; gap: 12px; border-radius: 0; text-align: start; border-bottom: 1px solid var(--settings-rule, var(--border)); }
+.home .navRow:last-child { border-bottom: 0; }
 .home .navRow:focus-visible { outline-offset: -3px; }
-.navRow > svg:first-child, .navRow > svg:last-child { color: var(--text); }
-.navRow > svg:last-child { margin-left: auto; }
+.navRow > svg:first-child { color: var(--accent); }
+.navRow > svg:last-child { margin-left: auto; color: var(--text-dim); opacity: 0.65; }
 .crumbs { gap: 9px; flex-wrap: wrap; color: var(--text-muted); font-size: var(--text-sm); }
 .crumbs button { min-height: 24px; padding: 0; color: inherit; }
 .crumbs [aria-current] { color: var(--text); }

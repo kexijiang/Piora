@@ -25,7 +25,9 @@ export function TaskStatusIndicator({ status }: { status: TaskStatus }) {
   if (presentationKey === "none") return null;
   const presentation = STATUS_PRESENTATION[presentationKey];
   const label = t(presentation.i18nKey);
-  const color = `var(${presentation.colorVar})`;
+  const color = presentationKey === "unread"
+    ? `var(--sidebar-unread-color, var(${presentation.colorVar}))`
+    : `var(${presentation.colorVar})`;
   const spinning = presentationKey === "running";
 
   return (

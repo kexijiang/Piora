@@ -61,7 +61,7 @@ export function RunTaskBoard({ run, room, artifacts, sessionId, panelRef, getRel
   useEffect(() => {
     const panel = panelRef?.current ?? layout.current;
     if (!panel) return;
-    const resize = () => setNarrow(panel.getBoundingClientRect().width < 560);
+    const resize = () => setNarrow(panel.getBoundingClientRect().width < 780);
     const observer = new ResizeObserver(resize);
     resize();
     observer.observe(panel);

@@ -9,6 +9,7 @@ import { AliIcon } from "./AliIcon";
 import { BrowserSettings } from "./BrowserSettings";
 import { LaboratorySettings } from "./LaboratorySettings";
 import { NetworkProxySettings } from "./NetworkProxySettings";
+import { NativeMcpConfig } from "./NativeMcpConfig";
 import { ConversationSettingsPage } from "./settings/ConversationSettingsPage";
 import { CapabilityCenter } from "./settings/CapabilityCenter";
 import { DataSettingsPage } from "./settings/DataSettingsPage";
@@ -172,7 +173,7 @@ export function SettingsDialog({
   }))), []);
 
   const availableEntries = useMemo(() => detailEntries.filter((entry) => entry.key === "data" || entry.key === "browser" ? desktop.available : (
-    ["general", "network", "conversation", "prompts", "laboratory", "capabilities"].includes(entry.key)
+    ["general", "network", "conversation", "prompts", "laboratory", "capabilities", "mcp"].includes(entry.key)
     || sections[entry.key] !== undefined
   )), [desktop.available, detailEntries, sections]);
 
@@ -264,15 +265,7 @@ export function SettingsDialog({
               <>
                 <div className={styles.contentHeading}>
                   <h2>{t("settings.searchTitle")}</h2>
-                </div>
-                <div className={`${styles.navSearch} ${styles.contentSearch}`}>
-                  <AliIcon name="search" size={18} strokeWidth={1.7} />
-                  <input value={searchQuery} onChange={(event) => {
-                    const query = event.target.value;
-                    setSearchQuery(query);
-                    if (!query.trim()) navSearchRef.current?.focus();
-                  }} aria-label={t("settings.searchTitle")} />
-                  <button type="button" className={styles.clearSearch} aria-label={t("settings.searchClear")} onClick={() => {
+                  <button type="button" className={styles.clearSearch} aria-label={t("settings.searchClear")} title={t("settings.searchClear")} onClick={() => {
                     setSearchQuery("");
                     navSearchRef.current?.focus();
                   }}>
@@ -303,6 +296,13 @@ export function SettingsDialog({
                 <DataSettingsPage open={open} desktopAvailable={desktop.available} />
               ) : activeKey === "network" ? (
                 <div data-settings-id="general.proxy"><NetworkProxySettings /></div>
+              ) : activeKey === "mcp" ? (
+                <NativeMcpConfig
+                  key={`${modelCwd ?? ""}:${conversation.sessionId ?? ""}`}
+                  cwd={modelCwd ?? ""}
+                  sessionId={conversation.sessionId ?? null}
+                  onReloaded={() => {}}
+                />
               ) : activeKey === "capabilities" ? (
                 <CapabilityCenter key={modelCwd ?? ""} cwd={modelCwd} sessionId={conversation.sessionId}
                   onManage={key => onActiveKeyChange(key)} />

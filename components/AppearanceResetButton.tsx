@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { requestConfirmation } from "./ConfirmDialog";
 import { useBackground } from "@/hooks/useBackground";
 import { useFontPreferences } from "@/hooks/useFontPreferences";
 import { useI18n } from "@/hooks/useI18n";
@@ -19,6 +20,13 @@ export function AppearanceResetButton({ compact = false }: { compact?: boolean }
 
   const resetAppearance = async () => {
     if (resetting || busy) return;
+    const confirmed = await requestConfirmation({
+      title: t("appearance.resetAll"),
+      message: t("appearance.resetHint"),
+      confirmLabel: t("appearance.resetAll"),
+      tone: "danger",
+    });
+    if (!confirmed) return;
     setResetting(true);
     setComplete(false);
     setTheme("light");
@@ -57,7 +65,7 @@ export function AppearanceResetButton({ compact = false }: { compact?: boolean }
         }}
       >
         <AliIcon name="reload" size={13} />
-        {resetting ? t("appearance.resetting") : t(compact ? "appearance.transparency.reset" : "appearance.resetAll")}
+        {resetting ? t("appearance.resetting") : t("appearance.resetAll")}
       </button>
       <span aria-live="polite" style={{ color: complete ? "var(--status-ready)" : "var(--text-dim)", fontSize: "var(--text-xs)" }}>
         {complete ? t("appearance.resetComplete") : compact ? "" : t("appearance.resetHint")}

@@ -92,10 +92,11 @@ export function ComposerStatusBanners({
     <>
       <ModelErrorBanner error={modelError} title={t("chat.modelError")} />
       {retryInfo && (
-        <div style={{
+        <div role="status" style={{
           marginBottom: 8, padding: "5px 10px",
-          background: "rgba(234,179,8,0.08)", border: "1px solid rgba(234,179,8,0.25)",
-          borderRadius: "var(--radius-control)", fontSize: "var(--text-sm)", color: "rgba(180,130,0,0.9)",
+          background: "color-mix(in srgb, var(--status-attention) 10%, transparent)",
+          border: "1px solid color-mix(in srgb, var(--status-attention) 28%, transparent)",
+          borderRadius: "var(--radius-control)", fontSize: "var(--text-sm)", color: "var(--status-attention)",
           display: "flex", alignItems: "center", gap: 6,
         }}>
           <AliIcon name="reload" size={11} />

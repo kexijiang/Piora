@@ -320,7 +320,7 @@
   cursor: default;
 }
 
-@media (max-width: 620px) {
+@media (max-width: 640px) {
   .backdrop {
     position: fixed;
     z-index: 199;

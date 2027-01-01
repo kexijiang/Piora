@@ -193,7 +193,77 @@
 
 .groups {
   display: grid;
-  gap: 14px;
+  gap: 10px;
+}
+
+.disclosure {
+  min-width: 0;
+  border: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
+  border-radius: var(--radius-surface, 14px);
+  background: color-mix(in srgb, var(--bg) 76%, transparent);
+  backdrop-filter: blur(8px);
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+
+.groups .disclosure {
+  margin-bottom: 0;
+}
+
+.disclosureSummary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  transition: background-color 140ms ease;
+}
+
+.disclosureSummary .sectionIdentity {
+  margin-right: auto;
+}
+
+.disclosureSummary::-webkit-details-marker {
+  display: none;
+}
+
+.disclosureSummary:hover {
+  background: color-mix(in srgb, var(--bg-hover) 55%, transparent);
+}
+
+.disclosureSummary strong {
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+.disclosureChevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  color: var(--text-muted);
+  transition: transform 160ms ease, color 140ms ease;
+}
+
+.disclosure[open] > .disclosureSummary .disclosureChevron {
+  transform: rotate(180deg);
+}
+
+.disclosure[open] > .disclosureSummary {
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 68%, transparent);
+}
+
+.disclosureBody {
+  padding: 10px 16px 6px;
+}
+
+.disclosureBody .runtimeDescription {
+  margin-top: 0;
+  margin-bottom: 6px;
 }
 
 .sectionHeader {
@@ -236,25 +306,53 @@
 .bulkActions {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
   padding: 3px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--bg);
+  border: 1px solid color-mix(in srgb, var(--border) 82%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg-panel) 78%, transparent);
+  flex: 0 0 auto;
 }
 
+.bulkActions button,
 .sectionHeader button {
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
-  min-height: var(--control-height-compact);
-  padding: 5px 10px;
+  min-height: 26px;
+  padding: 0 10px;
   border: 0;
-  border-radius: var(--radius-control);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--text-xs);
   white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.bulkActions button:disabled,
+.sectionHeader button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.bulkActions button:hover:not(:disabled),
+.sectionHeader button:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.bulkActions button:focus-visible,
+.sectionHeader button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .bulkActions button:first-child:not(:disabled) {
   color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 9%, var(--bg));
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
 }
 
 .header button:hover:not(:disabled),

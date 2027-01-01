@@ -29,7 +29,7 @@
 .pinned { color: var(--accent); }
 .unreadDot, .attentionDot, .workingDot { display: block; width: 6px; height: 6px; flex: 0 0 auto; border-radius: 50%; background: var(--accent); }
 .unreadDot { position: absolute; right: -2px; top: -1px; border: 2px solid var(--bg-panel); width: 9px; height: 9px; }
-.attentionDot { background: #c18228; }
+.attentionDot { background: var(--status-attention); }
 .workingDot { opacity: .65; }
 .backdrop {
   position: fixed;
@@ -156,7 +156,7 @@
 .dialogActions > button { padding: 8px 16px; border-radius: 11px; background: var(--well); color: var(--text); font-weight: 500; }
 .dialogActions .primary { background: var(--accent); color: var(--btn-primary-fg); font-weight: 550; }
 .dialogActions .primary:hover:not(:disabled) { background: var(--accent-hover); }
-.error, .inlineError { margin: 13px 0 0; color: var(--status-error, #c44); font-size: var(--text-sm); line-height: 1.65; overflow-wrap: anywhere; }
+.error, .inlineError { margin: 13px 0 0; color: var(--status-failed); font-size: var(--text-sm); line-height: 1.65; overflow-wrap: anywhere; }
 .inlineError { margin: 4px 7px 0; font-size: var(--text-xs, 12px); }
 .errorActions { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 .errorActions .closeButton { margin-left: auto; }

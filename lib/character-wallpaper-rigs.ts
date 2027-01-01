@@ -278,6 +278,25 @@ const rigs: Record<string, CharacterWallpaperRig> = {
     ],
     eyes: [[1268, 238, 1312, 225, 13, 12], [1350, 201, 1399, 177, 12, 16]],
   },
+  "character-kitty-sakura-desk": {
+    head: [1125, 495, 118, 92],
+    rigidFace: [1115, 515, 65, 50],
+    chest: [1115, 610, 42, 34],
+    chestBreathScale: 0.45,
+    sway: [[1030, 355, 0, 0], [1188, 442, 0, 0]],
+    pins: [
+      [1010, 345, 1050, 365, 30],
+      [1155, 420, 1220, 465, 42],
+      [924, 578, 1046, 610, 36],
+      [1046, 610, 1072, 665, 24],
+      [950, 654, 1085, 675, 28],
+      [1085, 675, 1148, 646, 22],
+      [822, 658, 1210, 725, 38],
+      [1185, 668, 1230, 668, 30],
+      [894, 622, 894, 648, 26],
+    ],
+    eyes: [[1067, 507, 1081, 507, 11, 11]],
+  },
   "character-minimax-coral": {
     head: [1242, 236, 209, 218],
     chest: [1236, 531, 41, 57],
@@ -384,7 +403,7 @@ const rigs: Record<string, CharacterWallpaperRig> = {
     // nose and eyes together while the forearm moves underneath them.
     rigidFace: [1274, 199, 100, 94],
     chest: [1321, 434, 60, 44],
-    chestBreathScale: 1.5,
+    chestBreathScale: 0,
     sway: [[1036, 516, 47, 57], [1551, 581, 43, 49]],
     pins: [
       [1183, 336, 1238, 314, 31],

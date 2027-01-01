@@ -231,40 +231,52 @@ export function ProjectToolsConfig({ cwd, onChanged, mcpFocus, onClearMcpFocus }
       <code title={data.projectRoot}>{data.projectRoot}</code>
     </div> : null}
 
-    {data ? <section className={styles.runtime} aria-labelledby="project-tools-runtime">
-      <div className={styles.sectionHeader}>
-        <div>
+    {data ? <details
+      className={styles.disclosure}
+      open={Boolean(installing) || data.runtime.some((tool) => tool.status !== "available")}
+    >
+      <summary className={styles.disclosureSummary}>
+        <div className={styles.sectionIdentity}>
           <strong id="project-tools-runtime">{t("projectTools.runtimeTitle")}</strong>
-          <small className={styles.runtimeDescription}>{t("projectTools.runtimeDescription")}</small>
+          <span className={styles.count} data-active={data.runtime.every((tool) => tool.status === "available") || undefined}>
+            {t("projectTools.enabledCount", {
+              count: data.runtime.filter((tool) => tool.status === "available").length,
+              total: data.runtime.length,
+            })}
+          </span>
         </div>
         {data.runtime.some((tool) => tool.offline) ? <span className={styles.runtimeOffline}>{t("projectTools.runtimeOffline")}</span> : null}
+        <span className={styles.disclosureChevron} aria-hidden="true"><AliIcon name="chevron-down" size={16} strokeWidth={1.8} /></span>
+      </summary>
+      <div className={styles.disclosureBody}>
+        <small className={styles.runtimeDescription}>{t("projectTools.runtimeDescription")}</small>
+        <div className={styles.runtimeList}>
+          {data.runtime.map((tool) => {
+            const available = tool.status === "available";
+            const progress = installProgress?.tool === tool.id ? installProgress : null;
+            const busy = progress && progress.phase !== "done" && progress.phase !== "failed";
+            return <div className={styles.runtimeItem} key={tool.id}>
+            <div className={styles.runtimeRow} data-available={available || undefined}>
+              <span className={styles.runtimeIcon}><AliIcon name="code" size={14} /></span>
+              <span className={styles.copy}>
+                <strong>{tool.label}</strong>
+                <small>{available
+                  ? `${tool.version ?? t("projectTools.runtimeUnknownVersion")} · ${tool.source === "managed" ? t("projectTools.runtimeManaged") : t("projectTools.runtimeSystem")}`
+                  : t("projectTools.runtimeMissing")}</small>
+              </span>
+              <span className={styles.runtimeState} data-available={available || undefined}>{busy ? t("projectTools.runtimeInstalling") : available ? t("projectTools.runtimeAvailable") : t("projectTools.runtimeUnavailable")}</span>
+              {tool.path ? <code title={tool.path}>{tool.path}</code> : !tool.offline ? <button type="button" className={styles.installButton} disabled={installing !== null} onClick={() => void install(tool.id)}>{installing === tool.id ? t("projectTools.runtimeInstalling") : progress?.phase === "failed" ? t("projectTools.runtimeRetry") : t("projectTools.runtimeInstall")}</button> : null}
+            </div>
+            {progress ? <div className={styles.installProgress} data-failed={progress.phase === "failed" || undefined}>
+              <span role="status">{t(`projectTools.runtimePhase.${progress.phase}`)}</span>
+              {busy ? <progress aria-label={`${tool.label} ${t(`projectTools.runtimePhase.${progress.phase}`)}`} /> : null}
+              {progress.error ? <small role="alert">{progress.error}</small> : null}
+            </div> : null}
+            </div>;
+          })}
+        </div>
       </div>
-      <div className={styles.runtimeList}>
-        {data.runtime.map((tool) => {
-          const available = tool.status === "available";
-          const progress = installProgress?.tool === tool.id ? installProgress : null;
-          const busy = progress && progress.phase !== "done" && progress.phase !== "failed";
-          return <div className={styles.runtimeItem} key={tool.id}>
-          <div className={styles.runtimeRow} data-available={available || undefined}>
-            <span className={styles.runtimeIcon}><AliIcon name="code" size={14} /></span>
-            <span className={styles.copy}>
-              <strong>{tool.label}</strong>
-              <small>{available
-                ? `${tool.version ?? t("projectTools.runtimeUnknownVersion")} · ${tool.source === "managed" ? t("projectTools.runtimeManaged") : t("projectTools.runtimeSystem")}`
-                : t("projectTools.runtimeMissing")}</small>
-            </span>
-            <span className={styles.runtimeState} data-available={available || undefined}>{busy ? t("projectTools.runtimeInstalling") : available ? t("projectTools.runtimeAvailable") : t("projectTools.runtimeUnavailable")}</span>
-            {tool.path ? <code title={tool.path}>{tool.path}</code> : !tool.offline ? <button type="button" className={styles.installButton} disabled={installing !== null} onClick={() => void install(tool.id)}>{installing === tool.id ? t("projectTools.runtimeInstalling") : progress?.phase === "failed" ? t("projectTools.runtimeRetry") : t("projectTools.runtimeInstall")}</button> : null}
-          </div>
-          {progress ? <div className={styles.installProgress} data-failed={progress.phase === "failed" || undefined}>
-            <span role="status">{t(`projectTools.runtimePhase.${progress.phase}`)}</span>
-            {busy ? <progress aria-label={`${tool.label} ${t(`projectTools.runtimePhase.${progress.phase}`)}`} /> : null}
-            {progress.error ? <small role="alert">{progress.error}</small> : null}
-          </div> : null}
-          </div>;
-        })}
-      </div>
-    </section> : null}
+    </details> : null}
 
     {error ? <div className={styles.error} role="alert">{error}</div> : null}
     {message ? <div className={styles.notice} role="status">{message}</div> : null}
@@ -288,21 +300,33 @@ export function ProjectToolsConfig({ cwd, onChanged, mcpFocus, onClearMcpFocus }
       {groups.map(({ kind, items }) => {
         const enabledCount = items.filter((item) => item.available && item.enabled).length;
         const availableCount = items.filter((item) => item.available).length;
-        return <section className={styles.group} key={kind} aria-labelledby={`project-tools-${kind}`}>
-          <div className={styles.sectionHeader}>
+        const hasDisabled = availableCount > 0 && enabledCount < availableCount;
+        return <details
+          className={styles.disclosure}
+          key={kind}
+          open={Boolean(mcpFocus) || hasDisabled}
+        >
+          <summary className={styles.disclosureSummary}>
             <div className={styles.sectionIdentity}>
               <strong id={`project-tools-${kind}`}>{t(`sessionTools.group.${kind}`)}</strong>
               <span className={styles.count} data-active={enabledCount > 0 || undefined}>{t("projectTools.enabledCount", { count: enabledCount, total: availableCount })}</span>
             </div>
-            {kind === "device" ? <div className={styles.bulkActions} role="group" aria-label={t("sessionTools.group.device")}>
+            {kind === "device" ? <div
+              className={styles.bulkActions}
+              role="group"
+              aria-label={t("sessionTools.group.device")}
+              onClick={(event) => event.stopPropagation()}
+            >
               <button type="button" disabled={loading || saving || enabledCount === availableCount}
                 aria-label={t("projectTools.enableHarmony")} title={t("projectTools.enableHarmony")}
-                onClick={() => setHarmonyToolsEnabled(true)}>{t("projectTools.enableAll")}</button>
+                onClick={(event) => { event.preventDefault(); event.stopPropagation(); setHarmonyToolsEnabled(true); }}>{t("projectTools.enableAll")}</button>
               <button type="button" disabled={loading || saving || enabledCount === 0}
                 aria-label={t("projectTools.disableHarmony")} title={t("projectTools.disableHarmony")}
-                onClick={() => setHarmonyToolsEnabled(false)}>{t("projectTools.disableAll")}</button>
+                onClick={(event) => { event.preventDefault(); event.stopPropagation(); setHarmonyToolsEnabled(false); }}>{t("projectTools.disableAll")}</button>
             </div> : null}
-          </div>
+            <span className={styles.disclosureChevron} aria-hidden="true"><AliIcon name="chevron-down" size={16} strokeWidth={1.8} /></span>
+          </summary>
+          <div className={styles.disclosureBody}>
           <div className={styles.list}>
             {items.map((item) => {
               const toolName = item.toolNames[0];
@@ -334,7 +358,8 @@ export function ProjectToolsConfig({ cwd, onChanged, mcpFocus, onClearMcpFocus }
               </label>;
             })}
           </div>
-        </section>;
+          </div>
+        </details>;
       })}
     </div>}
 

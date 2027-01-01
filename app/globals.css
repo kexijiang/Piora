@@ -4564,7 +4564,7 @@ pre, code {
   border-radius: var(--radius-control);
   background: var(--bg);
 }
-.reply-card-fields input:invalid { border-color: var(--status-error); }
+.reply-card-fields input:invalid { border-color: var(--status-failed); }
 .reply-card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .reply-card-actions button:hover { background: var(--bg-hover); }
 .reply-card-inputs { display: flex; flex-wrap: wrap; gap: 5px 16px; color: var(--text-muted); }
@@ -4919,7 +4919,7 @@ pre, code {
   color: var(--status-ready);
 }
 .mermaid-image-action[data-state="error"] {
-  color: var(--status-error);
+  color: var(--status-failed);
 }
 
 .mermaid-zoom-dialog {
@@ -5648,6 +5648,10 @@ span.linenumber {
     width: 280px;
     max-width: 85vw;
     transition: transform 0.25s ease, box-shadow 0.25s ease;
+  }
+  .app-shell.desktop-chrome .sidebar-container,
+  .app-shell.desktop-chrome .sidebar-overlay-backdrop {
+    top: var(--desktop-titlebar-height);
   }
   .sidebar-container.sidebar-open {
     transform: translateX(0);

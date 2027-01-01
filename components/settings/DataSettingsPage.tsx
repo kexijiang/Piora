@@ -3,14 +3,12 @@
 import { useEffect, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import { AliIcon } from "../AliIcon";
-import { CredentialVaultSettings } from "../CredentialVaultSettings";
 import { RuntimeLogSettings } from "../RuntimeLogSettings";
 import {
   SettingsModal,
   SettingsPage,
   SettingsRow,
   SettingsSection,
-  SettingsDisclosure,
   SettingsSwitch,
 } from "./SettingsPrimitives";
 import primitiveStyles from "./SettingsPrimitives.module.css";
@@ -122,14 +120,6 @@ export function DataSettingsPage({ open, desktopAvailable }: Props) {
               {t("settings.changeDirectory")}
             </button>
           </SettingsRow>
-        </SettingsSection>
-      ) : null}
-
-      {desktopAvailable ? (
-        <SettingsSection title={t("settings.websiteAccounts")}>
-          <SettingsDisclosure summary={t("settings.manageWebsiteAccounts")} settingsId="data.websiteAccounts">
-            <CredentialVaultSettings />
-          </SettingsDisclosure>
         </SettingsSection>
       ) : null}
 

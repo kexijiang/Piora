@@ -22,11 +22,18 @@ interface State {
 const exposures = ["direct", "deferred", "codemode", "hidden"];
 
 export function NativeMcpConfig({ cwd, sessionId, onReloaded, onOpenProjectTools }: { cwd: string; sessionId: string | null; onReloaded?: () => void; onOpenProjectTools?: (server: { name: string; toolNames: string[] }) => void }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const zh = locale === "zh-CN";
   const [data, setData] = useState<State | null>(null), [error, setError] = useState<string | null>(null);
   const [editScopes, setEditScopes] = useState<Record<string, "global" | "project">>({});
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState(""), [scope, setScope] = useState<"global" | "project">("global"), [definition, setDefinition] = useState("");
+  const [transport, setTransport] = useState<"stdio" | "http">("stdio");
+  const [commandInput, setCommandInput] = useState("");
+  const [argsInput, setArgsInput] = useState("");
+  const [envInput, setEnvInput] = useState("");
+  const [urlInput, setUrlInput] = useState("");
+  const [useRawJson, setUseRawJson] = useState(false);
   const sequence = useRef(0), busyRef = useRef(false), mounted = useRef(false), lifetime = useRef(0);
   const load = useCallback(async (signal?: AbortSignal) => {
     const id = ++sequence.current;
@@ -80,28 +87,25 @@ export function NativeMcpConfig({ cwd, sessionId, onReloaded, onOpenProjectTools
     || (data.enabled && server.enabled !== false && server.scope !== "extension" && server.connectionAuthorized === false)));
   return (
     <div className={styles.nativePanel} data-native-mcp-settings>
-      <SettingsPage title={t("nativeMcp.title")} description={t("nativeMcp.description")} actions={data && (
+      <SettingsPage title={t("nativeMcp.title")} description={zh ? "连接外部工具或服务，让 AI 直接调用它们。" : "Connect external tools and services for the AI to use."} actions={data && (
         <button type="button" className={controls.button} disabled={busy} onClick={() => { if (!busyRef.current) void load(); }}>
           {t("nativeMcp.refresh")}
         </button>
       )}>
-        {error && <p role="alert">{error}</p>}
-        {!data ? <p>{t("i18n.loading")}</p> : <>
-          <SettingsSection title={t("nativeMcp.connectionsSection")}>
-            <SettingsRow title={t("nativeMcp.enable")} description={t("nativeMcp.permissions")}>
+        {error && <p className={controls.statusError} role="alert">{error}</p>}
+        {!data ? <p className={styles.nativeHint}>{t("i18n.loading")}</p> : <>
+          <SettingsSection title={zh ? "常规" : "General"}>
+            <SettingsRow title={zh ? "启用 MCP" : "Enable MCP"} description={zh ? "开启后，已启用的 MCP 服务器会提供额外工具给 AI 调用。" : "Allow enabled MCP servers to provide extra tools."}>
               <SettingsSwitch checked={data.enabled} label={t("nativeMcp.enable")} disabled={busy}
                 onToggle={() => { void mutate({ action: "integration", enabled: !data.enabled }); }} />
             </SettingsRow>
-            <SettingsRow
-              title={t("nativeMcp.owner", { owner: t(data.owner === "native" ? "nativeMcp.native" : data.owner === "replacement" ? "nativeMcp.replacement" : "nativeMcp.notStarted") })}
-              description={!data.live ? t("nativeMcp.noLiveSession") : undefined}
-            />
             {canReload && <SettingsRow title={t("nativeMcp.reloadHint")}
               description={data.running ? t("nativeMcp.block.running") : notLoaded ? t("nativeMcp.replacementHint") : undefined}>
               <button type="button" className={controls.button} disabled={busy || data.running} onClick={() => { void reload(); }}>{t("i18n.reloadSession")}</button>
             </SettingsRow>}
-            {data.paths && <SettingsDisclosure summary={t("nativeMcp.configFiles")}>
+            {data.paths && <SettingsDisclosure summary={zh ? "配置文件与高级信息" : "Config files & details"}>
               <div className={styles.nativeServerDetails}>
+                <p>{t("nativeMcp.owner", { owner: t(data.owner === "native" ? "nativeMcp.native" : data.owner === "replacement" ? "nativeMcp.replacement" : "nativeMcp.notStarted") })}</p>
                 <p>{t("nativeMcp.global")} · <code>{data.paths.global}</code></p>
                 {data.paths.project && <p>{t("nativeMcp.project")} · <code>{data.paths.project}</code></p>}
                 <p>{t("nativeMcp.connectionsSection")} · <code>{data.paths.preferences}</code></p>
@@ -191,27 +195,99 @@ export function NativeMcpConfig({ cwd, sessionId, onReloaded, onOpenProjectTools
           <form onSubmit={event => {
             event.preventDefault();
             let config: unknown;
-            try { config = JSON.parse(definition); } catch { setError(t("nativeMcp.invalidJson")); return; }
-            void mutate({ action: "server", name, scope, config }).then(ok => { if (ok) { setDefinition(""); setName(""); } });
+            if (useRawJson) {
+              try { config = JSON.parse(definition); } catch { setError(t("nativeMcp.invalidJson")); return; }
+            } else if (transport === "http") {
+              const url = urlInput.trim();
+              if (!url) { setError(zh ? "请输入服务地址。" : "Please enter a server URL."); return; }
+              config = { url, enabled: true };
+            } else {
+              const cmd = commandInput.trim();
+              if (!cmd) { setError(zh ? "请输入启动命令。" : "Please enter a command."); return; }
+              const args = argsInput.trim() ? argsInput.trim().split(/\s+/) : [];
+              const env: Record<string, string> = {};
+              for (const line of envInput.split(/\r?\n/)) {
+                const trimmed = line.trim();
+                if (!trimmed) continue;
+                const idx = trimmed.indexOf("=");
+                if (idx <= 0) { setError(zh ? "环境变量格式应为 KEY=VALUE，每行一个。" : "Env vars must be KEY=VALUE, one per line."); return; }
+                env[trimmed.slice(0, idx).trim()] = trimmed.slice(idx + 1).trim();
+              }
+              config = { command: cmd, ...(args.length ? { args } : {}), ...(Object.keys(env).length ? { env } : {}), enabled: true };
+            }
+            void mutate({ action: "server", name: name.trim(), scope, config }).then(ok => {
+              if (ok) {
+                setName("");
+                setCommandInput("");
+                setArgsInput("");
+                setEnvInput("");
+                setUrlInput("");
+                setDefinition("");
+              }
+            });
           }}>
-            <SettingsSection title={t("nativeMcp.add")}>
-              <SettingsRow title={t("nativeMcp.name")}>
-                <input className={controls.input} aria-label={t("nativeMcp.name")} value={name} required maxLength={100} disabled={busy} onChange={event => setName(event.target.value)} />
+            <SettingsSection title={zh ? "添加服务器" : "Add server"}>
+              <SettingsRow title={zh ? "名称" : "Name"}>
+                <input className={controls.input} aria-label={t("nativeMcp.name")} value={name} required maxLength={100} disabled={busy}
+                  placeholder={zh ? "例如：filesystem" : "e.g. filesystem"}
+                  onChange={event => setName(event.target.value)} />
               </SettingsRow>
-              <SettingsRow title={t("nativeMcp.scope")} description={!data.projectTrusted ? t("nativeMcp.projectTrust") : undefined}>
+              <SettingsRow title={zh ? "连接方式" : "Transport"}>
+                <SettingsSegmented
+                  ariaLabel={zh ? "连接方式" : "Transport"}
+                  value={transport}
+                  disabled={busy || useRawJson}
+                  options={[
+                    { value: "stdio", label: zh ? "本地命令" : "Command" },
+                    { value: "http", label: zh ? "远程地址" : "URL" },
+                  ]}
+                  onChange={setTransport}
+                />
+              </SettingsRow>
+              {!useRawJson && (transport === "stdio" ? <>
+                <SettingsRow title={zh ? "命令" : "Command"} description={zh ? "如 npx、node、python 或可执行文件路径" : "e.g. npx, node, python"}>
+                  <input className={controls.input} aria-label={zh ? "命令" : "Command"} value={commandInput} disabled={busy}
+                    placeholder="npx"
+                    onChange={event => setCommandInput(event.target.value)} />
+                </SettingsRow>
+                <SettingsRow title={zh ? "参数" : "Arguments"} description={zh ? "多个参数用空格分隔" : "Separate arguments with spaces"}>
+                  <input className={controls.input} aria-label={zh ? "参数" : "Arguments"} value={argsInput} disabled={busy}
+                    placeholder="-y @modelcontextprotocol/server-filesystem D:\notes"
+                    onChange={event => setArgsInput(event.target.value)} />
+                </SettingsRow>
+                <SettingsDisclosure summary={zh ? "环境变量（可选）" : "Environment variables (optional)"}>
+                  <label className={styles.nativeDefinition}>
+                    <textarea className={controls.input} aria-label={zh ? "环境变量" : "Environment variables"} value={envInput} spellCheck={false} disabled={busy} rows={3}
+                      onChange={event => setEnvInput(event.target.value)} placeholder={"API_KEY=your-key\nDEBUG=1"} />
+                  </label>
+                </SettingsDisclosure>
+              </> : (
+                <SettingsRow title={zh ? "服务地址" : "Server URL"}>
+                  <input className={controls.input} type="url" aria-label={zh ? "服务地址" : "Server URL"} value={urlInput} disabled={busy}
+                    placeholder="https://example.com/mcp"
+                    onChange={event => setUrlInput(event.target.value)} />
+                </SettingsRow>
+              ))}
+              <SettingsRow title={zh ? "适用范围" : "Scope"} description={!data.projectTrusted ? t("nativeMcp.projectTrust") : undefined}>
                 <SettingsSegmented
                   ariaLabel={t("nativeMcp.scope")} value={scope} disabled={busy}
-                  options={[{ value: "global", label: t("nativeMcp.global") }, { value: "project", label: t("nativeMcp.project"), disabled: !data.projectTrusted }]}
+                  options={[{ value: "global", label: zh ? "所有项目" : "All projects" }, { value: "project", label: zh ? "仅当前项目" : "Current project", disabled: !data.projectTrusted }]}
                   onChange={setScope}
                 />
               </SettingsRow>
-              <label className={styles.nativeDefinition}>
-                <span>{t("nativeMcp.definition")}</span>
-                <textarea className={controls.input} aria-label={t("nativeMcp.definition")} value={definition} required spellCheck={false} disabled={busy} rows={6}
-                  onChange={event => setDefinition(event.target.value)} placeholder={'{"command":"node","args":["/path/to/server.mjs"],"enabled":false,"exposure":"codemode"}'} />
-              </label>
-              <SettingsRow title={t("nativeMcp.privateConfig")}>
-                <button type="submit" className={controls.buttonPrimary} disabled={busy || !name.trim() || !definition.trim()}>{t("i18n.save")}</button>
+              <SettingsDisclosure summary={zh ? "高级：直接编辑 JSON" : "Advanced: raw JSON"}>
+                <SettingsRow title={zh ? "使用 JSON 配置提交" : "Submit raw JSON"}>
+                  <SettingsSwitch checked={useRawJson} label={zh ? "使用 JSON 配置提交" : "Submit raw JSON"} disabled={busy} onToggle={() => setUseRawJson(v => !v)} />
+                </SettingsRow>
+                {useRawJson && (
+                  <label className={styles.nativeDefinition}>
+                    <textarea className={controls.input} aria-label={t("nativeMcp.definition")} value={definition} required={useRawJson} spellCheck={false} disabled={busy} rows={6}
+                      onChange={event => setDefinition(event.target.value)} placeholder={'{"command":"node","args":["/path/to/server.mjs"],"enabled":true}'} />
+                  </label>
+                )}
+              </SettingsDisclosure>
+              <SettingsRow title={zh ? "密钥仅本地私有保存，不会在页面回显。" : "Secrets are stored privately on disk."}>
+                <button type="submit" className={controls.buttonPrimary} disabled={busy || !name.trim() || (useRawJson ? !definition.trim() : transport === "http" ? !urlInput.trim() : !commandInput.trim())}>{t("i18n.save")}</button>
               </SettingsRow>
             </SettingsSection>
           </form>
