@@ -15,12 +15,6 @@
   font-size: var(--text-xs);
   transition: background-color 120ms ease, border-color 120ms ease;
 }
-:global([data-composer-status-dock]) .wrapper {
-  border: 0;
-  border-radius: 0;
-  background-color: transparent;
-  box-shadow: none;
-}
 @media (max-height: 380px) {
   :global([data-composer-status-dock]) .wrapper {
     container-type: normal;

@@ -79,14 +79,13 @@ function TaskBar({ task, runningCount, failure, foregroundBusy, onOpen }: {
       </span>
       <button type="button" className={styles.pill} onClick={() => onOpen(task)}
         title={task.command} data-testid={`bg-task-chip-${task.id}`}>
-        {getTaskDisplayLabel(task)}
+        <span className={styles.pillLabel}>{getTaskDisplayLabel(task)}</span>
       </button>
       <div className={styles.barEnd}>
         {failure && <RecentFailure key={`${failure.id}:${failure.endedAt}`} task={failure} onOpen={() => onOpen(failure)} />}
         <button type="button" className={styles.barAction} onClick={() => onOpen(task)} data-testid="bg-tasks-open-drawer"
           aria-label={action} title={`${label}\n${action}`}>
           <span className={styles.actionLabel}>{action}</span>
-          <span className={styles.actionChevron} aria-hidden="true"><AliIcon name="chevron-right" size={12} /></span>
           <span className={styles.actionIcon}><AliIcon name="ellipsis" size={15} /></span>
         </button>
         {!running && (

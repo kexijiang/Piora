@@ -381,12 +381,10 @@ test("background tasks floating pill and drawer show live status, streaming logs
     assert.equal(await pill.locator("[data-background-only]").count(), 1);
     assert.equal(await pill.locator('[aria-hidden="true"] svg').first().isVisible(), true, "task indicator has a terminal icon");
     assert.equal(await pill.evaluate(bar => {
-      const dock = bar.parentElement;
-      const dockStyle = getComputedStyle(dock);
       const barStyle = getComputedStyle(bar);
-      return dockStyle.borderTopWidth === "1px" && dockStyle.backgroundColor !== "rgba(0, 0, 0, 0)"
-        && parseFloat(dockStyle.borderRadius) >= 12 && barStyle.backgroundImage.includes("linear-gradient");
-    }), true, "running tasks sit inside a rounded status dock with a subtle status wash");
+      return barStyle.borderTopWidth === "1px" && parseFloat(barStyle.borderRadius) >= 100
+        && barStyle.backgroundImage.includes("linear-gradient");
+    }), true, "running tasks render as a pill-shaped status bar with a subtle status wash");
     const indicator = pill.locator("[data-background-only]");
     await page.emulateMedia({ reducedMotion: "no-preference" });
     assert.notEqual(await indicator.evaluate(dot => getComputedStyle(dot).animationName), "none");
