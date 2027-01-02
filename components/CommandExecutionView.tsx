@@ -171,7 +171,6 @@ export function CommandExecutionCard({ data, onOpen, actions, onDetailVisibility
       data-command-id={data.id}
       revealOnExpand={!keepLiveCommandAnchor}
       expanded={expanded} onExpandedChange={setExpanded} label={commandTitle(data, t, locale)} icon="terminal"
-      description={<span className="command-summary-preview" title={data.command}>{data.command.replace(/\s+/g, " ").trim()}</span>}
       triggerClassName="command-execution-toggle" inlineDescription
       metadata={<span title={statusParts.join(" · ")} aria-label={statusParts.join(" · ")} className={`chat-disclosure-status is-${data.historical && data.status === "running" ? "unknown" : data.status}`}>
         <span className="command-status-badge">

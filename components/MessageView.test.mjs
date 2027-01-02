@@ -317,7 +317,8 @@ test("the same shell command keeps its own intent on each saved invocation", () 
       String(i), { role: "toolResult", toolCallId: String(i), toolName, content: [], details: { exitCode: 0 } },
     ])) });
     assert.deepEqual([...html.matchAll(/class="chat-disclosure-label"[^>]*>([^<]*)<\/span>/g)].map(match => match[1]), descriptions);
-    assert.deepEqual([...html.matchAll(/class="command-summary-preview"[^>]*>([^<]*)<\/span>/g)].map(match => match[1]), [command, command]);
+    assert.doesNotMatch(html, /command-summary-preview/);
+    assert.equal(html.includes(command), false, "the command row shows intent without the concrete command");
   }
 });
 
@@ -336,7 +337,8 @@ test("failed shell rows stay collapsed until their details are explicitly opened
   const collapsed = renderToStaticMarkup(React.createElement(I18nProvider, null,
     React.createElement(VirtualRowStateContext.Provider, { value: collapsedState }, React.createElement(MessageView, { message, toolResults: new Map([["shell", result]]) }))));
   assert.match(collapsed, /运行命令/);
-  assert.equal(collapsed.match(/class="command-summary-preview"[^>]*>([^<]*)<\/span>/)?.[1], command.replace(/\s+/g, " ").trim());
+  assert.doesNotMatch(collapsed, /command-summary-preview/);
+  assert.equal(collapsed.includes("npm run check"), false, "the command row hides the concrete command");
   assert.match(collapsed, /失败/);
   assert.match(collapsed, /退出码 2/);
   assert.doesNotMatch(collapsed, /错误摘录|TS2322|command-source-section|诊断信息/);

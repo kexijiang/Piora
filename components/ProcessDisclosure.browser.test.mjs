@@ -283,7 +283,7 @@ createRoot(document.getElementById("root")).render(<I18nProvider><App/></I18nPro
         </style><div id="root"></div><script src="/bundle.js"></script></html>` });
     });
     await page.goto("http://127.0.0.1:38202/");
-    const commandToggle = page.locator(".command-execution-toggle").filter({ hasText: "npm run test --verbose" });
+    const commandToggle = page.locator(".command-execution-toggle").filter({ hasText: "检查构建脚本的测试结果" });
     await commandToggle.waitFor();
     const commandTitle = commandToggle.locator(".chat-disclosure-label");
     assert.equal(await commandTitle.innerText(), "检查构建脚本的测试结果");
@@ -383,7 +383,7 @@ createRoot(document.getElementById("root")).render(<I18nProvider><App/></I18nPro
     await processToggle.click();
     const inspect = page.locator(".compact-process-preview .compact-command-expand").first();
     await inspect.waitFor();
-    const liveStep = page.locator(".compact-process-step").filter({ has: page.getByTitle("npm run test --verbose", { exact: true }) });
+    const liveStep = page.locator(".compact-process-step").filter({ hasText: "检查构建脚本的测试结果" });
     assert.equal(await liveStep.locator(".compact-process-step-label").innerText(), "检查构建脚本的测试结果");
     assert.doesNotMatch(await liveStep.innerText(), /npm run test --verbose/);
     // Scroll as a reader before clicking the bottom control. Playwright's implicit
