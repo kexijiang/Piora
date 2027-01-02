@@ -41,7 +41,7 @@ export const nativeMcpEn = {
   "nativeMcp.focusedTools": "Tools for {server}. If no tools appear, connect the server in a normal task and refresh.",
   "nativeMcp.showAllTools": "Show all project tools",
 
-  "nativeMcp.title": "Pi native MCP", "nativeMcp.pendingConfiguration": "Saved configuration differs from the live connection. Calls are revoked until reload.", "nativeMcp.liveEndpoint": "Live endpoint: {endpoint}", "nativeMcp.refresh": "Refresh status", "nativeMcp.global": "Global", "nativeMcp.project": "Project", "nativeMcp.description": "Connect configured stdio or Streamable HTTP servers. Legacy adapter configuration and cached metadata remain separate.",
+  "nativeMcp.title": "MCP", "nativeMcp.pendingConfiguration": "Saved configuration differs from the live connection. Calls are revoked until reload.", "nativeMcp.liveEndpoint": "Live endpoint: {endpoint}", "nativeMcp.refresh": "Refresh status", "nativeMcp.global": "Global", "nativeMcp.project": "Project", "nativeMcp.description": "Connect configured stdio or Streamable HTTP servers. Legacy adapter configuration and cached metadata remain separate.",
   "nativeMcp.enable": "Enable native MCP connections", "nativeMcp.permissions": "Native MCP connections and tools follow Pi defaults. Settings → Project tools can restrict individual tools and server resources.",
   "nativeMcp.owner": "Connection owner: {owner}", "nativeMcp.native": "Pi native", "nativeMcp.replacement": "Replacement extension", "nativeMcp.notStarted": "No active connection owner",
   "nativeMcp.noLiveSession": "Configuration only. Open a normal task to see actual connection status.", "nativeMcp.reloadHint": "Reload the current task to apply connection changes.",
@@ -98,7 +98,7 @@ export const nativeMcpZh = {
   "nativeMcp.focusedTools": "{server} 的工具。若未显示工具，请在常规任务中连接服务器后刷新。",
   "nativeMcp.showAllTools": "显示全部项目工具",
 
-  "nativeMcp.title": "Pi 原生 MCP", "nativeMcp.pendingConfiguration": "已保存配置与实际连接不同；重载前禁止调用。", "nativeMcp.liveEndpoint": "实际连接地址：{endpoint}", "nativeMcp.refresh": "刷新状态", "nativeMcp.global": "全局", "nativeMcp.project": "项目", "nativeMcp.description": "连接已配置的 stdio 或 Streamable HTTP 服务器。旧 adapter 的配置与缓存元数据保持独立。",
+  "nativeMcp.title": "MCP", "nativeMcp.pendingConfiguration": "已保存配置与实际连接不同；重载前禁止调用。", "nativeMcp.liveEndpoint": "实际连接地址：{endpoint}", "nativeMcp.refresh": "刷新状态", "nativeMcp.global": "全局", "nativeMcp.project": "项目", "nativeMcp.description": "连接已配置的 stdio 或 Streamable HTTP 服务器。旧 adapter 的配置与缓存元数据保持独立。",
   "nativeMcp.enable": "启用原生 MCP 连接", "nativeMcp.permissions": "原生连接和工具默认遵循 Pi，可在设置 → 项目工具中主动限制工具及服务器资源访问。",
   "nativeMcp.owner": "连接实现：{owner}", "nativeMcp.native": "Pi 原生", "nativeMcp.replacement": "替代扩展", "nativeMcp.notStarted": "尚无活动连接实现",
   "nativeMcp.noLiveSession": "目前仅显示配置。打开常规任务后可查看实际连接状态。", "nativeMcp.reloadHint": "重载当前任务以应用连接变更。",

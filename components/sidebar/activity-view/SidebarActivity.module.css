@@ -63,12 +63,12 @@
 .heading.projectHeading {
   height: auto;
   min-height: 28px;
-  padding: 3px 8px;
+  padding: 3px 14px;
   align-items: center;
   gap: 6px;
   color: var(--text-dim);
 }
-.projectHeading::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+.projectHeading::after { display: none; }
 
 .row {
   position: relative;

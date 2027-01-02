@@ -52,7 +52,7 @@ test("converged cards, segmented controls, theme looks, and desktop extension lo
 
   const settingsPrimitives = readFileSync(path.join(componentsDir, "settings/SettingsPrimitives.module.css"), "utf8");
   assert.match(settingsPrimitives, /\.segmented\s*\{[^}]*border:\s*0/);
-  assert.match(settingsPrimitives, /\.button\s*\{[^}]*border:\s*1px solid transparent/);
+  assert.match(settingsPrimitives, /\.button\s*\{[^}]*border-radius:\s*999px/);
 
   const commandCard = readFileSync(path.join(componentsDir, "ChatCommandCard.module.css"), "utf8");
   assert.match(commandCard, /\.card\s*\{[^}]*border:\s*0/);
@@ -64,6 +64,6 @@ test("converged cards, segmented controls, theme looks, and desktop extension lo
   assert.match(commandComposer, /\.optionsPanel\s*\{[^}]*border:\s*0[^}]*box-shadow:\s*var\(--shadow-popover\)/);
 
   const desktopExtensions = readFileSync(path.join(componentsDir, "DesktopExtensionsSettings.module.css"), "utf8");
-  assert.match(desktopExtensions, /\.extensionCard\s*\{[^}]*background:\s*var\(--bg-panel\)/);
+  assert.match(desktopExtensions, /\.extensionCard\s*\{[^}]*background:\s*transparent/);
   assert.match(desktopExtensions, /\.log\s*\{[^}]*white-space:\s*pre-wrap[^}]*overflow-wrap:\s*anywhere/);
 });

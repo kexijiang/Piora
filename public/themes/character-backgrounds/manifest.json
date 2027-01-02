@@ -235,6 +235,14 @@
       "artworkStatus": "available",
       "appearance": "dark",
       "fallback": "linear-gradient(135deg, #211C35, #302943)"
+    },
+    {
+      "id": "character-kitty-sakura-desk",
+      "nameKey": "background.preset.character-kitty-sakura-desk",
+      "asset": "/themes/character-backgrounds/kitty-sakura-desk.webp",
+      "artworkStatus": "available",
+      "appearance": "light",
+      "fallback": "linear-gradient(135deg, #FCE6EC, #FFF7F9)"
     }
   ]
 }

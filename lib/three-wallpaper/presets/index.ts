@@ -36,6 +36,7 @@ const GARDEN_BREEZE_THEMES = new Set<string>([
   "character-ernie-garden",
   "character-kitty-strawberry",
   "character-kitty-ribbon",
+  "character-kitty-sakura-desk",
   "character-minimax-coral",
   "character-seed-scarf",
   "character-seed-soda",
@@ -117,11 +118,17 @@ export function resolveThreeWallpaperPreset(presetId: string | null | undefined)
     parallaxStrength: 0.85,
     accentColor: accent,
     secondaryColor: secondary,
-    characterMotion: {
-      breathIntensity: 0.95,
-      headSwayIntensity: 0.85,
-      hairSwayIntensity: 1.15,
-    },
+    characterMotion: presetId === "character-kitty-sakura-desk"
+      ? {
+          breathIntensity: 0,
+          headSwayIntensity: 0,
+          hairSwayIntensity: 0,
+        }
+      : {
+          breathIntensity: presetId === "character-whale-tide" ? 0 : 0.95,
+          headSwayIntensity: 0.85,
+          hairSwayIntensity: 1.15,
+        },
     lightSpill: {
       anchor,
       radiusPx: 145,

@@ -3161,7 +3161,7 @@ export function AppShell() {
                         display: "grid",
                         gridTemplateColumns: isMobile
                           ? "1fr"
-                          : "minmax(360px, 1.7fr) minmax(140px, 0.55fr) minmax(190px, 0.75fr)",
+                          : "repeat(auto-fit, minmax(min(100%, 220px), 1fr))",
                         gap: isMobile ? 16 : 24,
                         fontSize: "var(--text-sm)",
                         lineHeight: 1.5,

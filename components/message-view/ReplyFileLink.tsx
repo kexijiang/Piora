@@ -9,7 +9,7 @@ import { getFileApiUrl, getFileName } from "@/lib/file-paths";
 import { matchTurnFiles } from "@/lib/file-preview/turn-files";
 import { fileReferenceKey, resolveLocalFileHref } from "@/lib/file-links";
 import { getFileViewerKind } from "@/lib/file-types";
-import { formatFileReference, isDeliverableFilePath, type FileReference } from "@/lib/file-references";
+import { formatFileReference, isDeliverableFilePath, isProcessFilePath, type FileReference } from "@/lib/file-references";
 import { AliIcon } from "../AliIcon";
 import { getFileIcon } from "../FileIcons";
 
@@ -95,7 +95,7 @@ export function ReplyFileLink({ path, hasLocation, sessionId, recoverMissing, cw
   const context = useContext(ReplyFileContext);
   const { entryId } = useContext(TurnFileContext);
   const absolute = /^(?:[a-z]:\/|\/)/i.test(path);
-  const card = !hasLocation && isDeliverableFilePath(path) && absolute ? context : null;
+  const card = !hasLocation && isDeliverableFilePath(path) && !isProcessFilePath(path) && absolute ? context : null;
   const source = useRef<HTMLAnchorElement | null>(null);
   const pending = useRef<AbortController | null>(null);
   const [failure, setFailure] = useState<ReplyFileTarget>();

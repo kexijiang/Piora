@@ -290,10 +290,12 @@ export function SpeechSettings() {
       </section>
 
       {!status?.bundled && <details className={styles.card} data-settings-id="speech.manual">
-        <summary className={styles.cardHeader} style={{ cursor: "pointer", listStyle: "none" }}>
-          <div>
-            <h3>{t("speech.manualTitle")}</h3>
-          </div>
+        <summary className={styles.disclosureSummary}>
+          <h3>{t("speech.manualTitle")}</h3>
+          <span className={styles.disclosureHint}>
+            <span>{t("speech.manualDropHint")}</span>
+            <span className={styles.disclosureChevron} aria-hidden="true"><AliIcon name="chevron-down" size={16} strokeWidth={1.8} /></span>
+          </span>
         </summary>
         <div className={styles.downloadList}>
           {manual?.sources.map((source, index) => (

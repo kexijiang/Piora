@@ -629,6 +629,127 @@ html[data-theme="character-kitty-strawberry"] {
   --radius-panel: 18px;
 }
 
+html[data-theme="character-kitty-sakura-desk"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --bg-panel: #f7f7f8;
+  --bg-hover: #f8eff2;
+  --bg-selected: #f3eaed;
+  --border: #e4e4e7;
+  --border-strong: #d4d4d8;
+  --input-focus-color: #eab8ca;
+  --text: #3b2b31;
+  --text-muted: #6b555d;
+  --text-dim: #7a636c;
+  --accent: #bd4470;
+  --accent-hover: #a53860;
+  --accent-subtle: rgba(189, 68, 112, 0.09);
+  --btn-primary-bg: #bd4470;
+  --btn-primary-fg: #ffffff;
+  --btn-primary-bg-hover: #a53860;
+  --user-bg: #f7f7f8;
+  --assistant-bg: transparent;
+  --tool-bg: #f7f7f8;
+  --bg-subtle: rgba(24, 24, 27, 0.035);
+  --surface-glass: color-mix(in srgb, var(--bg) 86%, transparent);
+  --surface-highlight: rgba(255, 255, 255, 0.72);
+  --ambient-primary: transparent;
+  --ambient-secondary: transparent;
+  --radius-control: 8px;
+  --radius-surface: 12px;
+  --radius-panel: 16px;
+  --chat-inline-code-color: #c75a82;
+  --sidebar-unread-color: #e06a95;
+}
+
+html[data-theme="character-kitty-sakura-desk"] .markdown-body .markdown-inline-code {
+  background: rgba(255, 255, 255, 0.52);
+}
+
+html[data-theme="character-kitty-sakura-desk"] .markdown-assistant-message {
+  --chat-emphasis-primary: #b84470;
+  --chat-emphasis-secondary: #c75a82;
+  --chat-emphasis-tertiary: #a93b65;
+  --chat-highlight-color: #c75a82;
+}
+
+html[data-theme="character-kitty-sakura-desk"] .panel-resize-handle::after {
+  display: none;
+}
+
+html[data-theme="character-kitty-sakura-desk"] .panel-resize-handle:is(:hover, :focus-visible, .is-resizing) + .workspace-main {
+  border-left-color: rgba(201, 120, 150, 0.65) !important;
+}
+
+html[data-theme="character-kitty-sakura-desk"] .panel-resize-handle:is(:hover, :focus-visible, .is-resizing) + .right-panel-container.right-panel-open {
+  border-left-color: rgba(201, 120, 150, 0.65) !important;
+}
+
+html[data-theme="character-kitty-sakura-desk"] [data-new-session-project-bar] {
+  background: rgba(255, 255, 255, 0.78) !important;
+  backdrop-filter: blur(12px);
+  min-height: 0 !important;
+  height: auto !important;
+  padding-top: 4px !important;
+  padding-bottom: 8px !important;
+}
+
+html[data-theme="character-kitty-sakura-desk"] .sidebar-container.sidebar-open,
+html[data-theme="character-kitty-sakura-desk"] .workspace-main,
+html[data-theme="character-kitty-sakura-desk"] .right-panel-container.right-panel-open {
+  border: 1px solid rgba(140, 120, 128, 0.2) !important;
+  border-radius: 16px;
+}
+
+html[data-theme="character-kitty-sakura-desk"] .markdown-table-wrap {
+  background: rgba(255, 255, 255, 0.74);
+  border-color: #f0dce3;
+  border-radius: 12px;
+}
+
+html[data-theme="character-kitty-sakura-desk"] .markdown-body th {
+  background: rgba(255, 242, 247, 0.85);
+  color: #3b2b31;
+  font-weight: 600;
+  border-bottom-color: #f0dce3;
+}
+
+html[data-theme="character-kitty-sakura-desk"] .markdown-body td {
+  border-bottom-color: #f4e4ea;
+}
+
+html[data-theme="character-kitty-sakura-desk"] .markdown-body tbody tr:nth-child(even) td {
+  background: rgba(253, 244, 248, 0.52);
+}
+
+html[data-theme="character-kitty-sakura-desk"] .chat-composer-surface {
+  border: 1px solid #f2dce4 !important;
+  border-radius: 26px !important;
+  box-shadow: 0 4px 18px rgba(210, 145, 168, 0.08) !important;
+}
+
+html[data-theme="character-kitty-sakura-desk"] .chat-composer-surface::before {
+  background: rgba(255, 255, 255, 0.9) !important;
+  border-radius: 26px;
+}
+
+html[data-theme="character-kitty-sakura-desk"] .chat-composer-surface:has(> .chat-composer-textarea:focus) {
+  outline: 1px solid #ebc2d1 !important;
+  outline-offset: -1px;
+}
+
+html[data-theme="character-kitty-sakura-desk"] .message-user-bubble {
+  background: rgba(255, 255, 255, 0.92) !important;
+  border: 1px solid #f2dce4 !important;
+  border-radius: 24px !important;
+  box-shadow: 0 2px 12px rgba(210, 145, 168, 0.08) !important;
+}
+
+html[data-theme="character-kitty-sakura-desk"] .message-row-user:hover .message-user-bubble {
+  border-color: #ebc2d1 !important;
+  box-shadow: 0 4px 16px rgba(210, 145, 168, 0.13) !important;
+}
+
 html[data-theme="character-kitty-moon"] {
   color-scheme: dark;
   --bg: #211C35;
@@ -825,7 +946,7 @@ html[data-app-background-active="true"][data-app-background-preset^="character-c
 
 /* The empty launcher can expose the artwork above the prompt. The full
    reading wash returns as soon as a conversation replaces the launcher. */
-@media (min-width: 621px) and (min-height: 600px) {
+@media (min-width: 641px) and (min-height: 600px) {
   html[data-app-background-preset^="character-chuhua-"] body:has(> .app-shell .workspace-main [data-composer-variant="launcher"])::before {
     background-image: var(--chuhua-bottom), var(--app-background-image, none), var(--app-background-fallback, none);
   }

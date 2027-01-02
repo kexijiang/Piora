@@ -39,7 +39,7 @@ const nextConfig: NextConfig = {
     root: __dirname,
     rules: Object.fromEntries([
       "clipboard-archive.ts", "clipboard-database.ts", "clipboard-types.ts", "clipboard-content.ts", "clipboard-messages.ts", "device-display.ts",
-      "browser-agent-logic.ts", "browser-login.ts", "browser-login-recovery.ts", "frame-logic.ts",
+      "browser-agent-logic.ts", "browser-login.ts", "browser-login-recovery.ts", "frame-logic.ts", "tab-policy.ts",
     ].map((file) => [file, {
       loaders: ["./scripts/desktop-dev-loader.cjs"],
       as: "*.mjs",

@@ -74,7 +74,7 @@
 /* Native message windows must remain legible even with translucent theme surfaces. */
 .standalone { --dialog-background: #ffffff; --text: #18181b; --text-muted: #454550; --btn-primary-bg: #27272a; --btn-primary-bg-hover: #3f3f46; --btn-primary-fg: #ffffff; --floating-section: #f4f4f5; --border-soft: #d4d4d8; --bg-hover: #e4e4e7; }
 .standalone[data-dark="true"] { --dialog-background: #202127; --text: #fafafa; --text-muted: #d4d4d8; --btn-primary-bg: #f4f4f5; --btn-primary-bg-hover: #d4d4d8; --btn-primary-fg: #18181b; --floating-section: #292a30; --border-soft: #52525b; --bg-hover: #3f3f46; }
-.noticeHost { position: fixed; z-index: 3500; top: 16px; right: 16px; pointer-events: none; }
+.noticeHost { position: fixed; z-index: 3500; top: max(48px, calc(env(titlebar-area-height, 0px) + 12px)); right: 16px; pointer-events: none; }
 .notice { pointer-events: auto; box-sizing: border-box; width: min(300px, calc(100vw - 32px)); min-height: 64px; display: flex; align-items: center; gap: 9px; padding: 10px 12px; border: 1px solid var(--floating-border); border-radius: 12px; color: var(--text); background: var(--dialog-background); box-shadow: 0 4px 18px #0002; }
 .notice.standalone { width: 100vw; min-height: 100dvh; border-radius: 0; display: flex; flex-direction: row; }
 .noticeIcon { flex: 0 0 18px; color: var(--accent); }

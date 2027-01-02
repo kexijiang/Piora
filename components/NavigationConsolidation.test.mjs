@@ -36,7 +36,6 @@ test("settings show every available page in one directory with a narrow-window t
   assert.match(settingsPages, /settings\.group\.experience/);
   assert.match(settingsPages, /settings\.group\.modelWorkflow/);
   assert.match(settingsPages, /settings\.group\.capabilities/);
-  assert.match(settingsPages, /settings\.group\.connections/);
   assert.match(settingsPages, /settings\.group\.appData/);
   assert.match(settings, /SETTINGS_GROUPS\.flatMap/);
   assert.match(settings, /sections\[entry\.key\] !== undefined/);

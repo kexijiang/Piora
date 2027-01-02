@@ -236,7 +236,7 @@ export function UserMessageView({
           style={{
             marginTop: 6,
             marginBottom: 4,
-            color: "var(--status-failed, #dc2626)",
+            color: message.sendUnconfirmed ? "var(--status-attention)" : "var(--status-failed)",
             fontSize: "var(--text-xs)",
             lineHeight: 1.45,
             maxWidth: "85%",
@@ -244,7 +244,7 @@ export function UserMessageView({
             overflowWrap: "anywhere",
           }}
         >
-          {t(message.sendUnconfirmed ? "chat.sendUnconfirmed" : "chat.sendFailed")}：{sendError}
+          {t(message.sendUnconfirmed ? "chat.sendUnconfirmed" : "chat.sendFailed")}: {sendError}
         </div>
       )}
 
@@ -272,8 +272,8 @@ export function UserMessageView({
                 display: "flex", alignItems: "center", gap: 4, padding: "3px 8px", height: 22,
                 background: "none", border: "none", borderRadius: "var(--radius-control)",
                 color: "var(--text-dim)", cursor: retryDisabled || retrying ? "not-allowed" : "pointer",
-                opacity: hovered ? (retryDisabled ? 0.45 : 1) : 0,
-                pointerEvents: hovered ? "auto" : "none",
+                opacity: hovered || sendError || message.sendUnconfirmed ? (retryDisabled ? 0.45 : 1) : 0,
+                pointerEvents: hovered || sendError || message.sendUnconfirmed ? "auto" : "none",
                 transition: "opacity 0.12s", fontSize: "var(--text-xs)",
               }}
             >

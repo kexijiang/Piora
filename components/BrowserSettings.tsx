@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { BrowserDownloadPreferences } from "@/desktop/src/browser-preferences";
 import { useI18n } from "@/hooks/useI18n";
+import { CredentialVaultSettings } from "./CredentialVaultSettings";
 import { ProfileSettingsHome } from "./workspace/browser/BrowserProfileSection";
 import { BrowserTabSettings } from "./workspace/browser/BrowserTabSettings";
 import { reopenFromSettings, type ToolsBridge } from "./workspace/browser/shared";
@@ -17,16 +18,19 @@ export function BrowserSettings({ requestedPage }: { requestedPage?: string } = 
 }
 
 function BrowserPreferences() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [preferences, setPreferences] = useState<BrowserDownloadPreferences | null>(null);
   const [directory, setDirectory] = useState("");
   const [askEachTime, setAskEachTime] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<"" | "saved" | "error">("");
+  const [errorDetail, setErrorDetail] = useState<string>("");
+  const dirty = Boolean(preferences && (directory !== preferences.directory || askEachTime !== preferences.askEachTime));
   const apply = useCallback((value: BrowserDownloadPreferences) => {
     setPreferences(value);
     setDirectory(value.directory);
     setAskEachTime(value.askEachTime);
+    setErrorDetail("");
   }, []);
   useEffect(() => {
     let cancelled = false;
@@ -38,9 +42,12 @@ function BrowserPreferences() {
   const save = async (reset = false) => {
     const update = window.piDesktop?.browser?.setPreferences;
     if (!update || busy) return;
-    setBusy(true); setStatus("");
+    setBusy(true); setStatus(""); setErrorDetail("");
     try { apply(await update({ directory: reset ? "" : directory, askEachTime })); setStatus("saved"); }
-    catch { setStatus("error"); }
+    catch (error) {
+      setStatus("error");
+      setErrorDetail(error instanceof Error ? error.message : "");
+    }
     finally { setBusy(false); }
   };
   const browse = async () => {
@@ -69,18 +76,23 @@ function BrowserPreferences() {
               onToggle={() => { setAskEachTime(value => !value); setStatus(""); }} />
           </SettingsRow>
           <div className={styles.downloadFooter}>
-            {status && <span role={status === "error" ? "alert" : "status"} className={status === "error" ? settingsStyles.statusError : settingsStyles.statusText}>
-              {t(status === "saved" ? "browserPreferences.saved" : "browserPreferences.failed")}
-            </span>}
+            {status ? (
+              <span role={status === "error" ? "alert" : "status"} className={status === "error" ? settingsStyles.statusError : settingsStyles.statusText}>
+                {status === "saved" ? t("browserPreferences.saved") : (errorDetail || t("browserPreferences.failed"))}
+              </span>
+            ) : dirty ? (
+              <span role="status" className={settingsStyles.rowBadge}>{locale === "zh-CN" ? "未保存更改" : "Unsaved changes"}</span>
+            ) : null}
             <div className={styles.downloadActions}>
               <button className={settingsStyles.button} type="button" disabled={disabled} onClick={() => void save(true)}>
                 {t("browserPreferences.reset")}
               </button>
-              <button className={settingsStyles.button} type="submit" disabled={disabled}>{t("browserPreferences.save")}</button>
+              <button className={dirty ? settingsStyles.buttonPrimary : settingsStyles.button} type="submit" disabled={disabled || !dirty}>{t("browserPreferences.save")}</button>
             </div>
           </div>
         </form>
       </SettingsSection>
+      <CredentialVaultSettings />
       <SettingsSection title={t("browserPreferences.zoom")}>
         <SettingsRow title={t("browserPreferences.zoomHelp")}>
           <div className={styles.zoomKeys} aria-hidden="true">

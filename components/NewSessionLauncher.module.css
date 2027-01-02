@@ -82,7 +82,7 @@
 }
 
 /* Keep the first prompt clear of the face and the central story object. */
-@media (min-width: 621px) and (min-height: 600px) {
+@media (min-width: 641px) and (min-height: 600px) {
   :global(html[data-app-background-source="generated"]) .root,
   :global(html[data-app-background-preset^="character-chuhua-"]) .root {
     align-items: safe end;
@@ -95,7 +95,7 @@
   }
 }
 
-@media (max-width: 620px) {
+@media (max-width: 640px) {
   .root {
     place-items: start center;
     padding: 42px 14px 24px;

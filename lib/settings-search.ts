@@ -2,7 +2,7 @@ import { filterFileEntries } from "./file-fuzzy.ts";
 import { CHARACTER_THEMES, CHARACTER_THEME_GROUPS } from "./character-themes.ts";
 import type { AliIconName } from "../components/AliIcon";
 
-export type SettingsKey = "browser" | "laboratory" | "desktopExtensions" | "general" | "data" | "network" | "conversation" | "prompts" | "shortcuts" | "speech" | "automations" | "models" | "modelRuntime" | "shell" | "capabilities" | "tools" | "extensions" | "skills" | "plugins" | "appearance" | "companion" | "usage" | "archived" | "trash";
+export type SettingsKey = "browser" | "laboratory" | "desktopExtensions" | "general" | "data" | "network" | "conversation" | "prompts" | "shortcuts" | "speech" | "automations" | "models" | "modelRuntime" | "shell" | "capabilities" | "tools" | "extensions" | "skills" | "plugins" | "mcp" | "appearance" | "companion" | "usage" | "archived" | "trash";
 
 export interface SettingsPage {
   key: SettingsKey;
@@ -22,27 +22,25 @@ export const SETTINGS_GROUPS: readonly { labelKey: string; pages: readonly Setti
   { labelKey: "settings.group.modelWorkflow", pages: [
     { key: "models", labelKey: "settings.page.models", descriptionKey: "settings.modelsDescription", icon: "settings-cube" },
     { key: "shell", labelKey: "shell.title", descriptionKey: "shell.description", icon: "terminal-prompt" },
+    { key: "browser", labelKey: "browserPreferences.title", descriptionKey: "browserPreferences.description", icon: "earth" },
+    { key: "network", labelKey: "networkProxy.title", descriptionKey: "networkProxy.description", icon: "branch-network" },
     { key: "automations", labelKey: "automations.title", descriptionKey: "automations.description", icon: "settings-calendar" },
     { key: "speech", labelKey: "speech.title", descriptionKey: "speech.description", icon: "microphone" },
   ] },
   { labelKey: "settings.group.capabilities", pages: [
-    { key: "capabilities", labelKey: "capCenter.title", descriptionKey: "capCenter.desc", icon: "layers" },
     { key: "tools", labelKey: "projectTools.title", descriptionKey: "projectTools.description", icon: "folder" },
     { key: "extensions", labelKey: "settings.extensions", descriptionKey: "settings.manageExtensionsDescription", icon: "settings-puzzle" },
     { key: "plugins", labelKey: "common.plugins", descriptionKey: "settings.pluginsDescription", icon: "plug" },
+    { key: "mcp", labelKey: "nativeMcp.title", descriptionKey: "nativeMcp.description", icon: "branch-network" },
     { key: "skills", labelKey: "common.skills", descriptionKey: "settings.skillsDescription", icon: "zap" },
-    { key: "desktopExtensions", labelKey: "desktopExtensions.title", descriptionKey: "desktopExtensions.description", icon: "desktop" },
-  ] },
-  { labelKey: "settings.group.connections", pages: [
-    { key: "browser", labelKey: "browserPreferences.title", descriptionKey: "browserPreferences.description", icon: "earth" },
-    { key: "network", labelKey: "networkProxy.title", descriptionKey: "networkProxy.description", icon: "branch-network" },
-    { key: "companion", labelKey: "companion.settingsTitle", descriptionKey: "settings.companionDescription", icon: "settings-paw" },
   ] },
   { labelKey: "settings.group.appData", pages: [
-    { key: "laboratory", labelKey: "laboratory.title", descriptionKey: "laboratory.description", icon: "flask" },
-    { key: "data", labelKey: "settings.page.data", descriptionKey: "settings.page.dataDescription", icon: "database" },
+    { key: "companion", labelKey: "companion.settingsTitle", descriptionKey: "settings.companionDescription", icon: "settings-paw" },
+    { key: "desktopExtensions", labelKey: "desktopExtensions.title", descriptionKey: "desktopExtensions.description", icon: "desktop" },
     { key: "usage", labelKey: "usage.title", descriptionKey: "usage.description", icon: "settings-usage" },
     { key: "archived", labelKey: "settings.page.history", descriptionKey: "settings.page.historyDescription", icon: "history" },
+    { key: "data", labelKey: "settings.page.data", descriptionKey: "settings.page.dataDescription", icon: "database" },
+    { key: "laboratory", labelKey: "laboratory.title", descriptionKey: "laboratory.description", icon: "flask" },
   ] },
 ];
 
@@ -99,10 +97,10 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
   { id: "models.compaction", section: "models", labelKey: "modelCompaction.title", descriptionKey: "modelCompaction.description", keywords: ["context", "compaction", "compression", "threshold", "reserve tokens", "上下文", "压缩", "阈值", "预留"] },
   { id: "general.autoLaunch", section: "general", requiresDesktop: true, labelKey: "settings.autoLaunch", descriptionKey: "settings.autoLaunchDescription", keywords: ["startup", "boot", "login", "开机", "启动"] },
   { id: "general.runtimeLog", section: "data", requiresDesktop: true, labelKey: "settings.runtimeLog.title", descriptionKey: "settings.runtimeLog.description", keywords: ["log", "logs", "diagnostics", "path", "日志", "诊断", "路径", "文件夹"] },
-  { id: "data.websiteAccounts", section: "data", requiresDesktop: true, labelKey: "settings.websiteAccounts", descriptionKey: "settings.websiteAccountsDescription", keywords: ["browser", "login", "password", "accounts", "网页登录", "自动登录", "账户", "密码"] },
-  { id: "data.credentialVault", section: "data", requiresDesktop: true, labelKey: "settings.credentialVault", descriptionKey: "settings.credentialVaultDescription", keywords: ["credential", "vault", "backup", "import", "export", "凭据库", "备份", "导入", "导出", "主密码"] },
-  { id: "data.credentialWhitelist", section: "data", requiresDesktop: true, labelKey: "settings.credentialWhitelist", descriptionKey: "settings.credentialWhitelistDescription", keywords: ["http", "allowlist", "intranet", "白名单", "内网"] },
-  { id: "data.credentialSso", section: "data", requiresDesktop: true, labelKey: "settings.credentialSso", descriptionKey: "settings.credentialSsoDescription", keywords: ["sso", "oauth", "cookie", "回跳", "统一登录"] },
+  { id: "data.websiteAccounts", section: "browser", requiresDesktop: true, labelKey: "settings.websiteAccounts", descriptionKey: "settings.websiteAccountsDescription", keywords: ["browser", "login", "password", "accounts", "网页登录", "自动登录", "账户", "密码"] },
+  { id: "data.credentialVault", section: "browser", requiresDesktop: true, labelKey: "settings.credentialVault", descriptionKey: "settings.credentialVaultDescription", keywords: ["credential", "vault", "backup", "import", "export", "凭据库", "备份", "导入", "导出", "主密码"] },
+  { id: "data.credentialWhitelist", section: "browser", requiresDesktop: true, labelKey: "settings.credentialWhitelist", descriptionKey: "settings.credentialWhitelistDescription", keywords: ["http", "allowlist", "intranet", "白名单", "内网"] },
+  { id: "data.credentialSso", section: "browser", requiresDesktop: true, labelKey: "settings.credentialSso", descriptionKey: "settings.credentialSsoDescription", keywords: ["sso", "oauth", "cookie", "回跳", "统一登录"] },
   { id: "general.globalShortcut", section: "shortcuts", requiresDesktop: true, labelKey: "settings.globalShortcut", descriptionKey: "settings.globalShortcutDescription", keywords: ["hotkey", "keyboard", "快捷键"] },
 
   { id: "conversation", section: "conversation", labelKey: "settings.conversation", descriptionKey: "settings.conversationDescription", keywords: ["chat", "session", "聊天", "会话"] },
@@ -155,6 +153,7 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
   { id: "extensions", section: "extensions", labelKey: "settings.extensions", descriptionKey: "settings.manageExtensionsDescription", keywords: ["extension", "tools", "扩展", "工具"], requiresProject: true },
   { id: "skills", section: "skills", labelKey: "common.skills", descriptionKey: "settings.skillsDescription", keywords: ["skill", "instruction", "技能", "说明"], requiresProject: true },
   { id: "plugins", section: "plugins", labelKey: "common.plugins", descriptionKey: "settings.pluginsDescription", keywords: ["plugin", "package", "marketplace", "插件", "包"], requiresProject: true },
+  { id: "mcp", section: "mcp", labelKey: "nativeMcp.title", descriptionKey: "nativeMcp.description", keywords: ["mcp", "stdio", "http", "server", "原生", "服务器"] },
 
   { id: "appearance", section: "appearance", labelKey: "appearance.title", descriptionKey: "appearance.description", keywords: ["ui", "style", "界面", "外观"] },
   { id: "appearance.theme", section: "appearance", labelKey: "appearance.theme", descriptionKey: "appearance.themeHint", keywords: ["light", "dark", "亮色", "深色", "主题"] },

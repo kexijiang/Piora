@@ -61,7 +61,7 @@ export function CredentialVaultSettings({ browserPage = false, importPasswords }
     ...(state.unlocked ? state.entries : []).map(item => ({ ...item, source: "manual" as const, enabled: item.autoLogin === true })),
     ...(state.remembered?.entries ?? []).map(item => ({ ...item, source: "remembered" as const })),
   ].filter(item => `${state.unlocked ? `${item.name ?? ""} ${item.group ?? ""}` : ""} ${item.url}`.toLowerCase().includes(search.toLowerCase()));
-  return <section className={browserPage ? browserStyles.passwordPage : `${styles.card} ${styles.remembered}`} data-settings-id={browserPage ? "data.websiteAccounts" : undefined} aria-label={copy("网页登录账户", "Website accounts")}>
+  return <section className={browserPage ? browserStyles.passwordPage : `${styles.card} ${styles.remembered}`} data-settings-id="data.websiteAccounts" aria-label={copy("网页登录账户", "Website accounts")}>
     {browserPage && <>
       <SettingsTabs value={tab} onChange={setTab} label={copy("密码管理器", "Password manager")}
         options={[

@@ -159,10 +159,14 @@ async function hydrateBackground(force = false): Promise<void> {
     replaceCustomObjectUrl(custom);
     replaceGeneratedUrl(generated?.poster ?? null);
     const missingCustom = (preference.source === "custom" && !custom) || (preference.source === "generated" && !generated);
-    const effectivePreference = missingCustom
+    let effectivePreference = missingCustom
       ? { ...preference, source: "none" as const, presetId: null }
       : preference;
-    if (missingCustom) persistPreference(effectivePreference);
+    const staleKittyOverride = effectivePreference.themeColors?.["character-kitty-sakura-desk"]?.accent === "#f297b4";
+    if (staleKittyOverride) {
+      effectivePreference = withThemeColor(effectivePreference, "character-kitty-sakura-desk", null);
+    }
+    if (missingCustom || staleKittyOverride) persistPreference(effectivePreference);
     setState({
       preference: effectivePreference,
       hydrated: true,
@@ -277,8 +281,12 @@ export function useBackground() {
     } = {},
   ) => {
     if (!getBackgroundPreset(presetId)) return;
+    let nextBase = activateBackground(snapshot.preference, "builtin", presetId);
+    if (presetId === "character-kitty-sakura-desk") {
+      nextBase = withThemeColor(nextBase, "character-kitty-sakura-desk", null);
+    }
     commitPreference({
-      ...activateBackground(snapshot.preference, "builtin", presetId),
+      ...nextBase,
       overlay: Math.min(90, Math.max(0, Math.round(options.overlay ?? snapshot.preference.overlay))),
       blur: Math.min(24, Math.max(0, Math.round(options.blur ?? snapshot.preference.blur))),
       sidebarOverlay: Math.min(90, Math.max(0, Math.round(options.sidebarOverlay ?? snapshot.preference.sidebarOverlay))),

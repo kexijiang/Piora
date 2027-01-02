@@ -26,7 +26,7 @@
 .root small, .stack small { color: var(--text-muted); font-size: var(--text-xs, 12px); line-height: 1.55; }
 .root pre { border-radius: 6px; color: #d7e2ee; background: #17202d; max-height: 240px; overflow: auto; padding: 10px; white-space: pre-wrap; font: 12px/1.5 var(--font-mono, monospace); }
 .root button:hover:not(:disabled), .root a:hover { background: var(--accent-subtle); color: var(--accent); }
-.root button.primary, .stack button.primary { background: var(--accent); color: white; }
-.root button.primary:hover:not(:disabled), .stack button.primary:hover:not(:disabled) { background: var(--accent-hover); color: white; }
+.root button.primary, .stack button.primary { background: var(--btn-primary-bg); color: var(--btn-primary-fg); }
+.root button.primary:hover:not(:disabled), .stack button.primary:hover:not(:disabled) { background: var(--btn-primary-bg-hover); color: var(--btn-primary-fg); }
 .root button:disabled, .stack button:disabled { cursor: default; opacity: 0.5; }
-.root .error, .stack .error { color: var(--danger, #d45551); overflow-wrap: anywhere; }
+.root .error, .stack .error { color: var(--status-failed); overflow-wrap: anywhere; }

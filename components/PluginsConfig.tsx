@@ -203,15 +203,18 @@ export function PluginsConfig({
         : addMode ? <AddPluginPanel cwd={cwd} source={installSource} scope={installScope} busy={addBusy}
           actionError={actionError} onSourceChange={setInstallSource} onScopeChange={setInstallScope} onInstall={installPlugin} />
         : <>
-          <SettingsSection>
-            <button className={styles.mcpLink} type="button" onClick={() => setNativeMcpMode(true)}>
-              <AliIcon name="branch-network" size={18} strokeWidth={1.7} />{t("nativeMcp.title")}<AliIcon name="chevron-right" size={16} strokeWidth={1.7} />
-            </button>
-          </SettingsSection>
           {error && <div role="alert" className={controls.statusError}>{error}</div>}
           {actionError && !selectedPackage && <div role="alert" className={controls.statusError}>{actionError}</div>}
           {actionMessage && !selectedPackage && <div role="status" className={controls.statusText}>{actionMessage}</div>}
-          {loading ? <div role="status">{t("i18n.loading")}</div> : !packages.length && !error ? <div>{t("i18n.noPlugins")}</div> : null}
+          {loading ? <div className={styles.emptyState} role="status">{t("i18n.loading")}</div> : !packages.length && !error ? (
+            <div className={styles.emptyState}>
+              <AliIcon name="plug" size={22} strokeWidth={1.6} />
+              <span>{t("i18n.noPlugins")}</span>
+              <button type="button" className={controls.buttonPrimary} onClick={showInstaller} disabled={busyKey !== null}>
+                <AliIcon name="plus" size={14} strokeWidth={1.8} />{t("i18n.addPlugin")}
+              </button>
+            </div>
+          ) : null}
           {groupedPackages.map((group) => <SettingsSection key={group.scope} title={t(group.scope === "project" ? "plugins.project" : "plugins.global")}>
             {group.packages.map((pkg) => {
               const key = packageKey(pkg);

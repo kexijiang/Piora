@@ -4,6 +4,7 @@ import { useI18n } from "@/hooks/useI18n";
 import type { SkillInfo, SkillInstallInfo, SkillInstallScope, SkillUpdateResult } from "@/lib/api-types";
 import type { CatalogPage, CatalogSkill, SkillDetail, SkillSource } from "@/lib/skill-sources/types";
 import { AliIcon } from "../AliIcon";
+import { LazyMarkdownBody } from "../LazyMarkdownBody";
 import { SkillsRequestError, skillsRequest } from "./client";
 import { updateSkillWithConfirmation } from "./update-skill";
 import {
@@ -174,9 +175,29 @@ export function SkillDiscovery({
           </p>
         )}
         {hasOtherScopeInstall(detail.name, installed, managedInstalls, scope) && <p className={styles.muted}>{t("skills.shadow")}</p>}
-        <section><h3>SKILL.md</h3><pre>{detail.readme}</pre></section>
-        {detail.requirements && <section><h3>{t("skills.requirements")}</h3><pre>{detail.requirements}</pre></section>}
-        <section><h3>{t("skills.files")} ({detail.files.length})</h3><ul>{detail.files.map(file => <li key={file}>{file}</li>)}</ul></section>
+        <section className={styles.detailCard}>
+          <h3>SKILL.md</h3>
+          <div className={styles.detailMarkdown}>
+            <LazyMarkdownBody>{detail.readme}</LazyMarkdownBody>
+          </div>
+        </section>
+        {detail.requirements && (
+          <section className={styles.detailCard}>
+            <h3>{t("skills.requirements")}</h3>
+            <pre>{detail.requirements}</pre>
+          </section>
+        )}
+        <section className={styles.detailCard}>
+          <h3>{t("skills.files")} ({detail.files.length})</h3>
+          <ul className={styles.fileList}>
+            {detail.files.map(file => (
+              <li key={file}>
+                <AliIcon name="file" size={12} />
+                <span>{file}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
       </>}
     </div>;
   }

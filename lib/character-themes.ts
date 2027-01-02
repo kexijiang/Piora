@@ -462,6 +462,24 @@ export const CHARACTER_THEMES = [
     "sidebarOverlay": 36,
     "filePanelOverlay": 42,
     "blur": 0
+  },
+  {
+    "id": "character-kitty-sakura-desk",
+    "group": "kitty",
+    "nameZh": "Kitty · 樱花书桌",
+    "nameEn": "Kitty · Sakura Desk",
+    "isDark": false,
+    "asset": "/themes/character-backgrounds/kitty-sakura-desk.webp",
+    "colors": {
+      "bg": "#ffffff",
+      "panel": "#f7f7f8",
+      "accent": "#bd4470",
+      "text": "#3b2b31"
+    },
+    "overlay": 58,
+    "sidebarOverlay": 36,
+    "filePanelOverlay": 42,
+    "blur": 0
   }
 ] as const;
 

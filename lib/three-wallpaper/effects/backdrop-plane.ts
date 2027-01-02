@@ -359,14 +359,9 @@ export function createBackdropPlaneEffect(): ThreeWallpaperEffectPlugin {
       const uniforms = mesh.material.uniforms;
       uniforms.uTime.value = frame.elapsed;
 
-      // Subtle undistorted camera parallax on pointer movement; 0 at rest so crop matches CSS 1:1.
-      const parallaxMag = presetRef.parallaxStrength * frame.pointerActive;
-      const maxShift = 0.0065 * parallaxMag;
-      uniforms.uParallaxUv.value.set(
-        -frame.pointerX * maxShift,
-        frame.pointerY * maxShift * 0.75,
-      );
-      uniforms.uZoom.value = 1.0 + maxShift * 2.4;
+      // Keep the background steady on pointer hover (no hover zoom or shift).
+      uniforms.uParallaxUv.value.set(0, 0);
+      uniforms.uZoom.value = 1.0;
 
       // Natural character breathing, rigid head tilt & hair/tail breeze (zero fake eye-blinking!)
       const motionCfg = presetRef.characterMotion;

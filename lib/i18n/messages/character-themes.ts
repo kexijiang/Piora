@@ -75,7 +75,9 @@ export const characterThemesZh = {
   "theme.character-kitty-strawberry.name": "Kitty 娘 · 草莓午茶",
   "background.preset.character-kitty-strawberry": "Kitty 娘 · 草莓午茶",
   "theme.character-kitty-moon.name": "Kitty 娘 · 月光晚安",
-  "background.preset.character-kitty-moon": "Kitty 娘 · 月光晚安"
+  "background.preset.character-kitty-moon": "Kitty 娘 · 月光晚安",
+  "theme.character-kitty-sakura-desk.name": "Kitty · 樱花书桌",
+  "background.preset.character-kitty-sakura-desk": "Kitty · 樱花书桌"
 };
 
 export const characterThemesEn = {
@@ -155,5 +157,7 @@ export const characterThemesEn = {
   "theme.character-kitty-strawberry.name": "Kitty · Strawberry Tea",
   "background.preset.character-kitty-strawberry": "Kitty · Strawberry Tea",
   "theme.character-kitty-moon.name": "Kitty · Goodnight Moon",
-  "background.preset.character-kitty-moon": "Kitty · Goodnight Moon"
+  "background.preset.character-kitty-moon": "Kitty · Goodnight Moon",
+  "theme.character-kitty-sakura-desk.name": "Kitty · Sakura Desk",
+  "background.preset.character-kitty-sakura-desk": "Kitty · Sakura Desk"
 };

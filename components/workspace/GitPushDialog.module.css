@@ -6,7 +6,7 @@
 .dialog button, .dialog select, .dialog input { font: inherit; }
 .dialog button { min-height: 30px; padding: 4px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-hover); color: var(--text); cursor: pointer; }
 .dialog button:disabled { opacity: .5; cursor: default; }
-.dialog footer button:last-child { background: var(--accent); color: white; border-color: var(--accent); }
+.dialog footer button:last-child { background: var(--btn-primary-bg); color: var(--btn-primary-fg); border-color: var(--btn-primary-bg); }
 .fields, .manage, .preview { display: grid; gap: 10px; }
 .fields label:not(.check), .manage form { display: grid; gap: 4px; }
 .fields strong, .fields input:not([type="checkbox"]), .fields select, .manage input { min-height: 32px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); }

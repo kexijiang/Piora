@@ -65,6 +65,40 @@ export function isDeliverableFilePath(filePath: string): boolean {
   return dot > 0 && !isPathTemplate(filePath) && !name.includes(":") && deliverableExtensions.has(name.slice(dot + 1).toLowerCase());
 }
 
+const processDirSegments = new Set([
+  ".verification",
+  "tmp",
+  "temp",
+  "__pycache__",
+  ".pytest_cache",
+  ".mypy_cache",
+  ".next",
+  ".cache",
+  "node_modules",
+]);
+
+const processFilePatterns = [
+  /\.tmp$/i,
+  /\.temp$/i,
+  /\.bak$/i,
+  /\.part$/i,
+  /\.partial$/i,
+  /\.crdownload$/i,
+  /\.swp$/i,
+  /\.log$/i,
+];
+
+/** Identify intermediate/process files that should stay as inline links rather than artifact cards. */
+export function isProcessFilePath(filePath: string): boolean {
+  const normalized = filePath.replaceAll("\\", "/").toLowerCase();
+  const segments = normalized.split("/").filter(Boolean);
+  const name = segments.pop() ?? "";
+  if (!name) return false;
+  if (segments.some(segment => processDirSegments.has(segment))) return true;
+  if (/\/appdata\/local\/temp(?:\/|$)/.test(normalized)) return true;
+  return processFilePatterns.some(pattern => pattern.test(name));
+}
+
 const bareSourceFile = /\.(?:[cm]?[jt]sx?|ets|vue|svelte|rs|go|py|java|kt|swift|[ch](?:pp|xx)?|cs|jsonc?|ya?ml|toml|sql|xml|sh|ps1|gradle|proto|properties)$/i;
 export function looksLikeFileReference(value: string): boolean {
   const reference = parseFileReference(value);

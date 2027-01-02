@@ -18,12 +18,17 @@ import styles from "./ReplyFiles.module.css";
 type Actions = { cwd?: string; sessionId?: string; onOpenFile: OpenFileReference };
 type CardHandle = { focus: () => void; open: () => void };
 
+const MAX_VISIBLE_REPLY_FILES = 4;
+
 // Collect the actual rendered references, including worker-rendered long replies.
 // One provider spans all text blocks and stays mounted through streaming settlement.
 export function ReplyFiles({ children, cwd, sessionId, onOpenFile }: Partial<Actions> & { children: ReactNode }) {
+  const { locale } = useI18n();
   const [references, setReferences] = useState<ReplyReference[]>([]);
+  const [expanded, setExpanded] = useState(false);
   const cards = useRef(new Map<string, CardHandle>());
   const origin = useRef<{ key: string; link: HTMLAnchorElement } | null>(null);
+  const filesRef = useRef<Array<[string, ReplyReference]>>([]);
   const context = useMemo(() => ({
     register(item: ReplyReference) {
       setReferences(current => [...current, item]);
@@ -31,7 +36,13 @@ export function ReplyFiles({ children, cwd, sessionId, onOpenFile }: Partial<Act
     },
     showCard(key: string, link: HTMLAnchorElement | null) {
       origin.current = link ? { key, link } : null;
-      cards.current.get(key)?.focus();
+      const index = filesRef.current.findIndex(([itemKey]) => itemKey === key);
+      if (index >= MAX_VISIBLE_REPLY_FILES) {
+        setExpanded(true);
+        requestAnimationFrame(() => cards.current.get(key)?.focus());
+      } else {
+        cards.current.get(key)?.focus();
+      }
     },
     openFile(key: string) { cards.current.get(key)?.open(); },
   }), []);
@@ -45,6 +56,10 @@ export function ReplyFiles({ children, cwd, sessionId, onOpenFile }: Partial<Act
     }
     return [...unique];
   }, [references]);
+  filesRef.current = files;
+  const hiddenCount = Math.max(0, files.length - MAX_VISIBLE_REPLY_FILES);
+  const visibleFiles = expanded || hiddenCount === 0 ? files : files.slice(0, MAX_VISIBLE_REPLY_FILES);
+  const isZh = locale === "zh-CN";
   return (
     <div className="message-assistant-blocks">
       <ReplyFileContext.Provider value={onOpenFile ? context : null}>
@@ -52,7 +67,7 @@ export function ReplyFiles({ children, cwd, sessionId, onOpenFile }: Partial<Act
       </ReplyFileContext.Provider>
       {onOpenFile && files.length > 0 && (
         <div className={styles.replyFiles}>
-          {files.map(([key, file]) => (
+          {visibleFiles.map(([key, file]) => (
             <FileCard key={`${sessionId}:${cwd}:${key}:${!!file.paths}:${!!file.bare}`} file={file} cwd={cwd} sessionId={sessionId} onOpenFile={onOpenFile}
               handleRef={handle => { if (handle) cards.current.set(key, handle); else cards.current.delete(key); }}
               onBack={() => {
@@ -60,6 +75,14 @@ export function ReplyFiles({ children, cwd, sessionId, onOpenFile }: Partial<Act
                 focusReference(source?.link.isConnected && source.key === key ? source.link : file.link);
               }} />
           ))}
+          {hiddenCount > 0 && (
+            <button type="button" className={styles.replyMore} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+              <AliIcon name="chevron-down" size={14} />
+              {expanded
+                ? (isZh ? "收起文件" : "Show fewer files")
+                : (isZh ? `展开其余 ${hiddenCount} 个文件` : `Show ${hiddenCount} more ${hiddenCount === 1 ? "file" : "files"}`)}
+            </button>
+          )}
         </div>
       )}
     </div>
