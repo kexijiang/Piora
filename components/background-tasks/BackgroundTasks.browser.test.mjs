@@ -381,12 +381,10 @@ test("background tasks floating pill and drawer show live status, streaming logs
     assert.equal(await pill.locator("[data-background-only]").count(), 1);
     assert.equal(await pill.locator('[aria-hidden="true"] svg').first().isVisible(), true, "task indicator has a terminal icon");
     assert.equal(await pill.evaluate(bar => {
-      const dock = bar.parentElement;
-      const dockStyle = getComputedStyle(dock);
       const barStyle = getComputedStyle(bar);
-      return dockStyle.borderTopWidth === "1px" && dockStyle.backgroundColor !== "rgba(0, 0, 0, 0)"
-        && parseFloat(dockStyle.borderRadius) >= 12 && barStyle.backgroundImage.includes("linear-gradient");
-    }), true, "running tasks sit inside a rounded status dock with a subtle status wash");
+      return barStyle.borderTopWidth === "1px" && parseFloat(barStyle.borderRadius) >= 100
+        && barStyle.backgroundImage.includes("linear-gradient");
+    }), true, "running tasks render as a pill-shaped status bar with a subtle status wash");
     const indicator = pill.locator("[data-background-only]");
     await page.emulateMedia({ reducedMotion: "no-preference" });
     assert.notEqual(await indicator.evaluate(dot => getComputedStyle(dot).animationName), "none");
@@ -416,9 +414,9 @@ test("background tasks floating pill and drawer show live status, streaming logs
         return bar.scrollWidth <= bar.clientWidth + 1 && dock.scrollWidth <= dock.clientWidth + 1
           && summaryRect.top >= barRect.bottom - 1
           && Math.abs(barRect.left - summaryRect.left) <= 1
-          && Math.abs(barRect.width - summaryRect.width) <= 1
+          && summaryRect.width <= barRect.width + 1
           && barRect.height <= 42 && summaryRect.height <= 42;
-      }), true, `stacked full-width dock rows with no overflow at ${width}px`);
+      }), true, `stacked dock rows with a content-sized summary and no overflow at ${width}px`);
     }
 
     // 2. Clicking the managed task chip opens the drawer with command, PID, status, and live logs.

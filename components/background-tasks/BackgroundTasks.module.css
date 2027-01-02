@@ -14,35 +14,23 @@
   container-type: inline-size;
   display: flex;
   flex-direction: column;
+  gap: 6px;
   min-width: 0;
   margin-bottom: 6px;
-  border: 1px solid var(--composer-border, var(--border));
-  border-radius: var(--radius-surface, 12px);
-  background: color-mix(in srgb, var(--bg-panel) 84%, var(--bg));
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  box-shadow: 0 1px 2px rgb(15 23 42 / 4%);
-  overflow: hidden;
 }
 .notices:empty { display: none; }
-.notices > * + * {
-  border-top: 1px solid color-mix(in srgb, var(--border) 68%, transparent);
-}
 @media (max-height: 380px) {
   .notices {
     flex-direction: row;
     align-items: stretch;
+    gap: 4px;
     margin-bottom: 4px;
-  }
-  .notices > * + * {
-    border-top: 0;
-    border-inline-start: 1px solid color-mix(in srgb, var(--border) 68%, transparent);
   }
   .bar {
     flex: 1 1 0;
     width: auto;
     min-height: 30px;
-    padding: 2px 6px 2px 10px;
+    padding: 0 4px 0 10px;
   }
 }
 
@@ -53,17 +41,18 @@
   align-items: center;
   width: 100%;
   min-width: 0;
-  min-height: 34px;
+  min-height: 30px;
   flex-wrap: nowrap;
   gap: 8px;
-  padding: 4px 8px 4px 12px;
-  border: 0;
+  padding: 0 4px 0 10px;
+  border: 1px solid color-mix(in srgb, var(--task-color) 34%, var(--border));
+  border-radius: 999px;
   background: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--task-color) 9%, transparent) 0%,
-    color-mix(in srgb, var(--task-color) 2%, transparent) 38%,
-    transparent 74%
+    color-mix(in srgb, var(--task-color) 10%, var(--bg-panel)) 0%,
+    color-mix(in srgb, var(--task-color) 6%, var(--bg-panel)) 100%
   );
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--task-color) 10%, transparent);
   color: var(--text-muted);
   font-size: var(--text-xs);
   white-space: nowrap;
@@ -74,8 +63,6 @@
 
 .lead, .pill {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -83,23 +70,31 @@
   color: var(--text);
   font-weight: 550;
   flex: 0 0 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
   letter-spacing: -0.005em;
 }
 
 .indicator {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  justify-content: center;
   flex: none;
-  color: color-mix(in srgb, var(--task-color) 82%, var(--text-muted));
+  width: 16px;
+  height: 16px;
+  color: color-mix(in srgb, var(--task-color) 66%, var(--bg-panel));
 }
 
 .dot {
-  width: 7px;
-  height: 7px;
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 6px;
+  height: 6px;
   border-radius: 999px;
   background: var(--status-running);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-running) 18%, transparent);
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--task-color) 8%, var(--bg-panel));
   flex: none;
   animation: bgPulse 1.6s ease-in-out infinite;
 }
@@ -124,33 +119,51 @@
 
 .dot[data-background-only] {
   animation-duration: 2.4s;
-  background: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
-.pill, .barAction {
+.barAction {
   display: inline-flex;
   align-items: center;
-  border: 0;
+  justify-content: center;
+  gap: 2px;
   font: inherit;
-  color: inherit;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 1 auto;
+  max-width: min(48%, 44ch);
+  min-height: 22px;
+  padding: 0 6px 0 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: max(11px, calc(var(--text-xs) - 0.5px));
+  line-height: 18px;
   cursor: pointer;
   transition: background-color 120ms ease, color 120ms ease;
 }
-.pill {
-  flex: 0 1 auto;
-  max-width: min(52%, 44ch);
-  min-height: 22px;
-  padding: 2px 8px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--text) 5%, transparent);
-  color: var(--text-muted);
-  font-size: max(11px, calc(var(--text-xs) - 0.5px));
-  display: block;
-  line-height: 18px;
+.pill::before {
+  content: "";
+  flex: none;
+  width: 1px;
+  height: 12px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--task-color) 28%, var(--border));
+}
+.pillLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .pill:hover {
-  background: color-mix(in srgb, var(--text) 9%, transparent);
+  background: color-mix(in srgb, var(--task-color) 10%, transparent);
   color: var(--text);
 }
 
@@ -163,24 +176,21 @@
 }
 
 .barAction {
-  gap: 2px;
-  min-height: 26px;
-  padding: 0 7px 0 8px;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--text-muted);
-  font-weight: 500;
+  min-height: 22px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--border));
+  border-radius: 999px;
+  background: var(--bg-panel);
+  color: var(--accent);
+  font-size: max(11px, calc(var(--text-xs) - 0.5px));
+  font-weight: 550;
+  line-height: 18px;
+  white-space: nowrap;
 }
 .barAction:hover {
-  background: var(--bg-hover);
-  color: var(--text);
-}
-.actionChevron {
-  display: inline-flex;
-  color: var(--text-dim);
-}
-.barAction:hover .actionChevron {
-  color: var(--text-muted);
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg-panel));
+  border-color: color-mix(in srgb, var(--accent) 36%, var(--border));
+  color: var(--accent-hover);
 }
 
 .failure {
@@ -209,7 +219,7 @@
   .shortLabel { display: inline; }
 }
 @container (max-width: 13em) {
-  .actionLabel, .actionChevron { display: none; }
+  .actionLabel { display: none; }
   .actionIcon { display: inline-flex; }
   .barAction { padding: 0 5px; }
 }
@@ -219,7 +229,7 @@
 }
 
 .bar[data-fit] { gap: 6px; }
-.bar[data-fit] .pill, .bar[data-fit] .fullLabel, .bar[data-fit] .countOnly, .bar[data-fit] .actionLabel, .bar[data-fit] .actionChevron { display: none; }
+.bar[data-fit] .pill, .bar[data-fit] .fullLabel, .bar[data-fit] .countOnly, .bar[data-fit] .actionLabel { display: none; }
 .bar[data-fit] .shortLabel { display: inline; }
 .bar[data-fit] .actionIcon { display: inline-flex; }
 .bar[data-fit] .barAction { padding-inline: 5px; }

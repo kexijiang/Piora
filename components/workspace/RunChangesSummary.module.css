@@ -16,14 +16,15 @@
   transition: background-color 120ms ease, border-color 120ms ease;
 }
 :global([data-composer-status-dock]) .wrapper {
-  border: 0;
-  border-radius: 0;
-  background-color: transparent;
-  box-shadow: none;
+  container-type: normal;
+  align-self: flex-start;
+  width: fit-content;
+  max-width: 100%;
 }
 @media (max-height: 380px) {
   :global([data-composer-status-dock]) .wrapper {
     container-type: normal;
+    align-self: auto;
     flex: 0 1 auto;
     width: auto;
     max-width: 48%;
